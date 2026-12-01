@@ -14,7 +14,8 @@ export interface FieldSpec {
   label: string;
   kind: "functional" | "safety";
   units: string;
-  /** Not exported to NIfTI — see `tit/analyzer/field_selector.py::_select_voxel`. */
+  /** A central-surface field (`tit.constants.SURFACE_FIELDS`): not a simulator output choice and
+   *  not exported to NIfTI — see `tit/analyzer/field_selector.py::_select_voxel`. */
   meshOnly?: boolean;
 }
 
@@ -43,6 +44,19 @@ export const FIELD_REGISTRY: FieldSpec[] = [
     units: "V/m",
   },
   {
+    name: "TI_mix",
+    label: "TI_{mix}",
+    kind: "functional",
+    units: "V/m",
+  },
+  {
+    name: "TI_mix_normal",
+    label: "TI_{mix,normal}",
+    kind: "functional",
+    units: "V/m",
+    meshOnly: true,
+  },
+  {
     name: "hf_peak",
     label: "HF_{peak}",
     kind: "safety",
@@ -61,6 +75,9 @@ export const FIELD_REGISTRY: FieldSpec[] = [
     units: "W/m³",
   },
 ];
+
+/** Defined for 2-channel TI only (`tit.calc.mix_max`); an mTI simulation has neither. */
+export const TWO_CHANNEL_FIELDS = ["TI_mix", "TI_mix_normal"];
 
 export function fieldSpec(name: string): FieldSpec | undefined {
   return FIELD_REGISTRY.find((f) => f.name === name);

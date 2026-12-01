@@ -7026,17 +7026,19 @@ export interface components {
          *     output_fields : list[str]
          *         Which volume-mesh fields to compute and write. Logical names from
          *         :data:`tit.constants.SELECTABLE_OUTPUT_FIELDS`: ``"TI_max"``,
-         *         ``"TI_avg"``, ``"hf_peak"``, ``"hf_rms"``, ``"hf_power_density"``.
-         *         ``"TI_max"`` maps to ``mTI_max`` on disk for mTI meshes. ``None``
+         *         ``"TI_avg"``, ``"TI_mix"``, ``"hf_peak"``, ``"hf_rms"``,
+         *         ``"hf_power_density"``.  ``"TI_max"`` maps to ``mTI_max`` on disk for mTI meshes. ``None``
          *         (the default) is :data:`tit.constants.DEFAULT_OUTPUT_FIELDS` --
          *         ``["TI_max", "hf_peak", "hf_rms"]``, the envelope and the carrier
          *         fields an analysis's carrier metrics read -- or, for a *carrier_only*
-         *         run, which has no envelope, ``["hf_peak", "hf_rms"]``.  ``TI_avg`` and
-         *         ``hf_power_density`` are opt-in; a field not saved here is computed
+         *         run, which has no envelope, ``["hf_peak", "hf_rms"]``.  ``TI_avg``,
+         *         ``TI_mix`` and ``hf_power_density`` are opt-in; a field not saved here is computed
          *         later, from the kept channel meshes, by the step that needs it
          *         (``hf_power_density`` excepted: its conductivity is not kept).
          *         ``hf_power_density`` (W/m^3) uses the conductivity of this run's own
-         *         solve, the full tensor under the anisotropic models.
+         *         solve, the full tensor under the anisotropic models.  ``TI_mix``
+         *         (with ``TI_mix_normal`` on the central surface) is defined for
+         *         two-channel TI only and is refused for an mTI montage.
          *     tissue_conductivities : dict[int, float] or None
          *         Per-tissue conductivity overrides (S/m), keyed by SimNIBS tissue
          *         number (1-based, matching ``tdcs.cond`` index + 1). ``None`` (the
@@ -7068,7 +7070,8 @@ export interface components {
          *         number outside 1..1000 or a non-positive value, if *electrode_shape* is not
          *         ``"ellipse"`` or ``"rect"`` or any electrode dimension, *gel_thickness*
          *         or *rubber_thickness* is not a finite number above 0, if *carrier_only* is set with an envelope
-         *         output field or a montage that is not two-channel TI.  Filesystem checks (the m2m directory, the
+         *         output field or a montage that is not two-channel TI, if ``"TI_mix"`` is selected with an
+         *         mTI montage.  Filesystem checks (the m2m directory, the
          *         EEG-net CSV) happen later, in :func:`run_simulation`.
          *
          *     Examples

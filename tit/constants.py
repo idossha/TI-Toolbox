@@ -99,6 +99,9 @@ FIELD_TI_MAX = "TI_max"  # TI field name in 2-channel simulation meshes
 FIELD_MTI_MAX = "mTI_max"  # mTI field name in 4+-channel simulation meshes
 FIELD_TI_NORMAL = "TI_normal"  # Normal component field name
 FIELD_TI_AVG = "TI_avg"  # envelope averaged over direction (calc.envelope_mean)
+# square-law mixing amplitude, max over direction (calc.mix_max), and along the normal (calc.mix)
+FIELD_TI_MIX = "TI_mix"
+FIELD_TI_MIX_NORMAL = "TI_mix_normal"
 FIELD_HF_PEAK = "hf_peak"  # peak carrier field, max over sign choices of the
 # vector sum; at N=2 this is max(|E1+E2|,|E1-E2|) (Cassarà 2025)
 FIELD_HF_RMS = "hf_rms"  # sqrt(calc.hf_power) = sqrt(1/2 sum_i |E_i|^2): RMS over time
@@ -142,7 +145,7 @@ class FieldSpec:
     description: str
 
 
-#: Single source of truth for the seven output field quantities. Order here
+#: Single source of truth for the nine output field quantities. Order here
 #: is the canonical display order (``get_field_names()`` preserves it; the
 #: desktop app's field lists mirror it).
 FIELD_REGISTRY: tuple[FieldSpec, ...] = (
@@ -181,6 +184,26 @@ FIELD_REGISTRY: tuple[FieldSpec, ...] = (
         description=(
             "Envelope modulation depth (peak-to-trough), averaged over "
             "all directions rather than maximised."
+        ),
+    ),
+    FieldSpec(
+        name=FIELD_TI_MIX,
+        label="TI_{mix}",
+        kind=FIELD_KIND_FUNCTIONAL,
+        units="V/m",
+        description=(
+            "Square-law (mixing) amplitude, 2*sqrt(|(E1.n)(E2.n)|), maximised over "
+            "direction; two-channel TI only (Luff et al. 2024)."
+        ),
+    ),
+    FieldSpec(
+        name=FIELD_TI_MIX_NORMAL,
+        label="TI_{mix,normal}",
+        kind=FIELD_KIND_FUNCTIONAL,
+        units="V/m",
+        description=(
+            "Square-law (mixing) amplitude along the cortical surface normal; "
+            "two-channel TI only."
         ),
     ),
     FieldSpec(
@@ -258,6 +281,17 @@ OUTPUT_FIELD_DEFINITIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "Direction-averaged form of Grossman et al. 2017.",
     ),
     (
+        FIELD_TI_MIX,
+        "V/m",
+        "Amplitude of the difference-frequency component a square-law (mixing) "
+        "response to the two carriers would carry: the geometric mean of the two "
+        "carrier projections, doubled, maximised over direction. Equals TI_max "
+        "where |E1.n| = |E2.n|. Two-channel TI only.",
+        "2*sqrt(|(E1.n)(E2.n)|) at the optimal n = sqrt(2*(|E1||E2| + |E1.E2|)), "
+        "closed form (largest-magnitude eigenvalue of (E1 E2^T + E2 E1^T)/2).",
+        "Luff et al. 2024, Cell Reports 43:114274.",
+    ),
+    (
         FIELD_HF_PEAK,
         "V/m",
         "Largest instantaneous magnitude the summed carrier fields can reach "
@@ -302,15 +336,19 @@ def get_field_spec(name: str) -> FieldSpec:
     raise KeyError(f"Unknown field name: {name!r}")
 
 
-#: The five volume-mesh output fields a simulation may selectively compute
+#: Node fields of the central surface only, never volume fields or NIfTIs: ``TI_normal``, and
+#: ``TI_mix_normal``, which the surface carries whenever its volume mesh carries ``TI_mix``.
+SURFACE_FIELDS: tuple[str, ...] = (FIELD_TI_NORMAL, FIELD_TI_MIX_NORMAL)
+
+
+#: The six volume-mesh output fields a simulation may selectively compute
 #: and write (``SimulationConfig.output_fields``). Excludes ``FIELD_MTI_MAX``
 #: (the mTI on-disk spelling of ``FIELD_TI_MAX``, not a distinct user choice)
-#: and ``FIELD_TI_NORMAL`` (a node field on a separate surface mesh, not a
-#: volume field produced by the same post-processing step).
+#: and the surface fields :data:`SURFACE_FIELDS`.
 SELECTABLE_OUTPUT_FIELDS: tuple[str, ...] = tuple(
     spec.name
     for spec in FIELD_REGISTRY
-    if spec.name not in (FIELD_MTI_MAX, FIELD_TI_NORMAL)
+    if spec.name != FIELD_MTI_MAX and spec.name not in SURFACE_FIELDS
 )
 
 
@@ -324,23 +362,25 @@ CARRIER_OUTPUT_FIELDS: tuple[str, ...] = (
 
 
 #: What a simulation writes when ``SimulationConfig.output_fields`` is not given: the
-#: envelope and the two carrier fields an analysis's carrier metrics read. ``TI_avg`` and
-#: ``hf_power_density`` are opt-in. A carrier-only run has no envelope, so its default is the
+#: envelope and the two carrier fields an analysis's carrier metrics read. ``TI_avg``,
+#: ``TI_mix`` and ``hf_power_density`` are opt-in. A carrier-only run has no envelope, so its default is the
 #: carrier fields among these (``SimulationConfig.__post_init__``).
 DEFAULT_OUTPUT_FIELDS: tuple[str, ...] = (FIELD_TI_MAX, FIELD_HF_PEAK, FIELD_HF_RMS)
 
 
 #: Why a volume field is not on the fsaverage surface (for the errors that refuse it).
 FSAVG_NOT_PROJECTED = (
-    "TI_avg and hf_power_density are volume fields only and are never projected to "
+    "TI_avg, TI_mix, TI_mix_normal and hf_power_density are never projected to "
     "fsaverage (the projection maps the channel fields, TI_max and TI_normal, not the "
-    "conductivity or the direction average); analyse them in mesh or voxel space."
+    "conductivity, the direction average or the mixing fields); analyse them in mesh or "
+    "voxel space."
 )
 
 
 #: Field names valid on the fsaverage surface: every registered field except
 #: ``FIELD_MTI_MAX`` ("mTI_max"), ``FIELD_TI_AVG`` ("TI_avg") and
-#: ``FIELD_HF_POWER_DENSITY`` ("hf_power_density"). The
+#: ``FIELD_HF_POWER_DENSITY`` ("hf_power_density"), and the mixing fields ``TI_mix`` /
+#: ``TI_mix_normal`` (not handled by :mod:`tit.source.fsaverage`). The
 #: central-surface pipeline always emits ``TI_max`` regardless of whether the
 #: simulation was TI (2 channels) or mTI (4+), so there is no separate mTI fsaverage
 #: field; ``TI_avg`` has no central-surface overlay to project (it is only
@@ -356,7 +396,14 @@ FSAVG_NOT_PROJECTED = (
 FSAVG_FIELD_NAMES: tuple[str, ...] = tuple(
     spec.name
     for spec in FIELD_REGISTRY
-    if spec.name not in (FIELD_MTI_MAX, FIELD_TI_AVG, FIELD_HF_POWER_DENSITY)
+    if spec.name
+    not in (
+        FIELD_MTI_MAX,
+        FIELD_TI_AVG,
+        FIELD_TI_MIX,
+        FIELD_TI_MIX_NORMAL,
+        FIELD_HF_POWER_DENSITY,
+    )
 )
 
 

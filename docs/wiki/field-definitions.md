@@ -13,6 +13,8 @@ Each field has a saved name, used in files, configs and scripts, and a display l
 | `TI_max` (`mTI_max` for mTI) | $$TI_{max}$$ ($$mTI_{max}$$) | V/m | envelope modulation depth, maximised over direction |
 | `TI_normal` | $$TI_{normal}$$ | V/m | the envelope along the cortical surface normal |
 | `TI_avg` | $$TI_{avg}$$ | V/m | the envelope averaged over direction |
+| `TI_mix` | $$TI_{mix}$$ | V/m | square-law (mixing) amplitude, maximised over direction; two channels only |
+| `TI_mix_normal` | $$TI_{mix,normal}$$ | V/m | square-law (mixing) amplitude along the cortical surface normal; two channels only |
 | `hf_peak` | $$HF_{peak}$$ | V/m | peak (zero-to-peak) carrier field |
 | `hf_rms` | $$HF_{rms}$$ | V/m | RMS carrier field over time |
 | `hf_power_density` | $$p_{HF}$$ | W/m³ | absorbed (Joule) power density of the carriers |
@@ -99,7 +101,30 @@ $$
 
 The `TI_avg` closed form follows because $$E_{\mathrm{AM}} = 2\lvert a \rvert + 2\lvert b \rvert - \lvert a + b \rvert - \lvert a - b \rvert$$ and the mean of $$\lvert \mathbf{v} \cdot \hat{\mathbf{n}} \rvert$$ over the sphere is $$\lVert \mathbf{v} \rVert / 2$$.
 
-`tit.calc` has five functions: `envelope`, `envelope_max` and `envelope_mean` for the envelope, and `hf_peak` and `hf_power` for the carriers ([Carrier fields](#safety-metrics)). The envelope functions take `fields = [E_1, E_2, ..., E_2K]`, one `(N, 3)` array per channel, with each two consecutive channels forming a beating pair. `envelope_max(fields, return_direction=True)` also returns the unit direction of the maximum; `TI_max` times that direction is the TI vector the [Blender export]({{ site.baseurl }}/wiki/blender/) draws. Every simulation, ex-search and mex-search computes its envelope fields with these functions.
+`tit.calc` has seven functions: `envelope`, `envelope_max` and `envelope_mean` for the envelope, `mix` and `mix_max` for the [mixing fields](#mixing-ti), and `hf_peak` and `hf_power` for the carriers ([Carrier fields](#safety-metrics)). The envelope functions take `fields = [E_1, E_2, ..., E_2K]`, one `(N, 3)` array per channel, with each two consecutive channels forming a beating pair. `envelope_max(fields, return_direction=True)` also returns the unit direction of the maximum; `TI_max` times that direction is the TI vector the [Blender export]({{ site.baseurl }}/wiki/blender/) draws. Every simulation, ex-search and mex-search computes its envelope fields with these functions.
+
+</details>
+
+### Square-law mixing: `TI_mix`, `TI_mix_normal` {#mixing-ti}
+
+`TI_max` and `TI_normal` describe a response that follows the envelope of the summed field. `TI_mix` and `TI_mix_normal` describe a different assumed response: one that squares the field along $$\hat{\mathbf{n}}$$ (a square-law or mixing response, the "mixing neuron" of Luff et al. 2024). Squaring $$x(t) = a \cos \omega_1 t + b \cos \omega_2 t$$ gives a component at the difference frequency $$\Delta f$$ of amplitude $$a b$$. The saved field is its geometric-mean form, which keeps V/m:
+
+$$
+\mathrm{TI\_mix\_normal} = 2 \sqrt{\lvert a \, b \rvert},
+\qquad
+\mathrm{TI\_mix} = \max_{\hat{\mathbf{n}}} 2 \sqrt{\lvert a \, b \rvert} = \sqrt{2 \bigl( \lVert \mathbf{E}_1 \rVert \lVert \mathbf{E}_2 \rVert + \lvert \mathbf{E}_1 \cdot \mathbf{E}_2 \rvert \bigr)}
+$$
+
+with $$a = \mathbf{E}_1 \cdot \hat{\mathbf{n}}$$ and $$b = \mathbf{E}_2 \cdot \hat{\mathbf{n}}$$ as above; for `TI_mix_normal`, $$\hat{\mathbf{n}}$$ is the central-surface normal `TI_normal` uses. Where $$\lvert a \rvert = \lvert b \rvert$$ the geometric mean equals the minimum, so `TI_mix_normal` equals `TI_normal` there, and `TI_mix` equals `TI_max` for parallel fields of equal magnitude. Elsewhere the geometric mean is larger than the minimum, so `TI_mix` is never below `TI_max`; for two equal orthogonal fields of magnitude $$E$$, `TI_mix` is $$\sqrt{2}\,E$$ and `TI_max` is $$\sqrt{2}\,E$$ too, while for $$\lVert \mathbf{E}_2 \rVert = 0.25 \lVert \mathbf{E}_1 \rVert$$ along one axis `TI_mix` is twice `TI_max`.
+
+Both are defined for two channels (one beating pair) only and are not computed for mTI. `TI_mix` is an optional output (tick it under **Output fields**); a simulation that saves it also writes `TI_mix_normal` on its central surface. Neither is projected to fsaverage.
+
+<details markdown="1">
+<summary>Details: the closed form, the <code>tit.calc</code> functions</summary>
+
+$$a b = \hat{\mathbf{n}}^\top \mathbf{M} \hat{\mathbf{n}}$$ with the symmetric $$\mathbf{M} = \tfrac{1}{2}(\mathbf{E}_1 \mathbf{E}_2^\top + \mathbf{E}_2 \mathbf{E}_1^\top)$$, whose nonzero eigenvalues are $$\tfrac{1}{2}(\mathbf{E}_1 \cdot \mathbf{E}_2 \pm \lVert \mathbf{E}_1 \rVert \lVert \mathbf{E}_2 \rVert)$$. The largest $$\lvert a b \rvert$$ over unit $$\hat{\mathbf{n}}$$ is the larger magnitude of the two, $$\tfrac{1}{2}(\lVert \mathbf{E}_1 \rVert \lVert \mathbf{E}_2 \rVert + \lvert \mathbf{E}_1 \cdot \mathbf{E}_2 \rvert)$$, which gives the closed form above. `tit.calc.mix(fields, normals)` computes `TI_mix_normal` and `tit.calc.mix_max(fields)` computes `TI_mix`, both exactly; each takes exactly two channel fields and raises `ValueError` for more.
+
+**Reference:** Luff, C. et al. (2024). The neuron mixer and its impact on human brain dynamics. _Cell Reports_ 43:114274. doi:10.1016/j.celrep.2024.114274.
 
 </details>
 
@@ -165,6 +190,7 @@ Every quantity is exact except `TI_max` for $$K \ge 2$$ (a numerical maximisatio
 | `TI_normal` | `envelope` | exact (the expression above) | exact |
 | `TI_max` / `mTI_max` | `envelope_max` | exact closed form | the maximiser is an eigenvector of $$\cos\theta\,\mathbf{C}_+ - \sin\theta\,\mathbf{C}_-$$ with $$\mathbf{C}_+ = \tfrac{1}{2}\mathbf{S}^\top\mathbf{S}$$ and $$\mathbf{C}_- = \tfrac{1}{2}\mathbf{D}^\top\mathbf{D}$$: a root-find along its three eigen-branches, then a local Newton polish. On $$10^4$$ random elements per $$K = 2, 3, 4$$ and $$4 \times 10^5$$ real grey-matter elements, none came out more than $$10^{-6}$$ (relative) below a dense reference search |
 | tangential maximum | `envelope_max(..., perpendicular_to=)` | exact (closed form on the in-plane fields) | exact (roots of a degree-6 polynomial) |
+| `TI_mix`, `TI_mix_normal` | `mix_max`, `mix` | exact closed form | not defined |
 | `TI_avg` | `envelope_mean` | exact closed form | 4096-direction sphere quadrature (2048 on a hemisphere, since $$E_{\mathrm{AM}}(\hat{\mathbf{n}}) = E_{\mathrm{AM}}(-\hat{\mathbf{n}})$$), about $$7 \times 10^{-4}$$ relative error at worst |
 | `hf_peak` | `hf_peak` | exact, $$\max(\lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert, \lVert \mathbf{E}_1 - \mathbf{E}_2 \rVert)$$ | exact for any number of channels (every sign pattern up to eight channels, zonotope vertices above) |
 | `hf_rms`, `hf_power_density` | `hf_power` | exact | exact |
@@ -206,7 +232,7 @@ Each channel's field oscillates between $$+\mathbf{E}_j$$ and $$-\mathbf{E}_j$$,
 
 For isotropic (`scalar`) conductivity $$p_{HF}$$ is $$\sigma \cdot \mathrm{hf\_power}$$, with each tissue's value including any overrides; for the anisotropic models (`vn`, `dir`, `mc`) each element's full DTI conductivity tensor is used. It is not SAR: SAR is this divided by the tissue density, $$\mathrm{SAR} = p_{HF} / \rho$$ (IEEE C95.1-2019, p. 35; Cassarà Part II, Eq. 1), and the toolbox does not apply $$\rho$$. It is written on the volume mesh and its NIfTIs only, not projected to fsaverage: that projection interpolates the fields onto the cortical surface, not the conductivity.
 
-A simulation saves `TI_max`, `hf_peak` and `hf_rms` by default; `TI_avg` and `hf_power_density` only when they are ticked (see [Output Fields on the Simulator page]({{ site.baseurl }}/wiki/simulator/#output-fields)). An analysis of a field the simulation did not save computes it first from the simulation's channel meshes and saves it ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)), except `hf_power_density`, which needs the conductivity of the original solve and must be ticked before the run. The Analyzer treats each like any other field, in its own units.
+A simulation saves `TI_max`, `hf_peak` and `hf_rms` by default; `TI_avg`, `TI_mix` and `hf_power_density` only when they are ticked (see [Output Fields on the Simulator page]({{ site.baseurl }}/wiki/simulator/#output-fields)). An analysis of a field the simulation did not save computes it first from the simulation's channel meshes and saves it ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)), except `hf_power_density`, which needs the conductivity of the original solve and must be ticked before the run. The Analyzer treats each like any other field, in its own units.
 
 </details>
 
@@ -222,7 +248,7 @@ $$
 \mathrm{hf\_power\_density} = \tfrac{1}{2} (\mathbf{E}_1 + \mathbf{E}_2)^{\top} \boldsymbol{\sigma} \, (\mathbf{E}_1 + \mathbf{E}_2)
 $$
 
-`TI_max`, `TI_avg` and `TI_normal` are undefined without a beat and are **not computed**; a carrier-only run writes only `hf_peak`, `hf_rms` and/or `hf_power_density`. To set one up, in the app or from Python, see [Carrier-only control on the Simulator page]({{ site.baseurl }}/wiki/simulator/#carrier-only-control).
+`TI_max`, `TI_avg`, `TI_normal`, `TI_mix` and `TI_mix_normal` are undefined without a beat and are **not computed**; a carrier-only run writes only `hf_peak`, `hf_rms` and/or `hf_power_density`. To set one up, in the app or from Python, see [Carrier-only control on the Simulator page]({{ site.baseurl }}/wiki/simulator/#carrier-only-control).
 
 <details markdown="1">
 <summary>Details: how the carrier fields compare with a TI run</summary>

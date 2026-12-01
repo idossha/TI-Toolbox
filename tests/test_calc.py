@@ -995,11 +995,13 @@ def test_direction_and_normal_shape_errors():
         envelope_max(fields, perpendicular_to=np.zeros((4, 2)))
 
 
-def test_public_surface_is_exactly_five_functions():
+def test_public_surface_is_exactly_seven_functions():
     assert calc.__all__ == [
         "envelope",
         "envelope_max",
         "envelope_mean",
+        "mix",
+        "mix_max",
         "hf_peak",
         "hf_power",
     ]

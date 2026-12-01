@@ -697,7 +697,10 @@ channel meshes in `high_Frequency/mesh/`. The surface is written in process by
 `tit.volume_fields.central_surface`: the volume fields and each channel's `E` interpolated onto the
 m2m central surfaces (lh then rh) in one stacked `interpolate_to_surface` per hemisphere inside
 the grey-matter tetrahedra -- what `msh2cortex` does -- with `TI_normal`, the envelope of the
-channel fields along the node normals, beside them (none for a carrier-only run). SimNIBS's
+channel fields along the node normals, beside them (none for a carrier-only run), and
+`TI_mix_normal` (`tit.calc.mix` along the same normals) when the volume mesh carries the opt-in,
+two-channel-only `TI_mix`. `SimulationConfig` refuses `TI_mix` for an mTI montage and the on-demand
+path refuses it for an mTI run, rather than computing an undefined quantity. SimNIBS's
 surface overlays, `msh2cortex`, FreeSurfer `lh|rh.*` files, a separate
 `_normal.msh`, `grey_`/`white_` meshes, mTI per-pair `TI_AB`… meshes and Gmsh `.opt` views of our
 meshes are not written. `map_to_vol` (the Simulator's **Write NIfTI volumes**) adds one 3-D NIfTI
@@ -727,9 +730,10 @@ most analyses never read) and on-demand results that are not persisted (every la
 redo them).
 
 **A field has a saved name and a display label, both from `tit.constants.FIELD_REGISTRY`.** The
-saved name (`TI_max`, `mTI_max`, `TI_normal`, `TI_avg`, `hf_peak`, `hf_rms`, `hf_power_density`)
-is what files, configs, IDs and scripts use; the label (`TI_{max}`, `mTI_{max}`, `TI_{normal}`,
-`TI_{avg}`, `HF_{peak}`, `HF_{rms}`, `p_{HF}`) is what a person reads, with `X_{sub}` drawn as a
+saved name (`TI_max`, `mTI_max`, `TI_normal`, `TI_avg`, `TI_mix`, `TI_mix_normal`, `hf_peak`,
+`hf_rms`, `hf_power_density`) is what files, configs, IDs and scripts use; the label (`TI_{max}`,
+`mTI_{max}`, `TI_{normal}`, `TI_{avg}`, `TI_{mix}`, `TI_{mix,normal}`, `HF_{peak}`, `HF_{rms}`,
+`p_{HF}`) is what a person reads, with `X_{sub}` drawn as a
 subscript. The desktop mirrors the registry in `desktop/src/renderer/pages/analyzer/fields.ts`
 (`tests/test_field_registry.py` holds name, label and units equal) and renders labels with one
 helper, `fieldLabel()` + `<Subscripted>`; a place that holds no markup (a `title`) shows the

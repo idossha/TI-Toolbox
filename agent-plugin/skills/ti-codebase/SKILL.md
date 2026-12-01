@@ -36,8 +36,9 @@ tit/__init__.py       setup_logging, add_file_handler, add_stream_handler,
   +-- tit.logger      no internal deps
 
 science core
-  tit.calc            five functions: envelope / envelope_max / envelope_mean
-                      (TI_normal, TI_max/mTI_max + tangential, TI_avg) and the
+  tit.calc            seven functions: envelope / envelope_max / envelope_mean
+                      (TI_normal, TI_max/mTI_max + tangential, TI_avg), mix /
+                      mix_max (TI_mix_normal, TI_mix; two channels only) and the
                       carrier metrics hf_peak / hf_power (positional wiring)
 
 tit.sim

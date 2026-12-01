@@ -277,6 +277,7 @@ All paths are managed by `PathManager`, which enforces a BIDS-compliant director
 - **mTI_max**: Maximum of the joint envelope of all channels (mTI simulations, 4 or more channels; `tit.calc.envelope_max`)
 - **hf_peak**, **hf_rms**: saved by default with `TI_max`/`mTI_max` (peak carrier field, and `hf_rms` = √`tit.calc.hf_power`, the RMS carrier field in V/m)
 - **TI_avg**, **hf_power_density**: optional outputs (direction-averaged envelope, and the absorbed (Joule) power density in W/m³)
+- **TI_mix**: optional, two-channel TI only (square-law mixing amplitude in V/m; adds `TI_mix_normal` on the central surface)
 
 ### Coordinate Spaces
 - **Subject space**: Native coordinates aligned to the individual's head mesh

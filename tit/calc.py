@@ -18,6 +18,8 @@ and :func:`hf_power` take it as one more channel field in the list.
 * :func:`envelope_max` -- its maximum over all directions (``TI_max``,
   ``mTI_max``) or within a plane (tangential maximum)
 * :func:`envelope_mean` -- its mean over all directions (``TI_avg``)
+* :func:`mix` / :func:`mix_max` -- square-law mixing amplitude along a direction
+  (``TI_mix_normal``) and its maximum over directions (``TI_mix``); two channels only
 * :func:`hf_peak` -- peak instantaneous carrier field
 * :func:`hf_power` -- time-averaged mean-square carrier field, ``E_rms^2``
 
@@ -30,6 +32,7 @@ References:
     Botzanowski et al. 2025, Bioelectron Med 11:7, doi:10.1186/s42234-025-00169-6,
     pp. 4-5 (K >= 2 envelope, extending Grossman's: square, low-pass, square root).
     Hirata et al. 2024, Comput Biol Med 178:108697, Eq. 2 (K = 1 maximum).
+    Luff et al. 2024, Cell Reports 43:114274 (mixing neuron; :func:`mix`).
     Cassarà et al. 2025, Bioelectromagnetics, Part I 46(2):e22542 and Part II
     46(1):e22536 (carrier metrics); IEEE C95.1-2019 p. 35 (SAR).
 
@@ -50,7 +53,15 @@ from numpy.typing import ArrayLike, NDArray
 from tit._calc_kernel import max_sphere as _sphere_kernel
 from tit.constants import is_valid_pair_count
 
-__all__ = ["envelope", "envelope_max", "envelope_mean", "hf_peak", "hf_power"]
+__all__ = [
+    "envelope",
+    "envelope_max",
+    "envelope_mean",
+    "mix",
+    "mix_max",
+    "hf_peak",
+    "hf_power",
+]
 
 # Elements per chunk: bounds peak memory independently of the mesh size.
 _CHUNK = 16384
@@ -490,6 +501,79 @@ def envelope_mean(fields: Sequence[ArrayLike]) -> NDArray[np.float64]:
         u, v, w = (pack(C) @ monomials for C in _forms(E[:, sl]))
         out[sl] = _env_uvw(u, v, w).mean(axis=1)
     return out
+
+
+# ---------------------------------------------------------------------------
+# mix / mix_max (square-law mixing, two channels only)
+# ---------------------------------------------------------------------------
+
+
+def _stack_two(fields: Sequence[ArrayLike]) -> np.ndarray:
+    """:func:`_stack` for exactly one beating pair: the mixing product is defined for K = 1 only."""
+    E = _stack(fields, paired=True)
+    if E.shape[0] != 2:
+        raise ValueError(
+            "the mixing field (TI_mix) is defined for two channels (one beating pair) "
+            f"only, not for mTI; got {E.shape[0]} fields"
+        )
+    return E
+
+
+def mix(fields: Sequence[ArrayLike], direction: ArrayLike) -> NDArray[np.float64]:
+    """Square-law mixing amplitude along a direction (``TI_mix_normal``).
+
+    ``2 sqrt(|(E1 . n)(E2 . n)|)``: the geometric mean of the two carrier
+    projections, doubled.  A response that squares ``x = a cos w1 t + b cos w2 t``
+    (``a = E1 . n``, ``b = E2 . n``) has a difference-frequency component of
+    amplitude ``a b``; the square root keeps V/m, and the factor 2 makes it equal
+    :func:`envelope` (``2 min(|a|, |b|)``) when ``|a| = |b|``.
+
+    Method: closed form, exact.  Literature: the mixing-neuron model of Luff
+    et al. 2024, Cell Reports 43:114274.
+
+    Defined edge cases: a zero ``direction`` row and a null field give 0.
+
+    Args:
+        fields: ``[E1, E2]``, one (N, 3) array per channel, in V/m.
+        direction: (3,) or (N, 3); normalised internally, a zero row gives 0.
+
+    Returns:
+        (N,) mixing amplitude in V/m.
+
+    Raises:
+        ValueError: not exactly two fields (mTI has no mixing field), shapes not
+            all one (N, 3), NaN or inf, or ``direction`` not (3,) or (N, 3).
+    """
+    E = _stack_two(fields)
+    n = _unit_rows(direction, E.shape[1], "direction")
+    a, b = np.einsum("fnx,nx->fn", E, n)
+    return 2.0 * np.sqrt(np.abs(a * b))
+
+
+def mix_max(fields: Sequence[ArrayLike]) -> NDArray[np.float64]:
+    """Maximum over all directions of :func:`mix` (``TI_mix``).
+
+    ``max_n 2 sqrt(|(E1 . n)(E2 . n)|) = sqrt(2 (|E1| |E2| + |E1 . E2|))``:
+    ``max_n |(E1 . n)(E2 . n)|`` is the largest-magnitude eigenvalue of the
+    symmetric ``(E1 E2^T + E2 E1^T) / 2``, whose nonzero eigenvalues are
+    ``(E1 . E2 +- |E1| |E2|) / 2``.  Equal to :func:`envelope_max` for parallel
+    fields of equal magnitude; never below it.
+
+    Method: closed form, exact.  Literature: Luff et al. 2024, Cell Reports
+    43:114274 (mixing neuron).
+
+    Args:
+        fields: ``[E1, E2]``, one (N, 3) array per channel, in V/m.
+
+    Returns:
+        (N,) maximum mixing amplitude in V/m; 0 where either field is zero.
+
+    Raises:
+        ValueError: as :func:`mix`.
+    """
+    E1, E2 = _stack_two(fields)
+    product = np.linalg.norm(E1, axis=1) * np.linalg.norm(E2, axis=1)
+    return np.sqrt(2.0 * (product + np.abs(np.einsum("nx,nx->n", E1, E2))))
 
 
 # ---------------------------------------------------------------------------

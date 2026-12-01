@@ -58,12 +58,13 @@ from tit.opt import (FlexConfig, run_flex_search,
 from tit.analyzer import Analyzer, run_group_analysis, select_field_file
 from tit.stats import run_group_comparison, GroupComparisonConfig, run_correlation
 from tit.pre import run_pipeline
-from tit.calc import envelope, envelope_max, envelope_mean, hf_peak, hf_power
+from tit.calc import envelope, envelope_max, envelope_mean, mix, mix_max, hf_peak, hf_power
 ```
 
-## The envelope API — exactly five functions
+## The envelope API — exactly seven functions
 
-`tit.calc` has **five** public functions. The three envelope functions take a
+`tit.calc` has **seven** public functions. `mix` and `mix_max` take exactly two
+fields `[E1, E2]` (two-channel TI; mTI has no mixing field). The three envelope functions take a
 **list** of `2K` arrays of shape `(N, 3)`, **paired positionally**: each two
 consecutive fields are the two channels of one beating pair (carriers `f_k` and
 `f_k + Δf`, beating at the common Δf). The two carrier
@@ -75,6 +76,8 @@ envelope_max(fields)                           # (N,) max over all directions ->
 envelope_max(fields, perpendicular_to=normals) # (N,) max within the plane -> tangential TI
 envelope_max(fields, return_direction=True)    # (amp, unit direction): amp * dir is the TI vector
 envelope_mean(fields)                          # (N,) mean over all directions -> TI_avg
+mix([E1, E2], normals)                         # (N,) 2 sqrt(|(E1.n)(E2.n)|) -> TI_mix_normal
+mix_max([E1, E2])                              # (N,) sqrt(2(|E1||E2| + |E1.E2|)) -> TI_mix
 hf_peak(fields)                                # (N,) peak carrier field max_s |sum s_c E_c|
 hf_power(fields)                               # (N,) (1/2) sum |E_c|^2 = hf_rms^2, (V/m)^2
 
@@ -122,8 +125,8 @@ cfg = SimulationConfig(
     electrode_shape="ellipse", electrode_dimensions=[8.0, 8.0],
     gel_thickness=1.0, rubber_thickness=2.0,
     map_to_fsavg=True,
-    # output_fields=None (default) -> ["TI_max", "hf_peak", "hf_rms"]; add "TI_avg",
-    # "hf_power_density" by listing them. map_to_vol=True writes one NIfTI per field
+    # output_fields=None (default) -> ["TI_max", "hf_peak", "hf_rms"]; add "TI_avg", "TI_mix"
+    # (2-channel TI only), "hf_power_density" by listing them. map_to_vol=True writes one NIfTI per field
     # (map_to_mni=True, which needs it, adds MNI copies); both default False.
 )
 run_simulation(cfg)

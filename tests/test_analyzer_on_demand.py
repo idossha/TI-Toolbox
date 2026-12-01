@@ -52,6 +52,13 @@ CARRIERS = ["hf_peak", "hf_rms"]
         ("mesh", "TI_avg", ["TI_avg", *CARRIERS]),
         ("mesh", "TI_normal", CARRIERS),
         ("voxel", "TI_normal", []),  # select_field_file refuses: mesh only
+        ("mesh", "TI_mix", ["TI_mix", *CARRIERS]),
+        (
+            "mesh",
+            "TI_mix_normal",
+            ["TI_mix", *CARRIERS],
+        ),  # the surface carries it with TI_mix
+        ("voxel", "TI_mix_normal", []),  # mesh only, like TI_normal
         ("voxel", "hf_peak", ["hf_peak"]),
         ("mesh", "hf_power_density", ["hf_power_density"]),
         ("mesh", "magnE", []),  # not an analyzer field

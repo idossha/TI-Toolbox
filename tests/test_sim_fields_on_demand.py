@@ -359,6 +359,39 @@ def test_a_carrier_only_run_has_no_envelope_and_adds_its_carriers_coherently(
     )
 
 
+def test_ti_mix_is_computed_on_demand_for_two_channels_only(producer) -> None:
+    """TI_mix (2026-12-01): produced from the two channel meshes like any volume field (hand
+    value ``sqrt(2(|E1||E2| + |E1.E2|))``); TI_mix_normal is a surface field, not a volume field.
+    """
+    sim_dir = make_simulation(producer.pm)
+    fields.ensure_mesh_fields(SID, SIM, ["TI_mix"])
+    e1, e2 = E1[BRAIN], E2[BRAIN]
+    by_hand = np.sqrt(
+        2
+        * (
+            np.linalg.norm(e1, axis=1) * np.linalg.norm(e2, axis=1)
+            + np.abs((e1 * e2).sum(axis=1))
+        )
+    )
+    np.testing.assert_allclose(
+        msh_element_field(sim_dir / "TI" / "mesh" / f"{SIM}_TI.msh", "TI_mix"), by_hand
+    )
+    with pytest.raises(ValueError, match="not a volume field"):
+        fields.ensure_mesh_fields(SID, SIM, ["TI_mix_normal"])
+
+
+def test_ti_mix_is_refused_for_an_mti_run(init_pm) -> None:
+    make_simulation(init_pm, mode="mTI", channels=4, saved=("mTI_max",))
+    with pytest.raises(FieldUnavailableError, match="two-channel TI only"):
+        fields.check_producible(SID, SIM, ["TI_mix"])
+
+
+def test_ti_mix_is_refused_for_a_carrier_only_run(init_pm) -> None:
+    make_simulation(init_pm, carrier_only=True, saved=("hf_peak",))
+    with pytest.raises(FieldUnavailableError, match="carrier-only control"):
+        fields.check_producible(SID, SIM, ["TI_mix"])
+
+
 def test_hf_power_density_cannot_be_computed_afterwards(producer) -> None:
     make_simulation(producer.pm)
     with pytest.raises(

@@ -124,9 +124,10 @@ these are the facts that changed:
   `docs/wiki/`, whose pages were restructured — the `mti` page is gone (mTI is now
   a section of `simulator`) and `overview`, `jobs`, `notebooks` and `results` are
   new.
-- **The science API.** `tit.calc` exposes exactly five functions —
+- **The science API.** `tit.calc` exposes exactly seven functions —
   `envelope(fields, direction)`, `envelope_max(fields, *, perpendicular_to=None,
-  return_direction=False)`, `envelope_mean(fields)`, `hf_peak(fields, *, coherent=False)`
+  return_direction=False)`, `envelope_mean(fields)`, `mix(fields, direction)` and
+  `mix_max(fields)` (two channels only), `hf_peak(fields, *, coherent=False)`
   and `hf_power(fields, *, coherent=False)` — each taking a *list* of fields
   paired positionally. `get_nTI_vectors`, `get_mTI_vectors`/`get_mTI_dir`,
   `get_magnitude_am` and the `channels=` carrier-regrouping parameter are gone;

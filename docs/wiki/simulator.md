@@ -133,7 +133,7 @@ The carrier fields `hf_peak`/`hf_rms`/`hf_power_density` include every channel f
 
 ## Output Fields
 
-The **Output fields** in a job's settings choose which volume-mesh fields are computed and written into the simulation's field mesh, for TI and mTI alike: `TI_max`, `hf_peak` and `hf_rms` (ticked by default), `TI_avg` and `hf_power_density`. At least one must be ticked ("Select at least one output field."). From Python the same choice is `SimulationConfig.output_fields`; left out (`None`), it is `["TI_max", "hf_peak", "hf_rms"]`, or `["hf_peak", "hf_rms"]` for a [carrier-only control](#carrier-only-control). `hf_peak` and `hf_rms` are what an analysis's carrier metrics read.
+The **Output fields** in a job's settings choose which volume-mesh fields are computed and written into the simulation's field mesh, for TI and mTI alike: `TI_max`, `hf_peak` and `hf_rms` (ticked by default), `TI_avg`, `TI_mix` and `hf_power_density`. `TI_mix` is defined for two-channel TI only: it cannot be ticked for an mTI job, and a script that asks for it with an mTI montage is refused. A simulation that saves `TI_mix` also writes `TI_mix_normal` on its central surface ([Square-law mixing]({{ site.baseurl }}/wiki/field-definitions/#mixing-ti)). At least one must be ticked ("Select at least one output field."). From Python the same choice is `SimulationConfig.output_fields`; left out (`None`), it is `["TI_max", "hf_peak", "hf_rms"]`, or `["hf_peak", "hf_rms"]` for a [carrier-only control](#carrier-only-control). `hf_peak` and `hf_rms` are what an analysis's carrier metrics read.
 
 ### Fields computed on demand
 
@@ -143,7 +143,7 @@ A field left unticked is not lost: when an analysis needs it (the **Field** you 
 hf_peak and hf_rms were not saved for L_Insula; computing them from the channel fields and saving them to L_Insula_TI.msh.
 ```
 
-The next step finds it saved. A simulation that wrote NIfTIs (**Write NIfTI volumes**) gets the new field's NIfTIs too, in the spaces it wrote, so its NIfTIs stay one per mesh field; one that did not gets only the NIfTIs a voxel step reads. Everything is written to a hidden staging folder and moved into place, the field mesh last, so a job stopped midway leaves nothing half-written. Two exceptions, which refuse the job before it runs and say why: `hf_power_density` needs the conductivity of the original solve, which is not kept, so tick it before the run; and a carrier-only control has no `TI_max` or `TI_avg`. A simulation whose `high_Frequency/mesh/` channel meshes were deleted can no longer produce anything it did not save; NIfTIs it did save are still analysed.
+The next step finds it saved. A simulation that wrote NIfTIs (**Write NIfTI volumes**) gets the new field's NIfTIs too, in the spaces it wrote, so its NIfTIs stay one per mesh field; one that did not gets only the NIfTIs a voxel step reads. Everything is written to a hidden staging folder and moved into place, the field mesh last, so a job stopped midway leaves nothing half-written. Two exceptions, which refuse the job before it runs and say why: `hf_power_density` needs the conductivity of the original solve, which is not kept, so tick it before the run; a carrier-only control has no `TI_max`, `TI_avg` or `TI_mix`; and an mTI simulation has no `TI_mix`. A simulation whose `high_Frequency/mesh/` channel meshes were deleted can no longer produce anything it did not save; NIfTIs it did save are still analysed.
 
 ## Carrier-only control (ΔF = 0) {#carrier-only-control}
 
@@ -216,8 +216,8 @@ derivatives/SimNIBS/sub-{ID}/Simulations/{montage}/
 │   ├── analysis/fields_summary.txt
 │   └── niftis/                           # only with Write NIfTI volumes
 ├── TI/                                   # standard TI (2 channels)
-│   ├── mesh/{montage}_TI.msh             # TI_max / TI_avg / hf_peak / hf_rms / hf_power_density (selected)
-│   ├── mesh/surfaces/{montage}_TI_central.msh   # cortical surface: every field above + TI_normal
+│   ├── mesh/{montage}_TI.msh             # TI_max / TI_avg / TI_mix / hf_peak / hf_rms / hf_power_density (selected)
+│   ├── mesh/surfaces/{montage}_TI_central.msh   # cortical surface: every field above + TI_normal (+ TI_mix_normal with TI_mix)
 │   ├── niftis/                           # only with Write NIfTI volumes, or written on demand
 │   └── montage_imgs/{montage}_highlighted_visualization.png
 ├── mTI/                                  # multipolar TI (4+ channels), instead of TI/
