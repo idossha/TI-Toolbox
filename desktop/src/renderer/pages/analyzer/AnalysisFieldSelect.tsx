@@ -1,14 +1,16 @@
 import { Select } from "../../ui/Select";
 import { AUTO_FIELD, type Space } from "./buildConfig";
-import { FIELD_REGISTRY, HF_POWER_DENSITY, fieldLabel, fieldSpecForName } from "./fields";
+import { FIELD_REGISTRY, HF_POWER_DENSITY, TWO_CHANNEL_FIELDS, fieldLabel, fieldSpec, fieldSpecForName } from "./fields";
 
 /** The envelope fields a carrier-only (ΔF = 0) simulation can never have. */
-const ENVELOPE_FIELDS = ["TI_max", "mTI_max", "TI_avg", "TI_normal"];
+const ENVELOPE_FIELDS = ["TI_max", "mTI_max", "TI_avg", "TI_normal", "TI_mix", "TI_mix_normal"];
 
 /** The suffix an option carries: why it cannot be picked. A field the analysis can compute is listed
  *  plainly; the Results pane says what was produced for the analysis. */
 export function fieldOptionNote(name: string, space: Space, saved: string[]): { note?: string; disabled: boolean } {
-  if (space === "voxel" && name === "TI_normal") return { note: "mesh only", disabled: true };
+  if (space === "voxel" && fieldSpec(name)?.meshOnly) return { note: "mesh only", disabled: true };
+  // An mTI run (it saved mTI_max) has no 2-channel mixing field, and none can be computed.
+  if (saved.includes("mTI_max") && TWO_CHANNEL_FIELDS.includes(name)) return { note: "2-channel TI only", disabled: true };
   // Nothing known about the simulation (no catalog entry yet): no claim either way.
   if (!saved.length || saved.includes(name) || (name === "TI_max" && saved.includes("mTI_max")) || name === "TI_normal") return { disabled: false };
   // Its conductivity is not kept, so it cannot be computed after the run (tit/volume_fields.py).

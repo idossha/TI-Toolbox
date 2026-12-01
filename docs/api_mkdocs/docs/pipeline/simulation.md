@@ -123,6 +123,7 @@ After simulation, TI-Toolbox produces several derived field types:
 | **mTI_max** | Maximum joint envelope of all channels — scalar field on volume elements (mTI mode) |
 | **hf_peak**, **hf_rms** | Saved by default with `TI_max`/`mTI_max` (`output_fields=None`): peak carrier field (V/m, zero-to-peak), `hf_rms` = √`tit.calc.hf_power`, the RMS carrier field over time (V/m) |
 | **TI_avg**, **hf_power_density** | Opt-in volume fields (`output_fields`): direction-averaged envelope, absorbed carrier power with the run's conductivity (W/m³) |
+| **TI_mix** | Opt-in volume field, two-channel TI only: square-law (mixing) amplitude, twice the geometric mean of the two carrier projections, maximised over direction (V/m); the central surface then also carries `TI_mix_normal` |
 
 The selected fields are written into one field mesh, `<montage>_TI.msh` (`<montage>_mTI.msh`), and
 onto its central surface with `TI_normal` (`tit.volume_fields.central_surface`). NIfTI volumes are

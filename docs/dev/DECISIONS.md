@@ -4403,3 +4403,13 @@ The maintainer: "Every free-hand placement is specific to the head model. It is 
 **Alternatives rejected.** A warning: the run still succeeds on the wrong head. Comparing coordinates across per-subject entries: two subjects' own placements could coincide, and one rule over "one config, several subjects" is enough. Converting through MNI: not requested, and a free-hand placement has no source space other than its subject.
 
 Verified by `tests/test_freehand_one_subject.py`, `tests/test_agent_plugin_plan_job.py::test_a_freehand_montage_is_refused_for_two_subjects` and `desktop/tests/unit/plan-step-form.test.ts` (Simulator free-hand cases), each red against the previous source.
+
+## 2026-12-01 — `TI_mix`: an opt-in square-law field for two-channel TI
+
+A collaborator asked for a field matching a square-law (mixing) neuron (Luff et al. 2024, _Cell Reports_ 43:114274). With carriers along `n`, squaring `a cos w1 t + b cos w2 t` gives a difference-frequency term of amplitude `a b`; `TI_max` (`2 min(|a|, |b|)` at the best `n`) is the linear-envelope counterpart.
+
+**Decision.** `tit.calc.mix(fields, direction) = 2 sqrt(|(E1.n)(E2.n)|)` and `mix_max(fields) = sqrt(2 (|E1||E2| + |E1.E2|))`, its maximum over unit `n` (the largest-magnitude eigenvalue of `(E1 E2^T + E2 E1^T)/2`). `TI_mix` is a selectable volume field, off by default (not in `DEFAULT_OUTPUT_FIELDS`); a central surface whose volume mesh carries it also carries `TI_mix_normal` along the node normals `TI_normal` uses. Both take exactly two channels: `SimulationConfig` refuses `TI_mix` with an mTI montage, `tit.volume_fields` refuses producing it for an mTI run, and the desktop disables it for mTI. Neither is projected to fsaverage. The wiki describes it neutrally (formula, units, the square-law assumption, citation).
+
+**Alternatives rejected.** Saving the raw product `|a b|`: units V²/m², not comparable with any other field; the geometric-mean form equals `TI_max` for balanced parallel fields. A K ≥ 2 generalisation: no mixing model for several beating pairs was asked for, so it is refused instead of guessed. A separate opt-in for `TI_mix_normal`: it costs one product per surface node and comes with `TI_mix`, as `TI_normal` comes with every run.
+
+Verified by `tests/numerical/test_calc_mix.py` (closed form against a brute-force direction search; balanced, orthogonal and zero cases), `tests/numerical/test_central_surface_mix_real.py` (real SimNIBS, sub-ernie L_Insula: `TI_mix_normal >= TI_normal` everywhere and equal with the second channel replaced by the first), `tests/test_sim_config.py`, `tests/test_sim_fields_on_demand.py` and `desktop/tests/unit/simulator-defaults.test.ts` (opt-in, mTI refusal).

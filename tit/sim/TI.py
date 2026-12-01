@@ -9,10 +9,11 @@ official SimNIBS TI example:
 * ``deepcopy`` pattern for the second channel
 * ``TI_max`` computed with :func:`tit.calc.envelope_max` on cropped meshes
 * one central cortical surface mesh with every volume field and ``TI_normal``
-  (:func:`tit.calc.envelope` along its node normals)
+  (:func:`tit.calc.envelope` along its node normals), plus ``TI_mix_normal``
+  (:func:`tit.calc.mix`) when ``TI_mix`` is selected
 
 Outputs: ``TI/mesh/<montage>_TI.msh`` with the selected ``TI_max``, ``TI_avg``,
-``hf_peak``, ``hf_rms`` and ``hf_power_density``, and
+``TI_mix``, ``hf_peak``, ``hf_rms`` and ``hf_power_density``, and
 ``TI/mesh/surfaces/<montage>_TI_central.msh``. Per-channel E-fields are not
 retained on them; those live on the ``high_Frequency/`` carrier meshes.
 
@@ -44,7 +45,7 @@ class TISimulation(BaseSimulation):
     1. Set up BIDS output directory structure.
     2. Visualize electrode placement.
     3. Build SimNIBS SESSION, run FEM.
-    4. Compute ``TI_max``/``TI_avg``/``hf_peak``/``hf_rms``/
+    4. Compute ``TI_max``/``TI_avg``/``TI_mix``/``hf_peak``/``hf_rms``/
        ``hf_power_density`` (volume mesh) and the central surface with them and
        ``TI_normal``.
     5. Organize outputs; with ``map_to_vol``, write one NIfTI per field (whole,

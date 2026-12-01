@@ -22,8 +22,9 @@ pre
     Preprocessing pipelines (DICOM conversion, FastSurfer, CHARM, optional
     FreeSurfer, QSIPrep/QSIRecon and DTI fit).
 calc
-    TI/mTI envelope (``envelope``, ``envelope_max``, ``envelope_mean``) and
-    carrier metrics (``hf_peak``, ``hf_power``).
+    TI/mTI envelope (``envelope``, ``envelope_max``, ``envelope_mean``), the
+    two-channel mixing fields (``mix``, ``mix_max``) and carrier metrics
+    (``hf_peak``, ``hf_power``).
 source
     EEG source-forward preparation and fsaverage field mapping.
 server

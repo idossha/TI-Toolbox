@@ -45,8 +45,8 @@ function options(available: string[], { value = AUTO_FIELD, space = "voxel" as S
 const option = (available: string[], name: string, space: Space = "voxel") => options(available, { space }).find((o) => o.value === name);
 
 describe("AnalysisFieldSelect", () => {
-  it("reads seven analyzer fields from the Python registry", () => {
-    expect(ACCEPTED).toEqual(["TI_max", "mTI_max", "TI_normal", "TI_avg", "hf_peak", "hf_rms", "hf_power_density"]);
+  it("reads nine analyzer fields from the Python registry", () => {
+    expect(ACCEPTED).toEqual(["TI_max", "mTI_max", "TI_normal", "TI_avg", "TI_mix", "TI_mix_normal", "hf_peak", "hf_rms", "hf_power_density"]);
   });
 
   it("offers every accepted field in registry order, whatever the catalog sent", () => {
@@ -82,6 +82,15 @@ describe("AnalysisFieldSelect", () => {
   it("still marks TI_normal mesh-only in voxel space", () => {
     expect(option(["TI_max", "TI_normal"], "TI_normal")).toEqual({ value: "TI_normal", label: "TI_{normal} (mesh only)", disabled: true });
     expect(option(["TI_max"], "TI_normal", "mesh")).toEqual({ value: "TI_normal", label: "TI_{normal}", disabled: false });
+  });
+
+  it("marks TI_mix_normal mesh-only and the mixing fields 2-channel only for an mTI run", () => {
+    expect(option(["TI_max"], "TI_mix_normal")).toEqual({ value: "TI_mix_normal", label: "TI_{mix,normal} (mesh only)", disabled: true });
+    expect(option(["TI_max"], "TI_mix_normal", "mesh")).toEqual({ value: "TI_mix_normal", label: "TI_{mix,normal}", disabled: false });
+    expect(option(["TI_max", "hf_peak"], "TI_mix")).toEqual({ value: "TI_mix", label: "TI_{mix}", disabled: false }); // computed on demand
+    // An mTI run (it saved mTI_max) has neither and cannot compute them (tit/volume_fields.py).
+    expect(option(["mTI_max", "hf_peak"], "TI_mix")).toEqual({ value: "TI_mix", label: "TI_{mix} (2-channel TI only)", disabled: true });
+    expect(option(["mTI_max"], "TI_mix_normal", "mesh")?.disabled).toBe(true);
   });
 
   it("offers a carrier-only simulation its carrier fields only, Auto being hf_peak", () => {
