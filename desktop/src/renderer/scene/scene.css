@@ -126,7 +126,8 @@
   background: rgba(11, 13, 16, 0.72);
   border: 1px solid rgba(230, 235, 241, 0.14);
   box-sizing: border-box;
-  min-width: 0;
+  /* The box is sized by its content and the slider below has no floor, so the box sets the width. */
+  min-width: 168px;
 }
 
 .scene-opacity-row {
