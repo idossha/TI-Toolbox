@@ -109,6 +109,7 @@ def main() -> None:
                 extract_dti=config.extract_dti,
                 skip_existing_outputs=config.skip_existing_outputs,
                 replace_existing_outputs=config.replace_existing_outputs,
+                bids_filters=config.bids_filters,
             )
             events.emit_result({"exit_code": exit_code})
     except PreprocessError as exc:

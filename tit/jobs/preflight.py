@@ -902,6 +902,7 @@ def _check_pre(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
         skip_existing_outputs=bool(config.get("skip_existing_outputs", False)),
         qsiprep_config=config.get("qsiprep_config"),
         qsi_recon_config=config.get("qsi_recon_config"),
+        bids_filters=config.get("bids_filters"),
     )
     return [
         MissingInput(

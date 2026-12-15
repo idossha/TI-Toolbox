@@ -883,7 +883,9 @@ def run_dicom_to_nifti(
                 "from it. A DICOM "
                 "needs a .dcm/.dicom extension or the DICM prefix of a DICOM file, "
                 "a NIfTI a .nii/.nii.gz extension, and dcm2niix must succeed "
-                "(see the warnings above)."
+                "(see the warnings above). Fix or remove those source files, or turn "
+                "conversion off to continue with the scans already in "
+                f"sub-{subject_id}/."
             )
         if not converted and not skipped:
             logger.warning(

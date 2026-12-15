@@ -317,11 +317,13 @@ def test_the_extra_ci_1265_installed_names_the_lines_that_failed_there() -> None
         for line in found
     ), found
     # Only those two modules are missing from that extra, plus numba, which tit.calc has
-    # imported unconditionally since 2026-10-27.
+    # imported unconditionally since 2026-10-27, and bids (pybids), which tit.bids has
+    # imported since 2026-12-15.
     assert {re.search(r"import of '(\w+)'", line).group(1) for line in found} == {
         "PIL",
         "skimage",
         "numba",
+        "bids",
     }
 
 

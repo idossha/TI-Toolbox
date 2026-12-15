@@ -327,6 +327,7 @@
     "schema OptimizerTerminationStatus has no named model on the server",
     "schema OutputFile has no named model on the server",
     "schema PipelineKind has no named model on the server",
+    "schema PlanInput has no named model on the server",
     "schema PlanResolved has no named model on the server",
     "schema PresenceState has no named model on the server",
     "schema Proposal has no named model on the server",

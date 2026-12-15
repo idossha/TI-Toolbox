@@ -37,6 +37,7 @@ from typing import Any
 from tit.atlas.constants import VOXEL_ATLASES, mni_resources_dir
 from tit.atlas.mesh import MeshAtlasManager
 from tit.atlas.voxel import VoxelAtlasManager, parse_region_label
+from tit.bids import datatype_dirs
 from tit.constants import get_field_names
 from tit.tools.msh_fields import msh_field_names
 from tit.paths import (
@@ -421,14 +422,21 @@ def output_files(root: str, *, project_root: str | None = None) -> list[dict]:
 
 
 def _has_ct(pm: PathManager, sid: str) -> bool:
-    """CT as a local BIDS extension: ``anat/sub-<id>_ct.nii(.gz)``."""
-    anat_dir = pm.bids_anat(sid)
-    if not _project_isdir(pm, anat_dir):
-        return False
+    """CT as a local BIDS extension: ``[ses-*/]anat/sub-<id>[_...]_ct.nii(.gz)``."""
     return any(
         name.endswith(("_ct.nii.gz", "_ct.nii"))
-        for name in _metadata_names(anat_dir, pm.project_dir)
+        for anat_dir in _datatype_dirs(pm, sid, "anat")
+        for name in _metadata_names(str(anat_dir), pm.project_dir)
     )
+
+
+def _datatype_dirs(pm: PathManager, sid: str, datatype: str) -> list:
+    """``sub-<id>/<datatype>`` and ``sub-<id>/ses-*/<datatype>`` inside the project."""
+    return [
+        d
+        for d in datatype_dirs(pm.project_dir, sid, datatype)
+        if _project_isdir(pm, str(d))
+    ]
 
 
 # ── what a file *is*, for every menu that offers one ─────────────────────────
@@ -664,7 +672,7 @@ def subject_detail(pm: PathManager, sid: str) -> dict | None:
         "m2m_path": pm.m2m(sid) if has_m2m else None,
         "eeg_nets": eeg_nets_list,
         "has_leadfields": has_leadfields,
-        "has_dwi": _project_isdir(pm, pm.bids_dwi(sid)),
+        "has_dwi": bool(_datatype_dirs(pm, sid, "dwi")),
         "has_ct": _has_ct(pm, sid),
         "has_sourcedata": _has_sourcedata_raw(pm, sid),
     }

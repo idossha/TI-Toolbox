@@ -8220,11 +8220,21 @@ export interface components {
          *         Skip selected steps when their output already exists.
          *     replace_existing_outputs : bool
          *         Remove selected existing outputs before rerunning their steps.
+         *     bids_filters : dict or None
+         *         Which raw image to use when a subject has several (sessions, ``acq-``,
+         *         ``run-``): ``{"t1w": {"session": "01", "acquisition": "mprage"}, "t2w":
+         *         {...}, "dwi": {...}, "fmap": {...}}``, the ``--bids-filter-file`` shape of
+         *         fMRIPrep and QSIPrep, with pybids entity names; a value is a label, an
+         *         integer, a list of them, or ``None`` for "this entity must be absent".
+         *         Applies to every subject of the run. ``None`` keeps the default: the plain
+         *         ``sub-X/anat/sub-X_T1w`` when there is one, else the only candidate
+         *         (:mod:`tit.bids`).
          *
          *     Raises
          *     ------
          *     ValueError
-         *         If *subject_ids* is empty.
+         *         If *subject_ids* is empty, or *bids_filters* names an unknown scan,
+         *         entity or value.
          *
          *     Notes
          *     -----
@@ -8343,6 +8353,13 @@ export interface components {
              * @default false
              */
             replace_existing_outputs: boolean;
+            /**
+             * Bids Filters
+             * @default null
+             */
+            bids_filters: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * QSIPrepConfig
@@ -8374,6 +8391,9 @@ export interface components {
          *         which uses the MNI transform to place its fieldmap prior.
          *     use_gpu : bool
          *         Run eddy on the GPU (requires NVIDIA Docker runtime).
+         *     bids_filter : dict or None
+         *         Content of QSIPrep's ``--bids-filter-file`` (:func:`tit.bids.qsiprep_filter`),
+         *         or ``None`` to pass no filter file.
          */
         QSIPrepConfig: {
             /** Subject Id */
@@ -8419,6 +8439,13 @@ export interface components {
              * @default false
              */
             use_gpu: boolean;
+            /**
+             * Bids Filter
+             * @default null
+             */
+            bids_filter: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * QSIReconConfig

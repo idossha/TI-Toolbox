@@ -20,6 +20,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tit import constants as const
+from tit.bids import (
+    BidsInputError,
+    datatype_dirs,
+    find_images,
+    gradient_file,
+    sidecar_metadata,
+)
 from tit.paths import get_path_manager
 
 _NIFTI1_HEADER_SIZE = 348
@@ -259,28 +266,6 @@ def _read_numeric_rows(path: Path) -> list[list[float]] | None:
     return rows
 
 
-def _find_gradient_file(dwi_file: Path, suffix: str, project_dir: Path) -> Path | None:
-    """Locate the ``.bval``/``.bvec`` that belongs to *dwi_file*.
-
-    The sibling with the identical stem is what every tool in the stack
-    expects, so it wins. BIDS inheritance also lets the file sit higher in
-    the tree, so the subject and dataset roots are searched as a fallback --
-    rejecting an inherited-but-valid dataset would be worse than the delay
-    of a late failure.
-    """
-    stem = nifti_stem(dwi_file)
-    sibling = dwi_file.with_name(f"{stem}{suffix}")
-    if sibling.is_file():
-        return sibling
-
-    for parent in (dwi_file.parent.parent, project_dir):
-        for name in (f"{stem}{suffix}", f"dwi{suffix}"):
-            candidate = parent / name
-            if candidate.is_file():
-                return candidate
-    return None
-
-
 def _describe_gradient_mismatch(dwi_file: Path, suffix: str) -> str:
     """Explain which gradient files exist beside *dwi_file*, for an error message."""
     present = sorted(p.name for p in dwi_file.parent.glob(f"*{suffix}"))
@@ -289,9 +274,7 @@ def _describe_gradient_mismatch(dwi_file: Path, suffix: str) -> str:
     return f"{dwi_file.parent} contains {', '.join(present)} instead"
 
 
-def _validate_gradient_table(
-    dwi_file: Path, project_dir: Path, logger: logging.Logger
-) -> str | None:
+def _validate_gradient_table(dwi_file: Path, logger: logging.Logger) -> str | None:
     """Return an error message for *dwi_file*'s gradient table, or ``None``.
 
     Every check here mirrors one that would otherwise surface as an opaque
@@ -301,14 +284,15 @@ def _validate_gradient_table(
     """
     stem = nifti_stem(dwi_file)
 
-    bval_file = _find_gradient_file(dwi_file, ".bval", project_dir)
+    # The sibling with the same stem, else one inherited from higher in the tree.
+    bval_file = gradient_file(dwi_file, "bval")
     if bval_file is None:
         return (
             f"{dwi_file.name} has no matching {stem}.bval "
             f"({_describe_gradient_mismatch(dwi_file, '.bval')}). "
             "A DWI series and its gradient table must share one basename."
         )
-    bvec_file = _find_gradient_file(dwi_file, ".bvec", project_dir)
+    bvec_file = gradient_file(dwi_file, "bvec")
     if bvec_file is None:
         return (
             f"{dwi_file.name} has no matching {stem}.bvec "
@@ -388,14 +372,19 @@ def _validate_gradient_table(
 
 
 def validate_bids_dwi(
-    project_dir: str, subject_id: str, logger: logging.Logger
+    project_dir: str,
+    subject_id: str,
+    logger: logging.Logger,
+    *,
+    bids_filters: dict | None = None,
 ) -> tuple[bool, str | None]:
     """
     Validate that usable DWI data exists for a subject in BIDS format.
 
-    Checks that every ``*_dwi.nii*`` under the subject's ``dwi/`` folder has a
-    gradient table that matches it: same basename, parseable, one b-value and
-    one direction per volume, and enough distinct directions to fit a tensor.
+    Checks that every DWI image *bids_filters* selects (:mod:`tit.bids`; session
+    folders included) has a gradient table that matches it: same basename or inherited,
+    parseable, one b-value and one direction per volume, and enough distinct directions
+    to fit a tensor.
 
     Parameters
     ----------
@@ -405,6 +394,8 @@ def validate_bids_dwi(
         Subject identifier (without 'sub-' prefix).
     logger : logging.Logger
         Logger for status messages.
+    bids_filters : dict or None, optional
+        Which DWI series to use (``bids_filters["dwi"]``).
 
     Returns
     -------
@@ -416,18 +407,25 @@ def validate_bids_dwi(
     ensure_total_readout_time : The sidecar metadata QSIPrep needs alongside this.
     """
     dwi_dir = Path(get_path_manager(project_dir).bids_dwi(subject_id))
-
-    if not dwi_dir.exists():
+    dirs = datatype_dirs(project_dir, subject_id, "dwi")
+    if not dirs:
         return False, f"DWI directory not found: {dwi_dir}"
 
-    dwi_files = sorted(
-        path for path in dwi_dir.glob("*_dwi.nii*") if not path.name.startswith(".")
-    )
+    try:
+        dwi_files = find_images(project_dir, subject_id, "dwi", bids_filters)
+    except BidsInputError as exc:
+        return False, str(exc)
     if not dwi_files:
-        return False, f"No DWI NIfTI files found in {dwi_dir}"
+        where = ", ".join(str(d) for d in dirs)
+        if (bids_filters or {}).get("dwi"):
+            return False, (
+                f"No DWI NIfTI in {where} matches bids_filters.dwi "
+                f"{json.dumps(bids_filters['dwi'])}"
+            )
+        return False, f"No DWI NIfTI files found in {where}"
 
     for dwi_file in dwi_files:
-        error = _validate_gradient_table(dwi_file, Path(project_dir), logger)
+        error = _validate_gradient_table(dwi_file, logger)
         if error:
             return False, error
 
@@ -473,6 +471,7 @@ def ensure_total_readout_time(
     *,
     logger: logging.Logger,
     repair: bool = True,
+    bids_filters: dict | None = None,
 ) -> tuple[bool, str | None]:
     """Make sure every DWI sidecar carries the metadata QSIPrep dereferences.
 
@@ -501,17 +500,21 @@ def ensure_total_readout_time(
         Logger for status messages.
     repair : bool, optional
         Write the derived value back into the sidecar. When *False* a missing
-        value is reported as an error instead. Default: True.
+        value is reported as an error instead. Default: True. Metadata is read with
+        BIDS inheritance; when it was inherited, the value goes into a new sidecar
+        beside the image holding only that field, never into a shared sidecar.
+    bids_filters : dict or None, optional
+        Which DWI series to check (``bids_filters["dwi"]``).
 
     Returns
     -------
     tuple[bool, str | None]
         (is_ok, error_message). If ok, error_message is None.
     """
-    dwi_dir = Path(get_path_manager(project_dir).bids_dwi(subject_id))
-    dwi_files = sorted(
-        path for path in dwi_dir.glob("*_dwi.nii*") if not path.name.startswith(".")
-    )
+    try:
+        dwi_files = find_images(project_dir, subject_id, "dwi", bids_filters)
+    except BidsInputError as exc:
+        return False, str(exc)
 
     has_fieldmaps = _subject_has_fieldmaps(project_dir, subject_id)
     pe_directions: set[str] = set()
@@ -520,16 +523,15 @@ def ensure_total_readout_time(
     for dwi_file in dwi_files:
         stem = nifti_stem(dwi_file)
         sidecar = dwi_file.with_name(f"{stem}.json")
-        if not sidecar.is_file():
+        try:
+            metadata = sidecar_metadata(dwi_file)
+        except BidsInputError as exc:
+            return False, str(exc)
+        if not metadata:
             return False, (
                 f"{dwi_file.name} has no {stem}.json sidecar. QSIPrep reads "
                 "PhaseEncodingDirection and TotalReadoutTime from it."
             )
-        try:
-            with open(sidecar, "r", encoding="utf-8") as handle:
-                metadata = json.load(handle)
-        except (OSError, json.JSONDecodeError) as exc:
-            return False, f"{sidecar} could not be read as JSON: {exc}"
 
         pe_dir = metadata.get("PhaseEncodingDirection")
         if not pe_dir:
@@ -568,12 +570,9 @@ def ensure_total_readout_time(
                 f"Derivable value: {value:g} s from {provenance}."
             )
 
-        metadata["TotalReadoutTime"] = value
         try:
-            with open(sidecar, "w", encoding="utf-8") as handle:
-                json.dump(metadata, handle, indent=2, sort_keys=True)
-                handle.write("\n")
-        except OSError as exc:
+            _add_to_own_sidecar(sidecar, {"TotalReadoutTime": value}, sort_keys=True)
+        except (OSError, ValueError) as exc:
             return False, f"Could not write TotalReadoutTime into {sidecar}: {exc}"
 
         logger.warning(
@@ -589,23 +588,42 @@ def ensure_total_readout_time(
 _DWI_FMAP_ACQ = ("dwi", "dti")
 
 
-def _read_sidecar(path: Path) -> dict:
+def _metadata(path: Path) -> dict:
+    """*path*'s inherited sidecar metadata; ``{}`` when it has none or it is unreadable."""
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, json.JSONDecodeError):
+        return sidecar_metadata(path)
+    except BidsInputError:
         return {}
-    return data if isinstance(data, dict) else {}
 
 
-def _dwi_series(project_dir: str, subject_id: str) -> list[tuple[Path, dict]]:
-    """Every BIDS DWI image of the subject with its sidecar metadata (``{}`` if none)."""
-    dwi_dir = Path(get_path_manager(project_dir).bids_dwi(subject_id))
+def _dwi_series(
+    project_dir: str, subject_id: str, bids_filters: dict | None = None
+) -> list[tuple[Path, dict]]:
+    """Every selected BIDS DWI image of the subject with its metadata (``{}`` if none)."""
     return [
-        (path, _read_sidecar(path.with_name(f"{nifti_stem(path)}.json")))
-        for path in sorted(dwi_dir.glob("*_dwi.nii*"))
-        if not path.name.startswith(".")
+        (path, _metadata(path))
+        for path in find_images(project_dir, subject_id, "dwi", bids_filters)
     ]
+
+
+def _add_to_own_sidecar(
+    sidecar: Path, fields: dict, *, sort_keys: bool = False
+) -> None:
+    """Add *fields* to the sidecar beside an image, creating it if absent.
+
+    An inherited sidecar (higher in the tree, shared by other images) is never edited:
+    a new one beside the image holding only *fields* takes precedence over it.
+    """
+    metadata = {}
+    if sidecar.is_file():
+        with open(sidecar, "r", encoding="utf-8") as handle:
+            metadata = json.load(handle)
+        if not isinstance(metadata, dict):
+            raise ValueError(f"{sidecar} does not hold a JSON object")
+    metadata.update(fields)
+    with open(sidecar, "w", encoding="utf-8") as handle:
+        json.dump(metadata, handle, indent=2, sort_keys=sort_keys)
+        handle.write("\n")
 
 
 def _pe(value) -> tuple[str, int] | None:
@@ -665,6 +683,7 @@ def plan_distortion_correction(
     *,
     logger: logging.Logger,
     repair: bool = True,
+    bids_filters: dict | None = None,
 ) -> SdcPlan:
     """Choose QSIPrep's susceptibility distortion correction for *subject_id*.
 
@@ -674,10 +693,13 @@ def plan_distortion_correction(
     sidecar has a ``PhaseEncodingDirection`` opposite to a DWI's on the same axis and
     a ``TotalReadoutTime`` (derived like the DWI's when absent). With *repair*, a
     usable fieldmap missing ``IntendedFor`` or ``TotalReadoutTime`` gets them written
-    into its own sidecar; nothing else is touched. Unusable DWI fieldmaps are
-    reported in ``problems``, never guessed at.
+    into its own sidecar (created beside it when its metadata is inherited); nothing
+    else is touched. ``IntendedFor`` names the DWIs of the fieldmap's own session,
+    relative to the subject folder (``ses-1/dwi/...``). Unusable DWI fieldmaps are
+    reported in ``problems``, never guessed at. *bids_filters* selects the DWI
+    (``"dwi"``) and fieldmap (``"fmap"``) images, as for QSIPrep.
     """
-    series = _dwi_series(project_dir, subject_id)
+    series = _dwi_series(project_dir, subject_id, bids_filters)
     dwi_pes = {
         pe
         for pe in (_pe(meta.get("PhaseEncodingDirection")) for _, meta in series)
@@ -689,16 +711,14 @@ def plan_distortion_correction(
     dwi_dims = {
         dims[1:4] for dims in (read_nifti_dims(path) for path, _ in series) if dims
     }
-    dwi_names = [path.name for path, _ in series]
+    subject_dir = Path(get_path_manager(project_dir).bids_subject(subject_id))
+    dwi_paths = [path for path, _ in series]
     dwi_sources = {
         str(v) for _, meta in series for v in _as_list(meta.get("B0FieldSource"))
     }
-    fmap_dir = Path(get_path_manager(project_dir).bids_datatype(subject_id, "fmap"))
     usable: list[Path] = []
     problems: list[str] = []
-    for fmap in sorted(fmap_dir.glob("*_epi.nii*")):
-        if fmap.name.startswith("."):
-            continue
+    for fmap in find_images(project_dir, subject_id, "epi", bids_filters):
         stem = nifti_stem(fmap)
         acq = next(
             (part[4:].lower() for part in stem.split("_") if part.startswith("acq-")),
@@ -711,14 +731,14 @@ def plan_distortion_correction(
             else bool(dims and dims[1:4] in dwi_dims)
         )
         sidecar = fmap.with_name(f"{stem}.json")
-        if not sidecar.is_file():
+        meta = _metadata(fmap)
+        if not meta:
             if looks_dwi:
                 problems.append(
                     f"{fmap.name} has no {sidecar.name} sidecar, so its phase-encoding "
                     "direction is unknown."
                 )
             continue
-        meta = _read_sidecar(sidecar)
         intended = [str(v) for v in _as_list(meta.get("IntendedFor"))]
         wired = any("dwi/" in v for v in intended) or any(
             str(v) in dwi_sources for v in _as_list(meta.get("B0FieldIdentifier"))
@@ -742,6 +762,7 @@ def plan_distortion_correction(
             )
             continue
         changed = []
+        added = {}
         readout = meta.get("TotalReadoutTime")
         if not (isinstance(readout, (int, float)) and readout > 0):
             value, provenance = _derive_total_readout_time(meta)
@@ -752,15 +773,20 @@ def plan_distortion_correction(
                     "ReconMatrixPE)."
                 )
                 continue
-            meta["TotalReadoutTime"] = value
+            added["TotalReadoutTime"] = value
             changed.append(f"TotalReadoutTime={value:g}s [{provenance}]")
         if not wired:
-            meta["IntendedFor"] = [f"dwi/{name}" for name in dwi_names]
-            changed.append("IntendedFor=" + ", ".join(meta["IntendedFor"]))
+            same_session = [
+                p for p in dwi_paths if p.parent.parent == fmap.parent.parent
+            ]
+            added["IntendedFor"] = [
+                p.relative_to(subject_dir).as_posix() for p in same_session or dwi_paths
+            ]
+            changed.append("IntendedFor=" + ", ".join(added["IntendedFor"]))
         if changed and repair:
             try:
-                _write_sidecar(sidecar, meta)
-            except OSError as exc:
+                _add_to_own_sidecar(sidecar, added)
+            except (OSError, ValueError) as exc:
                 problems.append(f"Could not write {sidecar.name}: {exc}")
                 continue
             logger.warning(f"Added {'; '.join(changed)} to {sidecar.name}.")
@@ -771,19 +797,16 @@ def plan_distortion_correction(
     return SdcPlan("fieldmap" if usable else "syn", tuple(usable), tuple(problems))
 
 
-def _write_sidecar(path: Path, metadata: dict) -> None:
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(metadata, handle, indent=2)
-        handle.write("\n")
-
-
-def choose_unringing_method(project_dir: str, subject_id: str) -> tuple[str, str]:
+def choose_unringing_method(
+    project_dir: str, subject_id: str, bids_filters: dict | None = None
+) -> tuple[str, str]:
     """``("rpg" | "mrdegibbs", reason)`` from the DWI sidecars' ``PartialFourier``.
 
     mrdegibbs assumes full k-space; TORTOISE's rpg handles partial-Fourier data.
     """
     fractions = [
-        meta.get("PartialFourier") for _, meta in _dwi_series(project_dir, subject_id)
+        meta.get("PartialFourier")
+        for _, meta in _dwi_series(project_dir, subject_id, bids_filters)
     ]
     partial = [f for f in fractions if isinstance(f, (int, float)) and 0 < f < 1]
     if partial:
@@ -791,7 +814,9 @@ def choose_unringing_method(project_dir: str, subject_id: str) -> tuple[str, str
     return "mrdegibbs", "no PartialFourier < 1 in the DWI sidecar"
 
 
-def native_dwi_resolution(project_dir: str, subject_id: str) -> float | None:
+def native_dwi_resolution(
+    project_dir: str, subject_id: str, bids_filters: dict | None = None
+) -> float | None:
     """The DWI's smallest voxel dimension rounded half-up to 0.1 mm, or ``None``.
 
     QSIPrep resamples to an isotropic grid; the finest native axis keeps every
@@ -799,7 +824,7 @@ def native_dwi_resolution(project_dir: str, subject_id: str) -> float | None:
     """
     zooms = [
         z
-        for path, _ in _dwi_series(project_dir, subject_id)
+        for path, _ in _dwi_series(project_dir, subject_id, bids_filters)
         for z in (read_nifti_zooms(path) or ())
     ]
     if not zooms:
@@ -830,15 +855,14 @@ def validate_qsiprep_output(
     if not qsiprep_dir.exists():
         return False, f"QSIPrep output directory not found: {qsiprep_dir}"
 
-    # Check for preprocessed DWI
-    dwi_dir = qsiprep_dir / "dwi"
-    if not dwi_dir.exists():
-        return False, f"QSIPrep DWI output not found: {dwi_dir}"
+    # Preprocessed DWI in sub-X/dwi, or sub-X/ses-Y/dwi for a session dataset.
+    dwi_dirs = datatype_dirs(qsiprep_dir.parent, subject_id, "dwi")
+    if not dwi_dirs:
+        return False, f"QSIPrep DWI output not found: {qsiprep_dir / 'dwi'}"
 
-    # Check for at least one preprocessed DWI file
-    preproc_files = list(dwi_dir.glob("*_dwi.nii*"))
-    if not preproc_files:
-        return False, f"No preprocessed DWI files found in {dwi_dir}"
+    if not any(any(d.glob("*_dwi.nii*")) for d in dwi_dirs):
+        where = ", ".join(str(d) for d in dwi_dirs)
+        return False, f"No preprocessed DWI files found in {where}"
 
     return True, None
 

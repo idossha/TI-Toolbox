@@ -30,6 +30,7 @@ from datetime import date
 from pathlib import Path
 from typing import Iterable, Sequence
 
+from tit.bids import datatype_dirs
 from tit.paths import (
     PathManager,
     get_path_manager,
@@ -88,7 +89,7 @@ def discover_subjects(project_dir: str | None) -> list[str]:
     1. ``sourcedata/sub-*/T1w/`` or ``T2w/`` -- any subdir, NIfTI, DICOM,
        or supported DICOM archive (``.zip``, ``.tar``, ``.tar.gz``, ``.tgz``).
     2. ``sourcedata/sub-*/*.tgz`` (compressed bundles at top level).
-    3. ``sub-*/anat/*T1w*.nii[.gz]`` or ``*T2w*.nii[.gz]`` at project root.
+    3. ``sub-*/[ses-*/]anat/*T1w*.nii[.gz]`` or ``*T2w*.nii[.gz]`` at project root.
 
     Parameters
     ----------
@@ -166,14 +167,12 @@ def discover_subjects(project_dir: str | None) -> list[str]:
             subject_id = os.path.basename(subj_dir).replace("sub-", "")
             if subject_id in found:
                 continue
-            anat_dir = os.path.join(subj_dir, "anat")
-            if os.path.exists(anat_dir):
-                has_nifti = any(
-                    f.endswith((".nii", ".nii.gz")) and ("T1w" in f or "T2w" in f)
-                    for f in os.listdir(anat_dir)
-                )
-                if has_nifti:
-                    found.append(subject_id)
+            if any(
+                f.endswith((".nii", ".nii.gz")) and ("T1w" in f or "T2w" in f)
+                for anat_dir in datatype_dirs(project_dir, subject_id, "anat")
+                for f in os.listdir(anat_dir)
+            ):
+                found.append(subject_id)
 
     return sorted(found)
 
@@ -205,15 +204,23 @@ def check_m2m_exists(project_dir: str, subject_id: str) -> bool:
     return os.path.exists(PathManager(project_dir).m2m(subject_id))
 
 
-def _find_anat_files(subject_id: str) -> tuple[Path | None, Path | None]:
-    """Find T1w and T2w anatomical NIfTI files for a subject."""
-    pm = get_path_manager()
-    bids_anat_dir = Path(pm.bids_anat(subject_id))
+def _find_anat_files(
+    subject_id: str, bids_filters: dict | None = None
+) -> tuple[Path | None, Path | None]:
+    """The subject's T1w and T2w, chosen by :func:`tit.bids.select_anat`.
 
-    t1_file = _find_nifti(bids_anat_dir, f"sub-{subject_id}_T1w")
-    t2_file = _find_nifti(bids_anat_dir, f"sub-{subject_id}_T2w")
+    Raises ``PreprocessError`` when either is ambiguous or *bids_filters* matches none.
+    """
+    from tit.bids import BidsInputError, select_anat
 
-    return t1_file, t2_file
+    project_dir = get_path_manager()._root()
+    try:
+        return (
+            select_anat(project_dir, subject_id, "T1w", bids_filters),
+            select_anat(project_dir, subject_id, "T2w", bids_filters),
+        )
+    except BidsInputError as exc:
+        raise PreprocessError(str(exc)) from exc
 
 
 def _find_nifti(directory: Path, stem: str) -> Path | None:

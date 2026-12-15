@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 from tit import constants as const
+from tit.bids import BidsInputError, select_anat
 from tit.paths import get_path_manager
 
 from .dicom2nifti import (
@@ -27,7 +28,6 @@ from .qsi.utils import (
     validate_qsiprep_output,
 )
 from .tissue_analyzer import DEFAULT_TISSUES
-from .utils import _find_nifti
 
 STEP_DICOM = "dicom"
 STEP_CHARM = "charm"
@@ -95,10 +95,27 @@ class PreprocessingInputProblem:
     path: Path
 
 
-def _has_bids_t1(project_dir: str, subject_id: str) -> bool:
+def _anat_input_problem(
+    project_dir: str,
+    subject_id: str,
+    step: str,
+    bids_filters: Mapping[str, Any] | None,
+    scans: Sequence[str] = ("T1w",),
+) -> tuple[bool, PreprocessingInputProblem | None]:
+    """``(has_t1w, problem)``: a problem when a scan the step reads is ambiguous or
+    the filter matches none (:func:`tit.bids.select_anat`), never a silent pick."""
     pm = get_path_manager(project_dir)
-    bids_anat_dir = Path(pm.bids_anat(subject_id))
-    return _find_nifti(bids_anat_dir, f"sub-{subject_id}_T1w") is not None
+    try:
+        found = [select_anat(project_dir, subject_id, s, bids_filters) for s in scans]
+    except BidsInputError as exc:
+        return False, PreprocessingInputProblem(
+            subject_id,
+            step,
+            STEP_LABELS[step],
+            str(exc),
+            Path(pm.bids_subject(subject_id)),
+        )
+    return found[0] is not None, None
 
 
 def missing_inputs_for_step(
@@ -107,12 +124,14 @@ def missing_inputs_for_step(
     step: str,
     *,
     qsirecon_atlases: Sequence[str] = (),
+    bids_filters: Mapping[str, Any] | None = None,
 ) -> list[PreprocessingInputProblem]:
     """Return missing required inputs for one subject and preprocessing step.
 
     Each check is the one the step's runner makes before it starts, read from disk as it
     is now. *qsirecon_atlases* are the QSIRecon atlases requested: they need the MNI
-    transform in the QSIPrep output. :func:`find_missing_preprocessing_inputs` drops the
+    transform in the QSIPrep output. *bids_filters* chooses among several raw images
+    (:mod:`tit.bids`); several and no choice is a problem. :func:`find_missing_preprocessing_inputs` drops the
     problems a step selected earlier in the same run will fix.
     """
     pm = get_path_manager(project_dir)
@@ -156,9 +175,18 @@ def missing_inputs_for_step(
                 subject_id, step, STEP_LABELS[step], message, qsiprep_dir
             )
         ]
-    if step in (STEP_CHARM, STEP_FASTSURFER, STEP_FREESURFER) and not _has_bids_t1(
-        project_dir, subject_id
-    ):
+    if step in (STEP_CHARM, STEP_FASTSURFER, STEP_FREESURFER, STEP_DTI):
+        # charm also reads the T2w; DTI checks its grid against the raw T1w.
+        has_t1, problem = _anat_input_problem(
+            project_dir,
+            subject_id,
+            step,
+            bids_filters,
+            ("T1w", "T2w") if step == STEP_CHARM else ("T1w",),
+        )
+        if problem:
+            return [problem]
+    if step in (STEP_CHARM, STEP_FASTSURFER, STEP_FREESURFER) and not has_t1:
         return [
             PreprocessingInputProblem(
                 subject_id=subject_id,
@@ -192,7 +220,12 @@ def missing_inputs_for_step(
         problems: list[PreprocessingInputProblem] = []
         # QSIPrep needs an anatomical reference (default --anat-modality T1w);
         # without one it fails deep in the workflow ("No T1w images found").
-        if not _has_bids_t1(project_dir, subject_id):
+        has_t1, problem = _anat_input_problem(
+            project_dir, subject_id, step, bids_filters
+        )
+        if problem:
+            problems.append(problem)
+        elif not has_t1:
             problems.append(
                 PreprocessingInputProblem(
                     subject_id=subject_id,
@@ -207,7 +240,10 @@ def missing_inputs_for_step(
                 )
             )
         dwi_ok, dwi_error = validate_bids_dwi(
-            project_dir, subject_id, logging.getLogger(__name__)
+            project_dir,
+            subject_id,
+            logging.getLogger(__name__),
+            bids_filters=bids_filters,
         )
         if not dwi_ok:
             problems.append(
@@ -230,6 +266,7 @@ def missing_inputs_for_step(
                 subject_id,
                 logger=logging.getLogger(__name__),
                 repair=False,
+                bids_filters=bids_filters,
             )
             if sdc.blocking_error:
                 problems.append(
@@ -243,7 +280,7 @@ def missing_inputs_for_step(
                 )
         return problems
     if step == STEP_DTI:
-        problems = []
+        problems = []  # the raw-T1w choice was checked above
         qsiprep_ok, qsiprep_error = validate_qsiprep_output(project_dir, subject_id)
         if not qsiprep_ok:
             problems.append(
@@ -284,6 +321,7 @@ def _qsiprep_run_without_mni_transform(
     subject_id: str,
     qsiprep_config: Mapping[str, Any],
     converted: set[str],
+    bids_filters: Mapping[str, Any] | None = None,
 ) -> list[PreprocessingInputProblem]:
     """The atlas conflict for a QSIPrep that runs before QSIRecon in the same run.
 
@@ -295,7 +333,11 @@ def _qsiprep_run_without_mni_transform(
     if qsiprep_config.get("mni_normalization") is True or converted & {"dwi", "fmap"}:
         return []
     sdc = plan_distortion_correction(
-        project_dir, subject_id, logger=logging.getLogger(__name__), repair=False
+        project_dir,
+        subject_id,
+        logger=logging.getLogger(__name__),
+        repair=False,
+        bids_filters=bids_filters,
     )
     if sdc.use_syn:
         return []
@@ -374,6 +416,7 @@ def find_missing_preprocessing_inputs(
     skip_existing_outputs: bool = False,
     qsiprep_config: Mapping[str, Any] | None = None,
     qsi_recon_config: Mapping[str, Any] | None = None,
+    bids_filters: Mapping[str, Any] | None = None,
 ) -> list[PreprocessingInputProblem]:
     """Return missing inputs that can be detected before running subprocesses.
 
@@ -448,7 +491,11 @@ def find_missing_preprocessing_inputs(
         ]
         for step in subject_steps:
             found = missing_inputs_for_step(
-                project_dir, subject_id, step, qsirecon_atlases=atlases
+                project_dir,
+                subject_id,
+                step,
+                qsirecon_atlases=atlases,
+                bids_filters=bids_filters,
             )
             if step == STEP_TISSUE and runs(STEP_CHARM):
                 found = []  # this run's charm writes the segmentation first
@@ -456,7 +503,7 @@ def find_missing_preprocessing_inputs(
                 # This run's QSIPrep writes the output; its settings decide the transform.
                 found = (
                     _qsiprep_run_without_mni_transform(
-                        project_dir, subject_id, qsiprep_config, converted
+                        project_dir, subject_id, qsiprep_config, converted, bids_filters
                     )
                     if atlases
                     else []

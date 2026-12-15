@@ -222,7 +222,7 @@ def _call_runner(step: str, project: Path) -> str:
         ),
         "dti": (
             "tit.pre.qsi.dti_extractor.extract_dti_tensor",
-            [("tit.pre.qsi.dti_extractor._find_nifti", {"side_effect": _PastGuard})],
+            [("tit.pre.qsi.dti_extractor.select_anat", {"side_effect": _PastGuard})],
             lambda f: f(p, SID, logger=LOGGER),
         ),
     }

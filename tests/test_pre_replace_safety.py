@@ -550,6 +550,7 @@ def test_run_pipeline_hands_every_option_to_its_input_check(tmp_path):
         "skip_existing_outputs": True,
         "qsiprep_config": {"mni_normalization": True},
         "qsi_recon_config": {"atlases": ["AAL116"]},
+        "bids_filters": {"t1w": {"session": "01"}},
     }
     checked = set(inspect.signature(find_missing_preprocessing_inputs).parameters)
     assert set(options) == checked - {"project_dir", "subject_ids", "steps"}
@@ -564,3 +565,55 @@ def test_run_pipeline_hands_every_option_to_its_input_check(tmp_path):
 
     assert check.call_args.kwargs == options
     assert check.call_args.args == (str(project), ["101"])
+
+
+def _two_sessions(project: Path, sid: str) -> tuple[Path, Path, Path]:
+    scans = [
+        _write(
+            project / f"sub-{sid}/ses-0{n}/anat/sub-{sid}_ses-0{n}_T1w.nii.gz",
+            b"RAW %d" % n,
+        )
+        for n in (1, 2)
+    ]
+    return _place_m2m(project, sid), *scans
+
+
+def test_replace_with_a_filter_rebuilds_the_head_model_from_the_chosen_scan(tmp_path):
+    """The check right before deletion reads the run's own ``bids_filters``."""
+    project = _project(tmp_path)
+    m2m, _first, second = _two_sessions(project, "101")
+    runner = FakeRunner(project)
+
+    _run(
+        project,
+        ["101"],
+        runner,
+        create_m2m=True,
+        replace_existing_outputs=True,
+        bids_filters={"t1w": {"session": "02"}},
+    )
+
+    [charm] = [cmd for cmd in runner.calls if cmd[0] == "charm"]
+    assert str(second) in charm
+    assert (m2m / "101.msh").read_bytes() == b"NEW mesh"
+
+
+@pytest.mark.parametrize("filters", [None, {"t1w": {"session": "03"}}])
+def test_replace_without_one_chosen_scan_deletes_nothing(tmp_path, filters):
+    project = _project(tmp_path)
+    m2m, *_scans = _two_sessions(project, "101")
+    runner = FakeRunner(project)
+
+    with pytest.raises(PreprocessError, match="ses-02"):
+        _run(
+            project,
+            ["101"],
+            runner,
+            create_m2m=True,
+            replace_existing_outputs=True,
+            bids_filters=filters,
+        )
+
+    assert runner.calls == []
+    assert (m2m / "101.msh").read_bytes() == b"OLD mesh"
+    assert (m2m / "ROIs" / "my_roi.nii.gz").exists()

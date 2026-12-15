@@ -8,11 +8,13 @@ This module provides functions to run QSIPrep as a sibling Docker container
 using the Docker-out-of-Docker (DooD) pattern.
 """
 
+import json
 import logging
 import os
 from pathlib import Path
 
 from tit import constants as const
+from tit.bids import BidsInputError, qsiprep_filter
 from tit.paths import get_path_manager
 from tit.pre.utils import CommandRunner, PreprocessError
 
@@ -91,6 +93,7 @@ def run_qsiprep(
     mni_normalization: bool = False,
     use_gpu: bool = False,
     runner: CommandRunner | None = None,
+    bids_filters: dict | None = None,
 ) -> None:
     """
     Run QSIPrep preprocessing for a subject's DWI data.
@@ -140,6 +143,10 @@ def run_qsiprep(
         Run eddy on the GPU (requires NVIDIA Docker runtime). Default: False.
     runner : CommandRunner | None, optional
         Command runner for subprocess execution.
+    bids_filters : dict or None, optional
+        Which T1w, DWI and fieldmaps to use when the subject has several
+        (:mod:`tit.bids`). QSIPrep gets a ``--bids-filter-file`` pinning the T1w
+        this toolbox chose whenever the subject has more than one.
 
     Raises
     ------
@@ -160,12 +167,14 @@ def run_qsiprep(
         # Validate DWI data exists. This runs before the container starts
         # because QSIPrep surfaces a bad gradient table or an incomplete
         # sidecar only after the anatomical workflow has finished, an hour in.
-        is_valid, error_msg = validate_bids_dwi(project_dir, subject_id, logger)
+        is_valid, error_msg = validate_bids_dwi(
+            project_dir, subject_id, logger, bids_filters=bids_filters
+        )
         if not is_valid:
             raise PreprocessError(f"DWI validation failed: {error_msg}")
 
         is_valid, error_msg = ensure_total_readout_time(
-            project_dir, subject_id, logger=logger
+            project_dir, subject_id, logger=logger, bids_filters=bids_filters
         )
         if not is_valid:
             raise PreprocessError(f"DWI sidecar validation failed: {error_msg}")
@@ -184,7 +193,16 @@ def run_qsiprep(
                 "it too only if you want to start from scratch."
             )
 
-        sdc = plan_distortion_correction(project_dir, subject_id, logger=logger)
+        try:
+            bids_filter = qsiprep_filter(project_dir, subject_id, bids_filters)
+        except BidsInputError as exc:
+            raise PreprocessError(str(exc)) from exc
+        if bids_filter:
+            logger.info(f"QSIPrep BIDS filter: {json.dumps(bids_filter)}")
+
+        sdc = plan_distortion_correction(
+            project_dir, subject_id, logger=logger, bids_filters=bids_filters
+        )
         if sdc.blocking_error:
             raise PreprocessError(sdc.blocking_error)
         logger.info(f"Distortion correction: {sdc.describe()}")
@@ -195,11 +213,15 @@ def run_qsiprep(
             )
 
         if unringing_method == "auto":
-            unringing_method, reason = choose_unringing_method(project_dir, subject_id)
+            unringing_method, reason = choose_unringing_method(
+                project_dir, subject_id, bids_filters
+            )
             logger.info(f"Unringing: {unringing_method} ({reason})")
 
         if output_resolution is None:
-            output_resolution = native_dwi_resolution(project_dir, subject_id)
+            output_resolution = native_dwi_resolution(
+                project_dir, subject_id, bids_filters
+            )
             if output_resolution is None:
                 output_resolution = const.QSI_DEFAULT_OUTPUT_RESOLUTION
                 logger.warning(
@@ -232,6 +254,7 @@ def run_qsiprep(
             use_syn_sdc=sdc.use_syn,
             mni_normalization=mni_normalization,
             use_gpu=use_gpu,
+            bids_filter=bids_filter,
         )
 
         try:
