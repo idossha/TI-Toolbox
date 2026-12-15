@@ -5,8 +5,10 @@
  * several candidates means the run cannot start until the user picks. A pick writes
  * `bids_filters.{t1w|t2w}` (the fMRIPrep/QSIPrep `--bids-filter-file` shape): the candidate's
  * entities, plus `null` for each entity another candidate has and this one lacks, so the filter
- * matches exactly that choice. One filter applies to every selected subject; a subject it matches
- * nothing for is the server's plan error, shown by the page.
+ * matches exactly that choice. One filter applies to every selected subject. A subject the filter
+ * selects no single scan for keeps `selected: null` and the server adds its reason to
+ * `plan.warnings` (tit.server.routes.plan `_pre_inputs`); that sentence is shown under the row and
+ * blocks Run, including for a subject whose only candidate the filter excludes.
  */
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
@@ -68,9 +70,22 @@ export function entityLabel(entities: Record<string, unknown>): string {
 /** Canonical form of a filter, for comparing a stored one against an option's. */
 const canonical = (filter: BidsFilter) => JSON.stringify(Object.keys(filter).sort().map((k) => [k, filter[k]]));
 
-/** Subjects whose `scan` the user must choose before the run can start. */
-export function needsChoice(inputs: PlanInput[], scan: ScanType): string[] {
+/** Subjects whose `scan` the user must choose before the run can start (no filter set yet). */
+export function needsChoice(inputs: PlanInput[], scan: ScanType, filters: BidsFilters = {}): string[] {
+  if (filters[filterKey(scan)]) return [];
   return inputs.filter((i) => i.scan === scan && i.selected === null && i.candidates.length > 1).map((i) => i.subject);
+}
+
+/** The server's sentence for each subject the chosen `scan` filter selects no single image for. */
+export function filterProblems(inputs: PlanInput[], scan: ScanType, filters: BidsFilters, warnings: string[]): string[] {
+  if (!filters[filterKey(scan)]) return [];
+  return inputs
+    .filter((i) => i.scan === scan && i.selected === null && i.candidates.length > 0)
+    .map(
+      (i) =>
+        warnings.find((w) => w.startsWith(`sub-${i.subject}`) && w.includes(` ${scan} `)) ??
+        `sub-${i.subject}: no ${scan} image matches the chosen scan.`,
+    );
 }
 
 /** The distinct choices among subjects with more than one candidate of `scan`. */
@@ -98,18 +113,24 @@ function withCurrent(options: ScanOption[], current: BidsFilter | undefined): { 
   return { options: [...options, { key, label: entityLabel(current), filter: current }], value: key };
 }
 
-/** "Choose which T1w to use." while any selected subject's scan is ambiguous, else null. */
-export function inputsBlockedReason(inputs: PlanInput[] | undefined): string | null {
-  const open = SCAN_TYPES.filter((scan) => needsChoice(inputs ?? [], scan).length > 0);
+/** Why Run must wait: the server's sentence for a choice that fails, else the scans to choose. */
+export function inputsBlockedReason(inputs: PlanInput[] | undefined, warnings: string[] = [], filters: BidsFilters = {}): string | null {
+  const rows = inputs ?? [];
+  const problem = SCAN_TYPES.flatMap((scan) => filterProblems(rows, scan, filters, warnings))[0];
+  if (problem) return problem;
+  const open = SCAN_TYPES.filter((scan) => needsChoice(rows, scan, filters).length > 0);
   return open.length ? `Choose which ${open.join(" and ")} to use under Input scans.` : null;
 }
 
 export function InputScans({
   inputs,
+  warnings = [],
   filters,
   onChange,
 }: {
   inputs: PlanInput[];
+  /** The plan's warnings: where the server says why a chosen scan fails for a subject. */
+  warnings?: string[];
   filters: BidsFilters;
   onChange: (next: BidsFilters) => void;
 }) {
@@ -121,14 +142,16 @@ export function InputScans({
         {rows.map((scan) => {
           const key = filterKey(scan);
           const { options, value } = withCurrent(scanOptions(inputs, scan), filters[key]);
+          const problems = filterProblems(inputs, scan, filters, warnings);
+          const error = problems.length > 1 ? `${problems[0]} (+${problems.length - 1} more)` : problems[0];
           return (
-            <Field key={scan} label={scan}>
+            <Field key={scan} label={scan} error={error}>
               <div className="run-checkbox-row">
                 <Select
                   aria-label={`${scan} scan`}
                   value={value}
                   placeholder="Choose…"
-                  invalid={!value}
+                  invalid={!value || !!error}
                   options={options.map((o) => ({ value: o.key, label: o.label }))}
                   onValueChange={(picked) => {
                     const option = options.find((o) => o.key === picked);

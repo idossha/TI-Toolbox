@@ -59,9 +59,9 @@ describe("existing output decision", () => {
   });
 });
 
-const M2M: OutputRemoval = { subject: "ernie", step: "charm", path: "derivatives/SimNIBS/sub-ernie/m2m_ernie", contains: ["ROIs/ (3 files)", "DTI_coregT1_tensor.nii.gz"] };
-const FS: OutputRemoval = { subject: "ernie", step: "fastsurfer", path: "derivatives/fastsurfer/sub-ernie", contains: [] };
-const RAW: OutputRemoval = { subject: "101", step: "dicom", path: "sub-101/anat/sub-101_T1w.nii.gz", contains: [], note: "replaced once the new file is written" };
+const M2M: OutputRemoval = { subject: "ernie", step: "SimNIBS charm", path: "derivatives/SimNIBS/sub-ernie/m2m_ernie", contains: ["ROIs/ (3 files)", "DTI_coregT1_tensor.nii.gz"] };
+const FS: OutputRemoval = { subject: "ernie", step: "FastSurfer segmentation", path: "derivatives/fastsurfer/sub-ernie", contains: [] };
+const RAW: OutputRemoval = { subject: "101", step: "Convert DICOM to NIfTI", path: "sub-101/anat/sub-101_T1w.nii.gz", contains: [], note: "replaced once the new file is written" };
 const dialog = () => document.querySelector('[role="dialog"]') as HTMLElement;
 const text = () => dialog().textContent ?? "";
 
@@ -91,8 +91,8 @@ describe("existing output decision with a deletion list", () => {
     render(true, { removes: [M2M, RAW, FS] });
     const sections = [...dialog().querySelectorAll("section[data-subject]")];
     expect(sections.map((s) => s.querySelector("h3")?.textContent)).toEqual(["ernie", "101"]);
-    expect([...sections[0]!.querySelectorAll(".existing-outputs-step-label")].map((s) => s.textContent)).toEqual(["charm", "fastsurfer"]);
-    expect(sections[1]!.querySelector(".existing-outputs-step-label")?.textContent).toBe("dicom · replaced once the new file is written");
+    expect([...sections[0]!.querySelectorAll(".existing-outputs-step-label")].map((s) => s.textContent)).toEqual(["SimNIBS charm", "FastSurfer segmentation"]);
+    expect(sections[1]!.querySelector(".existing-outputs-step-label")?.textContent).toBe("Convert DICOM to NIfTI · replaced once the new file is written");
   });
 
   it("does not offer deletion while the list is being re-resolved", () => {

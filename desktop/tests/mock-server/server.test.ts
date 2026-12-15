@@ -644,7 +644,13 @@ describe("mock server: pre plan removes, keeps and inputs", () => {
 
   it("resolves plain names without asking, and asks when there are several", async () => {
     const plain = await planPre({}, ["ernie"]);
-    expect(plain.body.resolved.inputs).toEqual([{ subject: "ernie", scan: "T1w", selected: "sub-ernie/anat/sub-ernie_T1w.nii.gz", candidates: [{ path: "sub-ernie/anat/sub-ernie_T1w.nii.gz", entities: {} }] }]);
+    // As the real `_pre_inputs`: charm reads T1w and T2w, so both are listed, even with no T2w.
+    expect(plain.body.resolved.inputs).toEqual([
+      { subject: "ernie", scan: "T1w", selected: "sub-ernie/anat/sub-ernie_T1w.nii.gz", candidates: [{ path: "sub-ernie/anat/sub-ernie_T1w.nii.gz", entities: {} }] },
+      { subject: "ernie", scan: "T2w", selected: null, candidates: [] },
+    ]);
+    const fastsurferOnly = await planPre({ create_m2m: false, run_fastsurfer: true }, ["ernie"]);
+    expect(fastsurferOnly.body.resolved.inputs.map((i: { scan: string }) => i.scan)).toEqual(["T1w"]);
     await ambiguous(true);
     try {
       const asked = await planPre({}, ["ernie"]);
@@ -654,9 +660,18 @@ describe("mock server: pre plan removes, keeps and inputs", () => {
       // null = the entity must be absent: picks ses-02 without acq-, not ses-02_acq-mprage.
       const picked = await planPre({ bids_filters: { t1w: { session: "02", acquisition: null } } }, ["ernie"]);
       expect(picked.body.resolved.inputs[0].selected).toBe("sub-ernie/ses-02/anat/sub-ernie_ses-02_T1w.nii.gz");
+      // A filter that matches nothing is a 200 with selected null and the reason in warnings.
       const none = await planPre({ bids_filters: { t1w: { session: "02", acquisition: "mprage" } } }, ["ernie", "101"]);
-      expect(none.status).toBe(422);
-      expect(none.body.detail).toMatch(/sub-101/);
+      expect(none.status).toBe(200);
+      const t1101 = none.body.resolved.inputs.find((i: { subject: string; scan: string }) => i.subject === "101" && i.scan === "T1w");
+      expect(t1101.selected).toBeNull();
+      expect(t1101.candidates).toHaveLength(2);
+      expect(none.body.warnings).toContainEqual(expect.stringMatching(/^sub-101: no T1w image matches bids_filters\.t1w/));
+      // Only some subjects: 101's single T2w is excluded by ses-02, ernie's matches.
+      const some = await planPre({ bids_filters: { t2w: { session: "02" } } }, ["ernie", "101"]);
+      const t2 = some.body.resolved.inputs.filter((i: { scan: string }) => i.scan === "T2w");
+      expect(t2.map((i: { selected: string | null }) => i.selected)).toEqual(["sub-ernie/ses-02/anat/sub-ernie_ses-02_T2w.nii.gz", null]);
+      expect(some.body.warnings).toContainEqual(expect.stringMatching(/^sub-101: no T2w image matches/));
     } finally {
       await ambiguous(false);
     }

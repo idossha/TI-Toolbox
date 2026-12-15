@@ -6426,9 +6426,9 @@ export interface components {
             output_dir: string;
             exists: boolean;
             will_overwrite: boolean;
-            /** @description kind=pre only: what Replace would permanently delete for this job, whatever the policy sent (the app asks before the policy is chosen). Project-relative POSIX paths, from the same function the runner deletes with. `contains` names user content inside a folder ("ROIs/ (3 files)"). Absent on other kinds; [] when nothing would be deleted. */
+            /** @description kind=pre only: what Replace would permanently delete for this job, whatever the policy sent (the app asks before the policy is chosen). Project-relative POSIX paths, from the same function the runner deletes with. `contains` names user content inside a folder ("ROIs/ (3 files)"). [] when nothing would be deleted, and always [] on other kinds. */
             removes?: components["schemas"]["PlanRemoval"][];
-            /** @description kind=pre conversion stage only: raw scans already in place whose modality has no source under sourcedata/, so no policy touches them. Project-relative POSIX paths. */
+            /** @description kind=pre conversion stage only: raw scans already in place whose modality has no source under sourcedata/, so no policy touches them. Project-relative POSIX paths; [] on every other stage and kind. */
             keeps?: string[];
         };
         PlanRemoval: {

@@ -5,7 +5,7 @@
  */
 import type { OutputRemoval, PlanResult } from "../_shared/run";
 
-/** Plan-matrix column headings, one per `tit.jobs.plans.plan_preprocessing` stage tag. */
+/** Plan-matrix column headings (short), one per `tit.jobs.plans.plan_preprocessing` stage tag. */
 export const PRE_STAGE_HEADING: Record<string, string> = {
   G1: "dicom",
   G2a: "charm",
@@ -17,6 +17,18 @@ export const PRE_STAGE_HEADING: Record<string, string> = {
   G6: "dti",
 };
 
+/** The dialog's step names: the words of the page's own step checkboxes. */
+export const PRE_STAGE_STEP: Record<string, string> = {
+  G1: "Convert DICOM to NIfTI",
+  G2a: "SimNIBS charm",
+  G2b: "FastSurfer segmentation",
+  G2c: "FreeSurfer",
+  G3: "Tissue analyzer",
+  G4: "QSIPrep",
+  G5: "QSIRecon",
+  G6: "Extract DTI tensor",
+};
+
 export function preRemovals(result: PlanResult): { removes: OutputRemoval[]; keeps: string[] } {
   const stages = result.resolved?.stages;
   const aligned = Array.isArray(stages) && stages.length === result.jobs.length;
@@ -24,7 +36,7 @@ export function preRemovals(result: PlanResult): { removes: OutputRemoval[]; kee
   const keeps: string[] = [];
   result.jobs.forEach((job, i) => {
     const tag = aligned ? stages[i]?.tags?.[0] : job.stage;
-    const step = (tag && PRE_STAGE_HEADING[tag]) ?? job.label ?? "output";
+    const step = (tag && PRE_STAGE_STEP[tag]) ?? job.label ?? "output";
     // Conversion writes the new file first and swaps it in, so its old file outlives a failure.
     const note = tag === "G1" ? "replaced once the new file is written" : undefined;
     for (const r of job.removes ?? []) removes.push({ subject: job.subject, step, path: r.path, contains: r.contains, note });

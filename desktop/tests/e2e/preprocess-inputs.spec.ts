@@ -16,7 +16,7 @@ import { setSubjectChecked } from "./_subjects";
  * With several T1w/T2w candidates (`POST /api/__mock/bids`)
  * an "Input scans" row per scan type appears, Run says why it is blocked, a pick sends
  * `bids_filters` (null for an entity the pick lacks), and a pick that matches nothing for one
- * subject shows the server's plan error. Expected values come from the mock's fixture tables
+ * subject (also its only candidate) shows the server's warning under the row and blocks Run. Expected values come from the mock's fixture tables
  * (`preRemovesKeeps`, `AMBIGUOUS_SCANS` in tests/mock-server/server.mjs).
  *
  * Group submissions are answered here (`page.route`) so nothing is queued. Screenshots go to
@@ -107,7 +107,7 @@ test("one subject: the dialog lists what Replace deletes and keeps, and Delete a
   const list = dialog.getByTestId("existing-outputs-detail");
   await expect(list).toContainText("derivatives/SimNIBS/sub-ernie/m2m_ernie");
   await expect(list).toContainText("ROIs/ (3 files)");
-  await expect(list).toContainText("dicom · replaced once the new file is written");
+  await expect(list).toContainText("Convert DICOM to NIfTI · replaced once the new file is written");
   await expect(dialog.getByTestId("existing-outputs-keeps")).toContainText("sub-ernie/anat/sub-ernie_T2w.nii.gz");
   // One subject: no subject headings.
   await expect(list.locator("h3", { hasText: "ernie" })).toHaveCount(0);
@@ -120,7 +120,7 @@ test("one subject: the dialog lists what Replace deletes and keeps, and Delete a
   await expect.poll(() => submitted.length).toBe(before + 1);
   expect(submitted.at(-1)!.config.replace_existing_outputs).toBe(true);
   expect(submitted.at(-1)!.config.skip_existing_outputs).toBe(false);
-  expect("bids_filters" in submitted.at(-1)!.config).toBe(false);
+  expect(submitted.at(-1)!.config.bids_filters ?? null).toBeNull();
 });
 
 test("many subjects: the list is grouped by subject and scrolls, the buttons stay on screen", async () => {
@@ -209,6 +209,13 @@ test("several scans: Run waits for a choice, the choice sends bids_filters, a ch
   await page.getByRole("option", { name: "ses-02", exact: true }).click();
   await expect.poll(() => planned.at(-1)?.config.bids_filters?.t1w).toEqual({ session: "02", acquisition: null });
   await expect(page.getByTestId("run-button")).toHaveAttribute("title", "Choose which T2w to use under Input scans.");
+  // Only some subjects: 101's single T2w is ses-01, so ses-02 fails for it alone, and the server's
+  // sentence is shown under the row and is why Run waits.
+  await page.getByRole("combobox", { name: "T2w scan" }).click();
+  await page.getByRole("option", { name: "ses-02", exact: true }).click();
+  await expect(page.getByTestId("run-button")).toHaveAttribute("title", /^sub-101: no T2w image matches bids_filters\.t2w/, { timeout: 15_000 });
+  await expect(scans).toContainText("sub-101: no T2w image matches");
+  await shoot("scan-picker-error");
   await page.getByRole("combobox", { name: "T2w scan" }).click();
   await page.getByRole("option", { name: "ses-01", exact: true }).click();
   await expect(page.getByTestId("run-button")).not.toHaveAttribute("title", /.+/, { timeout: 15_000 });
@@ -216,10 +223,10 @@ test("several scans: Run waits for a choice, the choice sends bids_filters, a ch
   await expect(page.getByRole("combobox", { name: "T1w scan" })).toContainText("ses-02");
   await shoot("scan-picker-chosen");
 
-  // 101 has no ses-02 acq-mprage T1w: the server's plan error is why Run is blocked.
+  // 101 has no ses-02 acq-mprage T1w: the server's warning is why Run is blocked.
   await page.getByRole("combobox", { name: "T1w scan" }).click();
   await page.getByRole("option", { name: "ses-02 · acq-mprage", exact: true }).click();
-  await expect(page.getByTestId("run-button")).toHaveAttribute("title", /sub-101/, { timeout: 15_000 });
+  await expect(page.getByTestId("run-button")).toHaveAttribute("title", /^sub-101: no T1w image matches/, { timeout: 15_000 });
   await expect(scans).toBeVisible();
 
   await page.getByTestId("input-scans-clear-t1w").click();

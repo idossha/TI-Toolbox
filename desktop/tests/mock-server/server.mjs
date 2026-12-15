@@ -1013,37 +1013,44 @@ function preRemovesKeeps(tag, subject) {
 /**
  * `resolved.inputs` for kind=pre (tit.bids): one entry per subject and anatomical scan. Plain
  * names by default; `POST /api/__mock/bids {"ambiguous": true}` gives ernie and 101 session/acq
- * variants instead, so the page must ask. `bids_filters` is honoured the way pybids queries are:
- * `null` = the entity must be absent. A filter matching nothing for a subject is a plan error.
+ * variants instead, so the page must ask (101's single T2w lets a filter exclude a subject's only
+ * candidate). `bids_filters` is honoured the way pybids queries are: `null` = the entity must be
+ * absent. As in the real `_pre_inputs`: only scans a selected step reads are listed, `candidates`
+ * ignore the filter, and a filter that selects no single image leaves `selected: null` and adds
+ * the reason to `warnings` (200, not an error).
  */
 let mockAmbiguousScans = false;
 const AMBIGUOUS_SCANS = {
   ernie: { T1w: [{ session: "01", acquisition: "mprage" }, { session: "02", acquisition: "mprage" }, { session: "02" }], T2w: [{ session: "01" }, { session: "02" }] },
-  101: { T1w: [{ session: "01", acquisition: "mprage" }, { session: "02" }] },
+  101: { T1w: [{ session: "01", acquisition: "mprage" }, { session: "02" }], T2w: [{ session: "01" }] },
 };
 function bidsMatches(entities, filter) {
   return Object.entries(filter ?? {}).every(([k, v]) =>
     v === null ? !(k in entities) : Array.isArray(v) ? v.map(String).includes(String(entities[k])) : String(entities[k]) === String(v),
   );
 }
-function preInputs(cfg, ids) {
+function preInputs(cfg, ids, warnings) {
+  const readsT1w = cfg.create_m2m || cfg.run_fastsurfer || (cfg.run_freesurfer && cfg.freesurfer_recon_all !== false) || cfg.run_qsiprep || cfg.extract_dti;
+  const scans = [readsT1w && "T1w", cfg.create_m2m && "T2w"].filter(Boolean);
   const inputs = [];
   for (const subject of ids) {
     const row = (subjects.subjects ?? []).find((x) => x.id === subject);
     if (!row?.has_raw) continue;
-    for (const scan of ["T1w", "T2w"]) {
+    for (const scan of scans) {
       const variants = (mockAmbiguousScans && AMBIGUOUS_SCANS[subject]?.[scan]) || (scan === "T1w" ? [{}] : []);
-      if (!variants.length) continue;
       const candidates = variants.map((entities) => {
         const ses = entities.session ? `ses-${entities.session}` : "";
         const name = [`sub-${subject}`, ses, entities.acquisition ? `acq-${entities.acquisition}` : "", scan].filter(Boolean).join("_");
         return { path: [`sub-${subject}`, ses, "anat", `${name}.nii.gz`].filter(Boolean).join("/"), entities };
       });
-      const filter = cfg.bids_filters?.[scan.toLowerCase()];
+      const key = scan.toLowerCase();
+      const filter = cfg.bids_filters?.[key];
       const matching = filter ? candidates.filter((c) => bidsMatches(c.entities, filter)) : candidates;
-      if (!matching.length) throw Object.assign(new Error(`No ${scan} for sub-${subject} matches the chosen scan (${JSON.stringify(filter)}).`), { status: 422 });
       const plain = !filter && matching.find((c) => Object.keys(c.entities).length === 0);
       const selected = plain ? plain.path : matching.length === 1 ? matching[0].path : null;
+      // tit.bids.select_anat's two sentences; a filter's failure is news, plain ambiguity the picker's.
+      if (filter && !matching.length) warnings.push(`sub-${subject}: no ${scan} image matches bids_filters.${key} ${JSON.stringify(filter)}; the subject has ${candidates.map((c) => c.path).join(", ")}.`);
+      else if (filter && !selected) warnings.push(`sub-${subject} has ${matching.length} ${scan} images and none is selected: ${matching.map((c) => c.path).join(", ")}. Choose one with bids_filters.${key}.`);
       inputs.push({ subject, scan, selected, candidates });
     }
   }
@@ -1086,7 +1093,7 @@ function planFor(kind, config, subjectIds, overwrite, montageSources) {
     if (jobsPre.some((j) => j.exists && !j.will_overwrite))
       warningsPre.push("Output already exists. Running will ask you to confirm the overwrite.");
     if (jobsPre.some((j) => j.will_overwrite)) warningsPre.push("Existing output will be replaced.");
-    return { jobs: jobsPre, lock_conflicts: conflictsPre, cost: costFor(kind, ids.length, cfg), warnings: warningsPre, resolved: { stages: tags, inputs: preInputs(cfg, ids) } };
+    return { jobs: jobsPre, lock_conflicts: conflictsPre, cost: costFor(kind, ids.length, cfg), warnings: warningsPre, resolved: { stages: tags, inputs: preInputs(cfg, ids, warningsPre) } };
   }
   const planned = PROJECT_LEVEL_KINDS.has(kind) ? [""] : ids;
   const jobsPlan = planned.map((subject) => {
@@ -3150,12 +3157,7 @@ route("POST", "/api/plan/:kind", async (ctx) => {
       detail: `kind='blender' config._type is required, one of ['MontageConfig', 'RegionConfig', 'SubcorticalConfig', 'VectorConfig']: the runner picks the export by it and has no default`,
     });
   }
-  try {
-    json(ctx.res, 200, planFor(ctx.params.kind, body.config, body.subject_ids, body.overwrite, body.montage_sources));
-  } catch (error) {
-    if (!error.status) throw error;
-    json(ctx.res, error.status, { detail: error.message });
-  }
+  json(ctx.res, 200, planFor(ctx.params.kind, body.config, body.subject_ids, body.overwrite, body.montage_sources));
 });
 // Mock-only: give ernie and 101 several T1w/T2w candidates (see `preInputs`).
 route("POST", "/api/__mock/bids", async (ctx) => {

@@ -43,7 +43,7 @@ import { QsiReconDialog } from "./QsiReconDialog";
 import { PreprocessSteps } from "./PreprocessSteps";
 import { defaultConfig } from "./config";
 import { PRE_STAGE_HEADING, preRemovals } from "./removals";
-import { InputScans, inputsBlockedReason, type BidsFilters, type PlanInput } from "./InputScans";
+import { InputScans, inputsBlockedReason, type BidsFilters } from "./InputScans";
 import { PlanStepBanner, usePlanStepActions, usePlanStepEdit, type PlanStepTarget } from "../../app/proposals/stepForm";
 import type { StepEdit } from "../../app/proposals/api";
 import "./preprocess.css";
@@ -66,12 +66,9 @@ export function toSubmitConfig(
   subjectIds: string[],
   policy: ExistingOutputPolicy,
   preferences?: SurferSettings,
-  bidsFilters: BidsFilters = {},
-): PreprocessConfig & { bids_filters?: BidsFilters } {
+): PreprocessConfig {
   return {
     ...values,
-    // Only when a scan was chosen, so a project without ambiguous scans sends what it always did.
-    ...(Object.keys(bidsFilters).length > 0 ? { bids_filters: bidsFilters } : {}),
     subject_ids: subjectIds,
     fastsurfer_threads: null,
     freesurfer_threads: null,
@@ -232,12 +229,7 @@ function PreprocessPage() {
   });
   const planActions = usePlanStepActions(planStep, () => preStepEdit(planStep.step!, form.getValues(), selected));
 
-  // Which raw scan to read when a subject has several (InputScans); page-owned like the selection.
-  const [bidsFilters, setBidsFilters] = usePageSession<BidsFilters>("bidsFilters", {});
-  const submitConfig = useMemo(
-    () => toSubmitConfig(values, selected, policy, preferences.data, bidsFilters),
-    [values, selected, policy, preferences.data, bidsFilters],
-  );
+  const submitConfig = useMemo(() => toSubmitConfig(values, selected, policy, preferences.data), [values, selected, policy, preferences.data]);
   const steps = useMemo(() => plannedSteps(values), [values]);
   const stageIds = useMemo(() => plannedStageIds(values), [values]);
   // Columns = every stage this configuration runs, in run order — not only the ones the plan
@@ -256,11 +248,12 @@ function PreprocessPage() {
     enabled: selected.length > 0 && steps.length > 0,
   });
   const planCurrent = debouncedPlanKey === planKey && !planQuery.isFetching;
-  const planInputs = (planQuery.data as PlanResult | undefined)?.resolved?.inputs;
-  // The last inputs any plan listed: the choice stays on screen while a new plan resolves or is
-  // refused (a pick that matches nothing for one subject), instead of vanishing and coming back.
-  const [seenInputs, setSeenInputs] = useState<PlanInput[]>([]);
-  if (planInputs && planInputs !== seenInputs) setSeenInputs(planInputs);
+  const planData = planQuery.data as PlanResult | undefined;
+  // The last plan answered: the scan choice stays on screen while a new plan resolves, instead of
+  // vanishing and coming back.
+  const [seenPlan, setSeenPlan] = useState<PlanResult | undefined>(undefined);
+  if (planData && planData !== seenPlan) setSeenPlan(planData);
+  const bidsFilters = (values.bids_filters ?? {}) as BidsFilters;
 
   // Every page's subject-side blocked wording comes from one function (J3); this page adds only
   // its own second clause. A sourcedata-only subject stays eligible — the DICOM stage is exactly
@@ -274,7 +267,7 @@ function PreprocessPage() {
     // The server refused the plan: its sentence, verbatim, is why Run is blocked (§4.2 rule 8) —
     // while the refused plan is the current one, not one a newer edit is replacing.
     ?? (debouncedPlanKey === planKey ? planFailureReason([{ error: planQuery.error }]) : null)
-    ?? (debouncedPlanKey === planKey ? inputsBlockedReason(planInputs) : null);
+    ?? (debouncedPlanKey === planKey ? inputsBlockedReason(planData?.resolved?.inputs, planData?.warnings, bidsFilters) : null);
 
   const plan: PlanModel | null = useMemo(() => {
     if (blockedReason) return null;
@@ -391,7 +384,13 @@ function PreprocessPage() {
         <PreprocessSteps values={values} onChange={(patch) => Object.entries(patch).forEach(([key,value]) => form.setValue(key as keyof PreprocessConfig, value))} onQsiPrep={() => setQsiPrepOpen(true)} onQsiRecon={() => setQsiReconOpen(true)} />
 
         {/* Last, so appearing once a plan finds several scans moves nothing above it. */}
-        <InputScans inputs={seenInputs} filters={bidsFilters} onChange={setBidsFilters} />
+        <InputScans
+          inputs={seenPlan?.resolved?.inputs ?? []}
+          warnings={seenPlan?.warnings}
+          filters={bidsFilters}
+          // null, not {}, once nothing is chosen: the config's own "no filter".
+          onChange={(next) => form.setValue("bids_filters", Object.keys(next).length ? next : null)}
+        />
 
       </RunWork>
 

@@ -18,6 +18,7 @@ import {
   entityLabel,
   inputsBlockedReason,
   needsChoice,
+  filterProblems,
   scanOptions,
   type PlanInput,
 } from "../../src/renderer/pages/preprocess/InputScans";
@@ -62,6 +63,28 @@ describe("scan choices", () => {
   });
 });
 
+describe("a chosen scan that fails", () => {
+  const WARN = 'sub-101: no T2w image matches bids_filters.t2w {"session": "02"}; the subject has sub-101/ses-01/anat/sub-101_ses-01_T2w.nii.gz.';
+  // 101 has one T2w, which the filter excludes; ernie's matches.
+  const T2: PlanInput[] = [
+    { subject: "ernie", scan: "T2w", selected: "x", candidates: [cand("x", { session: "02" }), cand("y", { session: "01" })] },
+    { subject: "101", scan: "T2w", selected: null, candidates: [cand("z", { session: "01" })] },
+  ];
+  const filters = { t2w: { session: "02" } };
+  it("blocks Run with the server's sentence, even for a subject with a single candidate", () => {
+    expect(filterProblems(T2, "T2w", filters, [WARN])).toEqual([WARN]);
+    expect(inputsBlockedReason(T2, [WARN], filters)).toBe(WARN);
+  });
+  it("names the subject when the server sent no sentence, and ignores subjects with no scan at all", () => {
+    const none: PlanInput = { subject: "MNI", scan: "T2w", selected: null, candidates: [] };
+    expect(filterProblems([...T2, none], "T2w", filters, [])).toEqual(["sub-101: no T2w image matches the chosen scan."]);
+  });
+  it("a set filter is not a choice still to make", () => {
+    expect(needsChoice([ERNIE_T1], "T1w", { t1w: { session: "01" } })).toEqual([]);
+    expect(filterProblems(T2, "T2w", {}, [WARN])).toEqual([]);
+  });
+});
+
 describe("InputScans", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -91,6 +114,12 @@ describe("InputScans", () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith({});
   });
 
+  it("shows the server's sentence under the row whose choice fails", () => {
+    const warn = "sub-101: no T1w image matches bids_filters.t1w {}; the subject has d, e.";
+    act(() => root.render(<InputScans inputs={[S101_T1]} warnings={[warn]} filters={{ t1w: { session: "03" } }} onChange={() => {}} />));
+    expect(container.textContent).toContain(warn);
+  });
+
   it("shows a stored choice no current subject offers, so it can still be cleared", () => {
     act(() => root.render(<InputScans inputs={[]} filters={{ t2w: { run: 3 } }} onChange={() => {}} />));
     expect(container.querySelector('[aria-label="T2w scan"]')?.textContent).toContain("run-3");
@@ -99,11 +128,10 @@ describe("InputScans", () => {
 });
 
 describe("toSubmitConfig bids_filters", () => {
-  it("sends nothing new until a scan was chosen, then the filters as picked", () => {
-    expect("bids_filters" in toSubmitConfig(defaultConfig(), ["ernie"], "skip")).toBe(false);
-    expect("bids_filters" in toSubmitConfig(defaultConfig(), ["ernie"], "skip", undefined, {})).toBe(false);
+  it("sends no filter until a scan was chosen, then the filters as picked", () => {
+    expect(toSubmitConfig(defaultConfig(), ["ernie"], "skip").bids_filters ?? null).toBeNull();
     const filters = { t1w: { session: "02", acquisition: null } };
-    expect(toSubmitConfig(defaultConfig(), ["ernie"], "skip", undefined, filters).bids_filters).toEqual(filters);
+    expect(toSubmitConfig({ ...defaultConfig(), bids_filters: filters }, ["ernie"], "skip").bids_filters).toEqual(filters);
   });
 });
 
@@ -120,8 +148,8 @@ describe("preRemovals", () => {
     } satisfies PlanResult;
     expect(preRemovals(plan)).toEqual({
       removes: [
-        { subject: "ernie", step: "dicom", path: "sub-ernie/anat/sub-ernie_T1w.nii.gz", contains: [], note: "replaced once the new file is written" },
-        { subject: "ernie", step: "charm", path: "m", contains: ["ROIs/ (3 files)"], note: undefined },
+        { subject: "ernie", step: "Convert DICOM to NIfTI", path: "sub-ernie/anat/sub-ernie_T1w.nii.gz", contains: [], note: "replaced once the new file is written" },
+        { subject: "ernie", step: "SimNIBS charm", path: "m", contains: ["ROIs/ (3 files)"], note: undefined },
       ],
       keeps: ["sub-ernie/anat/sub-ernie_T2w.nii.gz"],
     });
