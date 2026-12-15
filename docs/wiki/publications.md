@@ -10,6 +10,20 @@ Projects and papers that used TI-Toolbox.
 
 <article class="pub-card">
   <span class="pub-badge">Preprint</span>
+  <h3><a href="https://doi.org/10.64898/2026.11.21.768349">Transcranial temporal interference stimulation increases slow waves during human NREM sleep</a></h3>
+  <p class="pub-authors">Ido Haber, Erin L. Schaeffer, Simone Bruno, Zhiwei Fan, Beril Mat, Larissa Albantakis, Stephanie G. Jones, Mélanie Boly, Chiara Cirelli, Giulio Tononi</p>
+  <p class="pub-venue"><em>bioRxiv</em>, 2026</p>
+</article>
+
+<article class="pub-card">
+  <span class="pub-badge">Preprint</span>
+  <h3><a href="https://doi.org/10.48550/arXiv.2611.14839">Same currents, different field: Δf = 0 carrier-only stimulation is not temporal interference without the beat</a></h3>
+  <p class="pub-authors">Ido Haber, Giulio Tononi, Larissa Albantakis</p>
+  <p class="pub-venue"><em>arXiv</em>:2611.14839, 2026</p>
+</article>
+
+<article class="pub-card">
+  <span class="pub-badge">Preprint</span>
   <h3><a href="https://doi.org/10.64898/2026.10.13.757892">Artefact-free EEG during temporal interference stimulation reveals phase-specific modulation of the human visual cortex</a></h3>
   <p class="pub-authors">Edward Rhodes, Thomas Deegan, Ketevan Alania, Julia Borella, Mischa Sabathy, Myles Capstick, Niels Kuster, Jonathon Howard, David Bono, Nir Grossman</p>
   <p class="pub-venue"><em>bioRxiv</em>, 2026</p>
