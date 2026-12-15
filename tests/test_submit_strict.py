@@ -296,7 +296,7 @@ def test_a_pre_config_without_its_subjects_still_refuses_a_misspelled_key(
 #: ``tit.pre.config.LEGACY_KEYS``. ``run_recon`` means ``run_fastsurfer``
 #: (``tests/test_pre_config_migration.py``), the others are dropped.
 LEGACY_PRE = {
-    "convert_dicom": True,  # supplies the T1w, so preflight has nothing missing
+    "convert_dicom": True,  # supplies the T1w from the source _stage_t1w writes
     "create_m2m": True,
     "run_recon": True,
     "parallel_recon": True,
@@ -305,12 +305,19 @@ LEGACY_PRE = {
 }
 
 
+def _stage_t1w(project: Path) -> None:
+    source = project / "sourcedata" / "sub-001" / "T1w" / "dicom" / "IM0001.dcm"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_bytes(b"x")
+
+
 def test_a_legacy_pre_config_is_translated_not_refused_at_submit(
     client: TestClient, project: Path
 ) -> None:
     """The pre runner and ``POST /api/plan/pre`` translate these keys
     (``migrate_legacy_keys``), so submission accepts them too; only a key nobody translates
     is unknown."""
+    _stage_t1w(project)
     r = client.post(
         "/api/jobs",
         json={"kind": "pre", "config": LEGACY_PRE, "subject_ids": ["001"]},
@@ -342,6 +349,7 @@ def test_a_legacy_pre_group_queues_the_stages_the_plan_shows(
     for: ``run_recon`` is the FastSurfer stage (G2b), which the group used to drop. The oracle
     is ``POST /api/plan/pre`` for the same body. (A proposal step validates through
     ``/api/validate`` first, which still names these keys as outdated.)"""
+    _stage_t1w(project)
     body = {
         "kind": "pre",
         "config": {**LEGACY_PRE, "subject_ids": ["001"]},
