@@ -618,3 +618,47 @@ describe("mock server: PlanCost.eta_minutes (parity with tit/jobs/eta.py)", () =
     expect(two.eta_minutes!).toBeGreaterThan(one.eta_minutes!);
   });
 });
+
+// The pre plan's deletion list and input resolution (2026-12-15), the wire shapes the page and the
+// jobs rail read: `PlanJob.removes`/`keeps` and `resolved.inputs` (contracts/openapi.yaml). Expected
+// values are the mock's own fixture table (`preRemovesKeeps`, `AMBIGUOUS_SCANS`), authored.
+describe("mock server: pre plan removes, keeps and inputs", () => {
+  const auth = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
+  async function planPre(config: Record<string, unknown>, subjects: string[]) {
+    const res = await fetch(`${BASE}/api/plan/pre`, { method: "POST", headers: auth, body: JSON.stringify({ config: { subject_ids: subjects, convert_dicom: true, create_m2m: true, ...config }, subject_ids: subjects, overwrite: false }) });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a wire body, read field by field below
+    return { status: res.status, body: (await res.json()) as any };
+  }
+  async function ambiguous(on: boolean) {
+    await fetch(`${BASE}/api/__mock/bids`, { method: "POST", headers: auth, body: JSON.stringify({ ambiguous: on }) });
+  }
+
+  it("lists removes only for existing outputs, with user content, and keeps unsourced raw scans", async () => {
+    const { body } = await planPre({}, ["ernie", "101"]);
+    for (const job of body.jobs) if (!job.exists) expect(job.removes).toEqual([]);
+    const ernie = body.jobs.filter((j: { subject: string }) => j.subject === "ernie");
+    expect(ernie[0].removes).toEqual([{ path: "sub-ernie/anat/sub-ernie_T1w.nii.gz", contains: [] }]);
+    expect(ernie[0].keeps).toEqual(["sub-ernie/anat/sub-ernie_T2w.nii.gz"]);
+    expect(ernie[1].removes[0].contains).toContain("ROIs/ (3 files)");
+  });
+
+  it("resolves plain names without asking, and asks when there are several", async () => {
+    const plain = await planPre({}, ["ernie"]);
+    expect(plain.body.resolved.inputs).toEqual([{ subject: "ernie", scan: "T1w", selected: "sub-ernie/anat/sub-ernie_T1w.nii.gz", candidates: [{ path: "sub-ernie/anat/sub-ernie_T1w.nii.gz", entities: {} }] }]);
+    await ambiguous(true);
+    try {
+      const asked = await planPre({}, ["ernie"]);
+      const t1 = asked.body.resolved.inputs.find((i: { scan: string }) => i.scan === "T1w");
+      expect(t1.selected).toBeNull();
+      expect(t1.candidates[0].path).toBe("sub-ernie/ses-01/anat/sub-ernie_ses-01_acq-mprage_T1w.nii.gz");
+      // null = the entity must be absent: picks ses-02 without acq-, not ses-02_acq-mprage.
+      const picked = await planPre({ bids_filters: { t1w: { session: "02", acquisition: null } } }, ["ernie"]);
+      expect(picked.body.resolved.inputs[0].selected).toBe("sub-ernie/ses-02/anat/sub-ernie_ses-02_T1w.nii.gz");
+      const none = await planPre({ bids_filters: { t1w: { session: "02", acquisition: "mprage" } } }, ["ernie", "101"]);
+      expect(none.status).toBe(422);
+      expect(none.body.detail).toMatch(/sub-101/);
+    } finally {
+      await ambiguous(false);
+    }
+  });
+});
