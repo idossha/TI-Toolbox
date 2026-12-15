@@ -584,7 +584,7 @@ def _ingest_modality(
     modality: str,
     logger,
     runner: CommandRunner | None,
-    dwi_dir: Path | None = None,
+    name_fieldmap: bool = True,
 ) -> bool | None:
     """Ingest one modality folder into its BIDS destination.
 
@@ -593,8 +593,8 @@ def _ingest_modality(
 
     DICOMs win when both are present: they carry the metadata dcm2niix needs
     to write a full sidecar, so a stray NIfTI never shadows the real series.
-    *dwi_dir* is the subject's DWI folder a fieldmap's ``IntendedFor`` names
-    (default: ``dwi/`` beside *output_dir*).
+    A converted fieldmap is named (:func:`_name_fieldmap`) unless *name_fieldmap*
+    is false.
     """
     name = _bids_name(subject_id, modality)
 
@@ -623,8 +623,8 @@ def _ingest_modality(
         )
         return None
 
-    if converted and modality == "fmap":
-        return _name_fieldmap(output_dir, subject_id, logger, dwi_dir)
+    if converted and modality == "fmap" and name_fieldmap:
+        return _name_fieldmap(output_dir, subject_id, logger)
     if converted and modality == "dwi":
         _name_dwi_series(output_dir, subject_id, logger)
     return converted
@@ -719,21 +719,36 @@ def _name_dwi_series(output_dir: Path, subject_id: str, logger) -> None:
 def _swap_in(staged: Path, output_dir: Path, old: list[Path], logger) -> None:
     """Move every file in *staged* into *output_dir*, then delete the *old* ones not overwritten.
 
-    The new files land first (``os.replace``, same filesystem), so the modality is never
-    left without an image. Every path deleted or overwritten is logged.
+    The new files land first (a rename on one filesystem, a copy where ``anat/`` is a
+    link to another), so the modality is never left without an image. Every path
+    deleted or overwritten is logged.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     moved = set()
     for path in sorted(staged.iterdir()) if staged.is_dir() else []:
         target = output_dir / path.name
-        if target in old:
+        if target.exists():
             logger.warning(f"Permanently replaced {target}")
-        os.replace(path, target)
+        shutil.move(path, target)
         moved.add(target)
     for path in old:
         if path not in moved and path.exists():
             path.unlink()
             logger.warning(f"Permanently deleted {path}")
+
+
+def _make_staging(subject_dir: Path) -> Path:
+    """A hidden staging folder in *subject_dir* (BIDS and :func:`_iter_files` skip
+    dotfiles), on the destination's filesystem so the swap is a rename."""
+    try:
+        subject_dir.mkdir(parents=True, exist_ok=True)
+        return Path(tempfile.mkdtemp(prefix=".tit-convert-", dir=subject_dir))
+    except OSError as exc:
+        raise PreprocessError(
+            f"DICOM conversion cannot write into {subject_dir}: {exc.strerror or exc}. "
+            "Make the subject folder writable, or turn conversion off to use the scans "
+            "already there."
+        ) from exc
 
 
 def run_dicom_to_nifti(
@@ -827,14 +842,16 @@ def run_dicom_to_nifti(
         failed: list[str] = []  # held a DICOM/NIfTI that could not be ingested
         unconverted: list[str] = []  # held files, none of them an image
         subject_dir = Path(pm.bids_datatype(subject_id, "anat")).parent
-        subject_dir.mkdir(parents=True, exist_ok=True)
-        # Hidden (BIDS and _iter_files skip dotfiles), and on the same filesystem as
-        # the destination so the swap is a rename.
-        staging = Path(tempfile.mkdtemp(prefix=".tit-convert-", dir=subject_dir))
+        # A kill -9 skips the cleanup below. Two conversions of one subject never run at
+        # once (the job's write lock on subject:<id>:bids), so any staging left is stale.
+        for stale in subject_dir.glob(".tit-convert-*"):
+            shutil.rmtree(stale, ignore_errors=True)
+        staging: Path | None = None
         try:
             for modality, datatype in MODALITIES:
                 modality_dir = _modality_source_dir(sourcedata_dir, modality)
-                if not modality_dir.exists():
+                count = sum(1 for _ in _iter_files(modality_dir))
+                if not count:
                     continue
                 output_dir = Path(pm.bids_datatype(subject_id, datatype))
                 existing = converted_nifti(output_dir, subject_id, modality)
@@ -844,12 +861,27 @@ def run_dicom_to_nifti(
                     )
                     skipped = True
                     continue
+                if staging is None:
+                    staging = _make_staging(subject_dir)
                 staged = staging / modality
-                # dwi converts before fmap, so the DWI is in place for IntendedFor.
-                dwi_dir = Path(pm.bids_datatype(subject_id, "dwi"))
                 result = _ingest_modality(
-                    modality_dir, staged, subject_id, modality, logger, runner, dwi_dir
+                    modality_dir,
+                    staged,
+                    subject_id,
+                    modality,
+                    logger,
+                    runner,
+                    name_fieldmap=False,
                 )
+                # dwi converts before fmap, so the DWI is in place for IntendedFor.
+                if result and modality == "fmap":
+                    dwi_dir = Path(pm.bids_datatype(subject_id, "dwi"))
+                    if not _name_fieldmap(staged, subject_id, logger, dwi_dir):
+                        if existing is None:
+                            # Converted, only unnamed: kept where the warning above
+                            # tells the user to rename it.
+                            _swap_in(staged, output_dir, [], logger)
+                        result = False
                 if result:
                     _swap_in(
                         staged,
@@ -859,18 +891,14 @@ def run_dicom_to_nifti(
                     )
                     converted = True
                     continue
-                if existing is None:
-                    # Nothing to protect: keep what dcm2niix did write (an unnamed
-                    # fieldmap, extra series) where the warnings above say it is.
-                    _swap_in(staged, output_dir, [], logger)
-                count = sum(1 for _ in _iter_files(modality_dir))
-                if count:
-                    kept = f"; {existing.name} is kept" if existing is not None else ""
-                    (failed if result is False else unconverted).append(
-                        f"{modality} ({modality_dir} holds {count} file(s){kept})"
-                    )
+                # A failed conversion's partial output stays in staging and goes with it.
+                kept = f"; {existing.name} is kept" if existing is not None else ""
+                (failed if result is False else unconverted).append(
+                    f"{modality} ({modality_dir} holds {count} file(s){kept})"
+                )
         finally:
-            shutil.rmtree(staging, ignore_errors=True)
+            if staging is not None:
+                shutil.rmtree(staging, ignore_errors=True)
 
         # A folder of notes beside a converted series is logged above, not fatal; a
         # series that failed, or a run that converted nothing at all, is.

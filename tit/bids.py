@@ -200,6 +200,16 @@ def _files(
         extension=_IMAGE_EXTENSIONS,
         **query,
     )
+    # A link whose target is missing (a datalad/git-annex file never fetched) is no
+    # image: returning it would let a replace delete what its rerun cannot rebuild.
+    broken = [f.path for f in files if not os.path.isfile(f.path)]
+    files = [f for f in files if f.path not in broken]
+    if broken and not files:
+        raise BidsInputError(
+            f"sub-{subject_id}: {_describe(project_dir, broken)} "
+            f"{'is a link' if len(broken) == 1 else 'are links'} whose content is "
+            "not downloaded (with DataLad: datalad get <path>)."
+        )
     gz = {f.path[: -len(".nii.gz")] for f in files if f.path.endswith(".nii.gz")}
     return [f for f in files if not (f.path.endswith(".nii") and f.path[:-4] in gz)]
 

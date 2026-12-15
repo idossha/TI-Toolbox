@@ -826,6 +826,7 @@ def _pre_inputs(
     from pathlib import Path
 
     from tit.bids import BidsInputError, candidates, select_anat
+    from tit.pre.preflight import _modalities_dicom_conversion_will_produce
 
     reads_t1w = (
         config.create_m2m
@@ -838,16 +839,27 @@ def _pre_inputs(
     root = Path(pm.project_dir).absolute()
     out: list[dict[str, Any]] = []
     for sid in subjects:
+        converted = _modalities_dicom_conversion_will_produce(
+            str(root),
+            sid,
+            convert_dicom=config.convert_dicom,
+            skip_existing_outputs=config.skip_existing_outputs,
+        )
         for scan in scans:
             found: list[dict[str, Any]] = []
             selected = None
+            filtered = bool((config.bids_filters or {}).get(scan.lower()))
             try:
                 found = candidates(root, sid, scan)
                 selected = select_anat(root, sid, scan, config.bids_filters)
             except BidsInputError as exc:
-                # Ambiguity without a filter is the picker's job; a filter's failure is news.
-                if (config.bids_filters or {}).get(scan.lower()):
+                # Ambiguity without a filter is the picker's job; a filter's failure, or
+                # an image that cannot be read (an unfetched link), is news.
+                if filtered or not found:
                     warnings.append(str(exc))
+            if scan in converted and not filtered:
+                # This run's conversion writes the plain name, which then wins (select_anat).
+                selected = root / f"sub-{sid}" / "anat" / f"sub-{sid}_{scan}.nii.gz"
             row = PlanInput(
                 subject=sid,
                 scan=scan,

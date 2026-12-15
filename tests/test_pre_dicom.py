@@ -572,6 +572,7 @@ class TestRunDicomToNifti:
         sourcedata = tmp_path / "sourcedata" / "sub-001"
         for modality, _ in MODALITIES:
             (sourcedata / modality).mkdir(parents=True)
+            (sourcedata / modality / "IM0001.dcm").touch()  # an empty folder is skipped
         mock_gpm.return_value = self._path_manager(tmp_path)
         mock_ingest.return_value = True
 
@@ -590,6 +591,9 @@ class TestRunDicomToNifti:
     def test_skips_absent_modality_folders(self, mock_ingest, mock_gpm, tmp_path):
         """A subject with only T1w must not trigger CT or DWI work."""
         (tmp_path / "sourcedata" / "sub-001" / "T1w").mkdir(parents=True)
+        (
+            tmp_path / "sourcedata" / "sub-001" / "T1w" / "IM0001.dcm"
+        ).touch()  # an empty folder is skipped
         mock_gpm.return_value = self._path_manager(tmp_path)
         mock_ingest.return_value = True
 
@@ -603,10 +607,12 @@ class TestRunDicomToNifti:
         """CT is a local extension living in anat/; DWI goes where QSIPrep looks."""
         sourcedata = tmp_path / "sourcedata" / "sub-001"
         (sourcedata / "ct").mkdir(parents=True)
+        (sourcedata / "ct" / "IM0001.dcm").touch()  # an empty folder is skipped
         (sourcedata / "dwi").mkdir(parents=True)
+        (sourcedata / "dwi" / "IM0001.dcm").touch()  # an empty folder is skipped
         mock_gpm.return_value = self._path_manager(tmp_path)
 
-        def ingest(modality_dir, out_dir, sid, modality, *args):
+        def ingest(modality_dir, out_dir, sid, modality, *args, **kwargs):
             out_dir.mkdir(parents=True)
             (out_dir / f"sub-{sid}_{modality}.nii.gz").write_bytes(b"x")
             return True

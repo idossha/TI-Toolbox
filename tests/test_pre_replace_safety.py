@@ -33,6 +33,7 @@ Deliberately elsewhere: the per-stage guard/skip/plan matrix
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -82,6 +83,9 @@ class FakeRunner:
             stem = cmd[cmd.index("-f") + 1]
             out = Path(cmd[cmd.index("-o") + 1])
             if stem in self.fail:
+                # dcm2niix killed mid-write: a truncated gzip of the image, then exit 1.
+                out.mkdir(parents=True, exist_ok=True)
+                (out / f"{stem}.nii.gz").write_bytes(b"\x1f\x8b\x08\x00trunc")
                 return 1
             out.mkdir(parents=True, exist_ok=True)
             (out / f"{stem}.nii.gz").write_bytes(b"NEW " + stem.encode())
@@ -617,3 +621,261 @@ def test_replace_without_one_chosen_scan_deletes_nothing(tmp_path, filters):
     assert runner.calls == []
     assert (m2m / "101.msh").read_bytes() == b"OLD mesh"
     assert (m2m / "ROIs" / "my_roi.nii.gz").exists()
+
+
+# --------------------------------------------------------------------------- review fixes
+
+
+def _annex_link(path: Path) -> Path:
+    """A git-annex/DataLad file never fetched: a link to an object that is not there."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(f"../../.git/annex/objects/XX/{path.name}")
+    return path
+
+
+def test_an_unfetched_annex_t1w_is_no_t1w_and_replace_keeps_m2m(tmp_path):
+    project = _project(tmp_path)
+    _annex_link(project / "sub-101" / "anat" / "sub-101_T1w.nii.gz")
+    m2m = _place_m2m(project, "101")
+    runner = FakeRunner(project)
+
+    with pytest.raises(PreprocessError, match="not downloaded.*datalad get"):
+        _run(project, ["101"], runner, create_m2m=True, replace_existing_outputs=True)
+
+    assert (m2m / "ROIs" / "my_roi.nii.gz").is_file()
+    assert runner.calls == []
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        {"create_m2m": True},
+        {"run_fastsurfer": True},
+        {"run_freesurfer": True},
+        {"run_qsiprep": True},
+    ],
+)
+def test_every_t1w_reader_reports_an_unfetched_link(tmp_path, flags):
+    from tit.pre.preflight import find_missing_preprocessing_inputs
+
+    project = _project(tmp_path)
+    _annex_link(project / "sub-101" / "anat" / "sub-101_T1w.nii.gz")
+
+    problems = find_missing_preprocessing_inputs(str(project), ["101"], **flags)
+
+    assert any("not downloaded" in p.message for p in problems), problems
+
+
+def test_an_unfetched_annex_dwi_is_reported_to_qsiprep(tmp_path):
+    from tit.pre.qsi.utils import validate_bids_dwi
+
+    project = _project(tmp_path)
+    _annex_link(project / "sub-101" / "dwi" / "sub-101_dwi.nii.gz")
+
+    ok, error = validate_bids_dwi(str(project), "101", LOGGER)
+
+    assert not ok and "not downloaded" in error
+
+
+def test_a_fetched_image_wins_over_an_unfetched_variant(tmp_path):
+    from tit.bids import select_anat
+
+    project = _project(tmp_path)
+    _annex_link(project / "sub-101" / "anat" / "sub-101_acq-fast_T1w.nii.gz")
+    real = _write(project / "sub-101" / "anat" / "sub-101_T1w.nii.gz")
+
+    assert select_anat(project, "101", "T1w") == real
+
+
+@pytest.mark.parametrize(
+    "policy", [{}, {"skip_existing_outputs": True}, {"replace_existing_outputs": True}]
+)
+def test_a_read_only_raw_tree_with_nothing_to_convert_is_never_written(
+    tmp_path, policy
+):
+    project = _project(tmp_path)
+    t1w = _write(project / "sub-101" / "anat" / "sub-101_T1w.nii.gz", b"RAW")
+    subject = project / "sub-101"
+    for path in (t1w, t1w.parent, subject):
+        path.chmod(path.stat().st_mode & ~0o222)
+    try:
+        _run(project, ["101"], FakeRunner(project), convert_dicom=True, **policy)
+    finally:
+        for path in (subject, t1w.parent, t1w):
+            path.chmod(path.stat().st_mode | 0o200)
+
+    assert t1w.read_bytes() == b"RAW"
+    _no_staging_left(project)
+
+
+@pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0,
+    reason="skipping: root writes into a read-only folder",
+)
+def test_an_unwritable_subject_folder_with_a_source_is_a_clear_error(tmp_path):
+    project = _project(tmp_path)
+    (_source(project, "101", "T1w") / "IM0001").write_bytes(_dicom_bytes())
+    subject = project / "sub-101"
+    (subject / "anat").mkdir(parents=True)
+    subject.chmod(0o555)
+    try:
+        with pytest.raises(PreprocessError, match="cannot write into .*sub-101"):
+            _run(project, ["101"], FakeRunner(project), convert_dicom=True)
+    finally:
+        subject.chmod(0o755)
+
+
+def test_staging_a_killed_conversion_left_is_removed_on_the_next_run(tmp_path):
+    project = _project(tmp_path)
+    stale = _write(project / "sub-101" / ".tit-convert-dead" / "T1w" / "x.nii.gz")
+    (_source(project, "101", "T1w") / "IM0001").write_bytes(_dicom_bytes())
+
+    _run(project, ["101"], FakeRunner(project), convert_dicom=True)
+
+    assert not stale.exists()
+    _no_staging_left(project)
+
+
+def test_a_failed_conversion_with_nothing_before_leaves_nothing_in_anat(tmp_path):
+    project = _project(tmp_path)
+    (_source(project, "101", "T1w") / "IM0001").write_bytes(_dicom_bytes())
+
+    with pytest.raises(PreprocessError, match="sub-101: T1w"):
+        _run(
+            project,
+            ["101"],
+            FakeRunner(project, fail=("sub-101_T1w",)),
+            convert_dicom=True,
+        )
+
+    anat = project / "sub-101" / "anat"
+    assert not anat.exists() or not list(anat.iterdir())
+    _no_staging_left(project)
+
+
+def test_every_overwritten_file_is_logged_not_only_the_known_old_ones(tmp_path, caplog):
+    project = _project(tmp_path)
+    anat = project / "sub-101" / "anat"
+    _write(anat / "sub-101_T1w.nii.gz", b"OLD")
+    extra = _write(anat / "sub-101_T1wa.nii.gz", b"OLD extra series")
+    (_source(project, "101", "T1w") / "IM0001").write_bytes(_dicom_bytes())
+
+    def second_series(cmd):
+        if cmd[0] == "dcm2niix":
+            _write(Path(cmd[cmd.index("-o") + 1]) / "sub-101_T1wa.nii.gz", b"NEW")
+
+    with (
+        caplog.at_level(logging.WARNING),
+        patch("tit.pre.structural.build_logger", return_value=LOGGER),
+    ):
+        _run(
+            project,
+            ["101"],
+            FakeRunner(project, on_cmd=second_series),
+            convert_dicom=True,
+            replace_existing_outputs=True,
+        )
+
+    assert extra.read_bytes() == b"NEW"
+    assert f"Permanently replaced {extra}" in caplog.text
+
+
+def test_a_swap_that_fails_leaves_the_old_files_intact(tmp_path):
+    project = _project(tmp_path)
+    anat = project / "sub-101" / "anat"
+    old = {
+        _write(anat / "sub-101_T1w.nii.gz", b"OLD"): b"OLD",
+        _write(anat / "sub-101_T1w.json", b"{}"): b"{}",
+    }
+    (_source(project, "101", "T1w") / "IM0001").write_bytes(_dicom_bytes())
+
+    with (
+        patch("tit.pre.dicom2nifti.shutil.move", side_effect=OSError("disk full")),
+        pytest.raises(OSError, match="disk full"),
+    ):
+        _run(
+            project,
+            ["101"],
+            FakeRunner(project),
+            convert_dicom=True,
+            replace_existing_outputs=True,
+        )
+
+    _assert_unchanged(old)
+    _no_staging_left(project)
+
+
+@pytest.mark.parametrize("sessions", [["01"], ["01", "02"]])
+def test_the_plan_selects_the_t1w_this_runs_conversion_writes(tmp_path, sessions):
+    """With T1w sources, conversion writes the plain T1w, which then wins over sessions."""
+    import sys
+    from unittest.mock import MagicMock
+
+    pytest.importorskip("fastapi")
+    for mod in ("scipy.ndimage", "scipy.stats"):
+        sys.modules.setdefault(mod, MagicMock())
+    from fastapi.testclient import TestClient
+
+    from tit.server.app import create_app
+    from tit.server.settings import ServerSettings
+
+    project = _project(tmp_path)
+    for ses in sessions:
+        _write(
+            project
+            / "sub-101"
+            / f"ses-{ses}"
+            / "anat"
+            / f"sub-101_ses-{ses}_T1w.nii.gz"
+        )
+    (_source(project, "101", "T1w") / "IM0001").write_bytes(_dicom_bytes())
+    client = TestClient(
+        create_app(ServerSettings(project_dir=str(project), token="t")),
+        base_url="http://127.0.0.1:8765",
+    )
+    config = {"subject_ids": ["101"], "convert_dicom": True, "create_m2m": True}
+    resp = client.post(
+        "/api/plan/pre",
+        json={"config": config, "subject_ids": ["101"]},
+        headers={"Authorization": "Bearer t"},
+    )
+    assert resp.status_code == 200, resp.text
+    [row] = [i for i in resp.json()["resolved"]["inputs"] if i["scan"] == "T1w"]
+
+    get_path_manager(str(project))
+    runner = FakeRunner(project)
+    _run(project, ["101"], runner, convert_dicom=True, create_m2m=True)
+
+    [charm] = [c for c in runner.calls if c[0] == "charm"]
+    assert row["selected"] == Path(charm[3]).relative_to(project).as_posix()
+    assert row["selected"] == "sub-101/anat/sub-101_T1w.nii.gz"
+
+
+def test_the_plan_reports_an_unfetched_t1w_instead_of_failing(tmp_path):
+    import sys
+    from unittest.mock import MagicMock
+
+    pytest.importorskip("fastapi")
+    for mod in ("scipy.ndimage", "scipy.stats"):
+        sys.modules.setdefault(mod, MagicMock())
+    from fastapi.testclient import TestClient
+
+    from tit.server.app import create_app
+    from tit.server.settings import ServerSettings
+
+    project = _project(tmp_path)
+    _annex_link(project / "sub-101" / "anat" / "sub-101_T1w.nii.gz")
+    client = TestClient(
+        create_app(ServerSettings(project_dir=str(project), token="t")),
+        base_url="http://127.0.0.1:8765",
+    )
+    resp = client.post(
+        "/api/plan/pre",
+        json={"config": {"subject_ids": ["101"], "create_m2m": True}},
+        headers={"Authorization": "Bearer t"},
+    )
+
+    assert resp.status_code == 200, resp.text
+    [row] = [i for i in resp.json()["resolved"]["inputs"] if i["scan"] == "T1w"]
+    assert row["selected"] is None and row["candidates"] == []
+    assert any("not downloaded" in w for w in resp.json()["warnings"])
