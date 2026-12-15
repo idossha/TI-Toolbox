@@ -56,7 +56,10 @@ Per-kind output-dir resolution
     ``exists`` is :func:`tit.pre.preflight.existing_outputs_for_step` for that stage -- the
     output the run's skip/replace policy acts on -- not the directory's existence (``G2a``
     and ``G6`` both touch ``m2m_<subject>/``). Under "skip", a stage whose output an
-    interrupted run left incomplete gets a warning naming the subject and the stage. The
+    interrupted run left incomplete gets a warning naming the subject and the stage.
+    ``removes`` is :func:`tit.pre.preflight.paths_replace_removes` of those outputs (what
+    "replace" deletes, the same list the runner deletes), each with the user content inside
+    it; ``keeps`` (conversion only) the hand-placed raw scans conversion never touches. The
     stages run one at a time (one job per product), so the ETA is their sum and the cost is
     one stage's.
 ``source``
@@ -87,6 +90,7 @@ from __future__ import annotations
 
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -125,12 +129,26 @@ class PlanRequest(BaseModel):
     created_by: str | None = None
 
 
+class PlanRemoval(BaseModel):
+    """A path "replace existing outputs" permanently deletes, project-relative POSIX."""
+
+    path: str
+    #: User content inside the folder a rerun does not write back (``ROIs/ (3 files)``).
+    contains: list[str] = []
+
+
 class PlanJob(BaseModel):
     kind: JobKind
     subject: str
     output_dir: str
     exists: bool
     will_overwrite: bool
+    #: kind ``pre`` only: what Replace would delete, whatever the current policy (the
+    #: desktop asks before the policy is chosen). Same list the runner deletes.
+    removes: list[PlanRemoval] = []
+    #: kind ``pre`` conversion only: raw scans present whose modality has no source files,
+    #: which conversion never touches.
+    keeps: list[str] = []
 
 
 class LockConflict(BaseModel):
@@ -705,6 +723,10 @@ def _plan_pre(
         "G5": preflight.STEP_QSIRECON,
         "G6": preflight.STEP_DTI,
     }
+
+    def rel(path) -> str:
+        return Path(path).relative_to(pm.project_dir).as_posix()
+
     planned = plan_preprocessing(config, subjects)
     jobs: list[PlanJob] = []
     stages: list[dict[str, Any]] = []
@@ -745,6 +767,18 @@ def _plan_pre(
                 output_dir=output_dir,
                 exists=exists,
                 will_overwrite=will_overwrite,
+                removes=[
+                    PlanRemoval(
+                        path=rel(path),
+                        contains=preflight.user_content(pm.project_dir, sid, path),
+                    )
+                    for path in preflight.paths_replace_removes(outputs)
+                ],
+                keeps=(
+                    [rel(p) for p in preflight.kept_raw_scans(pm.project_dir, sid)]
+                    if sid and stage == "G1"
+                    else []
+                ),
             )
         )
         stages.append(
