@@ -91,6 +91,14 @@ user's permission) into the project folder `connect` returned (`project.host_pat
 - One series per modality folder: everything in it is imported. DICOM folders are searched
   recursively; archives (`.zip`, `.tar`, `.tar.gz`, `.tgz`) and `.nii`/`.nii.gz` also work
   (the layout is the `pre-processing` wiki page's).
+- NIfTIs the user already has may instead sit in the subject folder, `sub-<id>/anat/`,
+  `dwi/`, `fmap/`, or in `sub-<id>/ses-<s>/<datatype>/`, named BIDS-style
+  (`sub-<id>_ses-01_acq-mprage_T1w.nii.gz`); then `sourcedata/` needs nothing for that modality.
+  With several T1w or T2w and no plain `sub-<id>/anat/sub-<id>_T1w.nii.gz`, the plan reports an
+  error listing them: ask the user which one, then send `config: {"bids_filters": {"t1w":
+  {"session": "01", "acquisition": "mprage"}}}` (keys `t1w`, `t2w`, `dwi`, `fmap`; `null` = entity absent).
+- Raw scans that have no files in `sourcedata/` are never deleted by a Replace. Anything Replace
+  does delete is permanent and listed in the plan's `removes`; tell the user what it lists.
 - **Confirm the modality with the user when unsure** — read the folder and file names (and,
   for DICOM, the series description) and ask about anything ambiguous: several T1w
   candidates, localiser/scout series, FLAIR, no T1w at all. Preprocessing needs a T1w.
