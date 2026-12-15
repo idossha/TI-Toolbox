@@ -907,8 +907,7 @@ def run_dicom_to_nifti(
             # would fail telling the user to run the conversion they just ran.
             raise PreprocessError(
                 f"DICOM conversion failed for sub-{subject_id}: "
-                f"{'; '.join(failed + unconverted)}, but nothing could be converted "
-                "from it. A DICOM "
+                f"{'; '.join(failed + unconverted)}. A DICOM "
                 "needs a .dcm/.dicom extension or the DICM prefix of a DICOM file, "
                 "a NIfTI a .nii/.nii.gz extension, and dcm2niix must succeed "
                 "(see the warnings above). Fix or remove those source files, or turn "
