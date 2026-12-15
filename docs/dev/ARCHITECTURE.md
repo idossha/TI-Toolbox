@@ -957,6 +957,20 @@ folder another queued or running job will write, whatever `overwrite` says: the 
 disk, where a queued job has written nothing yet. A finished, failed or cancelled job releases its
 folder, so Replace and rerun and retries are unaffected.
 
+**Pre-processing Replace never touches a raw scan conversion cannot rebuild.** A raw scan is a
+conversion output only when `sourcedata/sub-<id>/<modality>/` holds files; the plan's `removes`
+(every path Replace permanently deletes, with the user content inside a folder) comes from the
+function the runner deletes with, and each derivative is deleted only after its inputs and
+environment are checked again. Conversion stages into a hidden folder and swaps a modality after its
+new NIfTI exists. Decision: ADR 36.
+
+**One resolver answers "which raw file is this subject's X".** [`tit/bids.py`](../../tit/bids.py), on
+pybids with an adjusted config, serves charm, FastSurfer, FreeSurfer, preflight, the plan
+(`resolved.inputs`), the QSIPrep helpers and the DTI grid check; `PreprocessConfig.bids_filters`
+(the fMRIPrep `--bids-filter-file` shape) is its only selection input, and several candidates without
+one are an error. The catalog uses its stdlib `datatype_dirs`, so listing subjects and `tit launch`
+never import pybids.
+
 Sources: [`overwrite_policy.py`](../../tit/server/overwrite_policy.py),
 [`ExistingOutputsDialog.tsx`](../../desktop/src/renderer/pages/_shared/run/ExistingOutputsDialog.tsx),
 [`JobDetailPane.tsx`](../../desktop/src/renderer/app/jobs-rail/JobDetailPane.tsx).
