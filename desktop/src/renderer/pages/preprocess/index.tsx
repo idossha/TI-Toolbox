@@ -186,6 +186,7 @@ function PreprocessPage() {
   const [qsiPrepOpen, setQsiPrepOpen] = useState(false);
   const [qsiReconOpen, setQsiReconOpen] = useState(false);
   const [existingOpen, setExistingOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [pinnedJobId, setPinnedJobId] = usePageSession<string | null>("pinnedJob", null);
   // The jobs this Run press started: they keep their log and final status line in the terminal
   // after they finish, instead of the pane emptying itself the moment the run succeeds
@@ -303,23 +304,37 @@ function PreprocessPage() {
     submit.mutate(decision);
   }
 
-  function handleRunClick(): void {
+  async function handleRunClick(): Promise<void> {
     // §4.2 rule 8: the primary stays enabled and pressing it with an unresolvable plan says why,
     // rather than a silently dead button.
     if (blockedReason) {
       notify.error(blockedReason);
       return;
     }
+    if (checking) return;
     // One question, one wording, on all four run pages (C3): if anything already has output, the
-    // shared dialog asks — it is never decided silently by whatever the segmented control says.
-    if (counts.existing > 0) {
-      setExistingOpen(true);
-      return;
+    // shared dialog asks. The answer is read from disk now, not from the plan on screen: that one
+    // can predate a run that just finished or still be resolving, and this page submits "skip", so
+    // the server has no reason to refuse and an outdated plan would skip everything silently.
+    setChecking(true);
+    try {
+      const fresh = await queryClient.fetchQuery({
+        queryKey: ["plan-pre", planKey],
+        queryFn: () => planPre(submitConfig, selected, false),
+        staleTime: 0,
+      });
+      const blocked = inputsBlockedReason(fresh.resolved?.inputs, fresh.warnings, bidsFilters);
+      if (blocked) notify.error(blocked);
+      else if (fresh.jobs.some((job) => job.exists)) setExistingOpen(true);
+      else runNow();
+    } catch (error) {
+      notifySubmitError("Could not queue preprocessing.", error);
+    } finally {
+      setChecking(false);
     }
-    runNow();
   }
 
-  useRunShortcut(handleRunClick, !planStep.step);
+  useRunShortcut(() => void handleRunClick(), !planStep.step);
 
   const counts = planCounts(plan);
   const digest = plan ? (jobCountLabel(plan) ?? "Resolving the plan…") : (blockedReason ?? "Resolving the plan…");
@@ -348,9 +363,9 @@ function PreprocessPage() {
           primary={
             planStep.step ? planActions.primary : <Button
               variant="primary"
-              loading={submit.isPending}
+              loading={submit.isPending || checking}
               disabled={!!blockedReason}
-              onClick={handleRunClick}
+              onClick={() => void handleRunClick()}
               data-testid="run-button"
               title={blockedReason ?? undefined}
             >

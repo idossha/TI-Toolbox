@@ -123,6 +123,40 @@ test("one subject: the dialog lists what Replace deletes and keeps, and Delete a
   expect(submitted.at(-1)!.config.bids_filters ?? null).toBeNull();
 });
 
+test("outputs written after the plan was read still open the dialog, instead of a silent skip", async () => {
+  // The page's plan says nothing exists; by the time Run is pressed, a conversion has finished.
+  let converted = false;
+  await page.route("**/api/plan/pre", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const jobs = body.jobs.map((job: object) => ({ ...job, exists: converted, removes: converted ? [{ path: "sub-ernie/anat/sub-ernie_T1w.nii.gz", contains: [] }] : [], keeps: [] }));
+    await route.fulfill({ response, json: { ...body, jobs } });
+  });
+  try {
+    await page.reload();
+    await gotoPage(page, "preprocess", "Pre-processing");
+    await setSubjectChecked(page, "ernie", true);
+    await expect(page.getByTestId("run-button")).toBeEnabled();
+    const before = submitted.length;
+    await page.getByTestId("run-button").click();
+    await expect.poll(() => submitted.length).toBe(before + 1); // nothing exists: runs without asking
+
+    converted = true;
+    await page.getByTestId("run-button").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Permanently delete existing outputs?")).toBeVisible();
+    await expect(dialog.getByTestId("existing-outputs-detail")).toContainText("sub-ernie/anat/sub-ernie_T1w.nii.gz");
+    expect(submitted.length).toBe(before + 1);
+    await dialog.getByTestId("existing-outputs-cancel").click();
+    await expect(dialog).toBeHidden();
+  } finally {
+    await page.unroute("**/api/plan/pre");
+    await page.reload();
+    await gotoPage(page, "preprocess", "Pre-processing");
+    await expectPage(page, "preprocess");
+  }
+});
+
 test("many subjects: the list is grouped by subject and scrolls, the buttons stay on screen", async () => {
   // Twelve subjects, every stage already done: built from the mock's own plan for the real three,
   // repeated, so the dialog sees the long list a batch re-run produces.
