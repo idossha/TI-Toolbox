@@ -84,6 +84,8 @@ interface Scenario {
   flags: Flags;
   subject_ids: string[];
   policy: ExistingOutputPolicy;
+  /** Form values a control writes besides the step flags (the Input scans choice). */
+  form?: Partial<PreprocessConfig>;
 }
 
 const SCENARIOS: Scenario[] = [
@@ -126,6 +128,15 @@ const SCENARIOS: Scenario[] = [
     subject_ids: ["001", "002"],
     policy: "replace",
   },
+  {
+    id: "bids-filters",
+    title: "Head model for two subjects with several T1w/T2w sessions: the scans chosen under Input scans",
+    preferences: {},
+    flags: { ...NONE, create_m2m: true },
+    subject_ids: ["001", "002"],
+    policy: "skip",
+    form: { bids_filters: { t1w: { session: "02", acquisition: null }, t2w: { session: "01" } } },
+  },
 ];
 
 function scenario(id: string): Scenario {
@@ -150,7 +161,7 @@ function canonical(value: unknown): unknown {
 
 function build(s: Scenario): { values: PreprocessConfig; config: PreprocessConfig; text: string } {
   const settings = settingsFor(s.preferences, CAPACITY);
-  const values = { ...defaultConfig(), ...s.flags };
+  const values = { ...defaultConfig(), ...s.flags, ...s.form };
   const page = { ...settings, freesurfer_license: { configured: true, source: "bundled", email: null } } as SurferSettings;
   const config = toSubmitConfig(values, s.subject_ids, s.policy, page);
   const file = {
@@ -169,7 +180,7 @@ function build(s: Scenario): { values: PreprocessConfig; config: PreprocessConfi
 
 describe("preprocess submit golden fixtures", () => {
   it("has scenarios to check, one file each", () => {
-    expect(SCENARIOS.length).toBe(4);
+    expect(SCENARIOS.length).toBe(5);
     expect(new Set(SCENARIOS.map((s) => s.id)).size).toBe(SCENARIOS.length);
   });
 
@@ -186,6 +197,11 @@ describe("preprocess submit golden fixtures", () => {
   });
 
   // The user's choices, typed out from each scenario (not read back from the builder).
+  it("the page sends the chosen scans as bids_filters, null meaning the entity must be absent", () => {
+    expect(build(scenario("bids-filters")).config.bids_filters).toEqual({ t1w: { session: "02", acquisition: null }, t2w: { session: "01" } });
+    expect(build(scenario("defaults")).config.bids_filters ?? null).toBeNull();
+  });
+
   it("the page sends the saved QSI processing preferences, not the form's defaults", () => {
     const { config } = build(scenario("qsi-preferences"));
     expect(config.qsiprep_config).toMatchObject({ denoise_method: "patch2self", unringing_method: "mrdegibbs", mni_normalization: true, output_resolution: 1.5 });

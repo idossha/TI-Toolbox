@@ -47,11 +47,8 @@ from tit.pre.config import PreprocessConfig  # noqa: E402
 from tit.server.app import create_app  # noqa: E402
 from tit.server.settings import ServerSettings  # noqa: E402
 
-FIXTURES = sorted(
-    (Path(__file__).resolve().parents[1] / "contracts" / "fixtures" / "pre").glob(
-        "*.json"
-    )
-)
+FIXTURE_DIR = Path(__file__).resolve().parents[1] / "contracts" / "fixtures" / "pre"
+FIXTURES = sorted(FIXTURE_DIR.glob("*.json"))
 AUTH = {"Authorization": "Bearer t"}
 #: plan_preprocessing's stage table: tag -> the one step flag that stage runs.
 STAGE_FLAG = {
@@ -77,6 +74,7 @@ def _processing(settings: dict | None) -> dict | None:
 
 def test_has_fixtures_to_check():
     assert [p.stem for p in FIXTURES] == [
+        "bids-filters",
         "defaults",
         "freesurfer-subregions",
         "qsi-preferences",
@@ -97,6 +95,14 @@ def server(tmp_path, monkeypatch, write_dwi):
         anat = Path(pm.bids_anat(sid))
         anat.mkdir(parents=True)
         (anat / f"sub-{sid}_T1w.nii.gz").write_bytes(b"t1")
+        # Session scans the bids-filters fixture chooses between (the plain T1w wins unfiltered).
+        for scan, ses in (("T1w", "02"), ("T2w", "01")):
+            path = (
+                Path(pm.project_dir)
+                / f"sub-{sid}/ses-{ses}/anat/sub-{sid}_ses-{ses}_{scan}.nii.gz"
+            )
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x")
         write_dwi(Path(pm.bids_dwi(sid)), stem=f"sub-{sid}_dwi")
         # A finished recon-all: what subregions without recon-all require.
         fs = Path(pm.freesurfer_subject(sid))
@@ -173,6 +179,7 @@ def test_every_stage_config_carries_the_users_choices(server, path):
         assert written["freesurfer_recon_all"] == sent["freesurfer_recon_all"]
         assert written["freesurfer_subregions"] == sent["freesurfer_subregions"]
         assert written["charm_options"] == sent["charm_options"]
+        assert written["bids_filters"] == sent["bids_filters"]
         assert _processing(written["qsiprep_config"]) == _processing(
             sent["qsiprep_config"]
         )
@@ -251,7 +258,7 @@ def test_an_agent_with_the_same_saved_preferences_runs_what_the_page_would(
 
 def test_an_agents_own_choice_wins_over_the_saved_preference(server):
     """Saved: patch2self, recon-all off. The agent asks for no denoising and recon-all."""
-    fixture = json.loads(FIXTURES[2].read_text())  # qsi-preferences
+    fixture = json.loads((FIXTURE_DIR / "qsi-preferences.json").read_text())
     client, manager, _ = server
     _save_preferences(client, fixture)
     client.put(
