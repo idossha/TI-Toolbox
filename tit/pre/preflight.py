@@ -14,9 +14,9 @@ from tit.paths import get_path_manager
 from .dicom2nifti import (
     MODALITIES,
     _iter_files,
-    _modality_source_dir,
     bids_outputs,
     converted_nifti,
+    has_source,
 )
 from .fastsurfer import SEG_FILENAME
 from .qsi.qsirecon import existing_reconstructions
@@ -335,25 +335,24 @@ def _modalities_dicom_conversion_will_produce(
 ) -> set[str]:
     """The modalities this run's DICOM conversion can still write a NIfTI for.
 
-    Without "skip", or before anything was converted, the conversion runs whole. Under
-    "skip" it converts per modality, and only a modality whose source folder holds files
-    and whose NIfTI is absent: the rule ``run_dicom_to_nifti`` applies. The empty
-    ``dicom/`` folders the app scaffolds for every modality are not a source.
+    Only a modality whose source folder holds files (:func:`has_source`, the rule
+    ``run_dicom_to_nifti`` applies; the empty ``dicom/`` folders the app scaffolds for
+    every modality are not a source), and under "skip" only one whose NIfTI is absent.
     """
     if not convert_dicom:
         return set()
-    if not skip_existing_outputs or not _dicom_outputs(project_dir, subject_id):
-        return {modality for modality, _datatype in MODALITIES}
     pm = get_path_manager(project_dir)
     sourcedata = Path(pm.sourcedata_subject(subject_id))
     return {
         modality
         for modality, datatype in MODALITIES
-        if converted_nifti(
-            Path(pm.bids_datatype(subject_id, datatype)), subject_id, modality
+        if has_source(sourcedata, modality)
+        and not (
+            skip_existing_outputs
+            and converted_nifti(
+                Path(pm.bids_datatype(subject_id, datatype)), subject_id, modality
+            )
         )
-        is None
-        and any(_iter_files(_modality_source_dir(sourcedata, modality)))
     }
 
 
@@ -523,9 +522,17 @@ def missing_freesurfer_license(
 
 
 def _dicom_outputs(project_dir: str, subject_id: str) -> list[PreprocessingOutput]:
+    """The BIDS files conversion would replace: only modalities with a source.
+
+    A scan in ``sub-<id>/<datatype>/`` whose modality has no source files was placed
+    by hand; conversion cannot rebuild it, so it is never an output of conversion.
+    """
     pm = get_path_manager(project_dir)
+    sourcedata = Path(pm.sourcedata_subject(subject_id))
     outputs: list[PreprocessingOutput] = []
     for modality, datatype in MODALITIES:
+        if not has_source(sourcedata, modality):
+            continue
         output_dir = Path(pm.bids_datatype(subject_id, datatype))
         cleanup_paths = tuple(bids_outputs(output_dir, subject_id, modality))
         if cleanup_paths:
@@ -807,12 +814,87 @@ def find_existing_preprocessing_outputs(
     return outputs
 
 
-def remove_preprocessing_output(output: PreprocessingOutput) -> None:
-    """Remove an existing preprocessing output before an explicit rerun."""
-    for path in output.paths_to_remove:
-        if not path.exists():
-            continue
-        if path.is_dir():
+def paths_replace_removes(outputs: Iterable[PreprocessingOutput]) -> list[Path]:
+    """Every path a "replace" of *outputs* permanently deletes, outermost only.
+
+    The one list both :func:`remove_preprocessing_output` deletes and the plan shows,
+    so the two cannot disagree. A path inside another listed folder is dropped (a
+    FreeSurfer subregion file inside the recon-all folder).
+    """
+    paths = list(
+        dict.fromkeys(
+            path
+            for output in outputs
+            for path in output.paths_to_remove
+            if path.exists() or path.is_symlink()
+        )
+    )
+    return [
+        path for path in paths if not any(o in path.parents for o in paths if o != path)
+    ]
+
+
+def kept_raw_scans(project_dir: str, subject_id: str) -> list[Path]:
+    """Raw scans conversion leaves alone: NIfTIs of a modality that has no source files."""
+    pm = get_path_manager(project_dir)
+    sourcedata = Path(pm.sourcedata_subject(subject_id))
+    return [
+        path
+        for modality, datatype in MODALITIES
+        if not has_source(sourcedata, modality)
+        for path in bids_outputs(
+            Path(pm.bids_datatype(subject_id, datatype)), subject_id, modality
+        )
+        if path.name.endswith((".nii", ".nii.gz"))
+    ]
+
+
+def _count(folder: Path) -> str:
+    n = sum(1 for _ in _iter_files(folder))
+    return f"{folder.name}/ ({n} file{'' if n == 1 else 's'})"
+
+
+def user_content(project_dir: str, subject_id: str, path: Path) -> list[str]:
+    """What the user added inside *path* that a rerun does not write back.
+
+    Only the head model (``m2m_<id>``) holds any: ROIs, custom masks, the DTI tensor
+    and EEG caps applied after charm (a cap not among SimNIBS's own, which charm warps).
+    """
+    pm = get_path_manager(project_dir)
+    if path != Path(pm.m2m(subject_id)):
+        return []
+    found = [
+        _count(folder)
+        for folder in (Path(pm.rois(subject_id)), Path(pm.masks(subject_id)))
+        if any(_iter_files(folder))
+    ]
+    if (path / const.FILE_DTI_TENSOR).exists():
+        found.append(const.FILE_DTI_TENSOR)
+    from tit.caps import CapError, has_electrodes, simnibs_caps_dir
+
+    try:
+        charm_caps = {cap.name for cap in simnibs_caps_dir().glob("*.csv")}
+    except (CapError, ValueError):  # no SimNIBS (ValueError: find_spec of a stub)
+        return found
+    positions = Path(pm.eeg_positions(subject_id))
+    found.extend(
+        f"eeg_positions/{name}"
+        for name in pm.list_eeg_caps(subject_id)
+        if name not in charm_caps and has_electrodes(positions / name)
+    )
+    return found
+
+
+def remove_preprocessing_output(
+    output: PreprocessingOutput, logger: logging.Logger | None = None
+) -> None:
+    """Permanently delete an existing preprocessing output before an explicit rerun.
+
+    No backup and no trash: every path is logged as it goes.
+    """
+    for path in paths_replace_removes([output]):
+        (logger or logging.getLogger(__name__)).warning(f"Permanently deleting {path}")
+        if path.is_dir() and not path.is_symlink():
             shutil.rmtree(path)
         else:
             path.unlink()

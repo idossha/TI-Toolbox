@@ -605,15 +605,23 @@ class TestRunDicomToNifti:
         (sourcedata / "ct").mkdir(parents=True)
         (sourcedata / "dwi").mkdir(parents=True)
         mock_gpm.return_value = self._path_manager(tmp_path)
-        mock_ingest.return_value = True
+
+        def ingest(modality_dir, out_dir, sid, modality, *args):
+            out_dir.mkdir(parents=True)
+            (out_dir / f"sub-{sid}_{modality}.nii.gz").write_bytes(b"x")
+            return True
+
+        mock_ingest.side_effect = ingest
 
         run_dicom_to_nifti("/proj", "001", logger=MagicMock())
 
-        destinations = {
-            call.args[3]: call.args[1] for call in mock_ingest.call_args_list
-        }
-        assert destinations["ct"] == tmp_path / "sub-001" / "anat"
-        assert destinations["dwi"] == tmp_path / "sub-001" / "dwi"
+        # Converted into a staging folder, then moved where they belong.
+        assert (tmp_path / "sub-001" / "anat" / "sub-001_ct.nii.gz").is_file()
+        assert (tmp_path / "sub-001" / "dwi" / "sub-001_dwi.nii.gz").is_file()
+        assert sorted(p.name for p in (tmp_path / "sub-001").iterdir()) == [
+            "anat",
+            "dwi",
+        ]
 
     @patch(f"{MODULE}.get_path_manager")
     @patch(f"{MODULE}._ingest_modality")

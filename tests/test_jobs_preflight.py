@@ -396,7 +396,10 @@ def test_a_file_symlinked_into_a_subjects_folder_is_its_own(
         "ex", {"subject_id": SID, "leadfield_hdf": str(link)}, str(project)
     )
     assert found == []
-    assert preflight("ex", {"subject_id": SID, "leadfield_hdf": link.name}, str(project)) == []
+    assert (
+        preflight("ex", {"subject_id": SID, "leadfield_hdf": link.name}, str(project))
+        == []
+    )
 
 
 def test_leadfield_needs_the_cap(project: Path) -> None:
@@ -559,7 +562,10 @@ def test_pre_charm_needs_a_bids_t1(project: Path) -> None:
     found = preflight("pre", cfg, str(project))
     assert missing_paths(found) == [pm.bids_anat("102")]
     assert "T1w" in found[0].how_to_fix
-    # DICOM conversion in the same run supplies the T1w, so nothing is missing yet.
+    # Conversion with no T1w source files cannot supply it: still missing.
+    assert missing_paths(preflight("pre", {**cfg, "convert_dicom": True}, str(project)))
+    # T1w DICOMs waiting in sourcedata: this run's conversion supplies it, nothing missing yet.
+    touch(Path(pm.sourcedata_subject("102")) / "T1w" / "dicom" / "IM0001")
     assert preflight("pre", {**cfg, "convert_dicom": True}, str(project)) == []
 
 
@@ -584,7 +590,9 @@ def test_electrode_overlay_tool_needs_its_config_reference_and_net(
     found = tools(str(gone), str(reference), str(out), *net)
     assert missing_paths(found) == [str(gone)]
     assert found[0].what == "simulation config for tit.tools.electrode_overlay"
-    found = tools(str(record), str(reference) + ".missing", str(out), "--eeg-positions-dir=/x")
+    found = tools(
+        str(record), str(reference) + ".missing", str(out), "--eeg-positions-dir=/x"
+    )
     assert missing_paths(found) == [str(reference) + ".missing", "/x"]
     # A relative path is the project's, as the argument jail reads it; the output is never checked.
     relative = str(record.relative_to(project))

@@ -28,13 +28,13 @@ from tit.paths import get_path_manager, validate_subject_id
 
 from .charm import run_charm, run_subject_atlas
 from .dicom2nifti import run_dicom_to_nifti
-from .fastsurfer import run_fastsurfer
+from .fastsurfer import check_installed as check_fastsurfer_installed, run_fastsurfer
+from .freesurfer import check_environment as check_freesurfer_environment
 from .freesurfer import run_freesurfer as run_freesurfer_worker
 from .qsi import extract_dti_tensor, run_qsiprep, run_qsirecon
 from .tissue_analyzer import run_tissue_analysis
 from .preflight import (
     STEP_CHARM,
-    STEP_DICOM,
     STEP_DTI,
     STEP_FASTSURFER,
     STEP_FREESURFER,
@@ -44,6 +44,7 @@ from .preflight import (
     STEP_TISSUE,
     existing_outputs_for_step,
     find_missing_preprocessing_inputs,
+    missing_inputs_for_step,
     remove_preprocessing_output,
 )
 from .utils import (
@@ -115,6 +116,34 @@ def _run_step(label: str, func, logger) -> float:
     return duration
 
 
+def _check_before_replace(
+    project_dir: str, subject_id: str, step: str, qsirecon_atlases
+) -> None:
+    """Raise unless *step* can start now: its inputs, and the environment it runs in.
+
+    Called immediately before a replace deletes the step's output, so a rerun that
+    cannot start (the T1w moved away, FreeSurfer short of memory, no FastSurfer) never
+    costs the user the output it was meant to replace.
+    """
+    problems = missing_inputs_for_step(
+        project_dir, subject_id, step, qsirecon_atlases=qsirecon_atlases
+    )
+    if problems:
+        raise PreprocessError(
+            "Nothing was deleted: the rerun could not start.\n"
+            + _format_input_problems(problems)
+        )
+    try:
+        if step == STEP_FREESURFER or step in FREESURFER_SUBREGION_STEPS.values():
+            check_freesurfer_environment()
+        elif step == STEP_FASTSURFER:
+            check_fastsurfer_installed(project_dir)
+    except PreprocessError as exc:
+        raise PreprocessError(
+            f"Nothing was deleted: the rerun could not start. {exc}"
+        ) from exc
+
+
 def _should_run_output_step(
     project_dir: str,
     subject_id: str,
@@ -123,6 +152,7 @@ def _should_run_output_step(
     logger,
     skip_existing_outputs: bool,
     replace_existing_outputs: bool,
+    qsirecon_atlases=(),
 ) -> bool:
     """Apply the selected existing-output policy for one pipeline step."""
     existing_outputs = existing_outputs_for_step(project_dir, subject_id, step)
@@ -133,9 +163,10 @@ def _should_run_output_step(
     label = existing_outputs[0].label
 
     if replace_existing_outputs:
+        _check_before_replace(project_dir, subject_id, step, qsirecon_atlases)
         logger.warning(f"{label}: replacing existing output(s): {paths}")
         for output in existing_outputs:
-            remove_preprocessing_output(output)
+            remove_preprocessing_output(output, logger)
         return True
 
     if skip_existing_outputs:
@@ -204,29 +235,21 @@ def _run_subject_pipeline(
     durations: dict[str, float | None] = {}
 
     if convert_dicom:
-        # "skip" is per modality: the converter leaves converted modalities alone
-        # and still ingests one added later (a T2w after the T1w, say).
-        if skip_existing_outputs or _should_run_output_step(
-            project_dir,
-            subject_id,
-            STEP_DICOM,
-            logger=logger,
-            skip_existing_outputs=skip_existing_outputs,
-            replace_existing_outputs=replace_existing_outputs,
-        ):
-            durations["DICOM Conversion"] = _run_step(
-                "DICOM conversion",
-                lambda: run_dicom_to_nifti(
-                    project_dir,
-                    subject_id,
-                    logger=logger,
-                    runner=runner,
-                    skip_existing=skip_existing_outputs,
-                ),
-                logger,
-            )
-        else:
-            durations["DICOM Conversion"] = None
+        # The converter applies the policy itself, per modality: "skip" leaves converted
+        # modalities alone and still ingests one added later (a T2w after the T1w), and
+        # "replace" swaps a modality's files only once its new NIfTI exists.
+        durations["DICOM Conversion"] = _run_step(
+            "DICOM conversion",
+            lambda: run_dicom_to_nifti(
+                project_dir,
+                subject_id,
+                logger=logger,
+                runner=runner,
+                skip_existing=skip_existing_outputs,
+                replace_existing=replace_existing_outputs,
+            ),
+            logger,
+        )
 
     if create_m2m:
         if _should_run_output_step(
@@ -392,6 +415,7 @@ def _run_subject_pipeline(
             logger=logger,
             skip_existing_outputs=skip_existing_outputs,
             replace_existing_outputs=replace_existing_outputs,
+            qsirecon_atlases=list(atlases or []),
         ):
             durations["QSIRecon"] = _run_step(
                 "QSIRecon reconstruction",
@@ -526,7 +550,11 @@ def run_pipeline(
         incomplete is never skipped or deleted: the step raises
         ``PreprocessError`` asking for *replace_existing_outputs*.
     replace_existing_outputs : bool, optional
-        Remove selected existing outputs before rerunning their steps.
+        Permanently delete selected existing outputs before rerunning their
+        steps, once each step's inputs and environment were checked again just
+        before its deletion. DICOM conversion replaces per modality, and only
+        once the new NIfTI is written; a scan whose modality has no
+        ``sourcedata`` files is never touched.
     stop_event : object or None, optional
         Threading event used to cancel running steps.
     runner : CommandRunner or None, optional
@@ -590,10 +618,13 @@ def run_pipeline(
         run_freesurfer=run_freesurfer,
         freesurfer_recon_all=freesurfer_recon_all,
         freesurfer_subregions=freesurfer_subregions or [],
+        run_tissue_analysis=run_tissue_analysis,
         run_qsiprep=run_qsiprep,
         run_qsirecon=run_qsirecon,
         extract_dti=extract_dti,
         skip_existing_outputs=skip_existing_outputs,
+        qsiprep_config=qsiprep_config,
+        qsi_recon_config=qsi_recon_config,
     )
     if input_problems:
         raise PreprocessError(_format_input_problems(input_problems))

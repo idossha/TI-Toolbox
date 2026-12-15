@@ -106,6 +106,24 @@ def fastsurfer_available() -> bool:
     return fastsurfer_script() is not None
 
 
+def check_installed(project_dir: str) -> None:
+    """Raise unless :func:`run_fastsurfer` has something to run.
+
+    The FastSurfer checkout, or a connected native (Apple GPU) host. A replace calls
+    this before deleting the segmentation it would rerun.
+    """
+    if fastsurfer_available():
+        return
+    import logging
+
+    from .native_fastsurfer import _session
+
+    root = Path(project_dir).resolve()
+    mailbox = root / "code/ti-toolbox/native-fastsurfer"
+    if _session(root, mailbox, logger=logging.getLogger(__name__)) is None:
+        raise _missing_fastsurfer_error()
+
+
 def fastsurfer_python() -> str:
     """Return the interpreter passed to FastSurfer's ``--py`` flag."""
     return os.environ.get(ENV_FASTSURFER_PYTHON) or DEFAULT_FASTSURFER_PYTHON
