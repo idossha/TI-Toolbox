@@ -138,6 +138,9 @@ class QSIPrepConfig:
         which uses the MNI transform to place its fieldmap prior.
     use_gpu : bool
         Run eddy on the GPU (requires NVIDIA Docker runtime).
+    bids_filter : dict or None
+        Content of QSIPrep's ``--bids-filter-file`` (:func:`tit.bids.qsiprep_filter`),
+        or ``None`` to pass no filter file.
     """
 
     subject_id: str
@@ -150,6 +153,7 @@ class QSIPrepConfig:
     use_syn_sdc: bool = False
     mni_normalization: bool = False
     use_gpu: bool = False
+    bids_filter: dict | None = None
 
     def __post_init__(self) -> None:
         if not self.subject_id:

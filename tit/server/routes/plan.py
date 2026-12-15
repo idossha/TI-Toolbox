@@ -87,7 +87,7 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -131,6 +131,25 @@ class PlanJob(BaseModel):
     output_dir: str
     exists: bool
     will_overwrite: bool
+
+
+class PlanCandidate(BaseModel):
+    #: Project-relative POSIX path.
+    path: str
+    #: pybids entities that tell variants apart (session, acquisition, run, ...), as a
+    #: ``bids_filters`` entry takes them.
+    entities: dict[str, str | int]
+
+
+class PlanInput(BaseModel):
+    """kind=pre: the raw scan a subject's run reads (:mod:`tit.bids`). ``candidates`` is
+    every image of that scan, whatever the filter; ``selected`` is the filter's (or the
+    default's) choice, ``None`` when the user must choose or the filter matches none."""
+
+    subject: str
+    scan: Literal["T1w", "T2w"]
+    selected: str | None
+    candidates: list[PlanCandidate]
 
 
 class LockConflict(BaseModel):
@@ -756,7 +775,59 @@ def _plan_pre(
                 "tags": planned_job.tags,
             }
         )
-    return jobs, {"stages": stages}
+    inputs = _pre_inputs(pm, config, subjects, warnings)
+    return jobs, {"stages": stages, "inputs": inputs}
+
+
+def _pre_inputs(
+    pm: PathManager, config: Any, subjects: list[str], warnings: list[str]
+) -> list[dict[str, Any]]:
+    """The raw T1w/T2w the run reads per subject: every candidate and the one chosen.
+
+    Rows are :class:`PlanInput`. ``candidates`` ignores the filter; ``selected`` is
+    ``None`` with several candidates when the user must choose
+    (:func:`tit.bids.select_anat`); a filter that matches none adds a warning. Only
+    the scans a selected step reads are listed. Paths are project-relative POSIX.
+    """
+    from pathlib import Path
+
+    from tit.bids import BidsInputError, candidates, select_anat
+
+    reads_t1w = (
+        config.create_m2m
+        or config.run_fastsurfer
+        or (config.run_freesurfer and config.freesurfer_recon_all)
+        or config.run_qsiprep
+        or config.extract_dti
+    )
+    scans = [s for s, on in (("T1w", reads_t1w), ("T2w", config.create_m2m)) if on]
+    root = Path(pm.project_dir).absolute()
+    out: list[dict[str, Any]] = []
+    for sid in subjects:
+        for scan in scans:
+            found: list[dict[str, Any]] = []
+            selected = None
+            try:
+                found = candidates(root, sid, scan)
+                selected = select_anat(root, sid, scan, config.bids_filters)
+            except BidsInputError as exc:
+                # Ambiguity without a filter is the picker's job; a filter's failure is news.
+                if (config.bids_filters or {}).get(scan.lower()):
+                    warnings.append(str(exc))
+            row = PlanInput(
+                subject=sid,
+                scan=scan,
+                selected=selected.relative_to(root).as_posix() if selected else None,
+                candidates=[
+                    PlanCandidate(
+                        path=c["path"].relative_to(root).as_posix(),
+                        entities=c["entities"],
+                    )
+                    for c in found
+                ],
+            )
+            out.append(row.model_dump())
+    return out
 
 
 def _plan_source(

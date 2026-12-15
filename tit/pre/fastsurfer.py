@@ -294,6 +294,7 @@ def run_fastsurfer(
     logger,
     runner: CommandRunner | None = None,
     threads: int | None = None,
+    bids_filters: dict | None = None,
 ) -> None:
     """Run FastSurfer ``--seg_only`` for one subject.
 
@@ -323,6 +324,8 @@ def run_fastsurfer(
     threads : int or None, optional
         Thread count for the inference. Defaults to
         ``$TIT_FASTSURFER_THREADS``, else the user-wide preference (automatic: the global CPU limit).
+    bids_filters : dict or None, optional
+        Which T1w to use when the subject has several (:mod:`tit.bids`).
 
     Raises
     ------
@@ -352,7 +355,7 @@ def run_fastsurfer(
             write_derived_outputs(mri_dir, logger=logger)
             return
 
-        t1_file, _t2_file = _find_anat_files(subject_id)
+        t1_file, _t2_file = _find_anat_files(subject_id, bids_filters)
         if not t1_file:
             bids_anat_dir = Path(pm.bids_anat(subject_id))
             raise PreprocessError(f"No T1 file found in {bids_anat_dir}")

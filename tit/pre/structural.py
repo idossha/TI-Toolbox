@@ -24,6 +24,7 @@ import time
 from collections.abc import Callable, Iterable
 
 from tit import constants as const
+from tit.bids import validate_filters
 from tit.paths import get_path_manager, validate_subject_id
 
 from .charm import run_charm, run_subject_atlas
@@ -189,6 +190,7 @@ def _run_subject_pipeline(
     extract_dti_step: bool = False,
     skip_existing_outputs: bool = False,
     replace_existing_outputs: bool = False,
+    bids_filters: dict | None = None,
 ) -> dict[str, float | None]:
     """Run the full preprocessing sequence for a single subject.
 
@@ -246,6 +248,7 @@ def _run_subject_pipeline(
                     options=charm_options,
                     logger=logger,
                     runner=runner,
+                    bids_filters=bids_filters,
                 ),
                 logger,
             )
@@ -280,6 +283,7 @@ def _run_subject_pipeline(
                     logger=logger,
                     runner=runner,
                     threads=fastsurfer_threads,
+                    bids_filters=bids_filters,
                 ),
                 logger,
             )
@@ -317,6 +321,7 @@ def _run_subject_pipeline(
                     threads=freesurfer_threads,
                     runner=runner,
                     logger=logger,
+                    bids_filters=bids_filters,
                 ),
                 logger,
             )
@@ -375,6 +380,7 @@ def _run_subject_pipeline(
                     mni_normalization=qsiprep_cfg.get("mni_normalization", False),
                     use_gpu=qsiprep_cfg.get("use_gpu", False),
                     runner=runner,
+                    bids_filters=bids_filters,
                 ),
                 logger,
             )
@@ -431,6 +437,7 @@ def _run_subject_pipeline(
                     project_dir,
                     subject_id,
                     logger=logger,
+                    bids_filters=bids_filters,
                 ),
                 logger,
             )
@@ -464,6 +471,7 @@ def run_pipeline(
     replace_existing_outputs: bool = False,
     stop_event: object | None = None,
     runner: CommandRunner | None = None,
+    bids_filters: dict | None = None,
 ) -> int:
     """Run the preprocessing pipeline for one or more subjects.
 
@@ -531,6 +539,10 @@ def run_pipeline(
         Threading event used to cancel running steps.
     runner : CommandRunner or None, optional
         Subprocess runner used to stream command output.
+    bids_filters : dict or None, optional
+        Which raw image each step reads when a subject has several, for every
+        subject of the run: ``{"t1w": {"session": "01"}, "t2w": ..., "dwi": ...,
+        "fmap": ...}`` (the ``--bids-filter-file`` shape; see :mod:`tit.bids`).
 
     Returns
     -------
@@ -578,6 +590,10 @@ def run_pipeline(
         raise PreprocessError(
             "skip_existing_outputs and replace_existing_outputs cannot both be true."
         )
+    try:
+        bids_filters = validate_filters(bids_filters)
+    except ValueError as exc:
+        raise PreprocessError(str(exc)) from exc
 
     pm = get_path_manager()
     project_dir = pm._root()
@@ -594,6 +610,7 @@ def run_pipeline(
         run_qsirecon=run_qsirecon,
         extract_dti=extract_dti,
         skip_existing_outputs=skip_existing_outputs,
+        bids_filters=bids_filters,
     )
     if input_problems:
         raise PreprocessError(_format_input_problems(input_problems))
@@ -621,6 +638,7 @@ def run_pipeline(
             replace_existing_outputs=replace_existing_outputs,
             stop_event=stop_event,
             runner=runner,
+            bids_filters=bids_filters,
         )
 
 
@@ -647,6 +665,7 @@ def _run_pipeline_inner(
     replace_existing_outputs=False,
     stop_event=None,
     runner=None,
+    bids_filters=None,
 ) -> int:
     """Inner implementation of :func:`run_pipeline`."""
     subject_list = list(subject_ids)
@@ -692,6 +711,7 @@ def _run_pipeline_inner(
         runner=runner,
         skip_existing_outputs=skip_existing_outputs,
         replace_existing_outputs=replace_existing_outputs,
+        bids_filters=bids_filters,
     )
 
     # One subject at a time: FastSurfer peaks at ~4.8 GiB RSS per subject

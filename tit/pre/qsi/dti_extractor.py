@@ -35,7 +35,8 @@ import numpy as np
 
 from tit import constants as const
 from tit.paths import get_path_manager
-from tit.pre.utils import PreprocessError, _find_nifti
+from tit.bids import BidsInputError, select_anat
+from tit.pre.utils import PreprocessError
 
 from . import tensor_math as tm
 
@@ -429,8 +430,12 @@ def extract_dti_tensor(
     subject_id: str,
     *,
     logger: logging.Logger,
+    bids_filters: dict | None = None,
 ) -> Path:
     """Fit, register and write ``DTI_coregT1_tensor.nii.gz`` for *subject_id*.
+
+    *bids_filters* chooses the raw T1w the transform chain starts from, as it chose
+    the one QSIPrep registered to (:mod:`tit.bids`).
 
     Reads QSIPrep output and the charm m2m folder; writes the tensor and
     ``DTI_coregT1_qc.json`` into the m2m folder, then a DTI QC report.
@@ -458,7 +463,11 @@ def extract_dti_tensor(
         raise PreprocessError(
             f"DTI tensor already exists at {output_path}. Remove it before rerunning."
         )
-    raw_t1_path = _find_nifti(Path(pm.bids_anat(subject_id)), f"sub-{subject_id}_T1w")
+    try:
+        # The T1w QSIPrep was pinned to (tit.bids.qsiprep_filter): the same resolver.
+        raw_t1_path = select_anat(project_dir, subject_id, "T1w", bids_filters)
+    except BidsInputError as exc:
+        raise PreprocessError(str(exc)) from exc
     if raw_t1_path is None:
         raise PreprocessError(
             f"sub-{subject_id}_T1w not found in {pm.bids_anat(subject_id)}; the "

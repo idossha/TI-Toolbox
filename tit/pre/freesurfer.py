@@ -67,6 +67,7 @@ def run_freesurfer(
     threads: int | None = None,
     runner: CommandRunner,
     logger: logging.Logger,
+    bids_filters: dict | None = None,
 ) -> None:
     """Run recon-all and/or subregions, retaining outputs but removing workers.
 
@@ -107,7 +108,7 @@ def run_freesurfer(
         args = ["recon-all", "-s", f"sub-{subject_id}", "-sd", str(subjects_dir)]
         # Resume existing reconstruction without importing T1 a second time.
         if not (subject / "mri/orig/001.mgz").is_file():
-            t1, _ = _find_anat_files(subject_id)
+            t1, _ = _find_anat_files(subject_id, bids_filters)
             if not t1:
                 raise PreprocessError(f"No T1 file found in {pm.bids_anat(subject_id)}")
             if not Path(t1).resolve().is_relative_to(project):

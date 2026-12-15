@@ -199,7 +199,9 @@ def test_native_route_backfills_standard_outputs_without_container_runtime(
     monkeypatch.setenv("PROJECT_DIR", str(root))
     monkeypatch.setenv("FASTSURFER_HOME", str(root / "missing-runtime"))
     monkeypatch.setenv("TIT_FASTSURFER_DEVICE", "mps")
-    monkeypatch.setattr(fastsurfer, "_find_anat_files", lambda sid: (str(source), None))
+    monkeypatch.setattr(
+        fastsurfer, "_find_anat_files", lambda sid, filters=None: (str(source), None)
+    )
     derived = []
     monkeypatch.setattr(
         fastsurfer, "write_derived_outputs", lambda path, **kw: derived.append(path)
