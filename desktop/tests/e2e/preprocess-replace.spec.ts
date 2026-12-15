@@ -10,9 +10,9 @@ import { setSubjectChecked } from "./_subjects";
  * (2026-10-22, p27), against the mock server, offscreen.
  *
  * What it pins: the contract written at `pages/preprocess/index.tsx`'s `submit` — pressing
- * "Replace and rerun" in the shared dialog submits `replace_existing_outputs: true,
+ * "Delete and rerun" (`existing-outputs-replace`) in the shared dialog submits `replace_existing_outputs: true,
  * skip_existing_outputs: false` even though the page's own policy control still says skip, and
- * the skip answer submits the reverse. The dialog's "N of M" is checked against the plan response
+ * the skip answer submits the reverse. The dialog's "Skip N, run M" is checked against the plan response
  * the page received (`POST /api/plan/pre`: jobs with `exists`), not against the page's own count.
  *
  * The group POST is answered here (`page.route`) so nothing is queued in the mock: each answer
@@ -99,9 +99,8 @@ async function answer(testId: string): Promise<GroupBody> {
   // Some outputs exist and some do not, or the question would not be worth asking.
   expect(plan.exists).toBeGreaterThan(0);
   expect(plan.exists).toBeLessThan(plan.jobs);
-  await expect(dialog).toContainText(
-    `${plan.exists} of ${plan.jobs} planned jobs already ${plan.exists === 1 ? "has" : "have"} pre-processing output on disk.`,
-  );
+  // The deletion list replaced the "N of M" sentence; the Skip answer still states the plan's counts.
+  await expect(dialog.getByTestId("existing-outputs-skip")).toHaveText(`Skip ${plan.exists}, run ${plan.jobs - plan.exists}`);
   await page.getByTestId(testId).click();
   await expect.poll(() => submitted.length).toBe(before + 1);
   await expect(dialog).toBeHidden();
@@ -110,7 +109,7 @@ async function answer(testId: string): Promise<GroupBody> {
   return body;
 }
 
-test("'Replace and rerun' submits replace, not the page's skip", async () => {
+test("'Delete and rerun' submits replace, not the page's skip", async () => {
   const body = await answer("existing-outputs-replace");
   expect(body.kind).toBe("pre");
   expect(body.subject_ids).toEqual(SUBJECTS);

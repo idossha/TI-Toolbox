@@ -1,0 +1,34 @@
+/**
+ * What a pre-processing Replace would delete and keep, read from the plan the server answered
+ * (`PlanJob.removes`/`keeps`, written by the same function the runner deletes with). Shared by the
+ * page's Run and the jobs rail's Rerun, so both confirm the same list.
+ */
+import type { OutputRemoval, PlanResult } from "../_shared/run";
+
+/** Plan-matrix column headings, one per `tit.jobs.plans.plan_preprocessing` stage tag. */
+export const PRE_STAGE_HEADING: Record<string, string> = {
+  G1: "dicom",
+  G2a: "charm",
+  G2b: "fastsurfer",
+  G2c: "freesurfer",
+  G3: "tissue",
+  G4: "qsiprep",
+  G5: "qsirecon",
+  G6: "dti",
+};
+
+export function preRemovals(result: PlanResult): { removes: OutputRemoval[]; keeps: string[] } {
+  const stages = result.resolved?.stages;
+  const aligned = Array.isArray(stages) && stages.length === result.jobs.length;
+  const removes: OutputRemoval[] = [];
+  const keeps: string[] = [];
+  result.jobs.forEach((job, i) => {
+    const tag = aligned ? stages[i]?.tags?.[0] : job.stage;
+    const step = (tag && PRE_STAGE_HEADING[tag]) ?? job.label ?? "output";
+    // Conversion writes the new file first and swaps it in, so its old file outlives a failure.
+    const note = tag === "G1" ? "replaced once the new file is written" : undefined;
+    for (const r of job.removes ?? []) removes.push({ subject: job.subject, step, path: r.path, contains: r.contains, note });
+    keeps.push(...(job.keeps ?? []));
+  });
+  return { removes, keeps };
+}

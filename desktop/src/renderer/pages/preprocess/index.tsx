@@ -42,6 +42,8 @@ import { QsiPrepDialog } from "./QsiPrepDialog";
 import { QsiReconDialog } from "./QsiReconDialog";
 import { PreprocessSteps } from "./PreprocessSteps";
 import { defaultConfig } from "./config";
+import { PRE_STAGE_HEADING, preRemovals } from "./removals";
+import { InputScans, inputsBlockedReason, type BidsFilters, type PlanInput } from "./InputScans";
 import { PlanStepBanner, usePlanStepActions, usePlanStepEdit, type PlanStepTarget } from "../../app/proposals/stepForm";
 import type { StepEdit } from "../../app/proposals/api";
 import "./preprocess.css";
@@ -64,9 +66,12 @@ export function toSubmitConfig(
   subjectIds: string[],
   policy: ExistingOutputPolicy,
   preferences?: SurferSettings,
-): PreprocessConfig {
+  bidsFilters: BidsFilters = {},
+): PreprocessConfig & { bids_filters?: BidsFilters } {
   return {
     ...values,
+    // Only when a scan was chosen, so a project without ambiguous scans sends what it always did.
+    ...(Object.keys(bidsFilters).length > 0 ? { bids_filters: bidsFilters } : {}),
     subject_ids: subjectIds,
     fastsurfer_threads: null,
     freesurfer_threads: null,
@@ -115,18 +120,6 @@ export function plannedStageIds(v: PreprocessConfig): string[] {
   // G6), so it is neither a stage column nor a job (maintainer, 2026-09-07).
   return ids;
 }
-
-/** Column headings for the plan matrix, one per stage above. */
-const PRE_STAGE_HEADING: Record<string, string> = {
-  G1: "dicom",
-  G2a: "charm",
-  G2b: "fastsurfer",
-  G2c: "freesurfer",
-  G3: "tissue",
-  G4: "qsiprep",
-  G5: "qsirecon",
-  G6: "dti",
-};
 
 export function plannedSteps(v: PreprocessConfig): string[] {
   const steps: string[] = [];
@@ -239,7 +232,12 @@ function PreprocessPage() {
   });
   const planActions = usePlanStepActions(planStep, () => preStepEdit(planStep.step!, form.getValues(), selected));
 
-  const submitConfig = useMemo(() => toSubmitConfig(values, selected, policy, preferences.data), [values, selected, policy, preferences.data]);
+  // Which raw scan to read when a subject has several (InputScans); page-owned like the selection.
+  const [bidsFilters, setBidsFilters] = usePageSession<BidsFilters>("bidsFilters", {});
+  const submitConfig = useMemo(
+    () => toSubmitConfig(values, selected, policy, preferences.data, bidsFilters),
+    [values, selected, policy, preferences.data, bidsFilters],
+  );
   const steps = useMemo(() => plannedSteps(values), [values]);
   const stageIds = useMemo(() => plannedStageIds(values), [values]);
   // Columns = every stage this configuration runs, in run order — not only the ones the plan
@@ -249,13 +247,20 @@ function PreprocessPage() {
     [stageIds],
   );
   const previewSteps = useMemo(() => stepsFor("pre", stageIds), [stageIds]);
-  const debouncedPlanKey = useDebouncedValue(JSON.stringify({ submitConfig, selected }), 400);
+  const planKey = JSON.stringify({ submitConfig, selected });
+  const debouncedPlanKey = useDebouncedValue(planKey, 400);
 
   const planQuery = useQuery({
     queryKey: ["plan-pre", debouncedPlanKey],
     queryFn: () => planPre(submitConfig, selected, false),
     enabled: selected.length > 0 && steps.length > 0,
   });
+  const planCurrent = debouncedPlanKey === planKey && !planQuery.isFetching;
+  const planInputs = (planQuery.data as PlanResult | undefined)?.resolved?.inputs;
+  // The last inputs any plan listed: the choice stays on screen while a new plan resolves or is
+  // refused (a pick that matches nothing for one subject), instead of vanishing and coming back.
+  const [seenInputs, setSeenInputs] = useState<PlanInput[]>([]);
+  if (planInputs && planInputs !== seenInputs) setSeenInputs(planInputs);
 
   // Every page's subject-side blocked wording comes from one function (J3); this page adds only
   // its own second clause. A sourcedata-only subject stays eligible — the DICOM stage is exactly
@@ -268,7 +273,8 @@ function PreprocessPage() {
       ? "Select at least one FreeSurfer operation." : null)
     // The server refused the plan: its sentence, verbatim, is why Run is blocked (§4.2 rule 8) —
     // while the refused plan is the current one, not one a newer edit is replacing.
-    ?? (debouncedPlanKey === JSON.stringify({ submitConfig, selected }) ? planFailureReason([{ error: planQuery.error }]) : null);
+    ?? (debouncedPlanKey === planKey ? planFailureReason([{ error: planQuery.error }]) : null)
+    ?? (debouncedPlanKey === planKey ? inputsBlockedReason(planInputs) : null);
 
   const plan: PlanModel | null = useMemo(() => {
     if (blockedReason) return null;
@@ -384,6 +390,9 @@ function PreprocessPage() {
 
         <PreprocessSteps values={values} onChange={(patch) => Object.entries(patch).forEach(([key,value]) => form.setValue(key as keyof PreprocessConfig, value))} onQsiPrep={() => setQsiPrepOpen(true)} onQsiRecon={() => setQsiReconOpen(true)} />
 
+        {/* Last, so appearing once a plan finds several scans moves nothing above it. */}
+        <InputScans inputs={seenInputs} filters={bidsFilters} onChange={setBidsFilters} />
+
       </RunWork>
 
       <QsiPrepDialog
@@ -405,6 +414,8 @@ function PreprocessPage() {
         total={counts.jobs}
         noun="pre-processing output"
         busy={submit.isPending}
+        {...(planQuery.data ? preRemovals(planQuery.data as PlanResult) : {})}
+        stale={!planCurrent}
         onDecide={(decision) => {
           setExistingOpen(false);
           runNow(decision);

@@ -280,7 +280,7 @@ test("a stage's (i) opens a click popover with the step's inputs → outputs dia
   await expect(diagram).toContainText("charm");
   await expect(diagram).toContainText("Head mesh");
   await expect(diagram).toContainText("m2m_<id>/<id>.msh");
-  await expect(diagram).toContainText("sub-<id>/anat/sub-<id>_T1w.nii.gz");
+  await expect(diagram).toContainText("sub-<id>/[ses-<s>/]anat/*_T1w.nii.gz");
   await expect(diagram.locator(".flow-caption")).toHaveText(["inputs", "process", "outputs"]);
 
   // The estimate, from tit/jobs/eta.py's PRE_STAGE_MIN, labelled as an estimate.
