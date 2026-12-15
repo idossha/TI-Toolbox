@@ -365,6 +365,11 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   synthetic phantom (DIPY fit leg skips without `dipy`). `tests/numerical/test_dti_real.py` runs the
   whole DTI step on CHN when `TIT_DTI_REAL` names a Dataset-000-shaped root (read only; outputs go
   to a scratch project) and compares V1 with the prototype tensor at `TIT_DTI_PROTO` if set.
+- Raw-input safety: `tests/test_pre_replace_safety.py` (raw scans survive Replace; failed or cancelled
+  conversion keeps the old file; deletion rechecks inputs), `tests/test_pre_existing_output_contract.py`
+  and `tests/test_plan_pre_removes.py` (the plan's deletion list equals what is deleted);
+  `tests/test_bids.py` and `tests/test_pre_bids_inputs.py` pin the resolver (sessions, `acq-`/`run-`,
+  ids such as `a_ses-1`, inherited sidecars, filters) through the real pybids.
 - `tests/numerical/test_bids_fieldmap_tools.py` hands the DWI/fieldmap tree DICOM conversion writes
   to readers that are not ours: sdcflows `find_estimators` (PEPOLAR estimator), qsiplan 0.5, the grouping QSIPrep 26.1 runs,
   and QSIPrep 26.0.0's `collect_data` + `group_by_warpspace` (fmap `_epi` assigned; `dir-AP`/`dir-PA` DWI paired) and,
