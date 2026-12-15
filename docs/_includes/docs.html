@@ -1,11 +1,12 @@
 {%- comment -%}
   Three-column documentation layout: section sidebar / article / on-this-page.
-  Usage: {% include docs.html nav="wiki" %} — the key selects a _data/nav.yml section.
+  The page's list in _data/nav.yml (see nav-key.html) is its sidebar.
 {%- endcomment -%}
-{%- assign nav = site.data.nav[include.nav] -%}
+{%- include nav-key.html -%}
+{%- assign nav = site.data.nav[nav_key] -%}
 <div class="docs">
   <button class="docs__sidebar-toggle" type="button" aria-expanded="false" aria-controls="docs-sidebar">
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h10"/></svg>
     {{ nav.title | default: "Contents" }}
   </button>
 
@@ -20,7 +21,7 @@
       var a = s.querySelector('a.is-active'), r = a && a.getBoundingClientRect(), b = s.getBoundingClientRect();
       if (r && (r.top < b.top || r.bottom > b.bottom)) s.scrollTop += r.top - b.top - s.clientHeight / 3;
       addEventListener('pagehide', function () { try { sessionStorage.setItem(key, s.scrollTop); } catch (e) {} });
-    })(document.getElementById('docs-sidebar'), 'sidebar-scroll:{{ include.nav }}');
+    })(document.getElementById('docs-sidebar'), 'sidebar-scroll:{{ nav_key }}');
   </script>
 
   <article class="docs__article wiki-content">
@@ -28,6 +29,7 @@
       <h1 class="docs__title">{{ page.title | escape }}</h1>
       {{ content }}
     </div>
+    {%- include pager.html nav=nav %}
   </article>
 
   <aside class="docs__toc" id="docs-toc" aria-label="On this page"{% if page.toc_group %} data-group="{{ page.toc_group }}"{% endif %}>
@@ -36,5 +38,5 @@
   </aside>
 </div>
 
-<script src="{{ '/assets/js/wiki-lightbox.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
-<script src="{{ '/assets/js/toc.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
+<script defer src="{{ '/assets/js/lightbox.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
+<script defer src="{{ '/assets/js/toc.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>

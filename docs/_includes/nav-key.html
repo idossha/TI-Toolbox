@@ -1,0 +1,8 @@
+{%- comment -%}
+  Sets `nav_key`: which list of _data/nav.yml the current page belongs to. Developer pages keep
+  their /wiki/ addresses, so the list decides and not the address.
+{%- endcomment -%}
+{%- assign nav_key = page.layout -%}
+{%- for item in site.data.nav.developers.items -%}
+  {%- if item.url == page.url -%}{%- assign nav_key = "developers" -%}{%- endif -%}
+{%- endfor -%}

@@ -6,10 +6,9 @@ layout: null
   {%- include head.html -%}
   <body class="layout-{{ page.layout }}">
     {%- include header.html -%}
-    <main class="site-main" aria-label="Content">
+    <main class="site-main" id="content">
       {{ content }}
     </main>
     {%- include footer.html -%}
-    <script src="{{ '/assets/js/site.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
   </body>
 </html>

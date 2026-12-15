@@ -46,18 +46,6 @@
       groups[major].appendChild(li);
     });
 
-    var headerOffset = 80;
-    list.addEventListener('click', function (e) {
-      var a = e.target.closest('a');
-      if (!a) return;
-      var target = document.getElementById(a.getAttribute('href').slice(1));
-      if (!target) return;
-      e.preventDefault();
-      var top = target.getBoundingClientRect().top + window.pageYOffset - headerOffset;
-      window.scrollTo({ top: top, behavior: 'smooth' });
-      history.pushState(null, '', '#' + target.id);
-    });
-
     if (!('IntersectionObserver' in window)) return;
     var observer = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {

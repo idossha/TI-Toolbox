@@ -1,0 +1,7 @@
+{%- comment -%}
+  A picture with its caption. From a page:
+    {% include figure.html src="/assets/imgs/…" alt="What it shows, for someone who cannot see it" caption="What to notice." %}
+  Optional: class="figure--wide | figure--plain | figure--paper", width="420" (the widest it is shown, in px).
+  Side by side: wrap two or more in <div class="figures">…</div>.
+{%- endcomment -%}
+<figure class="figure{% if include.class %} {{ include.class }}{% endif %}"><img src="{{ include.src | relative_url }}" alt="{{ include.alt | escape }}" loading="lazy"{% if include.width %} style="width: {{ include.width }}px"{% endif %}>{% if include.caption %}<figcaption>{{ include.caption | markdownify | remove: '<p>' | remove: '</p>' | strip }}</figcaption>{% endif %}</figure>

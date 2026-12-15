@@ -1,0 +1,110 @@
+// Pages with a layout of their own.
+
+.page { max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 24px; }
+.page__inner > p, .page__inner > ul, .page__inner > ol { max-width: 72ch; }
+.page__title + p { font-size: var(--size-lead); line-height: 1.6; color: var(--color-text-muted); }
+
+// Search ----------------------------------------------------------------------
+
+.search-page { max-width: 860px; margin: 0 auto; padding: 48px var(--gutter) 24px; }
+.search-input-container { display: flex; gap: 10px; margin: 1.4rem 0; }
+.search-input-large {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  &:focus { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+}
+.search-stats { color: var(--color-text-muted); p { margin: 0; } em { font-style: normal; font-weight: 600; color: var(--color-text); } }
+.search-result-item {
+  padding: 1.3rem 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  h3 { margin: 0 0 4px; }
+  p { margin: 0; color: var(--color-text-muted); }
+  mark { padding: 0 2px; border-radius: 2px; background: var(--color-mark); color: inherit; }
+}
+.search-results-group { margin: 2.4rem 0 0; font-size: 1.18rem; }
+.no-results { padding: 2rem 0; color: var(--color-text-muted); p { margin: 0 0 6px; } }
+
+// Downloads and quick start -----------------------------------------------------------
+
+.download-options {
+  table { display: table; width: 100%; }
+  caption { margin-bottom: 8px; text-align: left; font-size: var(--size-note); color: var(--color-text-muted); }
+  tbody th { font-weight: 600; }
+  tr.is-yours { background: var(--color-primary-soft); }
+}
+.download-options-meta { font-size: var(--size-note); color: var(--color-text-muted); }
+
+.install-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 1.8rem 0;
+  padding: 0;
+  font-weight: 600;
+  span { margin-right: 6px; color: var(--color-text-muted); font-weight: 400; }
+}
+.install-requirements { font-size: 0.95rem; color: var(--color-text-muted); }
+.install-step { margin: 0; > h2 { margin-top: 2.1em; } }
+.install-project li { padding-left: 6px; margin: 0.8em 0; }
+
+@media (max-width: 640px) {
+  // Every installer stays visible on a phone instead of hiding behind a sideways scroll.
+  .download-options {
+    table, tbody, tr, th, td { display: block; width: auto; }
+    thead { display: none; }
+    tr { padding: 14px 0; border-bottom: 1px solid var(--color-border-soft); }
+    th, td { padding: 0; border: 0; }
+    td:nth-child(2) { margin: 2px 0 8px; color: var(--color-text-muted); }
+  }
+}
+
+// Releases ----------------------------------------------------------------------------
+
+.release-pill {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+.release-notes-link { font-size: 0.9rem; }
+
+// Publications ------------------------------------------------------------------------
+
+.pub-cite { margin: 1.8rem 0 3rem; }
+.pub-list { display: grid; gap: 2rem; margin: 1.6rem 0 3rem; }
+.pub-card {
+  overflow-wrap: anywhere;
+  h3 { margin: 0.3rem 0 0.35rem; line-height: 1.35; }
+  p { margin: 0.15rem 0; }
+}
+.pub-badge { font-size: var(--size-note); color: var(--color-text-muted); }
+.pub-authors, .pub-venue, .pub-note { font-size: 0.95rem; color: var(--color-text-muted); }
+
+// About -------------------------------------------------------------------------------
+
+.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 320px)"}, 1fr)); gap: 2.4rem 3rem; margin: 1.6rem 0 3rem; }
+.person {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 0 1.3rem;
+  img { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; }
+  h3 { margin: 0; }
+  p, ul { margin: 0.25rem 0 0.6rem; }
+  ul { padding-left: 1.1em; }
+}
+.person__role { color: var(--color-text-muted); }
+.person__links { display: flex; gap: 18px; }

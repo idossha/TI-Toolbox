@@ -12,13 +12,7 @@ plugins:
   - jekyll-seo-tag
   - jekyll-sitemap
 
-# Navigation
-header_pages:
-  - wiki/installation.md
-  - wiki/wiki.md
-  - releases/releases.md
-  - wiki/about.md
-  - wiki/publications.md
+# Navigation: _data/nav.yml
 
 # Markdown settings
 markdown: kramdown
