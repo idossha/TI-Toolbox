@@ -27,8 +27,9 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-# Placeholder accounts the guide writes on purpose, and one a vendored library uses.
-PLACEHOLDERS = {"you", "me", "yourname", "your-name", "your_name", "user", "username", "name", "...", "runner", "web_user", "shared"}
+# Placeholder accounts the guide writes on purpose, the generic ones of CI and containers, and
+# one a vendored library uses.
+PLACEHOLDERS = {"you", "me", "yourname", "your-name", "your_name", "user", "username", "name", "...", "runner", "root", "web_user", "shared"}
 # Addresses that may appear: the maintainer's published contact (footer and About), Git's SSH
 # user, and the authors of vendored libraries in the API reference's licence headers.
 PUBLISHED = {"ihaber@wisc.edu", "albantakis@wisc.edu", "awjackson2@wisc.edu", "git@github.com"}

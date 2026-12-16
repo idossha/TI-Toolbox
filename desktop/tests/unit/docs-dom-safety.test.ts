@@ -10,44 +10,40 @@ beforeEach(() => {
 });
 
 function load(path: string, location = { origin: "https://docs.example", href: "https://docs.example/", hash: "" }) {
-  const context = createContext({ document, window: { location }, location, URL, URLSearchParams, console });
+  const context = createContext({ document, window: { location }, location, URL, URLSearchParams, HTMLDialogElement, console });
   runInContext(readFileSync(resolve(__dirname, "../../../docs/assets/js", path), "utf8"), context);
   return location;
 }
 
-it.each(["search/header.js", "search/results.js"])("%s keeps navigation on origin with hostile base attributes", path => {
-  const isHeader = path.includes("header");
-  document.body.innerHTML = `<input id="${isHeader ? "search-input" : "search-query"}"><button id="${isHeader ? "search-button" : "search-submit-button"}"></button>`;
+// The header's search box is a plain form to this site's results page and has no script.
+it("the results page keeps navigation on origin with a hostile base attribute", () => {
+  document.body.innerHTML = '<input id="search-query">';
   document.documentElement.setAttribute("data-baseurl", "javascript:alert(1)//");
-  // Results-page initialization also fetches its index; retain its navigation function
-  // and invoke that directly so no network request is needed.
-  if (!isHeader) document.getElementById("search-submit-button")!.remove();
   const location = { origin: "https://docs.example", href: "https://docs.example/" };
   const context = createContext({ document, window: { location }, URL, URLSearchParams, console });
-  runInContext(readFileSync(resolve(__dirname, "../../../docs/assets/js", path), "utf8"), context);
+  runInContext(readFileSync(resolve(__dirname, "../../../docs/assets/js/search/results.js"), "utf8"), context);
+  // Call the navigation function directly: starting the page would also fetch its index.
   const query = '<img onerror="alert(1)">&next=evil';
-  if (isHeader) {
-    (document.querySelector("input") as HTMLInputElement).value = query;
-    (document.querySelector("button") as HTMLButtonElement).click();
-  } else {
-    context.query = query;
-    runInContext("navigateToSearch(query)", context);
-  }
+  context.query = query;
+  runInContext("navigateToSearch(query)", context);
   const destination = new URL(location.href);
   expect(destination.origin).toBe("https://docs.example");
   expect(destination.searchParams.get("q")).toBe(query);
 });
 
-it("lightbox displays hostile alt captions literally", () => {
-  document.body.innerHTML = '<div class="wiki-content-inner"><img src="/safe.png"></div>';
+it("the picture viewer displays hostile captions literally", () => {
+  document.body.innerHTML = '<div class="wiki-content-inner"><figure><img src="/safe.png"><figcaption></figcaption></figure></div>';
   const image = document.querySelector("img")!;
   const caption = '<img src=x onerror="alert(1)">';
   image.alt = caption;
-  load("wiki-lightbox.js");
+  document.querySelector("figcaption")!.textContent = caption;
+  HTMLDialogElement.prototype.showModal = () => undefined; // jsdom draws no modal dialog
+  load("lightbox.js");
   image.click();
-  const rendered = document.querySelector(".wiki-lightbox-caption")!;
-  expect(rendered.textContent).toBe(caption);
-  expect(rendered.children.length).toBe(0);
+  const shown = document.querySelector("dialog.wiki-lightbox")!;
+  expect(shown.querySelector("p")!.textContent).toBe(caption);
+  expect(shown.querySelector("p")!.children.length).toBe(0);
+  expect(shown.querySelector("img")!.alt).toBe(caption);
 });
 
 it("atlas filters highlight literal names without interpreting markup", () => {

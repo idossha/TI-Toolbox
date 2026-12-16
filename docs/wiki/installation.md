@@ -7,10 +7,11 @@ permalink: /installation/
 Three steps take you from the download to your first project: install the desktop app, start
 Docker, which runs the scientific tools, and open a project folder.
 
+<a id="install"></a>
+
 **You need** 32 GB of memory, of which Docker gets at least 20 GB, 4 processor cores and 20 GB of
 free disk space, plus room for your projects. 64 GB and 8 cores are better. The optional
 FreeSurfer and diffusion images need more disk: see [requirements]({{ site.baseurl }}/installation/dependencies/).
-{: #install}
 
 ## 1. Download TI-Toolbox {#download}
 
