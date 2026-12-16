@@ -98,7 +98,7 @@ The balanced default is there because an exhaustive search over every 10-10 mont
 
 **Total evaluations** = electrode combinations × current ratios. Each montage's two unit-current channel fields are computed once and rescaled per split — the FEM is linear, so a split costs almost nothing extra.
 
-{% include figure.html src="/assets/imgs/ex-search/ex-search_buckets.webp" alt="A head seen from above, the face at the bottom: the 76 positions of a cap in white, two pairs of blue candidate sites on one side and two pairs of yellow ones on the other" caption="Buckets: each electrode has a few candidate sites, blue for pair 1 and yellow for pair 2, and every pairing is tried. Two sites in each of the four buckets make 2 × 2 × 2 × 2 = 16 montages, times the current splits." width="640" %}
+{% include figure.html src="/assets/imgs/ex-search/ex-search_buckets.webp" alt="A flat map of a 76-position cap seen from above, the nose at the top: grey dots for the positions, F7 and F3 in blue marked E1+, P7 and P3 in blue marked E1-, F8 and F4 in yellow marked E2+, P8 and P4 in yellow marked E2-" caption="Buckets: each electrode has a few candidate sites, and every pairing is tried. Two sites in each of the four buckets make 2 × 2 × 2 × 2 = 16 montages, times the current splits." class="figure--paper" width="480" %}
 
 ## Outputs
 
