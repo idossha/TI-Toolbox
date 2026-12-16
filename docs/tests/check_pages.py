@@ -12,7 +12,8 @@ the same way, because only a browser sees them:
   server delays fonts and pictures, and the layout shift must stay under 0.1;
 * a picture with no reserved space, no alt text, or that never loads, or that is drawn out of
   shape (``data-stretch`` marks a plot, whose axes may stretch);
-* a page wider than a phone, a script error, a request that fails;
+* a page wider than its window at any width from 320 px, a heading as small as the text, a script
+  error, a request that fails;
 * a multi-megabyte file on the first view: bytes are counted at the server, per page;
 * a diagram whose part shows nothing, another part's text, or text outside a phone's window;
 * a theme that flashes white on the next page, a menu a phone cannot open, a skip link or a
@@ -301,6 +302,12 @@ MEASURE = """async () => {
     if (c.length > 3 && c[3] === 0) out.faults.push('the <h1> text is transparent');
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
+  // headings stand out from the text
+  const text = parseFloat(getComputedStyle(document.body).fontSize);
+  for (const [tag, times] of [['h1', 1.7], ['h2', 1.1]]) for (const e of document.querySelectorAll(tag)) {
+    const size = parseFloat(getComputedStyle(e).fontSize);
+    if (shown(e) && size < times * text) out.faults.push(`<${tag}> "${e.textContent.trim().slice(0, 40)}" is only ${size} px high`);
+  }
   // pictures: space before they load, then load, alt, shape
   const imgs = [...document.images].filter(i => i.getAttribute('src') || i.getAttribute('srcset'));
   const space = imgs.filter(i => i.getClientRects().length && getComputedStyle(i).aspectRatio === 'auto' && !i.closest('dialog'));
@@ -459,13 +466,13 @@ def check_header(browser, server: Server, pages: list[str]) -> list[str]:
 def check_widths(browser, server: Server, pages: list[str]) -> list[str]:
     """No page is wider than its window, between the widths of the other checks too."""
     faults: list[str] = []
-    for route in ("", "wiki/simulator/"):
+    for route in pages:
         ctx, page, f, _, _ = open_page(browser, server, route, reduced_motion="reduce")
-        for width in (*range(320, 1480, 40), 921, 1021, 1241):
+        for width in (*range(320, 1480, 40), 921, 1021, 1241) if route in ("", "wiki/") else (320, 600, 921, 1190):
             page.set_viewport_size({"width": width, "height": HEIGHT})
             try:  # the live scene follows the new width with its next frame
                 page.wait_for_function("document.documentElement.scrollWidth <= innerWidth + 1", timeout=2000)
-            except PlaywrightTimeout:
+            except Exception:  # still too wide after two seconds
                 over = page.evaluate("document.documentElement.scrollWidth - innerWidth")
                 faults.append(f"widths: /{route} is {over} px wider than a window of {width} px")
         ctx.close()

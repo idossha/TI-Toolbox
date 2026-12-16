@@ -93,7 +93,7 @@ a skip not on that leg's allowlist (each entry states why it may skip) fails the
 "skipped" never passes for "checked". A read-only checkout needs
 `PYTEST_ADDOPTS="-p no:cacheprovider -o log_file=/tmp/pytest.log"`, which nested pytest runs
 inherit. `dev/test_inventory_guard.py` requires every tracked `test_*.py`, `*.test.*` and
-`*.spec.ts` to match a runner read from pytest.ini, the CI file, Vitest's include globs or
+`*.spec.ts` to match a runner read from pytest.ini, the CI files, Vitest's include globs or
 Playwright's `testDir`, or a local layer it names (`tests/numerical`, real and mock Playwright,
 `tests/smoke`); `tests/test_test_inventory_guard.py` drives it red.
 

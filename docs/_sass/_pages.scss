@@ -1,7 +1,10 @@
 // Pages with a layout of their own.
 
 .page { max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 24px; }
-.page__inner > :not(.people) { max-width: var(--text); font-size: var(--size-text); }
+.page__inner {
+  > :not(.people) { max-width: var(--text); }
+  > p, > ul, > ol { font-size: var(--size-text); }
+}
 .page__title + p { font-size: var(--size-lead); line-height: 1.6; color: var(--color-text-muted); }
 
 // Search ----------------------------------------------------------------------
