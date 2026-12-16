@@ -4403,3 +4403,18 @@ The maintainer: "Every free-hand placement is specific to the head model. It is 
 **Alternatives rejected.** A warning: the run still succeeds on the wrong head. Comparing coordinates across per-subject entries: two subjects' own placements could coincide, and one rule over "one config, several subjects" is enough. Converting through MNI: not requested, and a free-hand placement has no source space other than its subject.
 
 Verified by `tests/test_freehand_one_subject.py`, `tests/test_agent_plugin_plan_job.py::test_a_freehand_montage_is_refused_for_two_subjects` and `desktop/tests/unit/plan-step-form.test.ts` (Simulator free-hand cases), each red against the previous source.
+
+## 2026-12-15 — The website's home page computes what it shows, and its pictures come from public heads
+
+The maintainer asked for the website to look as clean and modern as TetraVox's, with its content kept.
+
+**Decision.** The site stays Jekyll on GitHub Pages, with the same addresses and text.
+
+- **The home page runs the model.** `docs/assets/js/home/` evaluates `TI_max` on ernie's cortex from the two fields of one real simulation, at the current split the reader sets, and a worker ranks 107,880 montages from one leadfield for a target. `dev/build_site_demo.py` writes the data and `docs/assets/demo/expected.json` from `tit.calc`; the checks hold the page to that file. Nothing is drawn at rest. Without JavaScript or WebGL2 the page shows stills of the same scenes (`dev/build_site_stills.py`).
+- **Pictures show the SimNIBS example heads only** (ernie, MNI152). Figures are redrawn by `dev/build_site_pictures.py` and app pictures by `dev/capture_docs_screenshots.ts`. Originals stay in the repository at full size; `docs/tests/optimize_images.py` writes WebP copies into the built site.
+- **Users and developers have separate sidebars** (`docs/_data/nav.yml`), and `docs/tests/check_nav.py` keeps them apart.
+- **Fewer requests leave the page.** The typeface is served by the site, the star and fork counts are gone, and Google Analytics loads on the published site only; local previews used to load it too.
+
+**Alternatives rejected.** The generator TetraVox's site uses: every address and the API reference published inside this site would have to move, and a reader gains nothing. A video for the opening: it cannot answer "what if the currents change?", and it weighs more than the data. A 3D library: one mesh, one light and one colour map need about 300 lines.
+
+Verified by `docs/tests/check_pages.py` (every page, two themes, three widths), `docs/tests/check_home.py` (the live scenes' values and pixels) and `tests/test_site_demo.py`, each driven red by planted faults.
