@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the website's rendered pictures: the pipeline's, the home page's story and the guide's.
+"""Build the website's rendered pictures: the pipeline's and the guide's.
 
 Every picture is drawn by Tetravox from a JSON job, without a window (``--job``), on ernie, so the
 set has one look: one pose, one colour per tissue, blue and yellow for the two pairs, fields in
@@ -16,13 +16,12 @@ from ``tit.calc``)::
         --work /tmp/site-pictures  [group or picture ...]
 
 Groups: ``numbers`` (the study numbers, no pictures), ``pipeline`` (or one of ``scan-t1`` ...
-``viewer``, see ``PIPELINE``), ``story`` (or one of ``story-1-scan`` ... ``story-5-target``),
-``nets`` (the two net pictures), ``buckets`` (the
-ex-search buckets on a flat map of the cap), ``skin`` (the skin-region margins), ``mti`` (the two
-drawn mTI figures, plain numbers only). No argument builds them all. ``tractogram`` builds the
-tracts picture's tractogram and needs DIPY, which SimNIBS's Python lacks: run that group once with
-any Python that has dipy and nibabel (``python dev/build_site_pictures.py <same arguments>
-tractogram``); the rest reuses its file.
+``viewer``, see ``PIPELINE``), ``nets`` (the two net pictures), ``buckets`` (the ex-search buckets
+on a flat map of the cap), ``skin`` (the skin-region margins), ``mti`` (the two drawn mTI figures,
+plain numbers only). No argument builds them all; the home page's story is a film and has its own
+script, ``build_site_films.py story``. ``tractogram`` builds the tracts picture's tractogram and
+needs DIPY, which SimNIBS's Python lacks: run that group once with any Python that has dipy and
+nibabel (``python dev/build_site_pictures.py <same arguments> tractogram``); the rest reuses its file.
 
 ``--sim`` is a TI-Toolbox simulation of the home page's study (EEG10-10_UI_Jurak_2007, FT7-P7 and
 FT8-P8, 1 mA each), with an Analyzer run in it for ``figures``; ``--aseg`` is the FastSurfer
@@ -61,7 +60,7 @@ TISSUE_RGB = {
     1: (0.95, 0.94, 0.91),  # white matter
     2: (0.64, 0.60, 0.62),  # grey matter
     3: (0.45, 0.63, 0.80),  # CSF
-    5: (0.82, 0.64, 0.55),  # scalp
+    5: (0.95, 0.84, 0.76),  # scalp
     6: (0.92, 0.92, 0.94),  # eyes
     7: (0.87, 0.80, 0.62),  # compact bone
     8: (0.74, 0.60, 0.46),  # spongy bone
@@ -73,6 +72,9 @@ WM, GM, CSF, SCALP, EYES, COMPACT, SPONGY, BLOOD, MUSCLE = 1, 2, 3, 5, 6, 7, 8, 
 PAIR_RGB = ((0x5B / 255, 0x8F / 255, 0xF9 / 255), (0xF2 / 255, 0xB8 / 255, 0x07 / 255))  # #5b8ff9, #f2b807
 CORTEX_GREY = [0.80, 0.79, 0.77, 1]
 PAGE_BG = (0x16, 0x18, 0x1C)
+#: Tetravox's light is ``base * (ambient + (1 - ambient) * diffuse)`` plus a highlight, from the
+#: camera. At its 0.25 a level cut seen from 32 degrees keeps about 65 % of its colour; at 0.55, 86 %.
+LIGHT = {"ambient": 0.55, "headlight": True}
 BIG = 1e9  # JSON has no Infinity; a threshold's ``hi`` only has to sit above the maximum
 
 STUDY_NET = "EEG10-10_UI_Jurak_2007"
@@ -105,6 +107,14 @@ def tissue_style(visible=(), opacity=None, field=()):
         out[str(1000 + n)] = dict(style)
     out["1099"] = {"visible": False, "opacity": 1.0}
     return out
+
+
+def glass_style(opacity):
+    """``tagStyle`` for the see-through scalp: the skin in ``GLASS_RGB`` at ``opacity``."""
+    style = tissue_style(opacity={SCALP: opacity})
+    for t in (SCALP, 1000 + SCALP):
+        style[str(t)]["color"] = [*GLASS_RGB, 1]
+    return style
 
 
 def clip(*planes, caps=True):
@@ -145,22 +155,12 @@ def shot3d(out, size, cam, include=None):
                              "include": include or NO_CHROME}]
 
 
-def run_job(name, files, actions, work, window=(400, 300)):
-    """Write ``<work>/jobs/<name>.json``, run it hidden, return the PNGs it wrote."""
-    jobs = work / "jobs"
-    out = work / "render"
-    jobs.mkdir(parents=True, exist_ok=True)
-    out.mkdir(parents=True, exist_ok=True)
-    doc = {"version": 1, "scene": {"files": [str(f) for f in files], "preset": "plain"},
-           "window": {"width": window[0], "height": window[1]}, "actions": actions}
-    path = jobs / f"{name}.json"
-    path.write_text(json.dumps(doc, indent=1) + "\n")
+def _tetravox(path: Path, out: Path, name: str) -> dict:
     app = os.environ.get("TETRAVOX_APP")
     if not app:
         sys.exit("TETRAVOX_APP is unset (point it at the Tetravox executable)")
     cmd = [app, *shlex.split(os.environ.get("TETRAVOX_APP_ARGS", "")), "--job", str(path),
            "--out", str(out), "--quiet"]
-    print(f"[job] {name}", flush=True)
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, check=False)
     res_path = out / "job-result.json"
     res = json.loads(res_path.read_text()) if res_path.exists() else {}
@@ -169,6 +169,35 @@ def run_job(name, files, actions, work, window=(400, 300)):
         sys.exit(f"job {name} failed: {res.get('errors')}")
     for w in res.get("warnings", []):
         print(f"  [warn] {w}")
+    return res
+
+
+def run_job(name, files, actions, work, window=(400, 300)):
+    """Run ``actions`` on ``files`` hidden, in the set's light; return the PNGs they wrote.
+
+    A job cannot set the light, so it runs in two: the leading ``set`` actions and a ``save-scene``,
+    then the scene reopened with ``LIGHT`` written into it, and the rest.
+    """
+    jobs = work / "jobs"
+    out = work / "render"
+    jobs.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
+    k = next((i for i, a in enumerate(actions) if a["type"] != "set"), len(actions))
+    print(f"[job] {name}", flush=True)
+    win = {"width": window[0], "height": window[1]}
+    first = jobs / f"{name}-scene.json"
+    first.write_text(json.dumps({"version": 1, "scene": {"files": [str(f) for f in files], "preset": "plain"},
+                                 "window": win, "actions": [*actions[:k], {"type": "save-scene", "out": name}]},
+                                indent=1) + "\n")
+    _tetravox(first, out, name)
+    scene = out / f"{name}.tetravox.json"
+    doc = json.loads(scene.read_text())
+    doc["lighting"] = LIGHT
+    scene.write_text(json.dumps(doc))
+    path = jobs / f"{name}.json"
+    path.write_text(json.dumps({"version": 1, "scene": {"path": str(scene)}, "window": win,
+                                "actions": actions[k:]}, indent=1) + "\n")
+    res = _tetravox(path, out, name)
     for stray in out.glob("_camera*.png"):
         stray.unlink()
     files = [f for o in res.get("outputs", []) for f in o.get("files", [])]
@@ -190,7 +219,7 @@ def to_webp(png, dest, size=None, quality=90, ground=PAGE_BG, max_kb=None):
     while max_kb and dest.stat().st_size > max_kb * 1024 and quality > 60:  # the page's weight budget
         quality -= 4
         im.save(dest, "WEBP", quality=quality, method=6)
-    print(f"  -> {dest.relative_to(ROOT)} {im.size[0]}x{im.size[1]} {dest.stat().st_size // 1024} KB q{quality}")
+    print(f"  -> {dest.name} {im.size[0]}x{im.size[1]} {dest.stat().st_size // 1024} KB q{quality}")
     return dest
 
 
@@ -396,19 +425,15 @@ def brain_field_stats(sim: Path) -> dict[str, float]:
 
 
 # ---------------------------------------------------------------------------
-# A. The pipeline and the story: one head, one pose, one scale
+# A. The pipeline: one head, one pose, one scale (the home page's story film shares them)
 # ---------------------------------------------------------------------------
 #: docs/_data/pipeline.yml's pictures (docs/assets/imgs/home/pipeline/<name>.webp), in the order of the
 #: pipeline: the scan's forms, the head model's, the search's target, the montage, the field's forms,
 #: the results' and the viewer's scene.
 PIPELINE = ("scan-t1", "scan-t2", "scan-dwi", "head", "regions", "caps", "tensors", "tracts", "target",
             "montage", "field", "field-surface", "field-nifti", "overlay", "figures", "viewer")
-#: The home page's story (docs/_includes/home/story.html): five of the same scenes, wider.
-STORY = {"story-1-scan": "scan-t1", "story-2-head": "head", "story-3-electrodes": "montage",
-         "story-4-field": "field", "story-5-target": "overlay"}
 STEP_SIZE = (1200, 1200)
 STEP_SAVED = (640, 640)  # shown at 290 px or less
-STORY_SIZE = (1600, 1200)
 WINDOW_3D = (300, 300)  # captures render at their own size; this only has to be small
 #: One pose for every scene, so that one picture turns into the next in place: in front of the face,
 #: 45 degrees towards the head's left and 32 above the horizon, so that the near (blue) pair faces
@@ -421,7 +446,7 @@ _N = np.array([0.0, 0.1, -1.0])
 TOP_CUT = ((_N / np.linalg.norm(_N)).tolist(), 17.0 / float(np.linalg.norm(_N)))
 #: The brain stops near the foramen magnum: the brain stem below is a stick under the picture.
 NECK = ([0.0, 0.0, 1.0], 70.0)
-BRAIN_GREY = [0.50, 0.49, 0.48, 1]
+BRAIN_GREY = [0.80, 0.79, 0.77, 1]
 #: The montage's cortex opacity. Behind four cortex sheets the far yellow electrodes keep, at 600 px,
 #: a mean core colour of about (157, 128, 65), max - min 92, against about 130 through the glass alone;
 #: at 0.55 it was 40 and they read as grey (measured 2026-12-16).
@@ -445,7 +470,9 @@ NIFTI_FIELD = {"colormap": "inferno", "scale": FIELD["scale"], "clearBackground"
 CORTEX_FIELD = {**FIELD, "scale": {"kind": "linear", "lo": 0.02, "hi": 0.13},
                 "threshold": {**FIELD["threshold"], "lo": 0.055}}
 #: The see-through scalp's opacity, one value in every picture (and in the films).
-GLASS = 0.22
+GLASS = 0.34
+#: Its colour: the skin's, paler and greyer, so that it reads as glass on the dark page.
+GLASS_RGB = (0.90, 0.88, 0.86)
 #: The thalami coloured by the field over the range inside them (p2..p98 of TI_max at the vertices of
 #: ``thalamus_surface``: 0.051..0.149 V/m), so that they are not dark on dark.
 OVERLAY_FIELD = {"colormap": "inferno", "scale": {"kind": "linear", "lo": 0.05, "hi": 0.15},
@@ -462,7 +489,8 @@ TRACT_MIN_MM = 60.0
 TRACT_KEEP = 2500
 
 
-def scan_in_head(src: Path, m2m: Path, work: Path, name: str, frame: int | None = None) -> tuple[Path, list]:
+def scan_in_head(src: Path, m2m: Path, work: Path, name: str, frame: int | None = None,
+                 inset: int = 0) -> tuple[Path, list]:
     """``src`` on the T1's grid with nothing outside the head; returns the file and its window
     (p1..p99.5 inside).
 
@@ -470,6 +498,7 @@ def scan_in_head(src: Path, m2m: Path, work: Path, name: str, frame: int | None 
     scan has the same outline: the head of SimNIBS's tissues, closed over the nose and mouth and
     filled, so that a plane has no holes, and cut to where the scan has data. Voxels inside are
     lifted just above ``CLEAR``, never brighter than the window's black (a thousandth of its white).
+    ``inset`` voxels come off the outline, so that a plane never shows its dark rim through the skin.
     """
     import nibabel as nib
     from nibabel.processing import resample_from_to
@@ -489,6 +518,8 @@ def scan_in_head(src: Path, m2m: Path, work: Path, name: str, frame: int | None 
     head = np.stack([ndimage.binary_fill_holes(plane) for plane in head]) & np.isfinite(data)
     data = np.nan_to_num(data)
     lo, hi = (float(v) for v in np.percentile(data[head], (1, 99.5)))
+    if inset:
+        head = ndimage.binary_erosion(head, iterations=inset)
     out = work / f"{name}.nii.gz"
     if not out.exists():
         lifted = np.where(head, np.maximum(data, 1e-3 * hi), 0).astype(np.float32)
@@ -729,7 +760,7 @@ def scenes(args, work: Path, numbers: dict, want: set[str]) -> dict:
     tag = lambda **kw: {"colorMode": "tag", "showColorbar": False, **kw}
     electrodes = [s(layer=b.name, patch={"color": [*rgb, 1], **STIM}) for b, rgb in zip(pairs, PAIR_RGB)]
     scalp = tissues["scalp"]
-    glass = lambda opacity, **kw: s(layer=scalp.name, patch=tag(tagStyle=tissue_style(opacity={SCALP: opacity}), **kw))
+    glass = lambda opacity, **kw: s(layer=scalp.name, patch=tag(tagStyle=glass_style(opacity), **kw))
     grey = {str(t): {"visible": True, "opacity": 1, "color": BRAIN_GREY} for t in (1, 2, 1001, 1002)}
     faint = lambda o: {str(t): {"visible": True, "opacity": o, "color": BRAIN_GREY} for t in (1, 2, 1001, 1002)}
     faint_brain = lambda o: s(layer=tissues["brain"].name, patch=tag(
@@ -859,31 +890,37 @@ DWI_FRAME = 4
 
 
 def pipeline(args, work: Path, numbers: dict, want: set[str]):
-    """Render the pipeline's pictures (640 x 640, transparent) and the story's (1600 x 1200, on the
-    dark page), each from its scene, in one job per scene."""
+    """Render the pipeline's pictures (640 x 640, transparent), each from its scene, one job each."""
     numbers["pipeline"] = {"camera": STEP_CAM, "cut": TOP_CUT, "neck_clip": NECK, "field": FIELD,
                            "cortex_field": CORTEX_FIELD, "field_percentiles_brain_V_per_m": brain_field_stats(args.sim)}
-    shots = {name: [] for name in PIPELINE}
-    for name in PIPELINE:
-        if name in want:
-            shots[name].append((name, STEP_SIZE))
-    for story, name in STORY.items():
-        if story in want:
-            shots[name].append((story, STORY_SIZE))
     if "figures" in want:
         analyzer_figure(args, work, numbers, IMGS / "home" / "pipeline" / "figures.webp")
-    shots.pop("figures")
-    need = {name for name, outs in shots.items() if outs}
+    need = want & set(PIPELINE) - {"figures"}
     for name, (files, acts) in scenes(args, work, numbers, need).items():
         if name not in need:
             continue
-        caps = [a for out, size in shots[name] for a in shot3d(out, size, STEP_CAM)]
-        for png in run_job(name, files, [s(layout="3d-only"), *acts, *caps], work, WINDOW_3D):
-            if png.stem in STORY:
-                to_webp(png, IMGS / "home" / f"{png.stem}.webp")
-            else:
-                to_webp(png, IMGS / "home" / "pipeline" / f"{png.stem}.webp", size=STEP_SAVED, quality=86,
-                        ground=None, max_kb=130)
+        shots = shot3d(name, STEP_SIZE, STEP_CAM)
+        if name == "target":  # the thalami alone, for their outline
+            shots += [*(s(layer=f.name, patch={"visible": False}) for f in files[:2]),
+                      *shot3d("target-alone", STEP_SIZE, STEP_CAM)]
+        pngs = {p.stem: p for p in run_job(name, files, [s(layout="3d-only"), *acts, *shots], work, WINDOW_3D)}
+        if "target-alone" in pngs:
+            outline(pngs["target"], pngs.pop("target-alone"))
+        for png in pngs.values():
+            to_webp(png, IMGS / "home" / "pipeline" / f"{png.stem}.webp", size=STEP_SAVED, quality=86,
+                    ground=None, max_kb=130)
+
+
+def outline(png: Path, alone: Path, px: int = 4) -> None:
+    """A dark line ``px`` wide round the silhouette in ``alone``, drawn into ``png``: a light target
+    behind light glass then stands on the white page as on the dark one, as an electrode's rim does."""
+    from PIL import Image, ImageFilter
+
+    mask = Image.open(alone).getchannel("A").point(lambda a: 255 if a > 128 else 0)
+    ring = np.asarray(mask.filter(ImageFilter.MaxFilter(2 * px + 1))) > np.asarray(mask)
+    im = np.asarray(Image.open(png).convert("RGBA")).copy()
+    im[ring] = (*PAGE_BG, 255)
+    Image.fromarray(im).save(png)
 
 
 # ---------------------------------------------------------------------------
@@ -902,11 +939,11 @@ def save_png(png, dest, size=None):
     if size and im.size != tuple(size):
         im = im.resize(size, Image.LANCZOS)
     im.save(dest, optimize=True)  # no palette: PIL's median cut bands the colour bar
-    print(f"  -> {dest.relative_to(ROOT)} {im.size[0]}x{im.size[1]} {dest.stat().st_size // 1024} KB")
+    print(f"  -> {dest.name} {im.size[0]}x{im.size[1]} {dest.stat().st_size // 1024} KB")
 
 
 NETS = ("EEG10-20_Okamoto_2004", "ex-search_EEG10-20_Okamoto_2004_net"), ("GSN-HydroCel-256", "ex-search_GSN256_net")
-NET_RGB = (0.93, 0.93, 0.95)
+NET_RGB = (0.40, 0.42, 0.45)  # a dark grey: 3:1 against the light skin
 #: The ex-search dialog's example buckets (its settings picture): E1+ F3, F7; E1- P3, P7;
 #: E2+ F4, F8; E2- P4, P8, on the study's cap.
 BUCKETS = ((("F3", "F7"), ("P3", "P7")), (("F4", "F8"), ("P4", "P8")))
@@ -998,7 +1035,7 @@ def buckets_map(args, work: Path, numbers: dict):
     im = im.resize((1280, round(1280 * im.height / im.width)), Image.LANCZOS)
     dest = IMGS / "ex-search" / "ex-search_buckets.webp"
     im.save(dest, "WEBP", lossless=True, method=6)
-    print(f"  -> {dest.relative_to(ROOT)} {im.size} {dest.stat().st_size // 1024} KB")
+    print(f"  -> {dest.name} {im.size} {dest.stat().st_size // 1024} KB")
     numbers["buckets_map"] = {"net": STUDY_NET, "electrodes": len(names), "projection": "azimuthal equidistant about Cz",
                               "max_angle_deg": float(theta.max())}
 
@@ -1062,16 +1099,15 @@ def skin(args, work: Path, numbers: dict):
     from PIL import Image
 
     surf = skin_regions(args.m2m, work)
-    acts = [s(layout="3d-only"),
+    pngs = []
+    for mm in MARGINS:  # a job each: a scene opened with one region keeps its outline under the next
+        pngs += run_job(f"skin{mm:+d}", [surf, surf], [
+            s(layout="3d-only"),
             s(layer=0, patch={"colorMode": "solid", "solidColor": [*TISSUE_RGB[SCALP], 1],
                               "showColorbar": False}),
-            s(layer=1, patch={"showColorbar": False})]
-    for mm in MARGINS:
-        name = f"valid_{mm:+d}mm"
-        acts += [s(layer=1, patch={"colorMode": "overlay", "overlay": {"name": name, "component": "mag"},
-                                   **SKIN_REGION}),
-                 *shot3d(f"skin{mm:+d}", (800, 600), SKIN_CAM)]
-    pngs = run_job("skin", [surf, surf], acts, work, (400, 300))
+            s(layer=1, patch={"colorMode": "overlay", "showColorbar": False, **SKIN_REGION,
+                              "overlay": {"name": f"valid_{mm:+d}mm", "component": "mag"}}),
+            *shot3d(f"skin{mm:+d}", (800, 600), SKIN_CAM)], work, (400, 300))
     fig, axes = plt.subplots(2, 2, figsize=(12, 9.6), dpi=200, facecolor=[c / 255 for c in PAGE_BG])
     for ax, mm, png in zip(axes.flat, MARGINS, pngs):
         im = Image.open(png).convert("RGBA")
@@ -1086,7 +1122,7 @@ def skin(args, work: Path, numbers: dict):
     fig.savefig(tmp, facecolor=fig.get_facecolor())
     plt.close(fig)
     Image.open(tmp).convert("RGB").save(dest, "WEBP", quality=90, method=6)
-    print(f"  -> {dest.relative_to(ROOT)} {dest.stat().st_size // 1024} KB")
+    print(f"  -> {dest.name} {dest.stat().st_size // 1024} KB")
     numbers["skin"] = {"margins_mm": MARGINS, "camera": SKIN_CAM}
 
 
@@ -1221,7 +1257,7 @@ def save_png_fig(fig, dest: Path) -> None:
     if im.width > 2400:
         im = im.resize((2400, round(im.height * 2400 / im.width)), Image.LANCZOS)
     im.convert("RGB").save(dest, optimize=True)
-    print(f"  -> {dest.relative_to(ROOT)} {im.size} {dest.stat().st_size // 1024} KB")
+    print(f"  -> {dest.name} {im.size} {dest.stat().st_size // 1024} KB")
 
 
 def main() -> None:
@@ -1232,21 +1268,19 @@ def main() -> None:
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--dwi", type=Path, help="the raw diffusion scan (scan-dwi only)")
     ap.add_argument("only", nargs="*", help="pictures or groups to build (default: all): numbers, pipeline, "
-                                            "story, scan-t1, ..., story-1-scan, ...")
+                                            "scan-t1, ...")
     args = ap.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     numbers_path = args.work / "numbers.json"
     numbers = json.loads(numbers_path.read_text()) if numbers_path.exists() else {}
-    want = set(args.only) or {"numbers", "pipeline", "story", "nets", "buckets", "skin", "mti"}
+    want = set(args.only) or {"numbers", "pipeline", "nets", "buckets", "skin", "mti"}
     if "pipeline" in want:
         want |= set(PIPELINE)
-    if "story" in want:
-        want |= set(STORY)
     if "tractogram" in want:  # DIPY only: the one step SimNIBS's Python cannot run
         numbers["tracts"] = tractogram(args.m2m, args.work)[1]
     if "numbers" in want:
         numbers["study"] = study_numbers(args.m2m, args.sim, args.aseg)
-    if want & {*PIPELINE, *STORY}:
+    if want & set(PIPELINE):
         pipeline(args, args.work, numbers, want)
     if "nets" in want:
         nets(args, args.work, numbers)
