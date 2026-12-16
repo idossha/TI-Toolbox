@@ -52,7 +52,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Sequence
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 
 BASE = "/TI-Toolbox/"
 WIDTHS = (390, 768, 1440)
@@ -476,6 +476,40 @@ def check_search(browser, server: Server, pages: list[str]) -> list[str]:
     return faults + [f"search: {x}" for x in f]
 
 
+# What a reader types, and the page (and section) that has to come first.
+ANSWERS = {
+    "TI_max": "/wiki/field-definitions/#direction-ti",
+    "what is TI_max": "/wiki/field-definitions/#direction-ti",
+    "install windows": "/installation/windows/",
+    "how do I run a simulation": "/wiki/simulator/#run-a-simulation",
+    "ex-search": "/wiki/ex-search/",
+    "docker memory": "/wiki/troubleshooting/",
+    "freesurfer": "/wiki/fastsurfer/",
+    "cite": "/publications/#how-to-cite",
+}
+
+
+def check_search_answers(browser, server: Server, pages: list[str]) -> list[str]:
+    """The site's own index answers real questions with the right page first."""
+    faults: list[str] = []
+    ctx, page, f, _, _ = open_page(browser, server, "search/")
+    page.wait_for_function("searchData.length > 0")
+    for query, expected in ANSWERS.items():
+        page.fill("#search-query", query)
+        first = page.eval_on_selector_all(".search-result-link", "a => a.slice(0, 1).map(x => x.href)")
+        got = first[0].split(BASE.rstrip("/"), 1)[-1] if first else "nothing"
+        if not got.startswith(expected):
+            faults.append(f"search: {query!r} is answered by {got}, expected {expected}")
+        elif "#" in got and not page.evaluate(
+            "async url => { const d = new DOMParser().parseFromString(await (await fetch(url)).text(), 'text/html');"
+            " return !!d.getElementById(decodeURIComponent(new URL(url).hash.slice(1))); }", first[0]):
+            faults.append(f"search: {query!r} opens {got}, which has no such section")
+    if f"q={quote(query)}" not in page.url:
+        faults.append(f"search: typing does not keep the query in the address ({page.url})")
+    ctx.close()
+    return faults + [f"search: {x}" for x in f]
+
+
 # A fixed index, in this order, so the expected order follows from the rules alone: guide pages,
 # then developer pages, then release notes; title matches first inside a group; index order after.
 SEARCH_INDEX = [
@@ -687,7 +721,7 @@ def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
     return faults
 
 
-ONCE: Sequence[Callable] = (check_header, check_search, check_search_order, check_theme, check_phone, check_keyboard, check_missing)
+ONCE: Sequence[Callable] = (check_header, check_search, check_search_answers, check_search_order, check_theme, check_phone, check_keyboard, check_missing)
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
 
 

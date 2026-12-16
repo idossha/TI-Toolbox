@@ -9,7 +9,8 @@ at the built site. This check does, after ``build_search_index.py`` has run:
 - it has one entry per source page with a ``permalink`` and without ``search: false``,
   counted from the Markdown front matter, not from the built HTML;
 - every title is non-empty, every URL is a page the site publishes, and no URL is
-  the search page itself.
+  the search page itself;
+- every section has a name and an id that its page has, because a result opens it.
 
 Run against a built site::
 
@@ -21,6 +22,7 @@ Exit status: 0 index is right, 1 index is missing or wrong, 2 no site to check.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -90,6 +92,14 @@ def index_problems(site: Path, expected: list[str]) -> list[str]:
             problems.append(f"{url}: the search page indexes itself")
         elif not _built(site, url).is_file():
             problems.append(f"{url}: no page is published there")
+        else:
+            page = _built(site, url).read_text(encoding="utf-8", errors="ignore")
+            for section in entry.get("sections", []):
+                anchor, name = section.get("id"), section.get("title")
+                if not name:
+                    problems.append(f"{url}#{anchor}: a section without a name")
+                if not anchor or f'id="{html.escape(anchor)}"' not in page:
+                    problems.append(f"{url}#{anchor}: this section opens nothing")
     return problems
 
 

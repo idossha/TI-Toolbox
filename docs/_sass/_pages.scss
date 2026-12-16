@@ -24,9 +24,16 @@
 .search-result-item {
   padding: 1.3rem 0;
   border-bottom: 1px solid var(--color-border-soft);
-  h3 { margin: 0 0 4px; }
-  p { margin: 0; color: var(--color-text-muted); }
+  h3 { margin: 0 0 4px; line-height: 1.35; }
+  p { margin: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
   mark { padding: 0; border-radius: 2px; background: var(--color-mark); color: inherit; }
+}
+// The part of the page that the result opens.
+.search-result-section {
+  font-size: 0.9em;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  &::before { content: "\203A"; margin-inline: 0.25em 0.4em; }
 }
 .search-results-group { margin: 2.4rem 0 0; font-size: 1.18rem; }
 .no-results { padding: 2rem 0; color: var(--color-text-muted); p { margin: 0 0 6px; } }

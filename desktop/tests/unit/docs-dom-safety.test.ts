@@ -16,19 +16,25 @@ function load(path: string, location = { origin: "https://docs.example", href: "
 }
 
 // The header's search box is a plain form to this site's results page and has no script.
-it("the results page keeps navigation on origin with a hostile base attribute", () => {
-  document.body.innerHTML = '<input id="search-query">';
+it("the results page keeps a hostile query as text, in its own address", async () => {
+  document.body.innerHTML = '<input id="search-query"><button id="search-submit-button"></button><div id="search-stats"></div><div id="search-results-list"></div><div id="no-results"></div>';
   document.documentElement.setAttribute("data-baseurl", "javascript:alert(1)//");
-  const location = { origin: "https://docs.example", href: "https://docs.example/" };
-  const context = createContext({ document, window: { location }, URL, URLSearchParams, console });
-  runInContext(readFileSync(resolve(__dirname, "../../../docs/assets/js/search/results.js"), "utf8"), context);
-  // Call the navigation function directly: starting the page would also fetch its index.
+  const location = new URL("https://docs.example/search/");
+  const history = { replaceState: (_state: unknown, _title: string, url: string) => (location.href = new URL(url, location).href) };
   const query = '<img onerror="alert(1)">&next=evil';
-  context.query = query;
-  runInContext("navigateToSearch(query)", context);
-  const destination = new URL(location.href);
-  expect(destination.origin).toBe("https://docs.example");
-  expect(destination.searchParams.get("q")).toBe(query);
+  const fetch = async () => ({ ok: true, json: async () => [{ title: query, content: query, url: "/wiki/a/" }] });
+  const context = createContext({ document, window: { location, history }, fetch, URL, URLSearchParams, console });
+  runInContext(readFileSync(resolve(__dirname, "../../../docs/assets/js/search/results.js"), "utf8"), context);
+  await new Promise((done) => setTimeout(done));
+  const input = document.querySelector("input")!;
+  input.value = query;
+  input.dispatchEvent(new Event("input"));
+  expect(location.origin).toBe("https://docs.example");
+  expect([...location.searchParams.keys()]).toEqual(["q"]);
+  expect(location.searchParams.get("q")).toBe(query);
+  expect(document.querySelector(".search-result-link")!.textContent).toBe(query);
+  expect(document.querySelector("img")).toBeNull();
+  expect(document.querySelector("a")!.hasAttribute("href")).toBe(false);
 });
 
 it("the picture viewer displays hostile captions literally", () => {
