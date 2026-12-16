@@ -16,7 +16,7 @@ New to the app? The [Overview]({{ site.baseurl }}/wiki/overview/) shows how to o
 
 ## Find the electrodes
 
-[Flex search]({{ site.baseurl }}/wiki/flex-search/) moves the electrodes freely over the scalp to reach a target. [Ex search]({{ site.baseurl }}/wiki/ex-search/) tries every combination of positions on an EEG net. [Electrode mapping]({{ site.baseurl }}/wiki/electrode-mapping/) moves free positions to the nearest sites of a real net.
+[Flex-search]({{ site.baseurl }}/wiki/flex-search/) moves the electrodes freely over the scalp to reach a target. [Ex-search]({{ site.baseurl }}/wiki/ex-search/) tries every combination of positions on an EEG net. [Electrode mapping]({{ site.baseurl }}/wiki/electrode-mapping/) moves free positions to the nearest sites of a real net.
 
 ## Simulate
 

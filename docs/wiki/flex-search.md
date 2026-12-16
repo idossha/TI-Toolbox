@@ -1,10 +1,10 @@
 ---
 layout: wiki
-title: Flex search
+title: Flex-search
 permalink: /wiki/flex-search/
 ---
 
-Flex search finds where to put the four electrodes of a TI montage anywhere on the subject's scalp, to best reach a target region. Use it when you are not tied to the positions of an EEG net; [Ex search]({{ site.baseurl }}/wiki/ex-search/) is the alternative when you are.
+Flex-search finds where to put the four electrodes of a TI montage anywhere on the subject's scalp, to best reach a target region. Use it when you are not tied to the positions of an EEG net; [Ex-search]({{ site.baseurl }}/wiki/ex-search/) is the alternative when you are.
 
 ## Run a search
 
@@ -183,7 +183,7 @@ Open a finished run in **Results ▸ Evaluated candidates**. Expand the preview 
 {% include figure.html src="/assets/imgs/flex-search/flex-search_mapping.png" alt="The same placement mapped to an EEG net, each free position linked to the net site it moved to" caption="The same placement mapped to the nearest distinct EEG-net sites." %}
 </div>
 
-<div class="figures figures--thumbs">
+<div class="figures figures--wide">
 {% include figure.html src="/assets/imgs/flex-search/flex-search_max_TI_field.png" alt="The left side of a brain, mostly coloured purple to orange by the TI field, on the crowns and walls of the folds alike" caption="`max_TI`: the largest envelope over all directions, so the largest of the three everywhere." %}
 {% include figure.html src="/assets/imgs/flex-search/flex-search_Normal_field.png" alt="The same brain almost entirely grey, with small coloured patches in the walls of the folds" caption="`dir_TI_normal`: only the part along the cortical normal. Here it is far weaker, and strongest in the walls of the folds." %}
 {% include figure.html src="/assets/imgs/flex-search/flex-search_tangent_field.png" alt="The same brain, coloured mainly on the crowns of the folds" caption="`dir_TI_tangential`: the strongest envelope within the surface plane. Here it carries most of `max_TI`." %}

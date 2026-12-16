@@ -45,8 +45,8 @@ This mode exports cortical surface regions defined by anatomical atlases as 3D m
 
 **What is produced:**
 
-- **STL files**: Binary STL format containing only geometry (no color information). These are lightweight files suitable for CAD software, 3D printing, or any workflow that doesn't require color mapping.
-- **PLY files**: PLY format with embedded color information. Each region is color-mapped according to the field values (e.g., `TI_max`) from the simulation mesh. These files preserve both geometry and field data for visualization in Blender or other 3D tools.
+- **STL files**: Binary STL format containing only geometry (no colour information). These are lightweight files suitable for CAD software, 3D printing, or any workflow that doesn't require colour mapping.
+- **PLY files**: PLY format with embedded colour information. Each region is colour-mapped according to the field values (e.g., `TI_max`) from the simulation mesh. These files preserve both geometry and field data for visualization in Blender or other 3D tools.
 
 **Output structure** (under `derivatives/ti-toolbox/visual_exports/sub-<id>/<simulation>/`):
 
@@ -76,7 +76,7 @@ For what each field means, see [Field definitions]({{ site.baseurl }}/wiki/field
 
 - Each arrow's direction represents the electric field direction at that point.
 - Arrow length is scaled by the field magnitude (configurable via length scale parameter).
-- Colors can be mapped using RGB mode (fixed colors per vector type: CH1=red, CH2=blue, TI=green, TI_sum=yellow, TI_normal=cyan) or magnitude-based scaling (magscale) to visualize field intensity across a blue-green-red gradient.
+- Colours can be mapped using RGB mode (fixed colours per vector type: CH1=red, CH2=blue, TI=green, TI_sum=yellow, TI_normal=cyan) or magnitude-based scaling (magscale) to visualize field intensity across a blue-green-red gradient.
 - Vector width and anchor point (tail or head) are customizable for visualization clarity.
 
 **TI vs mTI modes:**
@@ -194,7 +194,7 @@ run_regions(config)
 
 ## Blender tutorial: visualizing PLY files {#blender-tutorial-visualizing-ply-files}
 
-This tutorial walks you through importing and visualizing PLY files exported from TI-Toolbox in Blender, including how to display the embedded color attributes.
+This tutorial walks you through importing and visualizing PLY files exported from TI-Toolbox in Blender, including how to display the embedded colour attributes.
 
 ### Step 1: import the PLY file {#step-1-importing-ply-files}
 
@@ -209,18 +209,18 @@ The mesh will appear in your viewport. If the mesh appears very small or very la
 
 ### Step 2: switch to Material Preview {#step-2-switching-to-material-preview}
 
-To see materials and colors properly, switch the viewport shading mode:
+To see materials and colours properly, switch the viewport shading mode:
 
 1. In the 3D viewport, locate the viewport shading buttons in the top-right corner (or press `Z` to open the viewport shading menu).
 2. Select **Material Preview** mode (or press `Z` then `2`).
 
-Material Preview mode provides a quick preview of how materials will look with basic lighting, making it ideal for checking color attributes.
+Material Preview mode provides a quick preview of how materials will look with basic lighting, making it ideal for checking colour attributes.
 
 {% include figure.html src="/assets/imgs/blender/visual_exporter_blender_2.png" alt="Blender: material preview mode" caption="**Material Preview**: materials and colours with basic lighting." class="figure--wide" %}
 
 ### Step 3: add a material {#step-3-adding-a-material}
 
-To display the color attributes from your PLY file, you need to create and assign a material:
+To display the colour attributes from your PLY file, you need to create and assign a material:
 
 1. Select your imported PLY mesh object in the viewport.
 2. In the **Material Properties** panel (right sidebar, indicated by a sphere icon), click **New** to create a new material.
@@ -230,21 +230,21 @@ To display the color attributes from your PLY file, you need to create and assig
 
 ### Step 4: set the colour to the Col attribute {#step-4-setting-color-to-the-col-attribute}
 
-To use the color data embedded in your PLY file, set it as the material's base color. Blender 4.4 imports the PLY's vertex colors as a color attribute named **`Col`** (case-sensitive), which is also the mesh's active color attribute:
+To use the colour data embedded in your PLY file, set it as the material's base colour. Blender 4.4 imports the PLY's vertex colours as a colour attribute named **`Col`** (case-sensitive), which is also the mesh's active colour attribute:
 
 1. With your object still selected, in the **Material Properties** panel, locate the **Base Color** field (under the **Surface** section).
 2. Click on the **Base Color** field.
 3. Select **Color Attribute** from the dropdown menu.
-4. In the attribute name field that appears, enter `Col` (capital C). Leaving the name blank also works, because it then uses the active color attribute.
+4. In the attribute name field that appears, enter `Col` (capital C). Leaving the name blank also works, because it then uses the active colour attribute.
 
-Your mesh should now display the color-mapped field data from your simulation. The colors represent the field values (e.g., `TI_max`) that were exported with the mesh.
+Your mesh should now display the colour-mapped field data from your simulation. The colours represent the field values (e.g., `TI_max`) that were exported with the mesh.
 
 <div class="figures">
 {% include figure.html src="/assets/imgs/blender/visual_exporter_blender_4.png" alt="Blender: the Base Color set to a Color Attribute named Col" caption="The Base Color set to the `Col` attribute." %}
 {% include figure.html src="/assets/imgs/blender/visual_exporter_blender_5.png" alt="Blender: the mesh coloured by its field values" caption="The mesh in the colours of its field." %}
 </div>
 
-**Note**: If your PLY file uses a different attribute name for colors, replace `Col` in step 4 with the appropriate attribute name. You can check available attributes by selecting the mesh and viewing the **Geometry Nodes** or **Mesh Data** properties.
+**Note**: If your PLY file uses a different attribute name for colours, replace `Col` in step 4 with the appropriate attribute name. You can check available attributes by selecting the mesh and viewing the **Geometry Nodes** or **Mesh Data** properties.
 
 <script>
 // Fetch the 3D viewer only when a model comes near the view.

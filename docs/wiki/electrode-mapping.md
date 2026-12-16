@@ -4,7 +4,7 @@ title: Electrode mapping
 permalink: /wiki/electrode-mapping/
 ---
 
-Electrode mapping moves free electrode positions, such as a [flex search]({{ site.baseurl }}/wiki/flex-search/) result, onto distinct sites of an EEG net, so you can deliver the montage with a real cap. You need it whenever the positions you want are not net sites.
+Electrode mapping moves free electrode positions, such as a [flex-search]({{ site.baseurl }}/wiki/flex-search/) result, onto distinct sites of an EEG net, so you can deliver the montage with a real cap. You need it whenever the positions you want are not net sites.
 
 It uses the Hungarian algorithm (linear sum assignment) to make the total distance moved as small as possible. Distances are straight-line millimetres.
 
@@ -15,7 +15,7 @@ It uses the Hungarian algorithm (linear sum assignment) to make the total distan
 Three routes map positions onto a net:
 
 1. **Simulator**: in a job row, choose Source ▸ **Flex result**, the run, then a net in **Placement**. The positions are mapped onto that net and saved in the run folder as `electrode_mapping_<net>.json`. **Optimised (XYZ)** keeps the free positions. See [Simulator]({{ site.baseurl }}/wiki/simulator/#montage-sources).
-2. **Flex-search**: **After the search ▸ Run simulation with mapped electrodes** maps the winning placement onto the net (SimNIBS's own step) and simulates it. It writes the same `electrode_mapping_<net>.json`, so the Simulator reuses it. See [Flex search]({{ site.baseurl }}/wiki/flex-search/).
+2. **Flex-search**: **After the search ▸ Run simulation with mapped electrodes** maps the winning placement onto the net (SimNIBS's own step) and simulates it. It writes the same `electrode_mapping_<net>.json`, so the Simulator reuses it. See [Flex-search]({{ site.baseurl }}/wiki/flex-search/).
 3. **Results**: **Evaluated candidates ▸ Use in Simulator**, then a net in **Placement**, snaps a Flex candidate to cap sites. The view shows the original positions hollow, with dashed links to the sites. Nothing is saved.
 
 ## From Python

@@ -4,7 +4,7 @@ title: Simulator
 permalink: /wiki/simulator/
 ---
 
-The Simulator computes the temporal interference field of a montage on a subject's head, with the finite element method. Use it on a montage from your list, a [flex search]({{ site.baseurl }}/wiki/flex-search/) or [ex search]({{ site.baseurl }}/wiki/ex-search/) result, or electrodes you placed by hand; then measure the field with the [Analyzer]({{ site.baseurl }}/wiki/analyzer/).
+The Simulator computes the temporal interference field of a montage on a subject's head, with the finite element method. Use it on a montage from your list, a [flex-search]({{ site.baseurl }}/wiki/flex-search/) or [ex-search]({{ site.baseurl }}/wiki/ex-search/) result, or electrodes you placed by hand; then measure the field with the [Analyzer]({{ site.baseurl }}/wiki/analyzer/).
 
 ## Run a simulation
 

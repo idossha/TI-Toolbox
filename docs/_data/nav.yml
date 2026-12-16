@@ -52,7 +52,6 @@ wiki:
     - { title: Overview, url: /wiki/overview/ }
     - { title: Example data, url: /wiki/example-data/ }
     - { title: Troubleshooting, url: /wiki/troubleshooting/ }
-    - { title: Video tutorials (v2), url: /wiki/video-tutorials/ }
     - group: Prepare a head
     - title: Pre-processing
       url: /wiki/pre-processing/
@@ -63,8 +62,8 @@ wiki:
     - { title: EEG caps, url: /wiki/eeg-caps/ }
     - { title: Brain atlases, url: /wiki/atlases/ }
     - group: Find the electrodes
-    - { title: Flex search, url: /wiki/flex-search/ }
-    - { title: Ex search, url: /wiki/ex-search/ }
+    - { title: Flex-search, url: /wiki/flex-search/ }
+    - { title: Ex-search, url: /wiki/ex-search/ }
     - { title: Electrode mapping, url: /wiki/electrode-mapping/ }
     - group: Simulate
     - { title: Simulator, url: /wiki/simulator/ }
@@ -93,6 +92,7 @@ wiki:
     - { title: AI assistant, url: /wiki/ai-assistant/ }
     - { title: Telemetry and privacy, url: /wiki/telemetry/ }
     - { title: Coming from v2, url: /wiki/legacy-v2/ }
+    - { title: Video tutorials (v2), url: /wiki/video-tutorials/ }
 
 developers:
   title: Developers

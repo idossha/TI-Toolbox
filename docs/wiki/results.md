@@ -38,7 +38,7 @@ An ex or mex `<run>` folder is named after the run name you gave, or a timestamp
 
 A flex, ex or mex run's **Evaluated candidates** section lists the candidates the optimizer
 scored; **Use in Simulator** turns one into an editable Simulator draft (see
-[Flex search: Results]({{ site.baseurl }}/wiki/flex-search/#results)). Flex metrics use the
+[Flex-search: Results]({{ site.baseurl }}/wiki/flex-search/#results)). Flex metrics use the
 declared ROI and non-ROI, whereas ex-search's recorded whole-gray-matter mean includes the target,
 so the two are not the same region definition. Final simulated fields can differ from the
 optimizer's estimates.

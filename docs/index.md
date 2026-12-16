@@ -86,7 +86,7 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
 <section class="search" id="search" data-file="{{ '/assets/demo/search.bin' | relative_url }}?v={{ site.time | date: '%s' }}" aria-labelledby="search-title">
   <div class="search__words">
     <h2 id="search-title">Which four electrodes? Try them all</h2>
-    <p>Those are three montages. 32 positions of an EEG10-10 cap make 107,880. Your browser can score every one of them on this head, the way the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex search</a> does.</p>
+    <p>Those are three montages. 32 positions of an EEG10-10 cap make 107,880. Your browser can score every one of them on this head, the way the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex-search</a> does.</p>
   </div>
   <div class="search__bar">
     <fieldset class="choices">
@@ -129,7 +129,7 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
       </dl>
     </div>
   </div>
-  <p class="fine">Best means the highest strength times focality, the order in which Ex search lists its results. To fit a web page, this model has 160 points in the target and 640 in the grey matter, with 1 mA in each pair; the app searches the whole head model of your participant. <a href="{{ '/wiki/flex-search/' | relative_url }}">Flex search</a> is not tied to a cap: it places electrodes anywhere on the scalp.</p>
+  <p class="fine">Best means the highest strength times focality, the order in which Ex-search lists its results. To fit a web page, this model has 160 points in the target and 640 in the grey matter, with 1 mA in each pair; the app searches the whole head model of your participant. <a href="{{ '/wiki/flex-search/' | relative_url }}">Flex-search</a> is not tied to a cap: it places electrodes anywhere on the scalp.</p>
 </section>
 
 <section class="both" aria-labelledby="both-title">

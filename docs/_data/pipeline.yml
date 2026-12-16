@@ -51,12 +51,12 @@ parts:
 
   - id: flex
     kind: tool
-    name: Flex search
+    name: Flex-search
     sub: anywhere on the scalp
     at: [7, 27, 155, 64]
     lines: model montage
     picture: flex
-    alt: The head with the part of its skin in green where Flex search may place electrodes, from the forehead up and down to the temples.
+    alt: The head with the part of its skin in green where Flex-search may place electrodes, from the forehead up and down to the temples.
     text: Moves the electrodes freely over the allowed skin, here in green, and solves the field for every try. It keeps the placement that reaches your target best.
     in: Head model, a target, a goal
     out: The best placement it found
@@ -65,7 +65,7 @@ parts:
 
   - id: ex
     kind: tool
-    name: Ex search
+    name: Ex-search
     sub: the sites of a cap
     at: [36.5, 27, 155, 64]
     lines: model montage

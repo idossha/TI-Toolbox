@@ -1,12 +1,12 @@
 ---
 layout: wiki
-title: Ex search
+title: Ex-search
 permalink: /wiki/ex-search/
 ---
 
-Ex search tries every combination of EEG-net electrodes you allow, and every current split, and ranks them for a target region. Use it when the montage has to sit on the sites of a real cap; [Flex search]({{ site.baseurl }}/wiki/flex-search/) places electrodes freely instead.
+Ex-search tries every combination of EEG-net electrodes you allow, and every current split, and ranks them for a target region. Use it when the montage has to sit on the sites of a real cap; [Flex-search]({{ site.baseurl }}/wiki/flex-search/) places electrodes freely instead.
 
-Unlike flex search, which is stochastic, ex search is guaranteed to find the best montage within the space you give it, and each candidate costs milliseconds, because it scores them on a precomputed leadfield.
+Unlike flex-search, which is stochastic, ex-search is guaranteed to find the best montage within the space you give it, and each candidate costs milliseconds, because it adds up fields that were solved beforehand: the **leadfield**, the field of every electrode of the net on this head.
 
 ## Run a search
 
@@ -46,7 +46,7 @@ Open an Ex job's settings from its row (the settings button, or double-click the
 
 The **Target** section offers three choices:
 
-- **Saved** uses spherical ROIs saved for the subject: tick one or more, or create one with **Add ROI** (a new subject shows "No saved ROIs for this subject yet"). **Radius** sets the sphere (1–10 mm, default 3 mm) and **Space** says whether the centres are Subject or MNI coordinates. **Combine selected ROIs into one target** unions the selected spheres into a single Ex search; without it each selected ROI runs its own search.
+- **Saved** uses spherical ROIs saved for the subject: tick one or more, or create one with **Add ROI** (a new subject shows "No saved ROIs for this subject yet"). **Radius** sets the sphere (1–10 mm, default 3 mm) and **Space** says whether the centres are Subject or MNI coordinates. **Combine selected ROIs into one target** unions the selected spheres into a single Ex-search; without it each selected ROI runs its own search.
 - **Subcortical** selects regions from a volumetric atlas.
 - **NIfTI mask** imports a local `.nii` or `.nii.gz` file into the project. Positive voxels define the target. Subject-space masks are used directly; MNI masks use the subject’s SimNIBS registration in `m2m_<subject>/toMNI`, with nearest-neighbor resampling. The conformation affine alone is not an MNI registration.
 

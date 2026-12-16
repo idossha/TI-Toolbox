@@ -45,7 +45,7 @@ function wordPattern(word, anywhere) {
   return (anywhere ? '' : '(?<![\\p{L}\\p{N}])') + escapeRegex(stem) + '[\\p{L}\\p{N}]*';
 }
 
-/** The query as it was typed; a space and a hyphen are the same: "ex-search" is "Ex search". */
+/** The query as it was typed; a space and a hyphen are the same: "ex search" is "Ex-search". */
 function phrasePattern(query) {
   return query.trim().split(/[\s-]+/).map(escapeRegex).join('[\\s-]+');
 }
