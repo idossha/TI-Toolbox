@@ -185,7 +185,7 @@ def _layout(project_dir: str | os.PathLike, subject_id: str, *, metadata: bool =
 
 def _subject_dir(project_dir: str | os.PathLike, subject_id: str) -> str:
     """``<project>/sub-<id>``; ``ValueError`` if the id would lead out of the project."""
-    return resolve_under(str(project_dir), f"sub-{subject_id}")
+    return resolve_under(os.path.abspath(project_dir), f"sub-{subject_id}")
 
 
 def _files(

@@ -461,3 +461,14 @@ def test_a_subject_id_cannot_lead_out_of_the_project(tmp_path):
     ):
         with pytest.raises(ValueError, match="escapes"):
             call("/../../outside")
+
+
+def test_a_relative_project_folder_works(tmp_path, monkeypatch):
+    from tit.bids import datatype_dirs, find_images
+
+    anat = tmp_path / "sub-01" / "anat"
+    anat.mkdir(parents=True)
+    (anat / "sub-01_T1w.nii.gz").write_bytes(b"x")
+    monkeypatch.chdir(tmp_path)
+    assert find_images(".", "01", "T1w") == [anat / "sub-01_T1w.nii.gz"]
+    assert datatype_dirs(".", "01", "anat") == [anat]
