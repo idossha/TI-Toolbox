@@ -82,8 +82,42 @@
  },
  "opening": [
   {
+   "montage": "frontal",
    "split": -0.6,
-   "strongest": 0.14187,
+   "strongest": 0.15603,
+   "at": [
+    -43.5,
+    66.7,
+    23.7
+   ],
+   "label": 2
+  },
+  {
+   "montage": "frontal",
+   "split": 0.0,
+   "strongest": 0.2071,
+   "at": [
+    19.5,
+    59.3,
+    22.9
+   ],
+   "label": 41
+  },
+  {
+   "montage": "frontal",
+   "split": 0.6,
+   "strongest": 0.16191,
+   "at": [
+    43.5,
+    63.7,
+    23.4
+   ],
+   "label": 2020
+  },
+  {
+   "montage": "thalamus",
+   "split": -0.6,
+   "strongest": 0.14182,
    "at": [
     -33.0,
     -1.9,
@@ -92,8 +126,9 @@
    "label": 1034
   },
   {
+   "montage": "thalamus",
    "split": 0.0,
-   "strongest": 0.17005,
+   "strongest": 0.16981,
    "at": [
     3.0,
     17.5,
@@ -102,12 +137,46 @@
    "label": 49
   },
   {
+   "montage": "thalamus",
    "split": 0.6,
-   "strongest": 0.16971,
+   "strongest": 0.16929,
    "at": [
     30.0,
     -27.3,
     14.3
+   ],
+   "label": 41
+  },
+  {
+   "montage": "visual",
+   "split": -0.6,
+   "strongest": 0.21792,
+   "at": [
+    -42.0,
+    -46.7,
+    12.3
+   ],
+   "label": 2
+  },
+  {
+   "montage": "visual",
+   "split": 0.0,
+   "strongest": 0.20843,
+   "at": [
+    1.5,
+    -49.7,
+    12.0
+   ],
+   "label": 1013
+  },
+  {
+   "montage": "visual",
+   "split": 0.6,
+   "strongest": 0.1824,
+   "at": [
+    43.5,
+    -36.3,
+    13.4
    ],
    "label": 41
   }

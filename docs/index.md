@@ -16,6 +16,7 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
   </div>
 
   <div class="scene-box" id="opening" data-file="{{ '/assets/demo/opening.bin' | relative_url }}?v={{ site.time | date: '%s' }}">
+    {% include montage.html name="montage" %}
     <div class="scene">
       <img class="scene__still" src="{{ '/assets/imgs/home/opening.webp' | relative_url }}" width="1374" height="1400" alt="The SimNIBS example head cut open at the level of the thalamus, with two electrodes on each side of the scalp. The field of the two pairs is strongest deep inside, between the two thalami." fetchpriority="high">
       <canvas tabindex="0" role="img" aria-label="The same head in 3D. Drag it or use the arrow keys to turn it; click the brain to read a point."></canvas>
@@ -23,20 +24,14 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
       <span class="scene__side" aria-hidden="true">R</span>
       <span class="scene__mark" aria-hidden="true"></span>
       <div class="scale" role="img" aria-label="Colour scale from 0.03 to 0.17 volts per metre">
-        <span class="scale__ends"><span>0.17 V/m</span><span>0.03</span></span><span class="scale__bar"></span>
+        <span class="scale__ends"><span><span data-above hidden>≥ </span>0.17 V/m</span><span>0.03</span></span><span class="scale__bar"></span>
       </div>
     </div>
     <div class="reading">
-      <p><strong data-value>0.17 V/m</strong> <span data-place>in the right thalamus, the strongest point of this cut</span></p>
+      <p><strong data-value>0.17 V/m</strong> <span data-place>in the right thalamus, strongest on this cut</span></p>
       <button type="button" class="text-button" data-strongest hidden>Back to the strongest point</button>
     </div>
-    <div class="split">
-      <label for="split">Share 2 mA between the pairs</label>
-      <span class="split__end"><span class="pair pair--b">Right pair</span> <span data-right>1.0 mA</span></span>
-      <input id="split" type="range" min="-0.8" max="0.8" step="0.05" value="0">
-      <span class="split__end"><span class="pair pair--a">Left pair</span> <span data-left>1.0 mA</span></span>
-      <p>Give one pair more current and the spot moves toward the other.</p>
-    </div>
+    {% include split.html seen="face" label="Share 2 mA between the pairs: the spot moves toward the one that gets less." %}
   </div>
 </section>
 
@@ -54,19 +49,21 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
   </div>
   <div class="beat__split">
     <div class="beat__map">
+      {% include montage.html name="beat-montage" %}
       <div class="slice">
-        <canvas role="img" aria-label="The same cut from above, with the field in colour. Drag the point over the brain, or use the buttons below."></canvas>
+        <canvas tabindex="0" role="img" aria-label="The same cut from above, with the field in colour. Drag the point over the brain, or move it with the arrow keys."></canvas>
         <span class="beat__point" aria-hidden="true"></span>
         <span class="slice__side slice__side--l" aria-hidden="true">L</span>
         <span class="slice__side slice__side--r" aria-hidden="true">R</span>
       </div>
-      <p class="chips">
-        <button type="button" data-go="-60,2">Near the left pair</button>
-        <button type="button" data-go="3,7.5">Where they meet</button>
-        <button type="button" data-go="61,2">Near the right pair</button>
-      </p>
+      {% include split.html seen="above" label="Share 2 mA between the pairs" %}
     </div>
     <div class="traces">
+      <p class="chips">
+        <button type="button" data-go="left">Near the left pair</button>
+        <button type="button" data-go="strongest">Where they meet</button>
+        <button type="button" data-go="right">Near the right pair</button>
+      </p>
       <p class="traces__place" aria-live="polite">In <span data-says="place">the right thalamus</span></p>
       <figure>
         <figcaption><span class="pair pair--a">Left pair, 2,000 Hz</span> <span data-says="left"></span></figcaption>
@@ -89,7 +86,7 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
 <section class="search" id="search" data-file="{{ '/assets/demo/search.bin' | relative_url }}?v={{ site.time | date: '%s' }}" aria-labelledby="search-title">
   <div class="search__words">
     <h2 id="search-title">Which four electrodes? Try them all</h2>
-    <p>The two pairs above are one choice. With 32 positions on this cap there are 107,880. Your browser can score every one of them on this head, the way the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex search</a> does.</p>
+    <p>Those are three montages. With 32 positions on this cap there are 107,880. Your browser can score every one of them on this head, the way the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex search</a> does.</p>
   </div>
   <div class="search__bar">
     <fieldset class="choices">

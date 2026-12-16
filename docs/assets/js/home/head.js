@@ -1,4 +1,4 @@
-// The opened head in WebGL2: skin below the cut, scan and field on the cut, four electrodes.
+// The opened head in WebGL2: skin below the cut, scan and field on the cut, a montage's electrodes.
 // Lengths are mm in the cut's frame: x to the head's right, y to its front, z up from the cut.
 import { COVER, FADE, INFERNO, RANGE } from './field.js';
 
@@ -107,32 +107,40 @@ export function createHead(canvas, { head, data }) {
   const rim = shape(line, [
     ['at', Float32Array.from({ length: (edge.length / 2) * 3 }, (_, i) => (i % 3 < 2 ? edge[((i / 3) | 0) * 2 + (i % 3)] : 0.2)), 3],
   ]);
-  const electrodes = head.pairs.flatMap((pair, i) =>
-    pair.map((name) => {
-      const at = head.electrodes[name];
-      const [p, n] = disc(at, outward(at, skinAt, skinNormal), 6, 4.5);
-      return { colour: PAIR[i], draw: shape(solid, [['at', p, 3], ['normal', n, 3]]) };
-    })
-  );
 
-  const texture = (unitNumber, internal, w, h, format, type, pixels) => {
-    gl.activeTexture(gl.TEXTURE0 + unitNumber);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  const texture = (internal, w, h, format, type, pixels) => {
+    const made = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, made);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, pixels);
     for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.LINEAR);
     for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+    return made;
   };
   const [scanH, scanW] = head.arrays.t1.shape;
   const [fieldH, fieldW] = head.arrays.labels.shape;
-  texture(0, gl.R8, scanW, scanH, gl.RED, gl.UNSIGNED_BYTE, data.t1);
-  [data.pairA, data.pairB].forEach((pair, i) => {
-    const n = fieldW * fieldH;
-    const values = Float32Array.from({ length: n * 3 }, (_, k) => pair[(k % 3) * n + ((k / 3) | 0)] * head.field.unit);
-    texture(1 + i, gl.RGB16F, fieldW, fieldH, gl.RGB, gl.FLOAT, values);
-  });
-  texture(3, gl.R8, fieldW, fieldH, gl.RED, gl.UNSIGNED_BYTE, data.inside.map((x) => x * 255));
-  texture(4, gl.RGB8, 256, 1, gl.RGB, gl.UNSIGNED_BYTE, INFERNO);
+  const scan = texture(gl.R8, scanW, scanH, gl.RED, gl.UNSIGNED_BYTE, data.t1);
+  const inside = texture(gl.R8, fieldW, fieldH, gl.RED, gl.UNSIGNED_BYTE, data.inside.map((x) => x * 255));
+  const colours = texture(gl.RGB8, 256, 1, gl.RGB, gl.UNSIGNED_BYTE, INFERNO);
+
+  /** A montage's two fields and four electrodes, made when it is first shown. */
+  const made = {};
+  const montage = (id) =>
+    (made[id] ??= {
+      fields: ['left', 'right'].map((side) => {
+        const pair = data[`${id}_${side}`];
+        const n = fieldW * fieldH;
+        const values = Float32Array.from({ length: n * 3 }, (_, k) => pair[(k % 3) * n + ((k / 3) | 0)] * head.field.unit);
+        return texture(gl.RGB16F, fieldW, fieldH, gl.RGB, gl.FLOAT, values);
+      }),
+      electrodes: ['left', 'right'].flatMap((side, i) =>
+        head.montages[id][side].map((name) => {
+          const at = head.electrodes[name];
+          const [p, n] = disc(at, outward(at, skinAt, skinNormal), 6, 4.5);
+          return { colour: PAIR[i], draw: shape(solid, [['at', p, 3], ['normal', n, 3]]) };
+        })
+      ),
+    });
 
   let camera = null;
   function look({ turn, lift }) {
@@ -162,6 +170,7 @@ export function createHead(canvas, { head, data }) {
       if (!w || !h) return;
       if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
       look(view);
+      const { fields, electrodes } = montage(view.montage);
       gl.viewport(0, 0, w, h);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -180,7 +189,12 @@ export function createHead(canvas, { head, data }) {
       skin(gl.TRIANGLES);
 
       use(cut);
-      ['scan', 'left', 'right', 'inside', 'colours'].forEach((name, i) => gl.uniform1i(cut.u(name), i));
+      const maps = { scan, left: fields[0], right: fields[1], inside, colours };
+      Object.entries(maps).forEach(([name, map], i) => {
+        gl.activeTexture(gl.TEXTURE0 + i);
+        gl.bindTexture(gl.TEXTURE_2D, map);
+        gl.uniform1i(cut.u(name), i);
+      });
       gl.uniform3f(cut.u('scanAt'), head.scan.x, head.scan.y, head.scan.step);
       gl.uniform3f(cut.u('fieldAt'), head.field.x, head.field.y, head.field.step);
       gl.uniform2f(cut.u('scanSize'), scanW, scanH);

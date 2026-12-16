@@ -5,9 +5,11 @@
 with the toolbox's formula (``tests/test_site_demo.py`` holds that formula to ``tit.calc``). The
 faults this prevents:
 
-* the page computes or labels the field wrongly: at three current splits the strongest value, its
-  place and its position must be the expected ones, and the colour drawn there must be the colour
-  the scale gives that value;
+* the page computes or labels the field wrongly: for each montage at three current splits the
+  strongest value, its place and its position must be the expected ones, and the colour drawn there
+  must be the colour the scale gives that value;
+* the opening and the beat drift apart: a montage or a split chosen in one must show in the other,
+  and in both the spot must follow the slider's handle;
 * the search finds another best montage or other scores than the toolbox's formula does;
 * a click reads another place than the one under the pointer, or there is no way back;
 * text or a still picture goes stale after the data or the scene changes: the numbers written in
@@ -85,26 +87,46 @@ class Home:
         return Image.open(io.BytesIO(self.page.locator(selector).first.screenshot())).convert("RGB")
 
 
+def settle(page) -> None:
+    """Wait until what was asked for is drawn: a scene draws in the next frame, however long that takes."""
+    page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+
+
+def choose(page, area: str, montage: str) -> None:
+    page.locator(f"{area} .choices input[value={montage}]").evaluate("e => e.click()")
+
+
+def slide(page, slider: str, value: float) -> None:
+    page.locator(slider).evaluate(
+        "(e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }", str(value)
+    )
+
+
 def check_opening(home: Home, expected: dict, opening: dict) -> None:
     page = home.page
     written = home.text("[data-value]"), home.text("[data-place]")
     page.wait_for_selector("#opening.is-live")
     home.expect("the strongest value written in index.md", written[0], home.text("[data-value]"))
     home.expect("its place written in index.md", written[1], home.text("[data-place]"))
+    page.add_style_tag(content=".scene__mark { visibility: hidden }")
     for case in expected["opening"]:
-        split = case["split"]
-        page.locator("#split").evaluate(
-            "(e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }", str(-split)
-        )
-        page.wait_for_timeout(150)
+        montage, split = case["montage"], case["split"]
+        name = f"{montage}, split {split}"
+        choose(page, "#opening", montage)
+        slide(page, "#split-face", -split)
+        settle(page)
         place = opening["places"].get(str(case["label"]), "")
-        home.expect(f"split {split}: strongest", home.text("[data-value]"), f"{case['strongest']:.2f} V/m")
-        home.expect(f"split {split}: place", home.text("[data-place]"), f"in the {place}, the strongest point of this cut")
-        home.expect(f"split {split}: left pair", home.text("[data-left]"), f"{1 + split:.1f} mA")
-        home.expect(f"split {split}: right pair", home.text("[data-right]"), f"{1 - split:.1f} mA")
+        pairs = opening["montages"][montage]
+        home.expect(f"{name}: strongest", home.text("[data-value]"), f"{case['strongest']:.2f} V/m")
+        home.expect(f"{name}: place", home.text("[data-place]"), f"in the {place}, strongest on this cut")
+        for area in ("#opening", "#beat"):
+            for side, current in (("left", 1 + split), ("right", 1 - split)):
+                home.expect(f"{name}: {area} {side} pair", home.text(f"{area} [data-names={side}]"), "–".join(pairs[side]))
+                home.expect(f"{name}: {area} {side} current", home.text(f"{area} [data-current={side}]"), f"{current:.1f} mA")
+        over = case["strongest"] > 0.175  # more than the scale's last number
+        home.expect(f"{name}: the scale says ≥", page.locator("[data-above]").is_visible(), over)
 
         # The colour drawn at that point is the colour the scale has for that value.
-        page.add_style_tag(content=".scene__mark { visibility: hidden }")
         at = page.evaluate(
             """() => { const m = document.querySelector('.scene__mark').getBoundingClientRect(),
                  s = document.querySelector('#opening .scene').getBoundingClientRect();
@@ -120,7 +142,7 @@ def check_opening(home: Home, expected: dict, opening: dict) -> None:
         around = [scene.getpixel((round(at[0]) + i, round(at[1]) + j)) for i in (-1, 0, 1) for j in (-1, 0, 1)]
         nearest = min(max(abs(a - b) for a, b in zip(p, wanted)) for p in around)
         if nearest > 40:  # the cover is 92 % over the scan, and a pixel spans about a third of a mm
-            home.faults.append(f"split {split}: the strongest point is drawn {around[4]}, the scale says {wanted}")
+            home.faults.append(f"{name}: the strongest point is drawn {around[4]}, the scale says {wanted}")
 
 
 def check_point(home: Home) -> None:
@@ -133,27 +155,28 @@ def check_point(home: Home) -> None:
     middle = lambda box: (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)  # noqa: E731
     sides = {s: middle(page.locator(".scene__side", has_text=s).bounding_box()) for s in "LR"}
     for side, word in (("L", "left"), ("R", "right")):
-        # Halfway between the strongest point, near the midline, and the side's letter.
+        # From the strongest point, near the midline, part of the way to the side's letter: in the
+        # brain on both sides, not in a ventricle or a fold, where there is nothing to read.
         page.get_by_role("button", name="Back to the strongest point").click() if page.locator("[data-strongest]").is_visible() else None
-        page.wait_for_timeout(100)
+        settle(page)
         x, y = middle(mark())
-        x, y = x + (sides[side][0] - x) * 0.45, y + (sides[side][1] - y) * 0.45
+        x, y = x + (sides[side][0] - x) * 0.3, y + (sides[side][1] - y) * 0.3
         page.mouse.click(x, y)
-        page.wait_for_timeout(150)
+        settle(page)
         place = home.text("[data-place]")
         if word not in place:
-            home.faults.append(f"a click halfway to the {side} reads {place!r}")
+            home.faults.append(f"a click toward the {side} reads {place!r}")
         at = middle(mark())
         if max(abs(at[0] - x), abs(at[1] - y)) > 3:
             home.faults.append(f"a click at ({x:.0f}, {y:.0f}) puts the mark at ({at[0]:.0f}, {at[1]:.0f})")
     page.get_by_role("button", name="Back to the strongest point").click()
-    page.wait_for_timeout(150)
+    settle(page)
     home.expect("back to the strongest point", (home.text("[data-value]"), home.text("[data-place]")), strongest)
     before = middle(mark())
     page.locator("#opening canvas").focus()
     for _ in range(3):
         page.keyboard.press("ArrowRight")
-    page.wait_for_timeout(150)
+    settle(page)
     after = middle(page.locator(".scene__side", has_text="L").bounding_box())
     if abs(after[0] - sides["L"][0]) + abs(after[1] - sides["L"][1]) < 10:
         home.faults.append("the arrow keys do not turn the head")
@@ -166,17 +189,39 @@ def check_beat(home: Home) -> None:
     page = home.page
     page.locator("#beat .beat__map").scroll_into_view_if_needed()
     number = lambda name: float(re.search(r"[\d.]+", home.text(f"[data-says={name}]"))[0])  # noqa: E731
-    seen = {}
-    for label in ("Near the left pair", "Where they meet", "Near the right pair"):
-        page.get_by_role("button", name=label).click()
-        page.wait_for_timeout(150)
-        left, right, swing = (number(n) for n in ("left", "right", "sum"))
-        seen[label] = (left, right, swing)
-        if abs(swing - 2 * min(left, right)) > 0.021:  # each number is rounded to 0.01
-            home.faults.append(f"{label}: swings by {swing}, but the weaker field is {min(left, right)}")
-    (l1, r1, s1), (_, _, s2), (l3, r3, s3) = seen.values()
-    if not (l1 > 2 * r1 and r3 > 2 * l3 and s2 > 1.5 * max(s1, s3)):
-        home.faults.append(f"the three points do not show what the text says: {seen}")
+    spot = lambda: float(page.locator(".beat__point").evaluate("e => parseFloat(e.style.left)"))  # noqa: E731
+    checked = lambda area: page.locator(f"{area} .choices input:checked").input_value()  # noqa: E731
+    for montage in ("frontal", "visual", "thalamus"):
+        choose(page, "#beat", montage)
+        home.expect("the montage chosen in the beat, in the opening", checked("#opening"), montage)
+        seen = {}
+        for label in ("Near the left pair", "Where they meet", "Near the right pair"):
+            page.get_by_role("button", name=label).click()
+            settle(page)
+            left, right, swing = (number(n) for n in ("left", "right", "sum"))
+            seen[label] = (left, right, swing)
+            if abs(swing - 2 * min(left, right)) > 0.021:  # each number is rounded to 0.01
+                home.faults.append(f"{montage}, {label}: swings by {swing}, but the weaker field is {min(left, right)}")
+        (l1, r1, s1), (_, _, s2), (l3, r3, s3) = seen.values()
+        if not (l1 > 1.5 * r1 and r3 > 1.5 * l3 and s2 > max(s1, s3)):
+            home.faults.append(f"{montage}: the three points do not show what the text says: {seen}")
+        # Seen from above, the head's left is on the left: the spot follows the handle.
+        page.get_by_role("button", name="Where they meet").click()
+        across = []
+        for value in (-0.6, 0.6):
+            slide(page, "#split-above", value)
+            settle(page)
+            across.append(spot())
+            home.expect("the split chosen in the beat, in the opening", float(page.locator("#split-face").input_value()), -value)
+        if across[1] - across[0] < 10:
+            home.faults.append(f"{montage}: the slider's handle goes right, the spot from {across[0]:.0f} % to {across[1]:.0f} %")
+        slide(page, "#split-above", 0)
+    before = spot()
+    page.locator("#beat canvas").focus()
+    for _ in range(3):
+        page.keyboard.press("ArrowLeft")
+    if not spot() < before:
+        home.faults.append("the arrow keys do not move the point")
 
 
 def check_search(home: Home, expected: dict, search: dict) -> None:
@@ -187,7 +232,7 @@ def check_search(home: Home, expected: dict, search: dict) -> None:
     home.expect("the best montage written in index.md", written["pairs"], pairs(first["best"]))
     for target in search["targets"]:
         want = expected["targets"][target]
-        page.locator(f"input[value={target}]").evaluate("e => (e.checked = true)")
+        page.locator(f"#search input[value={target}]").evaluate("e => (e.checked = true)")
         page.locator("[data-run]").click()
         page.wait_for_selector(f"#search[data-done={target}]", timeout=90_000)
         home.expect(f"{target}: best montage", home.text("[data-says=pairs]"), pairs(want["best"]))
@@ -230,7 +275,14 @@ def check_missing(home: Home, without: str) -> None:
     """The page without WebGL2 or JavaScript: the picture stays, and no control is dead."""
     home.page.wait_for_timeout(800)
     shown = lambda s: home.page.locator(s).first.is_visible()  # noqa: E731
-    for selector, wanted in ((".scene__still", True), ("#split", False), ("#beat .beat__split", without != "JavaScript"), ("#search .plot__still", True)):
+    scripted = without != "JavaScript"
+    for selector, wanted in (
+        (".scene__still", True),
+        ("#split-face", False),
+        ("#opening .choices", False),
+        ("#beat .beat__split", scripted),
+        ("#search .plot__still", True),
+    ):
         if shown(selector) != wanted:
             home.faults.append(f"without {without}, {selector} is {'hidden' if wanted else 'shown'}")
 

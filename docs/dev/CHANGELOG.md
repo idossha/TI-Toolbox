@@ -45,7 +45,7 @@ Detailed technical changelog for all versions of the Temporal Interference Toolb
 
 - **Fixed: the Simulator's job table appears at once on first visit** — its first load no longer waits for SimNIBS, which took about 16 seconds in the app under emulation and now takes about 1 second right after connecting. The saved-ROI list in the Optimizer, the flex-run list and the first mEx plan load quickly on first use for the same reason, and the server uses about 330 MB less until a job needs SimNIBS. Jobs and scripts work as before.
 
-- **Changed: the website shows the toolbox at work** — the home page computes TI_max on a real head as you move the current between the two pairs, and ranks 107,880 montages for a target you choose. It has a light and a dark theme and works on a phone, user and developer pages have their own sidebars, and every app picture is new. Page addresses are unchanged.
+- **Changed: the website shows the toolbox at work** — the home page computes TI_max on a real head for three montages as you move the current between their pairs, shows what each step of the pipeline takes and gives, and ranks 107,880 montages for a target you choose. It has a light and a dark theme and works on a phone, user and developer pages have their own sidebars, and every app picture is new. Page addresses are unchanged.
 
 ---
 ### v3.1.3 — November 3, 2026 <span class="release-pill">Latest</span> {#v313--november-3-2026}

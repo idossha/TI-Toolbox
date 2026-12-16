@@ -166,17 +166,41 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
   }
 }
 
+// What drives both scenes: a montage, and the currents of its pairs ------------------
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  width: fit-content;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-surface);
+  // Floating, or a fieldset sets its legend on its own border.
+  legend { float: left; align-self: center; padding: 0 0.5rem 0 0.8rem; font-size: var(--size-note); color: var(--color-text-muted); }
+  input { position: absolute; opacity: 0; }
+  span { display: block; padding: 7px 15px; border-radius: 6px; font-size: 0.95rem; line-height: 1.5; color: var(--color-text-muted); cursor: pointer; }
+  span:hover { color: var(--color-text); }
+  input:checked + span { background: var(--color-bg); color: var(--color-text); font-weight: 600; }
+  input:focus-visible + span { outline: 2px solid var(--color-primary); }
+}
+// Over the empty top of the scene, so that the head keeps its size.
+.scene-box .choices { position: relative; z-index: 1; margin: 0 auto -1.9rem; }
+
 .split {
   display: grid;
-  grid-template-columns: 1fr minmax(8rem, 17rem) 1fr;
+  grid-template-columns: auto minmax(5rem, 17rem) auto;
+  justify-content: center;
   align-items: center;
   gap: 0.3rem 1.1rem;
   max-width: 38rem;
   margin: 0 auto;
   font-size: var(--size-note);
   color: var(--color-text-muted);
-  label, p { grid-column: 1 / -1; margin: 0; text-align: center; }
-  label { color: var(--color-text); }
+  // Wraps to the width there is, instead of asking for its own.
+  label { grid-column: 1 / -1; contain: inline-size; text-align: center; text-wrap: balance; color: var(--color-text); }
 }
 .split__end {
   display: grid;
@@ -184,20 +208,23 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
   &:last-of-type { justify-items: start; }
-  [data-left], [data-right] { color: var(--color-text); }
+  > :last-child { color: var(--color-text); }
 }
-.split { visibility: hidden; }
-.is-live .split { visibility: visible; }
+.scene-box .choices, .split { visibility: hidden; }
+.is-live .choices, .is-live .split { visibility: visible; }
 // What only a script can fill: gone without one, or where the scene's file did not load.
-html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
+html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar { display: none; } }
 .is-missing .beat__split { display: none; }
 
+// The track is the 2 mA: each pair's colour as long as its share.
+.split--face { --from: var(--pair-b); --to: var(--pair-a); }
+.split--above { --from: var(--pair-a); --to: var(--pair-b); }
 // The handle is 24 px wide and 28 px tall, the size of a fingertip.
 .split input {
   width: 100%;
   height: 28px;
   margin: 0;
-  background: linear-gradient(var(--color-border-strong), var(--color-border-strong)) center / 100% 2px no-repeat;
+  background: linear-gradient(to right, var(--from) var(--at, 50%), var(--to) var(--at, 50%)) center / 100% 4px no-repeat;
   appearance: none;
   cursor: ew-resize;
   &::-webkit-slider-runnable-track { height: 28px; background: none; }
@@ -264,7 +291,7 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
 
 .beat__words, .search__words, .both__words {
   max-width: 44rem;
-  p { margin: 1.2rem 0 0; max-width: 40em; color: var(--color-text-muted); }
+  p { margin: 1.2rem 0 0; max-width: 40em; text-wrap: pretty; color: var(--color-text-muted); }
 }
 .beat__split {
   display: grid;
@@ -274,7 +301,8 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
   margin-top: 2.2rem;
 }
 .beat__map {
-  .slice { max-width: 21rem; margin: 0 auto; }
+  .choices { margin: 0 auto 1.2rem; }
+  .slice { max-width: 21rem; margin: 0 auto 1rem; }
   canvas { touch-action: none; cursor: crosshair; }
 }
 .beat__point {
@@ -287,9 +315,8 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
 .chips {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 8px;
-  margin: 1.5rem 0 0;
+  margin: 0;
   button {
     padding: 7px 14px;
     border: 1px solid var(--color-border);
@@ -355,22 +382,6 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
   margin: 2.2rem 0 1.8rem;
   .btn { min-width: 12rem; }
   .btn:disabled { opacity: 0.55; cursor: default; }
-}
-.choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin: 0;
-  padding: 3px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--color-surface);
-  legend { position: absolute; clip-path: inset(50%); }
-  input { position: absolute; opacity: 0; }
-  span { display: block; padding: 8px 15px; border-radius: 6px; font-size: 0.95rem; color: var(--color-text-muted); cursor: pointer; }
-  span:hover { color: var(--color-text); }
-  input:checked + span { background: var(--color-bg); color: var(--color-text); font-weight: 600; }
-  input:focus-visible + span { outline: 2px solid var(--color-primary); }
 }
 .search__view {
   display: grid;
@@ -519,8 +530,14 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
 }
 @media (max-width: 560px) {
   .scene .scale { height: 64px; }
-  .choices span { padding: 8px 10px; font-size: 0.9rem; }
-  .split { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.3rem 0.8rem; }
+  .reading {
+    margin-bottom: 1rem;
+    strong { display: block; margin: 0; line-height: 1.3; }
+  }
+  .choices legend { position: absolute; clip-path: inset(50%); }
+  .choices span { padding: 8px 11px; font-size: 0.9rem; }
+  .scene-box .choices { margin-bottom: 0; }
+  .split { gap: 0.3rem 0.8rem; }
   .files { grid-template-columns: minmax(0, 1fr); }
 }
 

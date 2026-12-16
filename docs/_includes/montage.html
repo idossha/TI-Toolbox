@@ -1,0 +1,11 @@
+{%- comment -%}
+The home page's choice of montage. It stands in the opening and in the beat, and both show the same
+choice. `name` keeps the two sets of radio buttons apart; the values are the montages of
+dev/build_site_demo.py.
+{%- endcomment -%}
+<fieldset class="choices">
+  <legend>Montage</legend>
+  <label><input type="radio" name="{{ include.name }}" value="frontal"><span>Frontal lobe</span></label>
+  <label><input type="radio" name="{{ include.name }}" value="thalamus" checked><span>Thalamus</span></label>
+  <label><input type="radio" name="{{ include.name }}" value="visual"><span>Visual cortex</span></label>
+</fieldset>

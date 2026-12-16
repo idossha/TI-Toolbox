@@ -1,0 +1,13 @@
+{%- comment -%}
+The home page's slider for the two currents. `seen` is how the picture above it is seen: `face` to
+face, the head's right on the left, or from `above`, its left on the left. The pairs stand at the
+ends the same way, and in both the spot follows the handle.
+{%- endcomment -%}
+{%- capture left %}<span class="split__end"><span class="pair pair--a">Left pair</span> <span><span data-names="left">FT7–P7</span>, <span data-current="left">1.0 mA</span></span></span>{% endcapture -%}
+{%- capture right %}<span class="split__end"><span class="pair pair--b">Right pair</span> <span><span data-names="right">FT8–P8</span>, <span data-current="right">1.0 mA</span></span></span>{% endcapture -%}
+<div class="split split--{{ include.seen }}">
+  <label for="split-{{ include.seen }}">{{ include.label }}</label>
+  {% if include.seen == "face" %}{{ right }}{% else %}{{ left }}{% endif %}
+  <input id="split-{{ include.seen }}" type="range" min="-0.8" max="0.8" step="0.05" value="0">
+  {% if include.seen == "face" %}{{ left }}{% else %}{{ right }}{% endif %}
+</div>

@@ -16,7 +16,8 @@ ATLAS is FastSurfer's ``aparc.DKTatlas+aseg.deep.nii.gz`` for ernie (a pre-proce
 
 ``opening.bin``
     the head cut open through the thalamus: skin below the cut, the cut face, the T1 and the atlas on
-    it, and the field of each electrode pair per mA. The page adds the two fields itself.
+    it, and for three montages the field of each electrode pair per mA. The page adds the two fields
+    itself.
 ``search.bin``
     for 32 electrodes: the field at sampled elements of three targets and of the grey matter, and on
     one slice through each target. The page runs the exhaustive search on these.
@@ -40,8 +41,16 @@ from pathlib import Path
 import numpy as np
 
 NET = "EEG10-10_UI_Jurak_2007"
-PAIRS = (("FT7", "P7"), ("FT8", "P8"))
-# An even cover of the scalp, left and right alike, with the opening's four among them.
+# The opening's montages, one pair on each side of the head (left, right), all just below the cut.
+# Of the cortex on the cut, the first reaches the anterior cingulate most and the last the visual
+# areas; all three peak near the top of the page's one colour scale (RANGE in home/field.js).
+MONTAGES = {
+    "frontal": (("AF7", "FT7"), ("AF8", "FT8")),
+    "thalamus": (("FT7", "P7"), ("FT8", "P8")),
+    "visual": (("T7", "PO7"), ("T8", "PO8")),
+}
+SIDES = ("left", "right")
+# An even cover of the scalp, left and right alike, with the thalamus montage among them.
 POOL = (
     "Fp1 Fp2 AF7 AF8 F7 F3 Fz F4 F8 FT7 FC3 FCz FC4 FT8 T7 C3 Cz C4 T8 "
     "TP7 CP3 CPz CP4 TP8 P7 P3 Pz P4 P8 O1 Oz O2"
@@ -78,6 +87,9 @@ PLACES = {
 # thalami and lies about 10 mm above the electrodes.
 CUT_Z, CUT_SLOPE = 18.0, 0.10
 CUT_STEP, SLICE_STEP, SCAN_STEP = 1.5, 2.5, 1.0
+# V/m per mA in one step of the opening's stored fields: 25 times finer than the page's numbers, and
+# a third smaller to download than the full 16 bits.
+CUT_UNIT = 4e-4
 
 
 def cut_frame() -> tuple[np.ndarray, np.ndarray]:
@@ -174,11 +186,13 @@ def sample(leadfield: Path, m2m: Path, atlas: Path, out: Path) -> None:
         names = [n.decode() if isinstance(n, bytes) else str(n) for n in data.attrs["electrode_names"]]
         reference, rows = names[0], {n: i for i, n in enumerate(names[1:])}  # the reference has no row
         assert data.attrs["units"] == "V/m" and data.attrs["current"] == "1A"
-        need = sorted({*POOL, *itertools.chain(*PAIRS)} - {reference})
+        shown = {name for pairs in MONTAGES.values() for pair in pairs for name in pair}
+        need = sorted({*POOL, *shown} - {reference})
         whole = {n: data[rows[n]] * 1e-3 for n in need}  # V/m for 1 mA
         whole[reference] = np.zeros_like(next(iter(whole.values())))
-    for i, (a, b) in enumerate(PAIRS):
-        result[f"cut_field_{i}"] = cut_op @ (whole[a] - whole[b])
+    for k, pairs in MONTAGES.items():
+        for side, (a, b) in zip(SIDES, pairs):
+            result[f"cut_{k}_{side}"] = cut_op @ (whole[a] - whole[b])
     for k, elements in picked.items():
         result[f"at_{k}"] = np.stack([whole[n][elements] for n in POOL])
     for k, (op, inside) in slices.items():
@@ -188,9 +202,9 @@ def sample(leadfield: Path, m2m: Path, atlas: Path, out: Path) -> None:
         result[f"size_{k}"] = np.array([len(roi[k]), volume[roi[k]].sum()])
 
     # The whole leadfield, as tit.opt.ex scores it (TImean_ROI, Focality), for the sample's best 40
-    # montages, the opening's, and 200 at random.
+    # montages, the opening's first, and 200 at random.
     table = montages(len(POOL))
-    opening = [POOL.index(n) for n in itertools.chain(*PAIRS)]
+    opening = [POOL.index(n) for n in itertools.chain(*MONTAGES["thalamus"])]
     for k in TARGETS:
         strength, focality = score(result[f"at_{k}"], result["at_gm"], table)
         best = np.argsort(strength * focality)[::-1][:40]
@@ -289,10 +303,12 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
     inside = data["cut_inside"].reshape(shape)
     # Outside the brain the fields repeat their nearest value, so the edge does not fade to zero.
     nearest = distance_transform_edt(~inside, return_distances=False, return_indices=True)
-    fields = [data[f"cut_field_{i}"].reshape(*shape, 3)[tuple(nearest)] for i in (0, 1)]
-    for e in fields:
-        e[distance_transform_edt(~inside) > 3] = 0
-    top = float(max(np.abs(e).max() for e in fields))
+    far = distance_transform_edt(~inside) > 3
+    fields = {}
+    for k, side in itertools.product(MONTAGES, SIDES):
+        e = data[f"cut_{k}_{side}"].reshape(*shape, 3)[tuple(nearest)]
+        e[far] = 0
+        fields[f"{k}_{side}"] = np.round(np.moveaxis(e, -1, 0) / CUT_UNIT).astype("<i2")
     tu, tv = np.arange(-96, 100, 0.8), np.arange(114, -118, -0.8)
     scan_points = origin + np.stack(np.meshgrid(tu, tv), -1) @ axes[:2]
     found = np.unique(data["cut_label"][data["cut_inside"]]).tolist()
@@ -300,13 +316,16 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
     write_bin(
         out / "opening.bin",
         {
-            "pairs": PAIRS,
-            "electrodes": {n: np.round(axes @ (position[n] - origin), 2).tolist() for p in PAIRS for n in p},
+            "montages": {k: dict(zip(SIDES, pairs)) for k, pairs in MONTAGES.items()},
+            "electrodes": {
+                n: np.round(axes @ (position[n] - origin), 2).tolist()
+                for n in sorted({n for pairs in MONTAGES.values() for p in pairs for n in p})
+            },
             "axes": axes.round(6).tolist(),
             "origin": origin.tolist(),
             "places": {i: PLACES[i] for i in found if i},
             "scan": {"x": float(tu[0]), "y": float(tv[0]), "step": 0.8},
-            "field": {"x": float(us[0]), "y": float(vs[0]), "step": CUT_STEP, "unit": top / 32767},
+            "field": {"x": float(us[0]), "y": float(vs[0]), "step": CUT_STEP, "unit": CUT_UNIT},
         },
         {
             "skin": np.round(((below.vertices - origin) @ axes.T) * 64).astype("<i2"),
@@ -317,8 +336,7 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
             "t1": picture(scan_points),
             "labels": data["cut_label"].reshape(shape).astype("<u2"),
             "inside": inside.astype(np.uint8),
-            "pairA": np.round(np.moveaxis(fields[0], -1, 0) / top * 32767).astype("<i2"),
-            "pairB": np.round(np.moveaxis(fields[1], -1, 0) / top * 32767).astype("<i2"),
+            **fields,
         },
     )
 
@@ -355,7 +373,7 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
         },
         arrays,
     )
-    write_expected(out, data, biggest, top)
+    write_expected(out, data, biggest)
 
 
 def outline_of(mask: np.ndarray, us: np.ndarray, vs: np.ndarray) -> list[list[list[float]]]:
@@ -388,7 +406,7 @@ def write_bin(path: Path, header: dict, arrays: dict[str, np.ndarray]) -> None:
     print(f"{path.name}: {len(packed) / 1000:.0f} kB packed, {(len(head) + len(body)) / 1000:.0f} kB unpacked")
 
 
-def write_expected(out: Path, data: np.lib.npyio.NpzFile, unit: float, top: float) -> None:
+def write_expected(out: Path, data: np.lib.npyio.NpzFile, unit: float) -> None:
     """The answers, from the stored (rounded) numbers, for the page's tests."""
     table = montages(len(POOL))
     name = lambda m: [[POOL[m[0]], POOL[m[1]]], [POOL[m[2]], POOL[m[3]]]]  # noqa: E731
@@ -418,16 +436,22 @@ def write_expected(out: Path, data: np.lib.npyio.NpzFile, unit: float, top: floa
             "opening": {"strength": round(float(small[40, 0]), 5), "focality": round(float(small[40, 1]), 4)},
         }
     us, vs = grid(CUT_STEP)
-    a, b = (stored(data[f"cut_field_{i}"], top) for i in (0, 1))
     origin, axes = cut_frame()
     expected["opening"] = []
-    for split in (-0.6, 0.0, 0.6):
+    for k, split in itertools.product(MONTAGES, (-0.6, 0.0, 0.6)):
+        a, b = (np.round(data[f"cut_{k}_{side}"] / CUT_UNIT) * CUT_UNIT for side in SIDES)
         p, q = a * (1 + split), b * (1 - split)
         e = envelope((p**2).sum(1), (q**2).sum(1), (p * q).sum(1)) * data["cut_inside"]
         i = int(e.argmax())
         at = origin + np.array([us[i % len(us)], vs[i // len(us)]]) @ axes[:2]
         expected["opening"].append(
-            {"split": split, "strongest": round(float(e[i]), 5), "at": at.round(1).tolist(), "label": int(data["cut_label"][i])}
+            {
+                "montage": k,
+                "split": split,
+                "strongest": round(float(e[i]), 5),
+                "at": at.round(1).tolist(),
+                "label": int(data["cut_label"][i]),
+            }
         )
     (out / "expected.json").write_text(json.dumps(expected, indent=1) + "\n")
     print(json.dumps(expected, indent=1))

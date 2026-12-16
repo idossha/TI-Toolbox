@@ -1,5 +1,5 @@
-// The opening and the beat share one head, one current split and one point.
-import { envelope, load, volts } from './field.js';
+// The opening and the beat share one head, one montage, one split of the current and one point.
+import { RANGE, envelope, load, volts } from './field.js';
 import { createHead } from './head.js';
 import { startBeat } from './beat.js';
 
@@ -12,23 +12,33 @@ export async function startOpening(root, beat) {
   const [rows, columns] = head.arrays.labels.shape;
   const n = rows * columns;
 
-  /** Both pairs' fields at a point of the cut, per the current each carries, from the nearest sample. */
-  const state = { ...START, split: 0, point: null };
-  const dotted = [0, 1, 2].map(() => new Float32Array(n));
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < 3; j++) {
-      const a = data.pairA[j * n + i] * head.field.unit;
-      const b = data.pairB[j * n + i] * head.field.unit;
-      dotted[0][i] += a * a;
-      dotted[1][i] += b * b;
-      dotted[2][i] += a * b;
+  // `solved` counts the changes of the field, so that a scene knows when to paint it again.
+  const state = { ...START, montage: 'thalamus', split: 0, point: null, solved: 0 };
+
+  /** At every sample of the cut: both pairs' squared fields and their product, for 1 mA in each. */
+  const products = {};
+  function dotted() {
+    const { montage } = state;
+    if (products[montage]) return products[montage];
+    const made = [0, 1, 2].map(() => new Float32Array(n));
+    const [left, right] = [data[montage + '_left'], data[montage + '_right']];
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < 3; j++) {
+        const a = left[j * n + i] * head.field.unit;
+        const b = right[j * n + i] * head.field.unit;
+        made[0][i] += a * a;
+        made[1][i] += b * b;
+        made[2][i] += a * b;
+      }
     }
+    return (products[montage] = made);
   }
   const values = new Float32Array(n);
   const currents = () => [1 + state.split, 1 - state.split];
   const at = (i) => {
     const [p, q] = currents();
-    return [dotted[0][i] * p * p, dotted[1][i] * q * q, dotted[2][i] * p * q];
+    const [aa, bb, ab] = dotted();
+    return [aa[i] * p * p, bb[i] * q * q, ab[i] * p * q];
   };
   function read(i) {
     const [aa, bb, ab] = at(i);
@@ -58,6 +68,7 @@ export async function startOpening(root, beat) {
       if (values[i] > values[best]) best = i;
     }
     strongest = read(best);
+    state.solved++;
   }
 
   const canvas = root.querySelector('canvas');
@@ -67,13 +78,39 @@ export async function startOpening(root, beat) {
   const value = root.querySelector('[data-value]');
   const place = root.querySelector('[data-place]');
   const back = root.querySelector('[data-strongest]');
-  const slider = root.querySelector('input');
-  const amounts = [root.querySelector('[data-left]'), root.querySelector('[data-right]')];
+  const above = root.querySelector('[data-above]');
+  // Face to face with the head its right is on the left; from above its left is.
+  const sets = [controls(root, -1), ...(beat ? [controls(beat, 1)] : [])];
   const other = beat && startBeat(beat, { file, state, values, currents, pickAt });
+
+  /** A montage choice and a slider. Both sets show the same; the spot follows the handle. */
+  function controls(area, toward) {
+    const slider = area.querySelector('input[type="range"]');
+    const choices = [...area.querySelectorAll('.choices input')];
+    const part = (name, side) => area.querySelector(`[data-${name}="${side}"]`);
+    slider.addEventListener('input', () => {
+      cancelAnimationFrame(sweep);
+      setSplit(toward * slider.valueAsNumber);
+    });
+    choices.forEach((choice) => choice.addEventListener('change', () => setMontage(choice.value)));
+    return () => {
+      const [left, right] = currents().map((mA) => mA.toFixed(1) + ' mA');
+      const pairs = head.montages[state.montage];
+      choices.forEach((choice) => (choice.checked = choice.value === state.montage));
+      slider.value = String(toward * state.split);
+      slider.style.setProperty('--at', `${(0.5 + (toward * state.split) / 1.6) * 100}%`);
+      slider.setAttribute('aria-valuetext', `left pair ${left}, right pair ${right}`);
+      part('names', 'left').textContent = pairs.left.join('–');
+      part('names', 'right').textContent = pairs.right.join('–');
+      part('current', 'left').textContent = left;
+      part('current', 'right').textContent = right;
+    };
+  }
 
   const reading = () => (state.point === null ? strongest : read(state.point));
   const put = (element, [x, y]) => (element.style.translate = `${x}px ${y}px`);
 
+  let sweep = 0;
   let frame = 0;
   const redraw = () => (frame ||= requestAnimationFrame(paint));
   function paint() {
@@ -87,12 +124,10 @@ export async function startOpening(root, beat) {
   function tell() {
     const now = reading();
     value.textContent = volts(now.value);
-    place.textContent = `in ${now.place}` + (state.point === null ? ', the strongest point of this cut' : '');
+    place.textContent = `in ${now.place}` + (state.point === null ? ', strongest on this cut' : '');
     back.hidden = state.point === null;
-    const [left, right] = currents();
-    amounts[0].textContent = left.toFixed(1) + ' mA';
-    amounts[1].textContent = right.toFixed(1) + ' mA';
-    slider.setAttribute('aria-valuetext', `left pair ${left.toFixed(1)} mA, right pair ${right.toFixed(1)} mA`);
+    above.hidden = strongest.value < RANGE[1] + 0.005;
+    sets.forEach((show) => show());
     other?.update(now);
   }
   function setSplit(split) {
@@ -101,23 +136,29 @@ export async function startOpening(root, beat) {
     tell();
     redraw();
   }
+  /** Another montage starts at its own strongest point. */
+  function setMontage(montage) {
+    cancelAnimationFrame(sweep);
+    state.montage = montage;
+    state.point = null;
+    solve();
+    tell();
+    redraw();
+  }
+  /** Reads a point of the cut in mm, or the strongest one; false where there is no brain. */
   function pickAt(mm) {
     const i = mm ? nearest(mm) : -1;
-    if (mm && i < 0) return;
+    if (mm && i < 0) return false;
     state.point = mm ? i : null;
     tell();
     redraw();
+    return true;
   }
   back.addEventListener('click', () => pickAt(null));
 
   setSplit(0);
   if (!scene) return;
 
-  // The slider runs as the scene is seen, face to face: the head's left pair is on the right.
-  slider.addEventListener('input', () => {
-    cancelAnimationFrame(sweep);
-    setSplit(-slider.valueAsNumber);
-  });
   turning(canvas, state, redraw, (x, y) => pickAt(scene.pick(x, y)));
   new ResizeObserver(redraw).observe(canvas);
   canvas.addEventListener('webglcontextlost', () => root.classList.remove('is-live'));
@@ -129,13 +170,11 @@ export async function startOpening(root, beat) {
   // The reading is announced from the first change that the visitor makes.
   const announce = () => value.parentNode.setAttribute('aria-live', 'polite');
   for (const type of ['input', 'pointerdown', 'keydown']) root.addEventListener(type, announce, { once: true });
-  let sweep = 0;
   if (!still.matches && scrollY < innerHeight / 2) {
     const began = performance.now();
     const step = (now) => {
       const t = Math.min(1, (now - began) / 2200);
       const split = 0.75 * (1 - t) ** 3 * Math.cos(t * 2.2);
-      slider.value = String(-split);
       setSplit(t < 1 ? split : 0);
       if (t < 1) sweep = requestAnimationFrame(step);
     };

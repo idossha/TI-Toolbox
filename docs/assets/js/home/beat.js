@@ -1,5 +1,5 @@
 // Two fast fields, one slow beat: the same cut from above, a point to move, and what each pair
-// does there.
+// does there. The montage, the currents and the point are the opening's.
 import { createSlice } from './slice.js';
 import { volts } from './field.js';
 
@@ -7,7 +7,7 @@ import { volts } from './field.js';
 // with 24 and 25 so that they can be seen (the page says so). One beat is the one cycle between them.
 const BEATS = 2;
 const CYCLES = [24, 25];
-const FULL = 0.34; // V/m at the top of every trace
+const FULL = 0.34; // V/m at the top of a trace; a field above it makes every trace smaller
 
 export function startBeat(root, { file, state, values, currents, pickAt }) {
   const { head, data } = file;
@@ -25,12 +25,11 @@ export function startBeat(root, { file, state, values, currents, pickAt }) {
 
   const handle = root.querySelector('.beat__point');
   const place = (element, at) => ([element.style.left, element.style.top] = slice.percent(at).map((p) => p + '%'));
-  head.pairs.flat().forEach((name, i) => {
+  const electrodes = Array.from({ length: 4 }, (_, i) => {
     const dot = document.createElement('span');
     dot.className = `electrode electrode--${i < 2 ? 'a' : 'b'}`;
-    dot.title = name;
-    place(dot, head.electrodes[name]);
     canvas.parentNode.append(dot);
+    return dot;
   });
 
   const trace = (name) => root.querySelector(`[data-trace="${name}"]`);
@@ -42,30 +41,35 @@ export function startBeat(root, { file, state, values, currents, pickAt }) {
     for (let i = 0; i <= samples; i++) path += `${i ? 'L' : 'M'}${((i / samples) * 1000).toFixed(1)} ${(-f(i / samples) * 100).toFixed(2)}`;
     return path;
   };
-  const tone = (amplitude, cycles) => (t) => (amplitude / FULL) * Math.cos(2 * Math.PI * cycles * BEATS * t);
+  const tone = (amplitude, cycles) => (t) => amplitude * Math.cos(2 * Math.PI * cycles * BEATS * t);
 
   let seen = false;
   let now = null;
-  let painted = NaN;
+  let painted = null;
   function draw() {
     if (!seen || !now) return;
-    if (painted !== state.split) slice.paint(values);
-    painted = state.split;
+    if (painted !== state.solved) {
+      slice.paint(values);
+      const { left, right } = head.montages[state.montage];
+      [...left, ...right].forEach((name, i) => place(electrodes[i], head.electrodes[name]));
+    }
+    painted = state.solved;
     place(handle, now.at);
-    const [a, b] = [now.alongLeft, now.alongRight];
+    const full = Math.max(FULL, now.alongLeft + now.alongRight);
+    const [a, b] = [now.alongLeft / full, now.alongRight / full];
     const [p, q] = [tone(a, CYCLES[0]), tone(b, CYCLES[1])];
     left.setAttribute('d', wave(p));
     right.setAttribute('d', wave(q));
     sum.setAttribute('d', wave((t) => p(t) + q(t)));
-    const high = (a + b) / FULL;
-    const low = Math.abs(a - b) / FULL;
-    const size = (t) => Math.hypot(a + b * Math.cos(2 * Math.PI * BEATS * t), b * Math.sin(2 * Math.PI * BEATS * t)) / FULL;
+    const high = a + b;
+    const low = Math.abs(a - b);
+    const size = (t) => Math.hypot(a + b * Math.cos(2 * Math.PI * BEATS * t), b * Math.sin(2 * Math.PI * BEATS * t));
     trace('envelope').setAttribute('d', wave(size) + wave((t) => -size(t)));
     root.style.setProperty('--high', String(high));
     root.style.setProperty('--low', String(low));
     const [mA, mB] = currents();
-    says('left').textContent = `${volts(a)} from ${mA.toFixed(1)} mA`;
-    says('right').textContent = `${volts(b)} from ${mB.toFixed(1)} mA`;
+    says('left').textContent = `${volts(now.alongLeft)} from ${mA.toFixed(1)} mA`;
+    says('right').textContent = `${volts(now.alongRight)} from ${mB.toFixed(1)} mA`;
     says('sum').textContent = `swings by ${volts(now.value)}`;
     says('place').textContent = now.place;
   }
@@ -89,8 +93,27 @@ export function startBeat(root, { file, state, values, currents, pickAt }) {
     move(e);
   });
   canvas.addEventListener('pointermove', (e) => e.buttons && move(e));
+  canvas.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: [-3, 0], ArrowRight: [3, 0], ArrowUp: [0, 3], ArrowDown: [0, -3] }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    // Over a ventricle or a fold the point goes on to the next brain.
+    let [x, y] = now.at;
+    for (let i = 0; i < 12; i++) if (pickAt([(x += step[0]), (y += step[1])])) return;
+  });
+
+  /** A point beside a pair: from halfway between its electrodes inward, 6 mm into the brain. */
+  function beside(side) {
+    const [p, q] = head.montages[state.montage][side].map((name) => head.electrodes[name]);
+    const y = (p[1] + q[1]) / 2;
+    let x = (p[0] + q[0]) / 2;
+    const inward = -Math.sign(x);
+    while (!pickAt([x, y])) x += inward;
+    pickAt([x + 6 * inward, y]);
+  }
   for (const button of root.querySelectorAll('[data-go]')) {
-    button.addEventListener('click', () => pickAt(button.dataset.go.split(',').map(Number)));
+    const { go } = button.dataset;
+    button.addEventListener('click', () => (go === 'strongest' ? pickAt(null) : beside(go)));
   }
   root.classList.add('is-live');
   return {
