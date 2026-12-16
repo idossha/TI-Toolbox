@@ -28,14 +28,16 @@ with ``tit.calc.envelope_max``, and must agree.
 ``docs/assets/imgs/home/pipeline/{flex,flex-end,ex,ex-end}.webp``; it needs a Tetravox that draws
 the electrode shapes (``stim-electrode``, ``disc``). Every number goes to ``W/films.json``; the ones
 in the texts of docs/_data/pipeline.yml are from there (flex-search's 1,352 tries are in its own
-``summary.txt``).
+``summary.txt``). The films' colour scale goes to ``docs/_data/scales.json``, for the pages' colour bar.
 
 ``story`` films one continuous shot for the home page's story (``docs/assets/demo/story-film.bin``,
 the format in ``pack``) and writes its five resting frames as the stills
 ``docs/assets/imgs/home/story-*.webp``. It needs ``ex-rank``'s ranking in ``W`` and, in ``P``, the
 Thalamus simulation of the home page's study (``derivatives/SimNIBS/sub-ernie/Simulations/Thalamus``,
 FT7-P7 and FT8-P8, 1 mA each). Its numbers, and each still's mean difference from its stop frame,
-go to ``W/story.json``. Not wired into CI: the films are generated offline and committed.
+go to ``W/story.json``; its colour scale, with the steps whose picture shows it, to
+``docs/_data/scales.json``. Every frame comes without Tetravox's RAD/NEU badge
+(``build_site_pictures.unbadge``). Not wired into CI: the films are generated offline and committed.
 """
 
 from __future__ import annotations
@@ -78,11 +80,13 @@ from build_site_pictures import (  # noqa: E402
     camera,
     cap_positions,
     clip,
+    field_scale,
     glass_style,
     label_at,
     points_geo,
     run_job,
     s,
+    save_scales,
     scan_in_head,
     sim_paths,
     thalamus_surface,
@@ -491,6 +495,7 @@ def films(project: Path, work: Path, leadfield: Path, which: set[str], out: Path
     if "ex" in which:
         job, durations, nums = ex_frames(project, work, leadfield, 16)
         numbers["ex"] = {**nums, **render("ex", job, durations, work, out)}
+    save_scales({name: numbers["scale_V_per_m"] for name in ("flex", "ex") if name in which})
     path.write_text(json.dumps(numbers, indent=1) + "\n")
     print(json.dumps({k: v for k, v in numbers.items() if k != "ex"}, indent=1))
 
@@ -521,7 +526,7 @@ class Shot:
     the frames to keep."""
 
     def __init__(self, setup: list):
-        self.acts, self.n, self.keep, self.stops = list(setup), 0, [], []
+        self.acts, self.n, self.keep, self.stops, self.coloured = list(setup), 0, [], [], []
         self.cam = {"distance": float(STEP_CAM["distance"]), "target": [float(v) for v in STEP_CAM["target"]]}
 
     def set(self, *acts):
@@ -542,9 +547,11 @@ class Shot:
     def hold(self, frames: int):
         self.tween(frames, new=True, distance=self.cam["distance"])
 
-    def stop(self):
-        """The last frame is a step at rest; its full-size render is the step's still."""
+    def stop(self, coloured: bool = False):
+        """The last frame is a step at rest; its full-size render is the step's still. ``coloured``:
+        it shows colours of the field's scale, so the page puts that scale beside it."""
         self.stops.append(len(self.keep) - 1)
+        self.coloured.append(coloured)
 
 
 def story_montages(project: Path, work: Path, leadfield: Path) -> list[dict]:
@@ -656,7 +663,7 @@ def story_job(project: Path, work: Path, leadfield: Path):
                  s(layer=four.name, patch={"visible": True}),
                  s(layer=thal.name, patch={"solidColor": colour(m["TImean_ROI"])}))
         shot.hold(3)
-    shot.stop()
+    shot.stop(coloured=True)
     # 3 -> 4: the unused positions and the thalami fade, the head opens down to the cut, and the
     # field spreads from its strongest places as its threshold falls.
     shot.tween(7, layers=[(cap.name, {"radiusMm": 0.05}), (thal.name, {"opacity": 0.0})])
@@ -666,7 +673,7 @@ def story_job(project: Path, work: Path, leadfield: Path):
     shot.tween(16, layers=[(scalp.name, planes(TOP_CUT[1])), (brain_mesh.name, {**planes(TOP_CUT[1]), **brain(1.0, 1.0)}),
                            (ti.name, planes(TOP_CUT[1] + 0.4))])
     shot.tween(14, ease="out", layers=[(ti.name, {"threshold": {"lo": FIELD["threshold"]["lo"]}})])
-    shot.stop()
+    shot.stop(coloured=True)
     # 4 -> 5: the head stays open; the field draws back as it came, the brain fades, and the thalami
     # stay whole in the field's colours; then the glass closes over them as the camera moves in.
     shot.set(s(layer=thal.name, patch={"visible": True, "opacity": 1.0}))
@@ -677,7 +684,7 @@ def story_job(project: Path, work: Path, leadfield: Path):
     shot.set(s(layer=scalp.name, patch={"clip": cut(CLOSED, on=False, caps=False)}),
              s(layer=thal.name, patch={"clip": cut(CLOSED, on=False, caps=False)}))
     shot.hold(1)
-    shot.stop()
+    shot.stop(coloured=True)
     files = [scan, head, scalp, brain_mesh, ti, thal, cap, four]
     return files, shot, {"montages": tried, "camera": STEP_CAM, "target_camera": TARGET_CAM, "head_z_mm": [bottom, top]}
 
@@ -772,6 +779,8 @@ def story(project: Path, work: Path, leadfield: Path, film: Path, stills: Path) 
             mad.append(round(float(np.abs(on(still).astype(int) - on(stop))[subject].mean()), 2))
         numbers["stills_vs_stops_mad"][name] = mad
         print(f"  -> {name}.webp {(stills / f'{name}.webp').stat().st_size // 1024} KB, stop {k}, MAD dark/white {mad}")
+    numbers["scale"] = {**field_scale(shot.acts), "steps": [i + 1 for i, c in enumerate(shot.coloured) if c]}
+    save_scales({"story": numbers["scale"]})
     (work / "story.json").write_text(json.dumps(numbers, indent=1) + "\n")
 
 

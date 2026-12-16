@@ -3,7 +3,8 @@
 
 Every picture is drawn by Tetravox from a JSON job, without a window (``--job``), on ernie, so the
 set has one look: one pose, one colour per tissue, blue and yellow for the two pairs, fields in
-inferno. Electrodes are Tetravox's own shapes (``PointsLayer.shape``, Tetravox after 0.9.1). Run it
+inferno. Electrodes are Tetravox's own shapes (``PointsLayer.shape``, Tetravox after 0.9.1). Every
+picture is a 3D view, and each comes without the RAD/NEU badge Tetravox draws on it (``unbadge``). Run it
 with SimNIBS's Python (it reads and writes meshes with ``simnibs.mesh_io`` and takes every envelope
 from ``tit.calc``)::
 
@@ -31,7 +32,8 @@ v4.1, ``org/ernie_dMRI.nii.gz``). The site's set was built from the app study ``
 Thalamus simulation and SimNIBS 4.6. Nothing is written to the project: derived files go to
 ``--work``, pictures to ``docs/assets/imgs``. The numbers each picture was staged with (windows,
 field threshold, colour range, the tractogram's counts) are printed and written to
-``<work>/numbers.json``.
+``<work>/numbers.json``; the colour scale of each pipeline picture that shows a field goes to
+``docs/_data/scales.json``, from which the pages draw its colour bar (``save_scales``).
 
 Not wired into CI: the pictures are generated offline and committed.
 """
@@ -172,8 +174,63 @@ def _tetravox(path: Path, out: Path, name: str) -> dict:
     return res
 
 
+#: Tetravox draws its RAD/NEU badge on every pane and no job can turn it off (its
+#: packages/engine/src/overlay/badge.ts); in a 3D view it says nothing. Its 5 x 7 glyphs (render/font.ts)
+#: and its two colours in a transparent capture: the theme's text, and the halo round it.
+BADGE_GLYPHS = {
+    "N": "10001110011010110011100011000110001", "E": "11111100001000011110100001000011111",
+    "U": "10001100011000110001100011000101110", "R": "11110100011000111110101001001010001",
+    "A": "01110100011000111111100011000110001", "D": "11110100011000110001100011000111110",
+}
+BADGE_INK, BADGE_HALO = (234, 238, 246, 255), (0, 0, 0, 255)
+
+
+def badge(word: str, k: int) -> np.ndarray:
+    """``word`` as Tetravox draws its badge at font scale ``k``: the RGBA of the box its halo covers,
+    19k wide and 9k high (``labelWithHalo``: the word k px aside four times in the halo's colour, then
+    the word on top; glyphs 5 wide in cells of 6, each font pixel k x k)."""
+    ink = np.zeros((7, 17), bool)
+    for i, ch in enumerate(word):
+        ink[:, 6 * i:6 * i + 5] = np.array([b == "1" for b in BADGE_GLYPHS[ch]]).reshape(7, 5)
+    ink = ink.repeat(k, 0).repeat(k, 1)
+    box = np.zeros((9 * k, 19 * k, 4), np.uint8)
+    for y, x in ((k, 0), (k, 2 * k), (0, k), (2 * k, k)):
+        box[y:y + 7 * k, x:x + 17 * k][ink] = BADGE_HALO
+    box[k:8 * k, k:18 * k][ink] = BADGE_INK
+    return box
+
+
+def unbadge(png: Path, window_width: int) -> None:
+    """Take the badge out of a transparent 3D capture, in place, once its corner is proven to hold
+    the badge and nothing else; stop otherwise, so that nothing drawn is ever painted over.
+
+    The badge stands ``pad`` below the top edge, right-aligned ``pad`` from the right one
+    (``drawBadge``), at the capture's font scale k: its pixels per window pixel, rounded, and
+    ``pad`` = 4k (``overlayMetrics``). Its box and a margin of ``pad`` round it must be exactly the
+    badge on a transparent ground, or empty: anything reaching in would show in the margin.
+    """
+    from PIL import Image
+
+    im = np.asarray(Image.open(png).convert("RGBA")).copy()
+    k = max(1, round(im.shape[1] / window_width))
+    corner = im[:16 * k, -27 * k:]  # the box is rows 3k..12k, columns 4k..23k of it
+    if not corner.any():
+        return
+    want = np.zeros_like(corner)
+    for word in ("NEU", "RAD"):
+        want[3 * k:12 * k, 4 * k:23 * k] = badge(word, k)
+        if np.array_equal(corner, want):
+            break
+    else:
+        sys.exit(f"{png}: its top-right corner holds more than Tetravox's badge "
+                 f"({np.count_nonzero((corner != want).any(-1))} px differ from it); nothing is painted over")
+    corner[...] = 0
+    Image.fromarray(im).save(png, compress_level=1)
+
+
 def run_job(name, files, actions, work, window=(400, 300)):
-    """Run ``actions`` on ``files`` hidden, in the set's light; return the PNGs they wrote.
+    """Run ``actions`` on ``files`` hidden, in the set's light; return the PNGs they wrote, the 3D
+    views without Tetravox's badge (``unbadge``).
 
     A job cannot set the light, so it runs in two: the leading ``set`` actions and a ``save-scene``,
     then the scene reopened with ``LIGHT`` written into it, and the rest.
@@ -200,8 +257,13 @@ def run_job(name, files, actions, work, window=(400, 300)):
     res = _tetravox(path, out, name)
     for stray in out.glob("_camera*.png"):
         stray.unlink()
-    files = [f for o in res.get("outputs", []) for f in o.get("files", [])]
-    return [out / f for f in files if not Path(f).name.startswith("_")]
+    rest = actions[k:]  # what the outputs' "action" numbers count
+    shots = [(out / f, rest[o["action"]].get("view")) for o in res.get("outputs", [])
+             for f in o.get("files", []) if not Path(f).name.startswith("_")]
+    for png, view in shots:
+        if view == "view3d":  # a slice keeps its badge: there it says which side is which
+            unbadge(png, window[0])
+    return [png for png, _ in shots]
 
 
 def to_webp(png, dest, size=None, quality=90, ground=PAGE_BG, max_kb=None):
@@ -889,6 +951,25 @@ def window(lo_hi) -> dict:
 DWI_FRAME = 4
 
 
+SCALES = ROOT / "docs/_data/scales.json"
+
+
+def field_scale(actions) -> dict | None:
+    """The colour scale a job paints its field in, read off its own actions: colormap, lo and hi (V/m)."""
+    found = {(p["colormap"], p["scale"]["lo"], p["scale"]["hi"])
+             for p in (a.get("patch", {}) for a in actions if a["type"] == "set") if "colormap" in p}
+    assert len(found) <= 1, f"one picture, one colour scale: {found}"
+    return dict(zip(("colormap", "lo", "hi"), found.pop())) if found else None
+
+
+def save_scales(entries: dict[str, dict]) -> None:
+    """Write ``entries`` (a picture's or a film's name: its colour scale) into docs/_data/scales.json,
+    from which the pages draw a colour bar beside it; the other entries stay as they are."""
+    doc = {**(json.loads(SCALES.read_text()) if SCALES.exists() else {}), **entries}
+    SCALES.write_text("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in doc.items()) + "\n}\n")
+    print(f"  -> {SCALES.name}: {', '.join(entries)}")
+
+
 def pipeline(args, work: Path, numbers: dict, want: set[str]):
     """Render the pipeline's pictures (640 x 640, transparent), each from its scene, one job each."""
     numbers["pipeline"] = {"camera": STEP_CAM, "cut": TOP_CUT, "neck_clip": NECK, "field": FIELD,
@@ -896,9 +977,12 @@ def pipeline(args, work: Path, numbers: dict, want: set[str]):
     if "figures" in want:
         analyzer_figure(args, work, numbers, IMGS / "home" / "pipeline" / "figures.webp")
     need = want & set(PIPELINE) - {"figures"}
+    scales = {}
     for name, (files, acts) in scenes(args, work, numbers, need).items():
         if name not in need:
             continue
+        if scale := field_scale(acts):
+            scales[name] = scale
         shots = shot3d(name, STEP_SIZE, STEP_CAM)
         if name == "target":  # the thalami alone, for their outline
             shots += [*(s(layer=f.name, patch={"visible": False}) for f in files[:2]),
@@ -909,6 +993,8 @@ def pipeline(args, work: Path, numbers: dict, want: set[str]):
         for png in pngs.values():
             to_webp(png, IMGS / "home" / "pipeline" / f"{png.stem}.webp", size=STEP_SAVED, quality=86,
                     ground=None, max_kb=130)
+    if scales:
+        save_scales(scales)
 
 
 def outline(png: Path, alone: Path, px: int = 4) -> None:
