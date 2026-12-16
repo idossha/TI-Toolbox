@@ -418,6 +418,22 @@ def check_permalinks(site: Path, docs: Path) -> list[str]:
     return problems
 
 
+_INCLUDE = re.compile(r"\{%-?\s*include\s+([\w./-]+)[^%]*%\}")
+_LIQUID_COMMENT = re.compile(r"\{%-?\s*comment.*?endcomment\s*-?%\}", re.S)
+
+
+def with_includes(body: str, docs: Path) -> str:
+    """A page with its includes put in: the home page keeps its sections in them."""
+
+    def put_in(match: re.Match[str]) -> str:
+        return with_includes(
+            (docs / "_includes" / match[1]).read_text(encoding="utf-8"), docs
+        )
+
+    # An include shows its own use in a comment.
+    return _INCLUDE.sub(put_in, _LIQUID_COMMENT.sub("", body))
+
+
 def check_heading_parity(site: Path, docs: Path) -> tuple[int, list[str]]:
     """The ids computed from each page's Markdown equal the ids kramdown built."""
     problems: list[str] = []
@@ -428,6 +444,7 @@ def check_heading_parity(site: Path, docs: Path) -> tuple[int, list[str]]:
             continue
         compared += 1
         _meta, body = split_front_matter(source.read_text(encoding="utf-8"))
+        body = with_includes(body, docs)
         computed = set(heading_ids(body)) | {
             m.group(1)
             for m in _HEADING_ID.finditer(

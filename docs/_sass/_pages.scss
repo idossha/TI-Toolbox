@@ -2,7 +2,7 @@
 
 .page { max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 24px; }
 .page__inner {
-  > :not(.people) { max-width: var(--text); }
+  > :not(.people):not(.pubs) { max-width: var(--text); }
   > p, > ul, > ol { font-size: var(--size-text); }
 }
 .page__title + p { font-size: var(--size-lead); line-height: 1.6; color: var(--color-text-muted); }
@@ -89,19 +89,55 @@
 
 // Publications ------------------------------------------------------------------------
 
-.cite-block { position: relative; margin-bottom: 1.1em; }
-blockquote.cite-block { padding-right: 96px; }
-.cite-block pre { padding-right: 96px; }
-.cite-copy { position: absolute; top: 10px; right: 10px; background: var(--color-raised); min-height: 34px; padding: 4px 14px; font-size: var(--size-note); }
-
-// Scanned, not read: the title, then who and where in quieter type.
+// The papers first; how to cite the toolbox stays in sight beside them, in quieter type.
+.pubs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  align-items: start;
+  gap: clamp(2rem, 5vw, 5rem);
+  margin-top: 2.2rem;
+}
 .pub-list {
+  margin: 0;
   padding: 0;
   list-style: none;
+  border-bottom: 1px solid var(--color-border-soft);
   overflow-wrap: anywhere;
-  > li { margin: 0; padding: 1.2rem 0; border-bottom: 1px solid var(--color-border-soft); }
-  > li > p { margin: 0.2rem 0 0; font-size: 0.95rem; color: var(--color-text-muted); }
-  > li > p:first-child { margin: 0 0 0.3rem; font-size: 1.06rem; font-weight: 600; line-height: 1.4; }
+  > li {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    margin: 0;
+    padding: 1.4rem 0 1.5rem;
+    border-top: 1px solid var(--color-border-soft);
+  }
+  h3 { margin: 0; font-family: var(--font-ui); font-size: 1.125rem; font-weight: 600; line-height: 1.4; letter-spacing: 0; text-wrap: pretty; }
+  p { margin: 0.45rem 0 0; font-size: 0.95rem; line-height: 1.5; color: var(--color-text-muted); }
+  .pub-list__topic { margin: 0; line-height: 1.65; }
+}
+.pubs__list > p { margin: 1.4rem 0 0; }
+.pubs__jump { display: none; }
+.cite-it {
+  position: sticky;
+  top: calc(var(--header-height) + 2rem);
+  padding-top: 1.4rem;
+  font-size: var(--size-note);
+  line-height: 1.55;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  h2 { margin: 0 0 0.5rem; font-size: 1.25rem; line-height: 1.3; }
+  p { margin: 0 0 0.9rem; }
+  pre { margin: 0 0 0.9rem; padding: 0.7rem 0.8rem; font-size: 0.75rem; }
+  .cite-it__copy { display: flex; gap: 1.2rem; }
+  button { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--color-link); cursor: pointer; &:hover { text-decoration: underline; } }
+}
+@media (max-width: 900px) {
+  .pubs { display: block; }
+  .pubs__jump { display: inline; }
+  .cite-it { position: static; max-width: 34rem; margin-top: 2.5rem; }
+}
+@media (max-width: 600px) {
+  .pub-list > li { display: block; }
+  .pub-list .pub-list__topic { margin: 0 0 0.1rem; }
 }
 
 // About -------------------------------------------------------------------------------

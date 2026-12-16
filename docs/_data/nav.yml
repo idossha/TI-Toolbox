@@ -21,7 +21,7 @@ footer:
       - { title: Troubleshooting, url: /wiki/troubleshooting/ }
   - title: Cite it
     items:
-      - { title: How to cite, url: /publications/ }
+      - { title: How to cite, url: /publications/#how-to-cite }
       - { title: Changelog, url: /releases/changelog/ }
       - { title: About, url: /about/ }
   - title: Build on it

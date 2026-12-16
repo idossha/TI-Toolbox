@@ -36,10 +36,8 @@ TI-Toolbox is an open-source platform for temporal interference (TI) research. I
 
 The project is developed in the open on [GitHub](https://github.com/idossha/TI-toolbox), with contributions from the research community. Questions, ideas and fault reports shape it: [open an issue](https://github.com/idossha/TI-toolbox/issues). To add to the toolbox yourself, start with the [developer pages]({{ site.baseurl }}/wiki/development/).
 
-## Cite it
-
-If you use TI-Toolbox in a publication, please [cite the software and its paper]({{ site.baseurl }}/publications/#how-to-cite), along with the underlying tools used in your study. The [Publications]({{ site.baseurl }}/publications/) page lists work that used it.
-
 ## Acknowledgments
 
 TI-Toolbox builds on the work of the open-source neuroimaging community, including [SimNIBS](https://simnibs.github.io/simnibs/build/html/index.html), [FreeSurfer](https://surfer.nmr.mgh.harvard.edu/), [FastSurfer](https://github.com/Deep-MI/FastSurfer), [FSL](https://fsl.fmrib.ox.ac.uk/fsl/), [QSIPrep](https://qsiprep.readthedocs.io/), and [QSIRecon](https://qsirecon.readthedocs.io/). We thank their developers, the [BIDS](https://bids.neuroimaging.io/) community, and the contributors to the many scientific and visualization tools that support this work.
+
+If you use TI-Toolbox in a publication, please [cite it]({{ site.baseurl }}/publications/#how-to-cite), along with the underlying tools used in your study.
