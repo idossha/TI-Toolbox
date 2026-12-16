@@ -1,0 +1,15 @@
+The data behind the live scenes on the TI-Toolbox home page.
+
+Written by dev/build_site_demo.py: regenerate, never edit.
+
+Everything here is derived from ernie, the example head of SimNIBS (SimNIBS project, GPL-3.0), and
+is GPL-3.0:
+
+  opening.bin    ernie's skin below an oblique cut through the thalami, the cut face, ernie's T1 and
+                 FastSurfer labels on it, four electrodes, and the electric field of the pairs FT7-P7
+                 and FT8-P8 in grey and white matter on the cut, per mA, from one SimNIBS leadfield
+                 of this head (EEG10-10_UI_Jurak_2007).
+  search.bin     for 32 positions of that cap, the field of the same leadfield at sampled elements of
+                 the thalami, the left hippocampus, the left insula and the grey matter, and on one
+                 slice through each target, with ernie's T1 on it.
+  expected.json  what the toolbox's formula (tit.calc) gives for the same numbers.

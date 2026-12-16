@@ -1,0 +1,115 @@
+{
+ "montages": 107880,
+ "targets": {
+  "hippocampus": {
+   "best": [
+    [
+     "FT7",
+     "T8"
+    ],
+    [
+     "T7",
+     "O2"
+    ]
+   ],
+   "strength": 0.23509,
+   "focality": 1.7959,
+   "wholeLeadfield": {
+    "strength": 0.23361,
+    "focality": 1.7874,
+    "bestShareOfTop40": 1.0,
+    "meanErrorStrength": 0.0088,
+    "meanErrorFocality": 0.0114,
+    "rankCorrelation": 0.9984
+   },
+   "opening": {
+    "strength": 0.08234,
+    "focality": 1.2487
+   }
+  },
+  "thalamus": {
+   "best": [
+    [
+     "F3",
+     "O1"
+    ],
+    [
+     "Fz",
+     "P8"
+    ]
+   ],
+   "strength": 0.19578,
+   "focality": 1.3141,
+   "wholeLeadfield": {
+    "strength": 0.19824,
+    "focality": 1.3406,
+    "bestShareOfTop40": 1.0,
+    "meanErrorStrength": 0.0096,
+    "meanErrorFocality": 0.0142,
+    "rankCorrelation": 0.9988
+   },
+   "opening": {
+    "strength": 0.09739,
+    "focality": 1.4769
+   }
+  },
+  "insula": {
+   "best": [
+    [
+     "F7",
+     "F8"
+    ],
+    [
+     "FT7",
+     "O2"
+    ]
+   ],
+   "strength": 0.22533,
+   "focality": 2.0737,
+   "wholeLeadfield": {
+    "strength": 0.23154,
+    "focality": 2.1149,
+    "bestShareOfTop40": 0.9978,
+    "meanErrorStrength": 0.0168,
+    "meanErrorFocality": 0.0182,
+    "rankCorrelation": 0.9988
+   },
+   "opening": {
+    "strength": 0.05714,
+    "focality": 0.8664
+   }
+  }
+ },
+ "opening": [
+  {
+   "split": -0.6,
+   "strongest": 0.14187,
+   "at": [
+    -33.0,
+    -1.9,
+    16.8
+   ],
+   "label": 1034
+  },
+  {
+   "split": 0.0,
+   "strongest": 0.17005,
+   "at": [
+    3.0,
+    17.5,
+    18.7
+   ],
+   "label": 49
+  },
+  {
+   "split": 0.6,
+   "strongest": 0.16971,
+   "at": [
+    30.0,
+    -27.3,
+    14.3
+   ],
+   "label": 41
+  }
+ ]
+}

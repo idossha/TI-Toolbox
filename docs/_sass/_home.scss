@@ -1,1 +1,598 @@
-// The home page.
+// The home page: wide sections with air between them, and the live scenes.
+
+.layout-home .site-main {
+  display: grid;
+  gap: var(--section);
+  padding-bottom: var(--section);
+  > section {
+    width: 100%;
+    max-width: calc(var(--page) + 2 * var(--gutter));
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+    min-width: 0;
+  }
+  h2 {
+    max-width: 22em;
+    margin: 0;
+    font-size: var(--size-title);
+    line-height: 1.12;
+  }
+  h3 { margin: 0; font-family: var(--font-display); font-size: 1.5rem; font-weight: 500; line-height: 1.2; }
+  figure { margin: 0; }
+}
+
+.lead {
+  max-width: 31em;
+  margin: 1.5rem 0 2rem;
+  font-size: var(--size-lead);
+  line-height: 1.55;
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+.fine { margin: 0; font-size: var(--size-note); color: var(--color-text-muted); }
+.more { font-weight: 600; }
+
+// A pair's name carries its colour as a disc, the shape of its electrodes; the text stays text.
+.pair::before {
+  content: "";
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.45em;
+  border-radius: 50%;
+  background: var(--pair-a);
+}
+.pair--b::before { background: var(--pair-b); }
+
+.text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+// Opening ---------------------------------------------------------------------
+
+.opening {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+  align-items: center;
+  gap: clamp(1.5rem, 3vw, 3rem);
+  min-height: calc(100svh - var(--header-height));
+  h1 {
+    margin: 0;
+    font-size: var(--size-hero);
+    line-height: 1.06;
+    letter-spacing: -0.02em;
+  }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.6rem; margin: 0 0 1.1rem; }
+}
+
+.scene-box {
+  --scene: min(calc(100svh - var(--header-height) - 13rem), 620px);
+  min-width: 0;
+}
+.scene {
+  position: relative;
+  height: var(--scene);
+  min-height: 300px;
+  img, canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  canvas { opacity: 0; touch-action: pan-y; cursor: grab; transition: opacity 0.4s; }
+  canvas:active { cursor: grabbing; }
+}
+.is-live {
+  .scene canvas { opacity: 1; }
+  .scene__still { visibility: hidden; transition: visibility 0s 0.4s; }
+  .scene__side, .scene__mark { opacity: 1; }
+}
+// Marks placed over the scene; the script moves them with `translate`.
+.scene__side, .scene__mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: -0.75em 0 0 -0.75em;
+  width: 1.5em;
+  height: 1.5em;
+  line-height: 1.5em;
+  text-align: center;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+}
+// White between black, so that the ring reads on every colour of the field.
+.scene__mark, .beat__point {
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.75), inset 0 0 0 1.5px rgba(0, 0, 0, 0.45);
+}
+.scene__mark { width: 18px; height: 18px; margin: -9px 0 0 -9px; }
+
+$inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35, #fcffa4;
+
+.scale {
+  position: absolute;
+  right: 0;
+  bottom: 8px;
+  display: flex;
+  gap: 8px;
+  height: 96px;
+  font-size: 0.8rem;
+  line-height: 1;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.scale__bar {
+  width: 10px;
+  border-radius: 2px;
+  outline: 1px solid var(--color-border);
+  background: linear-gradient(to top, $inferno);
+}
+.scale--wide {
+  position: static;
+  justify-content: center;
+  align-items: center;
+  height: auto;
+  margin-top: 0.9rem;
+  .scale__bar { width: 7rem; height: 8px; background: linear-gradient(to right, $inferno); }
+}
+.scale__ends { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
+
+.reading {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-height: 4.1rem;
+  text-align: center;
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+  p { margin: 0; }
+  strong {
+    margin-right: 0.3em;
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    font-weight: 500;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr minmax(8rem, 17rem) 1fr;
+  align-items: center;
+  gap: 0.3rem 1.1rem;
+  max-width: 38rem;
+  margin: 0 auto;
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+  label, p { grid-column: 1 / -1; margin: 0; text-align: center; }
+  label { color: var(--color-text); }
+}
+.split__end {
+  display: grid;
+  justify-items: end;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  &:last-of-type { justify-items: start; }
+  [data-left], [data-right] { color: var(--color-text); }
+}
+.split { visibility: hidden; }
+.is-live .split { visibility: visible; }
+// What only a script can fill: gone without one, or where the scene's file did not load.
+html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
+.is-missing .beat__split { display: none; }
+
+// The handle is 24 px wide and 28 px tall, the size of a fingertip.
+.split input {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: linear-gradient(var(--color-border-strong), var(--color-border-strong)) center / 100% 2px no-repeat;
+  appearance: none;
+  cursor: ew-resize;
+  &::-webkit-slider-runnable-track { height: 28px; background: none; }
+  &::-moz-range-track { background: none; }
+  &::-webkit-slider-thumb {
+    width: 24px;
+    height: 28px;
+    border: 2px solid var(--color-bg);
+    border-radius: 5px;
+    background: linear-gradient(var(--color-bg), var(--color-bg)) center / 2px 50% no-repeat var(--color-text);
+    appearance: none;
+    cursor: grab;
+  }
+  &::-moz-range-thumb {
+    width: 20px;
+    height: 24px;
+    border: 2px solid var(--color-bg);
+    border-radius: 5px;
+    background: linear-gradient(var(--color-bg), var(--color-bg)) center / 2px 50% no-repeat var(--color-text);
+    cursor: grab;
+  }
+  &:focus-visible { outline: none; }
+  &:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--color-primary); }
+  &:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--color-primary); }
+}
+
+// A slice from above, with marks placed over it in percent -------------------------
+
+.slice {
+  position: relative;
+  canvas, img { display: block; width: 100%; height: auto; }
+}
+.slice__side {
+  position: absolute;
+  top: 50%;
+  font-weight: 600;
+  pointer-events: none;
+}
+.slice__side--l { right: 100%; margin-right: 0.35em; }
+.slice__side--r { left: 100%; margin-left: 0.35em; }
+.electrode {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+  pointer-events: none;
+}
+.electrode--a, .electrode--b {
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  background: var(--pair-a);
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
+.electrode--b { background: var(--pair-b); }
+
+// Beat --------------------------------------------------------------------------
+
+.beat__words, .search__words, .both__words {
+  max-width: 44rem;
+  p { margin: 1.2rem 0 0; max-width: 40em; color: var(--color-text-muted); }
+}
+.beat__split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 6rem);
+  margin-top: 2.2rem;
+}
+.beat__map {
+  .slice { max-width: 21rem; margin: 0 auto; }
+  canvas { touch-action: none; cursor: crosshair; }
+}
+.beat__point {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  pointer-events: none;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 1.5rem 0 0;
+  button {
+    padding: 7px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: none;
+    font: inherit;
+    font-size: var(--size-note);
+    color: var(--color-text);
+    cursor: pointer;
+    &:hover { border-color: var(--color-text-muted); background: var(--color-hover); }
+  }
+}
+
+.traces {
+  display: grid;
+  gap: 1.1rem;
+  min-width: 0;
+  figure { position: relative; }
+  figcaption {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: var(--size-note);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    > :first-child { color: var(--color-text); }
+  }
+  svg { display: block; width: 100%; height: 72px; overflow: visible; }
+  .traces__sum {
+    svg { height: 144px; }
+    strong { color: var(--color-text); }
+  }
+}
+.traces__place { margin: 0; font-family: var(--font-display); font-size: 1.5rem; line-height: 1.2; color: var(--color-text); }
+.wave {
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 1.25px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.wave--a { stroke: var(--pair-a); }
+.wave--b { stroke: var(--pair-b); }
+.wave--envelope { stroke: var(--wave-envelope); stroke-width: 2.25px; }
+// The swing: from the envelope's narrowest to its widest, at the right edge.
+.traces__swing {
+  position: absolute;
+  right: -12px;
+  bottom: calc(72px + var(--low, 0) * 72px);
+  width: 7px;
+  height: calc((var(--high, 0) - var(--low, 0)) * 72px);
+  border: solid var(--wave-envelope);
+  border-width: 2px 2px 2px 0;
+}
+
+// Search ------------------------------------------------------------------------
+
+.search__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin: 2.2rem 0 1.8rem;
+  .btn { min-width: 12rem; }
+  .btn:disabled { opacity: 0.55; cursor: default; }
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-surface);
+  legend { position: absolute; clip-path: inset(50%); }
+  input { position: absolute; opacity: 0; }
+  span { display: block; padding: 8px 15px; border-radius: 6px; font-size: 0.95rem; color: var(--color-text-muted); cursor: pointer; }
+  span:hover { color: var(--color-text); }
+  input:checked + span { background: var(--color-bg); color: var(--color-text); font-weight: 600; }
+  input:focus-visible + span { outline: 2px solid var(--color-primary); }
+}
+.search__view {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  margin-bottom: 1.8rem;
+}
+.plot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 2rem 0 0 1.4rem;
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+  figcaption { margin-top: 1.7rem; text-align: right; }
+}
+.plot__y { position: absolute; top: 0; left: 0; text-align: left; }
+.plot__tick {
+  position: absolute;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  &[data-x] { top: calc(100% + 0.5rem); transform: translateX(-50%); }
+  &[data-y] { right: calc(100% + 0.5rem); transform: translateY(50%); }
+  // In percent of search.js's AXIS: 0 to 0.27 V/m, and 0.3 to 2.6.
+  &[data-x="0.1"] { left: 37.04%; }
+  &[data-x="0.2"] { left: 74.07%; }
+  &[data-y="1"] { bottom: 30.43%; }
+  &[data-y="2"] { bottom: 73.91%; }
+  // Focality 1 is the line a montage has to beat: no stronger in the target than elsewhere.
+  &[data-y="1"]::after {
+    content: "";
+    position: absolute;
+    left: calc(100% + 0.5rem);
+    bottom: 50%;
+    width: 100cqw;
+    border-top: 1px dashed var(--color-border-strong);
+  }
+}
+.plot__area {
+  container-type: inline-size;
+  position: relative;
+  flex: 1;
+  min-height: 320px;
+  border-left: 1px solid var(--color-border-strong);
+  border-bottom: 1px solid var(--color-border-strong);
+  img, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  canvas { color: var(--cloud); cursor: crosshair; }
+}
+.search__ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 2.5px solid var(--color-text);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-bg);
+  pointer-events: none;
+}
+.search {
+  .plot__area canvas, .slice canvas { display: none; }
+  &.is-live {
+    .plot__area canvas, .slice canvas { display: block; }
+    .plot__still, .slice__still { display: none; }
+  }
+}
+.search__result {
+  .slice { max-width: 19rem; margin: 0 auto; }
+  dl { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0 0; }
+  dt { font-size: var(--size-note); line-height: 1.4; color: var(--color-text-muted); }
+  dd { margin: 0.1rem 0 0; font-family: var(--font-display); font-size: 1.6rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+}
+.search__pairs {
+  margin: 1.2rem 0 0;
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+  strong { display: block; font-size: 1.1rem; color: var(--color-text); }
+}
+.search > .fine { max-width: 62em; }
+
+// Story -------------------------------------------------------------------------
+
+.story__split {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  margin-top: 2.5rem;
+}
+// The pictures are rendered on the dark page's ground; on the light page they share one dark panel.
+.story__pictures {
+  position: sticky;
+  top: calc(var(--header-height) + 2rem);
+  align-self: start;
+  display: grid;
+  aspect-ratio: 4 / 3;
+  max-height: calc(100svh - var(--header-height) - 4rem);
+  border-radius: var(--radius);
+  background: var(--stage);
+  overflow: hidden;
+  img {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  img.is-on { opacity: 1; }
+}
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  li { counter-increment: step; margin: 0 0 24svh; }
+  // Each step's text can stand at the middle of the window while the picture is pinned.
+  li:first-child { margin-top: calc(50svh - var(--header-height) - 5rem); }
+  li:last-child { margin-bottom: calc(50svh - 5rem); }
+  button {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    &::before { content: counter(step); font-family: var(--font-ui); font-size: 0.95rem; }
+    &:hover { color: var(--color-text); }
+  }
+  .is-on button { color: var(--color-text); }
+  .is-on button::before { color: var(--color-primary); }
+  p { max-width: 28em; margin: 0.6rem 0 0; color: var(--color-text-muted); }
+}
+
+// The app beside a script ---------------------------------------------------------
+
+.both__split {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: center;
+  gap: clamp(1.5rem, 4vw, 4rem);
+  margin-top: 2.5rem;
+  img { display: block; width: 100%; border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+  figcaption, .both__code > p { margin: 0.8rem 0 0; font-size: var(--size-note); color: var(--color-text-muted); }
+}
+.both__code {
+  min-width: 0;
+  pre { margin: 0; font-size: 0.82rem; }
+}
+
+// Cite, get it --------------------------------------------------------------------
+
+.cite {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: end;
+  gap: clamp(2rem, 5vw, 5rem);
+  p { margin: 1.2rem 0 0; color: var(--color-text-muted); }
+}
+
+.get__split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  margin-top: 1.6rem;
+  p { max-width: 26em; color: var(--color-text-muted); }
+}
+.files {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin: 0;
+  dt { font-weight: 600; }
+  dd { margin: 0.35rem 0 0; }
+  .is-yours dt::after { content: " (yours)"; font-weight: 400; color: var(--color-text-muted); }
+}
+.doors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(2rem, 5vw, 5rem);
+  margin-top: clamp(3rem, 6vw, 5rem);
+  padding-top: 2rem;
+  border-top: 1px solid var(--color-border);
+  p { max-width: 26em; margin: 0.6rem 0 0.8rem; color: var(--color-text-muted); }
+  a { font-weight: 600; }
+}
+
+// Narrow ------------------------------------------------------------------------
+
+@media (max-width: 900px) {
+  .opening, .beat__split, .search__view, .story__split, .both__split, .cite, .get__split, .doors {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .opening { min-height: 0; margin-top: 2rem; }
+  .lead { margin: 1rem 0 1.5rem; }
+  .scene-box { --scene: auto; }
+  .scene { aspect-ratio: 1 / 0.9; min-height: 0; }
+  .cite { align-items: start; }
+
+  // A picture above five rows that open: a pinned one would cover half a phone.
+  .story__pictures { position: static; max-height: none; }
+  .steps {
+    li, li:first-child, li:last-child { margin: 0; border-top: 1px solid var(--color-border); }
+    li:last-child { border-bottom: 1px solid var(--color-border); }
+    button { width: 100%; padding: 0.85rem 0; color: var(--color-text); }
+    p { margin: 0 0 1.1rem; }
+  }
+  .is-live .steps {
+    button::after { content: "+"; margin-left: auto; font-family: var(--font-ui); color: var(--color-primary); }
+    .is-on button::after { content: "\2212"; }
+    li:not(.is-on) p { display: none; }
+  }
+}
+@media (max-width: 560px) {
+  .scene .scale { height: 64px; }
+  .choices span { padding: 8px 10px; font-size: 0.9rem; }
+  .split { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.3rem 0.8rem; }
+  .files { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene canvas, .story__pictures img { transition: none; }
+  .story__pictures { position: static; }
+  .steps { li, li:first-child, li:last-child { margin: 0 0 1.5rem; } }
+}

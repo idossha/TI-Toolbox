@@ -1,16 +1,22 @@
+{%- comment -%}
+  Every desktop installer of the current release, from _data/downloads.yml.
+  assets/js/downloads.js marks the visitor's system (data-system: the first word of the name).
+{%- endcomment -%}
+{%- assign d = site.data.downloads -%}
 <div class="download-options">
   <table>
-    <caption>TI-Toolbox v{{ site.data.downloads.version }} desktop downloads</caption>
-    <thead><tr><th scope="col">Your computer</th><th scope="col">Processor</th><th scope="col">Installer</th></tr></thead>
+    <caption>TI-Toolbox {{ d.version }} for the desktop</caption>
+    <thead><tr><th scope="col">System</th><th scope="col">Processor</th><th scope="col">Installer</th></tr></thead>
     <tbody>
-      {% for platform in site.data.downloads.platforms %}
-      <tr>
+      {%- for platform in d.platforms %}
+      <tr data-system="{{ platform.name | split: ' ' | first | downcase }}">
         <th scope="row">{{ platform.name }}</th>
         <td>{{ platform.architecture }}</td>
-        <td><a href="{{ site.data.downloads.asset_base }}/{{ platform.file }}" aria-label="{{ platform.format }} for {{ platform.name }}">{{ platform.format }}</a></td>
+        <td><a href="{{ d.asset_base }}/{{ platform.file }}" aria-label="{{ platform.format }} for {{ platform.name }}">{{ platform.format }}</a></td>
       </tr>
-      {% endfor %}
+      {%- endfor %}
     </tbody>
   </table>
-  <p class="download-options-meta"><a href="{{ site.data.downloads.release_url }}">All release files, including macOS ZIPs</a> · <a href="{{ site.data.downloads.asset_base }}/SHA256SUMS">SHA-256 checksums</a></p>
+  <p class="download-options-meta"><a href="{{ d.release_url }}">All files of this release, including the macOS ZIPs</a> · <a href="{{ d.asset_base }}/SHA256SUMS">SHA-256 checksums</a></p>
 </div>
+<script defer src="{{ '/assets/js/downloads.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
