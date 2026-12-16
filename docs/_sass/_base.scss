@@ -29,6 +29,10 @@ body {
   white-space: nowrap;
 }
 
+// Two pictures of one thing, one for each theme. The hidden one is never downloaded (loading="lazy").
+.only-light { display: var(--on-light); }
+.only-dark { display: var(--on-dark); }
+
 .skip-link {
   position: absolute;
   left: 12px;
@@ -48,6 +52,9 @@ a {
   text-decoration: none;
   &:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
+
+// No paragraph ends in a line of one word.
+p, dd, figcaption { text-wrap: pretty; }
 
 h1, h2, h3, h4, h5, h6 {
   color: var(--color-heading);

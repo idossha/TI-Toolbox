@@ -35,7 +35,7 @@
  * The run builds the app with scene hooks, runs `tests/e2e/real/docs-shots.spec.ts` offscreen
  * under /tmp/tit-e2e.lock (it exits at once if another lane holds the lock: wait and retry), then
  * restores the plain build. Output: docs/assets/imgs/v3/*.png (2000 px wide for a full window) and
- * docs/assets/imgs/home/app-simulator.webp. Read every picture before committing it.
+ * docs/assets/imgs/home/app-simulator-{light,dark}.webp. Read every picture before committing it.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";

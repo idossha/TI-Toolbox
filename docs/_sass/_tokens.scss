@@ -10,6 +10,8 @@
 }
 
 @mixin light {
+  --on-light: block; // .only-light and .only-dark (_base.scss)
+  --on-dark: none;
   color-scheme: light;
 
   --color-bg: #ffffff;
@@ -50,6 +52,8 @@
 }
 
 @mixin dark {
+  --on-light: none;
+  --on-dark: block;
   color-scheme: dark;
 
   --color-bg: #16181c;

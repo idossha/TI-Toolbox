@@ -27,10 +27,9 @@
   font-size: var(--size-lead);
   line-height: 1.55;
   color: var(--color-text-muted);
-  text-wrap: pretty;
 }
 .fine { margin: 0; font-size: var(--size-note); color: var(--color-text-muted); }
-.more { font-weight: 600; }
+.more { padding: 0.65rem 0; font-weight: 600; }
 
 // A pair's name carries its colour as a disc, the shape of its electrodes; the text stays text.
 .pair::before {
@@ -109,6 +108,8 @@
   pointer-events: none;
   opacity: 0;
 }
+// Which side is left has to stay readable when the letter comes to lie on the head.
+.scene__side { border-radius: 50%; background: var(--color-bg); }
 // White between black, so that the ring reads on every colour of the field.
 .scene__mark, .beat__point {
   border: 2px solid #ffffff;
@@ -129,6 +130,7 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
   font-size: 0.8rem;
   line-height: 1;
   color: var(--color-text-muted);
+  text-shadow: 0 0 3px var(--color-bg), 0 0 3px var(--color-bg), 0 0 6px var(--color-bg);
   font-variant-numeric: tabular-nums;
 }
 .scale__bar {
@@ -291,7 +293,7 @@ html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar, .search
 
 .beat__words, .search__words, .both__words {
   max-width: 44rem;
-  p { margin: 1.2rem 0 0; max-width: 40em; text-wrap: pretty; color: var(--color-text-muted); }
+  p { margin: 1.2rem 0 0; max-width: 40em; color: var(--color-text-muted); }
 }
 .beat__split {
   display: grid;
@@ -495,14 +497,20 @@ html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar, .search
 
 // The app beside a script ---------------------------------------------------------
 
-.both__split {
+// The same job twice, one above the other, each beside a line about it.
+.both__rows {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-columns: minmax(0, 640px) minmax(0, 24rem);
   align-items: center;
-  gap: clamp(1.5rem, 4vw, 4rem);
-  margin-top: 2.5rem;
-  img { display: block; width: 100%; border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
-  figcaption, .both__code > p { margin: 0.8rem 0 0; font-size: var(--size-note); color: var(--color-text-muted); }
+  gap: 1.2rem clamp(1.5rem, 4vw, 4rem);
+  margin-top: 2.2rem;
+  > p { margin: 0; color: var(--color-text-muted); }
+}
+.both__app {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  img { width: 100%; height: auto; }
 }
 .both__code {
   min-width: 0;
@@ -514,9 +522,9 @@ html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar, .search
 .cite {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  align-items: end;
-  gap: clamp(2rem, 5vw, 5rem);
-  p { margin: 1.2rem 0 0; color: var(--color-text-muted); }
+  gap: 1.2rem clamp(2rem, 5vw, 5rem);
+  margin-top: 1.2rem;
+  p { margin: 0; color: var(--color-text-muted); }
 }
 
 .get__split {
@@ -549,14 +557,13 @@ html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar, .search
 // Narrow ------------------------------------------------------------------------
 
 @media (max-width: 900px) {
-  .opening, .beat__split, .search__view, .both__split, .cite, .get__split, .doors {
+  .opening, .beat__split, .search__view, .both__rows, .cite, .get__split, .doors {
     grid-template-columns: minmax(0, 1fr);
   }
   .opening { min-height: 0; margin-top: 2rem; }
   .lead { margin: 1rem 0 1.5rem; }
   .scene-box { --scene: auto; }
   .scene { aspect-ratio: 1 / 0.9; min-height: 0; }
-  .cite { align-items: start; }
 }
 @media (max-width: 560px) {
   .scene .scale { height: 64px; }
@@ -569,6 +576,9 @@ html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar, .search
   .scene-box .choices { margin-bottom: 0; }
   .split { gap: 0.3rem 0.8rem; }
   .files { grid-template-columns: minmax(0, 1fr); }
+  // The start of the row at its own size, not all of it too small to read.
+  .both__app img { height: 168px; object-fit: cover; object-position: left; }
+  .both__rows > p { margin-bottom: 1.2rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

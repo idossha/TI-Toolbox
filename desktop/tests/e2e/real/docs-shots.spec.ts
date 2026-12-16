@@ -22,8 +22,8 @@
  *
  * Light theme, window 1280x800 CSS pixels at the display's scale (2x on a Mac). Pictures are
  * written at device pixels, capped at `MAX_WIDTH` so a full window comes out 2000 px wide (a page
- * shows it 800-1000 px wide, i.e. crisp on a 2x screen). The home page's window is WebP
- * (quality 90) at the full device scale, 2560x1600 on a Mac.
+ * shows it 800-1000 px wide, i.e. crisp on a 2x screen). The home page's two pictures of the
+ * Simulator's job list, light and dark, are WebP (quality 90) at the full device scale.
  * `TIT_DOCS_SHOTS_DIR` / `TIT_DOCS_HOME_DIR` redirect the output, e.g. to check selectors first;
  * `TIT_DOCS_TEXT_DIR` also writes each picture's text (innerText) there, to search before committing.
  */
@@ -84,7 +84,7 @@ async function capture(name: string, el?: Locator, opts: { maxHeight?: number; w
   // The device width from a first PNG (bytes 16-19 of its header): window.devicePixelRatio read
   // from the page was 1 on some pages of a 2x window, which left those pictures 2560 px wide.
   const probe = Buffer.from((await cdp.send("Page.captureScreenshot", { clip })).data, "base64");
-  // The home page's window stays at full device scale.
+  // The home page's pictures stay at full device scale.
   if (!opts.webp) clip.scale = Math.min(1, MAX_WIDTH / probe.readUInt32BE(16));
   const format = opts.webp ? "webp" : "png";
   const { data } = await cdp.send("Page.captureScreenshot", { clip, format, ...(opts.webp ? { quality: 90 } : {}) });
@@ -352,7 +352,13 @@ test.describe("Pictures", () => {
     await page.locator('[data-page-panel="simulator"]').getByRole("radio", { name: "L", exact: true }).click();
     await page.waitForTimeout(2500);
     await capture("simulator-run-page");
-    await capture("app-simulator", undefined, { webp: true });
+    // The home page shows the job above the script that does the same, at full size and in the
+    // reader's own theme.
+    const jobs = page.locator("section.form-section", { has: page.locator("tr[data-job-row]") });
+    for (const theme of ["dark", "light"] as const) {
+      await setTheme(page, theme);
+      await capture(`app-simulator-${theme}`, jobs, { webp: true });
+    }
   });
 
   test("Simulator free-hand editor with dots on the scalp", async () => {

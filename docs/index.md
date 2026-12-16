@@ -7,7 +7,7 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
 <section class="opening">
   <div class="opening__words">
     <h1>See where two fields meet, before anyone wears an electrode</h1>
-    <p class="lead">TI-Toolbox plans temporal interference stimulation on your participant's own head. Start from an MRI, find the electrodes, simulate the field and measure it in the region you care about, in one desktop app.</p>
+    <p class="lead">TI-Toolbox plans temporal interference stimulation on your participant's own head. Start from an MRI, find out where the electrodes should go, simulate the field and measure it in the region you care about, in one desktop app.</p>
     <p class="actions">
       <a class="btn btn--primary" href="{{ '/installation/' | relative_url }}">Install TI-Toolbox</a>
       <a class="more" href="{{ '/wiki/' | relative_url }}">Read the guide</a>
@@ -86,7 +86,7 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
 <section class="search" id="search" data-file="{{ '/assets/demo/search.bin' | relative_url }}?v={{ site.time | date: '%s' }}" aria-labelledby="search-title">
   <div class="search__words">
     <h2 id="search-title">Which four electrodes? Try them all</h2>
-    <p>Those are three montages. With 32 positions on this cap there are 107,880. Your browser can score every one of them on this head, the way the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex search</a> does.</p>
+    <p>Those are three montages. 32 positions of an EEG10-10 cap make 107,880. Your browser can score every one of them on this head, the way the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex search</a> does.</p>
   </div>
   <div class="search__bar">
     <fieldset class="choices">
@@ -137,11 +137,14 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
     <h2 id="both-title">Click it, or script it</h2>
     <p>The app calls the same Python package that you can. Set up the first participant by hand, then loop over the rest.</p>
   </div>
-  <div class="both__split">
-    <figure>
-      <img src="{{ '/assets/imgs/home/app-simulator.webp' | relative_url }}" width="1600" height="1000" alt="The Simulator page: a job for the example head with the Thalamus montage, and the electrodes on that head beside it." loading="lazy">
-      <figcaption>The Simulator. <a href="{{ '/wiki/overview/' | relative_url }}">Tour the app</a></figcaption>
-    </figure>
+  <div class="both__rows">
+    <div class="both__app">
+      {%- assign themes = "light,dark" | split: "," %}
+      {%- for theme in themes %}
+      <img class="only-{{ theme }}" src="{{ '/assets/imgs/home/app-simulator-' | append: theme | append: '.webp' | relative_url }}" width="1280" height="348" alt="A job in the Simulator: the head ernie, the cap EEG10-10, the montage Thalamus with its pairs FT7–P7 and FT8–P8, and 1 mA for each." loading="lazy">
+      {%- endfor %}
+    </div>
+    <p>In the Simulator a row is a job: a head, a montage and its currents. <a href="{{ '/wiki/overview/' | relative_url }}">Tour the app</a></p>
     <div class="both__code">
 {% highlight python %}
 from tit import get_path_manager
@@ -164,24 +167,24 @@ for subject in ["ernie"]:
         intensities=[1.0, 1.0],
     ))
 {% endhighlight %}
-      <p>The same simulation in Python. <a href="{{ '/wiki/notebooks/' | relative_url }}">Notebooks and scripts</a></p>
     </div>
+    <p>The same job in Python, where a loop can run it for everyone in the study. <a href="{{ '/wiki/notebooks/' | relative_url }}">Notebooks and scripts</a></p>
   </div>
 </section>
 
-<section class="cite" aria-labelledby="cite-title">
-  <div>
-    <h2 id="cite-title">Published, and used in published work</h2>
+<section aria-labelledby="cite-title">
+  <h2 id="cite-title">In the literature</h2>
+  <div class="cite">
     <p>The toolbox is described in <cite>Brain Stimulation</cite>, and has been used in studies of sleep, of vision and of the method itself. <a href="{{ '/publications/' | relative_url }}">See the papers</a></p>
+    <p>Haber, I., Jackson, A., Thielscher, A., Hai, A., &amp; Tononi, G. (2026). TI-Toolbox: An open-source software for temporal interference stimulation research. <cite>Brain Stimulation</cite>, 19(1), 103016. <a href="https://doi.org/10.1016/j.brs.2025.103016">doi.org/10.1016/j.brs.2025.103016</a></p>
   </div>
-  <p class="cite__how">Haber, I., Jackson, A., Thielscher, A., Hai, A., &amp; Tononi, G. (2026). TI-Toolbox: An open-source software for temporal interference stimulation research. <cite>Brain Stimulation</cite>, 19(1), 103016. <a href="https://doi.org/10.1016/j.brs.2025.103016">doi.org/10.1016/j.brs.2025.103016</a></p>
 </section>
 
 <section class="get" id="get" aria-labelledby="get-title">
   <h2 id="get-title">Get TI-Toolbox {{ site.data.downloads.version }}</h2>
   <div class="get__split">
     <div>
-      <p>You need Docker, 32 GB of memory and 20 GB of free disk space. Your project stays on your computer.</p>
+      <p>You need Docker, 32 GB of memory and 20 GB of free disk space. SimNIBS, FastSurfer and Blender come in one image, at fixed versions, so everyone in a study runs the same ones. Your project stays on your computer.</p>
       <p><a class="btn btn--primary" href="{{ '/installation/' | relative_url }}">Follow the quick start</a></p>
     </div>
     <dl class="files">
