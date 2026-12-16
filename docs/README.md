@@ -131,8 +131,8 @@ layout or style is used):
 | Behaviour | `docs/assets/js/site.js` (menus, theme switch, search box), `toc.js` (on this page), `lightbox.js` (picture viewer), `downloads.js`, `search/` |
 | Home page | `docs/index.md` (the order), one file per section in `docs/_includes/home/` and `docs/_sass/home/`, its live parts in `docs/assets/js/home/` |
 | The story's film, on the home page | `docs/assets/demo/story-film.bin` and the five stills it rests on, `docs/assets/imgs/home/story-*.webp`, both from `dev/build_site_films.py story`; played by `docs/assets/js/home/film.js` as the reader scrolls |
-| The page that teaches temporal interference | `docs/learn.md`, `docs/_sass/_learn.scss`, one file per lesson in `docs/assets/js/learn/`; its data and `learn-expected.json`: `dev/build_site_learn.py` |
-| Still pictures of the live scenes, for a page without JavaScript | `docs/assets/imgs/home/{opening,search-cloud,search-slice}.webp` and `docs/assets/imgs/learn/`, taken from the served pages by `dev/build_site_stills.py` |
+| The page that teaches temporal interference | `docs/learn.md`, `docs/_sass/_learn.scss`, one file per lesson in `docs/assets/js/learn/` (`play.js` moves each one once when it comes into view), a lesson's still and color scale in `docs/_includes/learn/`; its data and `learn-expected.json`: `dev/build_site_learn.py` |
+| Still pictures of the live scenes, for a page without JavaScript | `docs/assets/imgs/home/{opening,search-cloud,search-slice}.webp` and `docs/assets/imgs/learn/`, taken from the served pages by `dev/build_site_stills.py`; a lesson's still has one picture for each theme |
 
 Content pages keep `layout: wiki|installation|releases` in their front matter; those layouts are one-liners that include `docs.html` with the matching nav key.
 
