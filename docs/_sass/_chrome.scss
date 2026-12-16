@@ -78,6 +78,24 @@
   &:hover { color: var(--color-text); background: var(--color-hover); }
 }
 
+// The repository's stars and forks, filled by site.js from GitHub's API. Their room is kept from the
+// start, so that nothing moves when they come; offline or without a script the icon stands alone.
+.github { width: auto; min-width: 36px; gap: 8px; padding: 0 8px; grid-auto-flow: column; }
+.github__counts { display: none; }
+.js .github__counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 5.6em;
+  font-size: var(--size-note);
+  font-variant-numeric: tabular-nums;
+  visibility: hidden;
+  span { margin-right: 6px; }
+  span:last-child { margin-right: 0; }
+}
+.js .github.is-counted .github__counts { visibility: visible; }
+@media (max-width: 760px) { .js .github__counts { display: none; } }
+
 // One of the two icons shows: the theme a press switches to.
 .theme-toggle .theme-toggle__light { display: none; }
 @mixin when-dark { .theme-toggle__light { display: block; } .theme-toggle__dark { display: none; } }

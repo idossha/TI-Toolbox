@@ -26,6 +26,30 @@
     announce();
   });
 
+  // Stars and forks beside the GitHub link, asked of GitHub at most once an hour per visitor.
+  var github = document.querySelector('[data-github]');
+  if (github) {
+    var short = function (n) { return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n); };
+    var show = function (repo) {
+      github.querySelector('[data-stars]').textContent = short(repo.stars);
+      github.querySelector('[data-forks]').textContent = short(repo.forks);
+      github.setAttribute('aria-label', 'TI-Toolbox on GitHub: ' + repo.stars + ' stars, ' + repo.forks + ' forks');
+      github.classList.add('is-counted');
+    };
+    var kept = null;
+    try { kept = JSON.parse(localStorage.getItem('github-counts')); } catch (e) { /* private window */ }
+    if (kept && Date.now() - kept.at < 3600e3) show(kept);
+    else fetch('https://api.github.com/repos/' + github.dataset.github)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || typeof d.stargazers_count !== 'number') return;
+        var repo = { stars: d.stargazers_count, forks: d.forks_count, at: Date.now() };
+        show(repo);
+        try { localStorage.setItem('github-counts', JSON.stringify(repo)); } catch (e) { /* private window */ }
+      })
+      .catch(function () { /* offline: the icon stands alone */ });
+  }
+
   // An empty search stays on the page.
   var search = document.querySelector('.site-search');
   if (search) search.addEventListener('submit', function (e) {

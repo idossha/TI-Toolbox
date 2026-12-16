@@ -72,6 +72,7 @@ EXPECTED_ABSENT = {
     "www.youtube-nocookie.com": "the embedded tutorial videos",
     "i.ytimg.com": "video thumbnails",
     "unpkg.com": "model-viewer, the 3D model on the 3D visual exporter page",
+    "api.github.com": "the stars and forks beside the GitHub link (the icon stands alone without them)",
 }
 
 # Bytes the first view (1440 px, light, nothing cached) may download, by page type. Measured
