@@ -75,10 +75,11 @@ EXPECTED_ABSENT = {
     "api.github.com": "the stars and forks beside the GitHub link (the icon stands alone without them)",
 }
 
-# Bytes the first view (1440 px, light, nothing cached) may download, by page type. Measured
-# 2026-12-15 after optimize_images.py: guide pages 0.10-1.3 MB except Brain atlases (4.5 MB of
-# volumes, a fault), installation 0.10-0.13 MB, releases 0.10-0.24 MB, About 0.61 MB, the home page
-# 0.72 MB while it is being built. Each limit leaves room for about one more picture.
+# Bytes the first view (1440 px, light, nothing cached) may download, by page type, with every lazy
+# picture, which MEASURE makes load. Measured 2026-12-15 after optimize_images.py: guide pages
+# 0.10-1.3 MB except Brain atlases (4.5 MB of volumes, a fault), installation 0.10-0.13 MB, releases
+# 0.10-0.24 MB, About 0.61 MB; 2026-12-16: the home page 2.5 MB (1.0 MB before anyone scrolls; the
+# story's film, 1.9 MB, is not in it). Each limit leaves room for about one more picture.
 BYTE_LIMITS = {
     "home": 3_000_000,
     "guide": 1_500_000,
@@ -513,6 +514,8 @@ ANSWERS = {
     "docker memory": "/wiki/troubleshooting/",
     "freesurfer": "/wiki/fastsurfer/",
     "cite": "/publications/#how-to-cite",
+    "what is temporal interference": "/learn/",
+    "how does TI work": "/learn/",
 }
 
 

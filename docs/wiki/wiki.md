@@ -8,7 +8,7 @@ How to use the TI-Toolbox desktop app, in the order a study runs. Point at a par
 
 {% include pipeline.html %}
 
-New to the app? The [Overview]({{ site.baseurl }}/wiki/overview/) shows how to open a project, and the [example data]({{ site.baseurl }}/wiki/example-data/) gives you a public head to try every page on. When something fails, [Troubleshooting]({{ site.baseurl }}/wiki/troubleshooting/) lists the known problems and their fixes. The [video tutorials]({{ site.baseurl }}/wiki/video-tutorials/) were recorded with v2, so the window they show differs from v3.
+New to temporal interference itself? [How temporal interference works]({{ site.baseurl }}/learn/) explains it in short lessons. New to the app? The [Overview]({{ site.baseurl }}/wiki/overview/) shows how to open a project, and the [example data]({{ site.baseurl }}/wiki/example-data/) gives you a public head to try every page on. When something fails, [Troubleshooting]({{ site.baseurl }}/wiki/troubleshooting/) lists the known problems and their fixes. The [video tutorials]({{ site.baseurl }}/wiki/video-tutorials/) were recorded with v2, so the window they show differs from v3.
 
 ## Prepare a head
 

@@ -1,19 +1,50 @@
-The data behind the live scenes on the TI-Toolbox home page.
+The data behind the live scenes of the TI-Toolbox website. Regenerate, never edit.
 
-Written by dev/build_site_demo.py: regenerate, never edit.
+Two heads are in it, ernie and MNI152, both from the example dataset of SimNIBS (© SimNIBS
+developers, https://github.com/simnibs/example-dataset, release v4.1). The readme inside that release
+shares the dataset under CC BY-NC 4.0; the repository that publishes it carries GPL-3.0. Cite:
+Thielscher, A., Antunes, A., Saturnino, G. B. (2015), Field modeling for transcranial magnetic
+stimulation: a useful tool to understand the physiological effects of TMS?, IEEE EMBC 2015.
 
-Everything here is derived from ernie, the example head of SimNIBS (© SimNIBS developers,
-https://github.com/simnibs/example-dataset, release v4.1). The readme inside that release shares the
-head under CC BY-NC 4.0; the repository that publishes it carries GPL-3.0. Cite: Thielscher, A.,
-Antunes, A., Saturnino, G. B. (2015), Field modeling for transcranial magnetic stimulation: a useful
-tool to understand the physiological effects of TMS?, IEEE EMBC 2015.
+The scan of MNI152 is the MNI152 average brain, under its own terms:
+
+  Copyright (C) 1993-2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological
+  Institute, McGill University. Permission to use, copy, modify, and distribute this software and its
+  documentation for any purpose and without fee is hereby granted, provided that the above copyright
+  notice appear in all copies. The authors and McGill University make no representations about the
+  suitability of this software for any purpose. It is provided "as is" without express or implied
+  warranty. The authors are not responsible for any data loss, equipment damage, property loss, or
+  injury to subjects or patients resulting from the use or misuse of this software package.
+
+The home page, written by dev/build_site_demo.py:
 
   opening-thalamus.bin
-                 ernie's head cut open through the thalami: ernie's skin, the cut face, ernie's T1
-                 and FastSurfer labels on it, the four electrodes of the montage, and the electric
-                 field of its two pairs in grey and white matter on the cut, per mA, from one
-                 SimNIBS leadfield of this head (EEG10-10_UI_Jurak_2007).
+                 ernie's head cut open through the thalami: its skin, the cut face, its T1 and
+                 FastSurfer labels on it, the four electrodes of the montage, and the electric field
+                 of its two pairs in grey and white matter on the cut, per mA, from one SimNIBS
+                 leadfield of this head (EEG10-10_UI_Jurak_2007).
   search.bin     for 32 positions of that cap, the field of the same leadfield at sampled elements of
                  the thalami, the left hippocampus, the left insula and the grey matter, and on one
                  slice through each target, with ernie's T1 on it.
   expected.json  what the toolbox's formula (tit.calc) gives for the same numbers.
+
+The home page's story, written by dev/build_site_films.py:
+
+  story-film.bin pictures drawn by Tetravox of ernie's T1, its head model, its FastSurfer thalami, the
+                 cap's positions, eight montages scored from the same leadfield, and the simulated
+                 field of the last one.
+
+The learning page (/learn/), written by dev/build_site_learn.py:
+
+  learn-slice.bin
+                 ernie's level slice through the thalami from search.bin, with the size of the field
+                 (1 mA) of 17 pairs of electrodes around the head on it.
+  learn-heads.bin
+                 ernie and MNI152 cut alike through the thalamus, each with its T1, skin and
+                 electrodes on the cut, and the beat of three montages on it, from one SimNIBS
+                 leadfield of each head on the same 32 positions. ernie's thalamus is FastSurfer's
+                 (labels 10 and 49); MNI152's is the Harvard-Oxford subcortical atlas's (labels 4 and
+                 15; resources/atlas/README.md gives its source and its CC BY-SA 4.0 terms).
+  learn-expected.json
+                 what the same numbers give in Python, for docs/tests/check_learn.py and
+                 tests/test_site_learn.py.

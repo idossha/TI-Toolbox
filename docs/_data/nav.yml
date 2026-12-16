@@ -7,6 +7,7 @@
 header:
   - { title: Guide, url: /wiki/, nav: wiki }
   - { title: Install, url: /installation/, nav: installation }
+  - { title: Learn TI, url: /learn/ }
   - { title: Publications, url: /publications/ }
   - { title: Releases, url: /releases/, nav: releases }
   - { title: About, url: /about/ }
@@ -17,6 +18,7 @@ footer:
     items:
       - { title: Install, url: /installation/ }
       - { title: Guide, url: /wiki/ }
+      - { title: Learn TI, url: /learn/ }
       - { title: Example data, url: /wiki/example-data/ }
       - { title: Troubleshooting, url: /wiki/troubleshooting/ }
   - title: Cite it

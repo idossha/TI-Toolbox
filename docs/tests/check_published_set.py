@@ -25,6 +25,7 @@ from typing import Sequence
 # the API reference that CI builds into api/.
 ALLOWED_PREFIXES = (
     "wiki/",
+    "learn/",
     "installation/",
     "releases/",
     "about/",

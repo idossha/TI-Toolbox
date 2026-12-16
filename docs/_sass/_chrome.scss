@@ -94,7 +94,9 @@
   span:last-child { margin-right: 0; }
 }
 .js .github.is-counted .github__counts { visibility: visible; }
-@media (max-width: 760px) { .js .github__counts { display: none; } }
+// Where the header runs short the counts give way first, then the search field's width (below);
+// the links never do. 1240 px is where all of them last fit (docs/tests/check_pages.py, check_header).
+@media (max-width: 1239px) { .js .github__counts { display: none; } }
 
 // One of the two icons shows: the theme a press switches to.
 .theme-toggle .theme-toggle__light { display: none; }
@@ -107,7 +109,7 @@ html:not(.js) .theme-toggle { display: none; }
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 190px; // gives way where the links are wider than here
+  flex: 0 1 190px; // gives way, after the counts, where the links are wider than here
   min-width: 120px;
   height: 36px;
   margin-right: 6px;
