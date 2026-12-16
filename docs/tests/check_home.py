@@ -251,7 +251,7 @@ def check_beat(home: Home, opening: dict) -> None:
             home.faults.append(f"{target}: the three points do not show what the text says: {seen}")
         # The spot moves toward the pair that gets less: in % of the slice, nearer that pair's middle.
         page.get_by_role("button", name="Where they meet").click()
-        middles = [[sum(c) / 2 for c in zip(*at(f"#beat .beat-electrode--{k}"))] for k in "ab"]
+        middles = [[sum(c) / 2 for c in zip(*at(f"#beat .slice-electrode--{k}"))] for k in "ab"]
         far = {}
         for value in (-0.6, 0.6):  # blue gets 0.4 mA, then yellow does
             slide(page, "#split-above", value)
@@ -352,7 +352,8 @@ def check_story(home: Home, scrolls: bool) -> None:
         home.faults.append(f"step {i + 1} {how}: {got}, expected {want}")
 
     middle = """(li, next) => { const c = (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
-        scrollBy({ top: (next ? (c(li) + c(li.nextElementSibling)) / 2 : c(li)) - innerHeight / 2, behavior: 'instant' }); }"""
+        const line = (innerHeight + document.querySelector('.site-header').offsetHeight) / 2;  // the middle below the header
+        scrollBy({ top: (next ? (c(li) + c(li.nextElementSibling)) / 2 : c(li)) - line, behavior: 'instant' }); }"""
     if scrolls:
         for i in range(count):
             steps.nth(i).evaluate(middle, False)

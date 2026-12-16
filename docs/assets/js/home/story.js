@@ -28,11 +28,16 @@ export function startStory(root) {
   function follow() {
     frame = 0;
     if (still.matches) return;
-    const middle = innerHeight / 2;
+    // The middle of the window below the header, where the pinned picture's middle is.
+    const header = document.querySelector('.site-header')?.offsetHeight ?? 0;
+    const middle = (innerHeight + header) / 2;
     const centres = steps.map((step) => {
       const box = step.getBoundingClientRect();
       return (box.top + box.bottom) / 2;
     });
+    // A step fades as it leaves the middle, and is gone before it reaches the header.
+    const room = middle - header - 70; // about half a step: its edge, not its middle, meets the header
+    steps.forEach((step, j) => (step.style.opacity = Math.min(Math.max(1.6 * (1 - Math.abs(centres[j] - middle) / room), 0), 1).toFixed(3)));
     const k = Math.max(centres.findLastIndex((c) => c <= middle), 0);
     const t = k < steps.length - 1 ? (middle - centres[k]) / (centres[k + 1] - centres[k]) : 0;
     const fade = ease(t);
@@ -51,9 +56,12 @@ export function startStory(root) {
   );
   function mode() {
     root.classList.toggle('is-scrubbed', !still.matches);
-    if (still.matches) pictures.forEach((picture) => picture.style.removeProperty('opacity'));
+    if (still.matches) [...pictures, ...steps].forEach((e) => e.style.removeProperty('opacity'));
     follow();
   }
+  // The picture's height places it and the first step (_story.scss).
+  const box = root.querySelector('.story__pictures');
+  new ResizeObserver(() => root.style.setProperty('--story-h', `${box.offsetHeight}px`)).observe(box);
   root.classList.add('is-live');
   still.addEventListener('change', mode);
   addEventListener('scroll', later, { passive: true });

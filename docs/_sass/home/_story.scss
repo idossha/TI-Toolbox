@@ -9,7 +9,9 @@
 // The pictures are rendered on the dark page's ground; on the light page they share one dark panel.
 .story__pictures {
   position: sticky;
-  top: calc(var(--header-height) + 2rem);
+  // Pinned in the middle of the window below the header, where the step it shows stands;
+  // story.js measures its height into --story-h.
+  top: calc(var(--header-height) + (100svh - var(--header-height) - var(--story-h, 0px)) / 2);
   align-self: start;
   display: grid;
   aspect-ratio: 4 / 3;
@@ -34,9 +36,11 @@
   padding: 0;
   list-style: none;
   counter-reset: step;
-  li { counter-increment: step; margin: 0 0 24svh; }
-  // Each step's text can stand at the middle of the window while the picture is pinned.
-  li:first-child { margin-top: calc(50svh - var(--header-height) - 5rem); }
+  // One step at a time beside the picture: the last has gone before the next comes.
+  li { counter-increment: step; margin: 0 0 42svh; scroll-margin-top: var(--header-height); }
+  // The first step starts beside the middle of the picture; each can stand at the middle of the
+  // window while the picture is pinned there.
+  li:first-child { margin-top: calc(var(--story-h, 50svh) / 2 - 4.5rem); }
   li:last-child { margin-bottom: calc(50svh - 5rem); }
   button {
     display: flex;
