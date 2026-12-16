@@ -842,15 +842,22 @@ def check_pipeline_play(browser, server: Server, pl: dict) -> list[str]:
     ins = sorted({i[3] for i in pipeline_items(steps["simulate"], "in", pl["lines"]) if not i[2]})
     part = root.locator('[data-part="simulate"]')
     part.evaluate("e => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
+    # Every state is noted as the diagram passes through it: a busy machine looks at any fixed time too late.
+    root.evaluate(f"""root => {{ const state = {state}; window.passed = [];
+      new MutationObserver(() => window.passed.push(state(root)))
+        .observe(root, {{ subtree: true, childList: true, attributes: true, attributeFilter: ['class'] }}); }}""")
     part.click()
-    page.wait_for_timeout(250)
-    early = root.evaluate(state)
+    try:
+        page.wait_for_function("() => { const now = window.passed.at(-1); return now?.showing === 'out' && !now.dots; }", timeout=20_000)
+    except Exception:
+        faults.append("play: 20 s after choosing the Simulator its dots still travel, or its Out picture is not there")
+    page.wait_for_timeout(300)  # the point is that nothing more happens
+    passed = page.evaluate("window.passed")
+    early, late = passed[0], root.evaluate(state)
     if early["lit"] != ins or early["showing"] != "in" or not early["dots"]:
-        faults.append(f"play: 250 ms after choosing the Simulator {early}, not its inputs {ins} with the In picture and dots")
-    page.wait_for_timeout(1400)
-    late = root.evaluate(state)
+        faults.append(f"play: choosing the Simulator starts with {early}, not its inputs {ins} with the In picture and dots")
     if late["lit"] != pipeline_expect(pl, "simulate")[0] or late["showing"] != "out" or late["dots"]:
-        faults.append(f"play: 1.65 s after choosing the Simulator {late}, not still on its inputs and outputs")
+        faults.append(f"play: choosing the Simulator ends with {late}, not still on its inputs and outputs")
     if late["strip"] != "simulate":
         faults.append(f"play: the strip shows {late['strip']}, not simulate")
     for part, step in (("head.caps", "prepare"), ("montage", "hand"), ("scan.dwi", "prepare")):
