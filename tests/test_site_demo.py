@@ -70,9 +70,9 @@ class TestSearch:
 
 @pytest.mark.unit
 class TestCut:
-    @pytest.mark.parametrize("target", ["thalamus", "hippocampus", "insula"])
-    def test_frame_lies_on_the_cut(self, demo, target):
-        z0, y0, slope = demo.OPENING[target]["cut"]
+    @pytest.mark.parametrize("cut", [(18.0, 10.0, 0.10), (2.0, 7.0, -0.075), (14.0, 28.0, 0.20)])
+    def test_frame_lies_on_the_cut(self, demo, cut):
+        z0, y0, slope = cut
         origin, axes = demo.cut_frame((z0, y0, slope))
         np.testing.assert_allclose(axes @ axes.T, np.eye(3), atol=1e-12)
         for u, v in [(0, 0), (30, -40), (-50, 60)]:

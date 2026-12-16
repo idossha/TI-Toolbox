@@ -14,12 +14,10 @@ reads its meshes and only the second needs the polygon libraries::
 
 ATLAS is FastSurfer's ``aparc.DKTatlas+aseg.deep.nii.gz`` for ernie (a pre-processing output).
 
-``opening-<target>.bin``
-    for each of three targets, the head cut open through it: the cut face, the T1 and the atlas on
-    it, the field of each electrode pair of the target's montage per mA (the page adds the two), and
-    where each electrode stands on the skin. The first, the thalamus, also holds the skin, below
-    every cut: the page clips it at the cut shown, so that the cut can travel from one target to
-    the next.
+``opening-thalamus.bin``
+    the head cut open through the thalamus: the skin below the cut, the cut face, the T1 and the
+    atlas on it, the field of each electrode pair of the montage per mA (the page adds the two), and
+    where each electrode stands on the skin.
 ``search.bin``
     for 32 electrodes: the field at sampled elements of three targets and of the grey matter, and on
     one slice through each target. The page runs the exhaustive search on these.
@@ -43,16 +41,14 @@ from pathlib import Path
 import numpy as np
 
 NET = "EEG10-10_UI_Jurak_2007"
-# The opening's targets, the default first. Each has its own montage, a blue and a yellow pair, and
-# its own cut through (x, y0, z0), rising `slope` mm per mm toward the front: z = z0 + slope (y - y0).
-# They were chosen by scoring montages of the cap on many cuts, 1.5 mm apart: with 1 mA in each pair
-# the strongest point of the cut lies in the target, or for the insula, a ribbon 2 to 4 mm thick,
-# within `near` mm of it (check_home.py holds the page to it), and every electrode stands at least
-# 3 mm below the cut, so that none floats over the opened head.
+# The opening's target, its montage (a blue and a yellow pair) and its cut through (x, y0, z0),
+# rising `slope` mm per mm toward the front: z = z0 + slope (y - y0). Chosen by scoring montages of
+# the cap on many cuts, 1.5 mm apart: with 1 mA in each pair the strongest point of the cut lies in
+# the target (check_home.py holds the page to it), and every electrode stands at least 3 mm below the
+# cut, so that none floats over the opened head. `near` > 0 would allow a thin target's strongest
+# point to lie that many mm beside it.
 OPENING = {
     "thalamus": {"pairs": (("FT7", "P7"), ("FT8", "P8")), "cut": (18.0, 10.0, 0.10), "near": 0},
-    "hippocampus": {"pairs": (("T9", "P9"), ("F10", "PO8")), "cut": (2.0, 7.0, -0.075), "near": 0},
-    "insula": {"pairs": (("AF7", "AF8"), ("T7", "P9")), "cut": (14.0, 28.0, 0.20), "near": 3},
 }
 PAIRS = ("blue", "yellow")
 # An even cover of the scalp, left and right alike.
@@ -296,8 +292,8 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
         grey = (map_coordinates(voxels, at, order=3) - 1500) / (24800 - 1500)
         return np.round(np.clip(grey, 0, 1) * 255).astype(np.uint8)
 
-    # The skin: its outer shell, thinned, and kept from just above the highest cut down to the mouth,
-    # where the page fades it. The page clips it at the cut it shows.
+    # The skin: its outer shell, thinned, and kept from just above the cut down to the mouth,
+    # where the page fades it. The page clips it at the cut.
     whole = trimesh.Trimesh(data["skin_v"], data["skin_f"], process=False)
     shell = max(whole.split(only_watertight=False), key=lambda part: len(part.faces))
     v, f = fast_simplification.simplify(
@@ -370,7 +366,7 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
         found = np.unique(label[inside]).tolist()
         assert not set(found) - {0, *PLACES}, f"a label on the {k} cut has no name in PLACES"
         skin_arrays = {}
-        if not opening[:-3]:  # the first file holds the skin
+        if not opening[:-3]:  # the first file holds the skin (OPENING may name more targets)
             skin_arrays = {
                 "skin": np.round(skin.vertices * 64).astype("<i2"),
                 "skinFaces": ordered(skin.faces).astype("<u2"),
@@ -443,8 +439,7 @@ def view_of(stands: dict[str, list[float]], below, centre: np.ndarray) -> dict:
     """Where the page's camera stands (degrees around the head from behind, and up, as in
     home/head.js) so that the most electrodes are in plain sight: facing it, and not hidden by the
     skin below the cut, with the cut seen from at least 40 degrees up. Of equal views, the one
-    nearest the first target's view from the front left (205, 46), so that a change of target turns
-    the head no more than it has to."""
+    nearest a view from the front left (205, 46)."""
     from trimesh.ray.ray_triangle import RayMeshIntersector
 
     rays = RayMeshIntersector(below)

@@ -1,20 +1,12 @@
-// The opening and the beat share one head, one target, one split of the current and one point.
+// The opening and the beat share one head, one cut through the thalamus, one split of the current and one point.
 import { LOW, envelope, load, volts } from './field.js';
-import { createHead, ease } from './head.js';
+import { createHead } from './head.js';
 import { startBeat } from './beat.js';
 
 const FIRST = 'thalamus';
-const GLIDE = 1100; // ms for a change of target
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 export async function startOpening(root, beat) {
-  // Each target has its own file; the first also holds the skin. The others come when the page is
-  // idle, or when they are asked for. One that fails to come is fetched again the next time.
-  const files = {};
-  const bring = (id) => (files[id] ??= load(root.dataset.file.replace(FIRST, id)).then((file) => prepare(id, file)).catch((error) => {
-    delete files[id];
-    throw error;
-  }));
   const targets = {};
   let scene = null;
   function prepare(id, { head, data }) {
@@ -54,11 +46,10 @@ export async function startOpening(root, beat) {
       middle: [head.field.x + (middle[0] / middle[2]) * head.field.step, head.field.y - (middle[1] / middle[2]) * head.field.step],
     });
   }
-  const first = await bring(FIRST);
+  const first = prepare(FIRST, await load(root.dataset.file));
 
   // `solved` counts the changes of the field, so that a scene knows when to paint it again.
-  const state = { ...first.head.view, target: FIRST, split: 0, point: null, solved: 0, low: LOW, from: null, t: 1 };
-  let wanted = FIRST;
+  const state = { ...first.head.view, target: FIRST, split: 0, point: null, solved: 0, low: LOW };
   const now = () => targets[state.target];
 
   function dotted() {
@@ -134,20 +125,17 @@ export async function startOpening(root, beat) {
   const sets = [controls(root, -1), ...(beat ? [controls(beat, 1)] : [])];
   const other = beat && startBeat(beat, { state, now, currents, pickAt });
 
-  /** A choice of target and a slider. Both sets show the same; the spot follows the handle. */
+  /** A slider. Both show the same; the spot follows the handle. */
   function controls(area, toward) {
     const slider = area.querySelector('input[type="range"]');
-    const choices = [...area.querySelectorAll('.choices input')];
     const part = (name, pair) => area.querySelector(`[data-${name}="${pair}"]`);
     slider.addEventListener('input', () => {
       cancelAnimationFrame(sweep);
       setSplit(toward * slider.valueAsNumber);
     });
-    choices.forEach((choice) => choice.addEventListener('change', () => setTarget(choice.value)));
     return () => {
       const [blue, yellow] = currents().map((mA) => mA.toFixed(1) + ' mA');
       const { pairs } = now().head;
-      choices.forEach((choice) => (choice.checked = choice.value === wanted));
       slider.value = String(toward * state.split);
       slider.style.setProperty('--at', `${(0.5 + (toward * state.split) / 1.6) * 100}%`);
       slider.setAttribute('aria-valuetext', `blue pair ${blue}, yellow pair ${yellow}`);
@@ -190,63 +178,6 @@ export async function startOpening(root, beat) {
     tell();
     redraw();
   }
-  /** Another target starts at its own strongest point. The old one stays until the new file has come. */
-  async function setTarget(id) {
-    wanted = id;
-    sets.forEach((show) => show());
-    const target = await bring(id).catch(() => null);
-    if (wanted !== id) return;
-    if (!target) {
-      wanted = state.target;
-      sets.forEach((show) => show());
-      return;
-    }
-    if (state.target === id) return;
-    cancelAnimationFrame(sweep);
-    const from = state.target;
-    state.target = id;
-    state.point = null;
-    solve();
-    tell();
-    glide(from, target.head.view);
-  }
-
-  // A change of target glides the head to the new target's view while the cut travels. Whoever turns
-  // the head meanwhile keeps it: the glide only moves the view while nobody has.
-  let turns = 0;
-  let held = false;
-  let moving = 0;
-  function glide(from, view) {
-    cancelAnimationFrame(moving);
-    const start = { turn: state.turn, lift: state.lift };
-    const by = ((((view.turn - start.turn) % 360) + 540) % 360) - 180;
-    const mine = turns;
-    if (still.matches || !scene) {
-      if (!held) Object.assign(state, { turn: start.turn + by, lift: view.lift });
-      state.from = null;
-      redraw();
-      return;
-    }
-    const began = performance.now();
-    state.from = from;
-    root.classList.add('is-moving');
-    const step = (time) => {
-      const t = Math.min(1, (time - began) / GLIDE);
-      if (turns === mine && !held) {
-        state.turn = start.turn + by * ease(t);
-        state.lift = start.lift + (view.lift - start.lift) * ease(t);
-      }
-      state.t = t;
-      if (t === 1) {
-        state.from = null;
-        root.classList.remove('is-moving');
-      }
-      paint();
-      if (t < 1) moving = requestAnimationFrame(step);
-    };
-    moving = requestAnimationFrame(step);
-  }
-
   /** Reads a point of the cut in mm, or the strongest one; false where there is no brain. */
   function pickAt(mm) {
     const i = mm ? nearest(mm) : -1;
@@ -263,8 +194,6 @@ export async function startOpening(root, beat) {
 
   turning(canvas, state, {
     redraw,
-    turned: () => turns++,
-    hold: (on) => (held = on),
     click: (x, y) => pickAt(scene.pick(x, y)),
   });
   new ResizeObserver(redraw).observe(canvas);
@@ -272,8 +201,6 @@ export async function startOpening(root, beat) {
   paint();
   root.classList.add('is-live');
   document.documentElement.dataset.opening = 'live';
-  const later = window.requestIdleCallback ?? ((then) => setTimeout(then, 2000));
-  later(() => [...root.querySelectorAll('.choices input')].forEach((choice) => bring(choice.value).catch(() => {})));
 
   // Once, when the page opens: the spot comes in from the side and settles in the middle.
   // The reading is announced from the first change that the visitor makes.
@@ -300,9 +227,8 @@ function along(aa, bb, ab) {
 }
 
 /** Drag or arrow keys turn the head; a click reads a point. Up and down still scroll a phone. */
-function turning(canvas, view, { redraw, turned, hold, click }) {
+function turning(canvas, view, { redraw, click }) {
   const turn = (dx, dy) => {
-    turned();
     view.turn -= dx;
     view.lift = Math.min(86, Math.max(18, view.lift + dy));
     redraw();
@@ -311,7 +237,6 @@ function turning(canvas, view, { redraw, turned, hold, click }) {
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button) return;
     from = { x: e.clientX, y: e.clientY, moved: 0 };
-    hold(true);
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -326,11 +251,9 @@ function turning(canvas, view, { redraw, turned, hold, click }) {
       click(e.clientX - box.left, e.clientY - box.top);
     }
     from = null;
-    hold(false);
   });
   canvas.addEventListener('pointercancel', () => {
     from = null;
-    hold(false);
   });
   canvas.addEventListener('keydown', (e) => {
     const step = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -6], ArrowDown: [0, 6] }[e.key];

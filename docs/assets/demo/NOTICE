@@ -8,11 +8,11 @@ head under CC BY-NC 4.0; the repository that publishes it carries GPL-3.0. Cite:
 Antunes, A., Saturnino, G. B. (2015), Field modeling for transcranial magnetic stimulation: a useful
 tool to understand the physiological effects of TMS?, IEEE EMBC 2015.
 
-  opening-*.bin  for three targets (the thalami, the left hippocampus, the left insula), ernie's head
-                 cut open through the target: the cut face, ernie's T1 and FastSurfer labels on it,
-                 the four electrodes of the target's montage, and the electric field of its two
-                 pairs in grey and white matter on the cut, per mA, from one SimNIBS leadfield of
-                 this head (EEG10-10_UI_Jurak_2007). opening-thalamus.bin also holds ernie's skin.
+  opening-thalamus.bin
+                 ernie's head cut open through the thalami: ernie's skin, the cut face, ernie's T1
+                 and FastSurfer labels on it, the four electrodes of the montage, and the electric
+                 field of its two pairs in grey and white matter on the cut, per mA, from one
+                 SimNIBS leadfield of this head (EEG10-10_UI_Jurak_2007).
   search.bin     for 32 positions of that cap, the field of the same leadfield at sampled elements of
                  the thalami, the left hippocampus, the left insula and the grey matter, and on one
                  slice through each target, with ernie's T1 on it.

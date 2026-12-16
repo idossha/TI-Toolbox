@@ -5,14 +5,12 @@
 with the toolbox's formula (``tests/test_site_demo.py`` holds that formula to ``tit.calc``). The
 faults this prevents:
 
-* the page computes or labels the field wrongly: for each target at three current splits the
-  strongest value, its place and its position must be the expected ones, and the colour drawn there
-  must be the colour the scale gives that value, whose top is the target's own strongest value;
-* a target is shown strongest somewhere else: at an even split the place named must be the target
-  itself, or for the insula, a thin ribbon, a place within 3 mm of it that is not called the insula;
-* the opening and the beat drift apart: a target or a split chosen in one must show in the other,
-  and for every target the spot must move toward the pair that gets less;
-* a target whose file failed to load once can never be chosen again;
+* the page computes or labels the field wrongly: at three current splits the strongest value, its
+  place and its position must be the expected ones, and the colour drawn there must be the colour
+  the scale gives that value, whose top is the target's own strongest value;
+* the target is shown strongest somewhere else: at an even split the place named must be the target;
+* the opening and the beat drift apart: a split chosen in one must show in the other, and the spot
+  must move toward the pair that gets less;
 * the story shows another picture than the step in the middle of the window, or two at once, or a
   step's button does nothing;
 * the search finds another best montage or other scores than the toolbox's formula does, or shows
@@ -106,22 +104,7 @@ def settle(page) -> None:
     page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
 
 
-TARGETS = ("thalamus", "hippocampus", "insula")
-# The first two requests for one target's file fail: the page's own, when idle, and a visitor's.
-TWO_FAIL = """
-const real = window.fetch;
-window.failed = 0;
-window.fetch = (url, ...rest) => String(url).includes('opening-insula') && window.failed < 2
-  ? (window.failed++, Promise.reject(new TypeError('planted'))) : real(url, ...rest);
-"""
-
-
-def choose(page, area: str, target: str, pairs: dict) -> None:
-    """Chooses a target and waits until its file has come and the scene shows it."""
-    page.locator(f"{area} .choices input[value={target}]").evaluate("e => e.click()")
-    page.wait_for_function(
-        "want => document.querySelector('#opening [data-names=blue]').textContent === want", arg="–".join(pairs["blue"])
-    )
+TARGETS = ("thalamus",)
 
 
 def place_of(places: dict, label: int) -> str:
@@ -169,7 +152,6 @@ def check_opening(home: Home, expected: dict, opening: dict) -> None:
         target, split = case["target"], case["split"]
         head = opening[target]
         name = f"{target}, split {split}"
-        choose(page, "#opening", target, head["pairs"])
         slide(page, "#split-face", -split)
         settle(page)
         place = where(head, case["label"], case["at"])
@@ -255,10 +237,7 @@ def check_beat(home: Home, opening: dict) -> None:
     number = lambda name: float(re.search(r"[\d.]+", home.text(f"[data-says={name}]"))[0])  # noqa: E731
     at = lambda s: page.locator(s).evaluate_all("es => es.map(e => [parseFloat(e.style.left), parseFloat(e.style.top)])")  # noqa: E731
     spot = lambda: at(".beat__point")[0]  # noqa: E731
-    checked = lambda area: page.locator(f"{area} .choices input:checked").input_value()  # noqa: E731
-    for target in ("hippocampus", "insula", "thalamus"):
-        choose(page, "#beat", target, opening[target]["pairs"])
-        home.expect("the target chosen in the beat, in the opening", checked("#opening"), target)
+    for target in TARGETS:
         seen = {}
         for label in ("Near the blue pair", "Where they meet", "Near the yellow pair"):
             page.get_by_role("button", name=label).click()
@@ -337,18 +316,6 @@ def check_still(home: Home, still) -> None:
     share = apart.histogram()[255] / (live.width * live.height)
     if share > 0.03:
         home.faults.append(f"{share:.1%} of the opening differs from its still: run dev/build_site_stills.py")
-
-
-def check_retry(home: Home, opening: dict) -> None:
-    """A target whose file did not come leaves the old one chosen, and comes when chosen again."""
-    page = home.page
-    page.wait_for_selector("#opening.is-live")
-    page.wait_for_function("window.failed === 1")
-    page.locator("#opening .choices input[value=insula]").evaluate("e => e.click()")
-    page.wait_for_function("window.failed === 2 && document.querySelector('#opening .choices input[value=thalamus]').checked")
-    blue = opening["thalamus"]["pairs"]["blue"]
-    home.expect("after a failed load, the pair", home.text("#opening [data-names=blue]"), "–".join(blue))
-    choose(page, "#opening", "insula", opening["insula"]["pairs"])
 
 
 STORY = """() => ({
@@ -463,7 +430,6 @@ def main(site: Path) -> int:
         run("opening", lambda h: check_opening(h, expected, opening))
         run("reading a point", check_point)
         run("beat", lambda h: check_beat(h, opening))
-        run("a file that fails twice", lambda h: check_retry(h, opening), script=TWO_FAIL)
         run("story, scrolled", lambda h: check_story(h, True), reduced_motion="no-preference")
         run("story, reduced motion", lambda h: check_story(h, False))
         run("story, phone", lambda h: check_story(h, False), width=390, reduced_motion="no-preference")

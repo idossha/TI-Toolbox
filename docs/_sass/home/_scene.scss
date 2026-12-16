@@ -38,8 +38,6 @@
   .scene__still { visibility: hidden; transition: visibility 0s 0.4s; }
   .scene__side, .scene__mark { opacity: 1; }
 }
-// While the cut travels to another target the point it reads is not on it yet.
-.is-live.is-moving .scene__mark { opacity: 0; }
 // Marks placed over the scene; the script moves them with `translate`.
 .scene__side, .scene__mark {
   position: absolute;
@@ -114,7 +112,7 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
   }
 }
 
-// What drives both scenes: a montage, and the currents of its pairs ------------------
+// What drives both scenes: the currents of the two pairs; and the search's choice of target --
 
 .choices {
   display: flex;
@@ -134,8 +132,6 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
   input:checked + span { background: var(--color-bg); color: var(--color-text); font-weight: 600; }
   input:focus-visible + span { outline: 2px solid var(--color-primary); }
 }
-// Over the empty top of the scene, so that the head keeps its size.
-.scene-box .choices { position: relative; z-index: 1; margin: 0 auto -1.9rem; }
 
 .split {
   display: grid;
@@ -158,10 +154,10 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
   &:last-of-type { justify-items: start; }
   > :last-child { color: var(--color-text); white-space: nowrap; }
 }
-.scene-box .choices, .split { visibility: hidden; }
-.is-live .choices, .is-live .split { visibility: visible; }
+.split { visibility: hidden; }
+.is-live .split { visibility: visible; }
 // What only a script can fill: gone without one, or where the scene's file did not load.
-html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar { display: none; } }
+html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
 .is-missing .beat__split { display: none; }
 
 // The track is the 2 mA: each pair's colour as long as its share.
@@ -244,7 +240,6 @@ html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar { displa
   }
   .choices legend { position: absolute; clip-path: inset(50%); }
   .choices span { padding: 8px 11px; font-size: 0.9rem; }
-  .scene-box .choices { margin-bottom: 0; }
   .split { gap: 0.3rem 0.8rem; }
 }
 @media (prefers-reduced-motion: reduce) { .scene canvas { transition: none; } }
