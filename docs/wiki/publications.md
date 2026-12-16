@@ -2,10 +2,10 @@
 layout: about
 title: Publications
 permalink: /publications/
-description: Studies and papers that used TI-Toolbox, and how to cite it.
+description: Studies and papers that use or describe TI-Toolbox, and how to cite it.
 ---
 
-Studies and papers that used TI-Toolbox, newest first. <a class="pubs__jump" href="#how-to-cite">How to cite</a>
+Studies and papers that use or describe TI-Toolbox, newest first. <a class="pubs__jump" href="#how-to-cite">How to cite</a>
 
 <div class="pubs">
 <section class="pubs__list" aria-labelledby="work-that-used-ti-toolbox">
