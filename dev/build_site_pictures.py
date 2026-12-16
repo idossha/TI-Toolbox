@@ -17,7 +17,7 @@ from ``tit.calc``)::
 
 Groups: ``numbers`` (the study numbers, no pictures), ``pipeline`` (or one of ``scan-t1`` ...
 ``viewer``, see ``PIPELINE``), ``story`` (or one of ``story-1-scan`` ... ``story-5-target``),
-``flex`` (the three flex-search field pictures), ``nets`` (the two net pictures), ``buckets`` (the
+``nets`` (the two net pictures), ``buckets`` (the
 ex-search buckets on a flat map of the cap), ``skin`` (the skin-region margins), ``mti`` (the two
 drawn mTI figures, plain numbers only). No argument builds them all. ``tractogram`` builds the
 tracts picture's tractogram and needs DIPY, which SimNIBS's Python lacks: run that group once with
@@ -891,11 +891,6 @@ def pipeline(args, work: Path, numbers: dict, want: set[str]):
 # ---------------------------------------------------------------------------
 GUIDE_SIZE = (1200, 900)
 GUIDE_WINDOW = (400, 300)  # rendered at 3x
-#: The left hemisphere from the left and a little in front, 15 degrees up: the study's fields lie
-#: under the temporal electrodes.
-CORTEX_CAM = {"az": 75, "el": 15, "distance": 300, "target": (0, -5, 10)}
-FLEX_FIELDS = {"TI_max": "flex-search_max_TI_field", "TI_normal": "flex-search_Normal_field",
-               "TI_tangential": "flex-search_tangent_field"}
 
 
 def save_png(png, dest, size=None):
@@ -908,23 +903,6 @@ def save_png(png, dest, size=None):
         im = im.resize(size, Image.LANCZOS)
     im.save(dest, optimize=True)  # no palette: PIL's median cut bands the colour bar
     print(f"  -> {dest.relative_to(ROOT)} {im.size[0]}x{im.size[1]} {dest.stat().st_size // 1024} KB")
-
-
-def flex_fields(args, work: Path, numbers: dict):
-    """The three post-processing fields of flex-search on one montage, one camera, one scale."""
-    surf = three_fields(args.sim, args.m2m, work)
-    # The surface is opened twice: grey underneath, the field over it (layers 0 and 1).
-    acts = [s(layout="3d-only"),
-            s(layer=0, patch={"colorMode": "solid", "solidColor": CORTEX_GREY, "showColorbar": False}),
-            s(layer=1, patch={"colorMode": "overlay", "showColorbar": True,
-                              "overlay": {"name": "TI_max", "component": "mag"}, **CORTEX_FIELD})]
-    for name, out in FLEX_FIELDS.items():
-        acts += [s(layer=1, patch={"overlay": {"name": name, "component": "mag"}, **CORTEX_FIELD}),
-                 *shot3d(out, GUIDE_SIZE, CORTEX_CAM, include={**NO_CHROME, "colorbar": True})]
-    pngs = run_job("flex-fields", [surf, surf], acts, work, GUIDE_WINDOW)
-    for png in pngs:
-        save_png(png, IMGS / "flex-search" / f"{png.stem}.png")
-    numbers["flex_fields"] = {"camera": CORTEX_CAM, "field": CORTEX_FIELD, "surface": surf.name}
 
 
 NETS = ("EEG10-20_Okamoto_2004", "ex-search_EEG10-20_Okamoto_2004_net"), ("GSN-HydroCel-256", "ex-search_GSN256_net")
@@ -1259,7 +1237,7 @@ def main() -> None:
     args.work.mkdir(parents=True, exist_ok=True)
     numbers_path = args.work / "numbers.json"
     numbers = json.loads(numbers_path.read_text()) if numbers_path.exists() else {}
-    want = set(args.only) or {"numbers", "pipeline", "story", "flex", "nets", "buckets", "skin", "mti"}
+    want = set(args.only) or {"numbers", "pipeline", "story", "nets", "buckets", "skin", "mti"}
     if "pipeline" in want:
         want |= set(PIPELINE)
     if "story" in want:
@@ -1270,8 +1248,6 @@ def main() -> None:
         numbers["study"] = study_numbers(args.m2m, args.sim, args.aseg)
     if want & {*PIPELINE, *STORY}:
         pipeline(args, args.work, numbers, want)
-    if "flex" in want:
-        flex_fields(args, args.work, numbers)
     if "nets" in want:
         nets(args, args.work, numbers)
     if "buckets" in want:

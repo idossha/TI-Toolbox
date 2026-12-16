@@ -183,12 +183,6 @@ Open a finished run in **Results ▸ Evaluated candidates**. Expand the preview 
 {% include figure.html src="/assets/imgs/flex-search/flex-search_mapping.png" alt="The same placement mapped to an EEG net, each free position linked to the net site it moved to" caption="The same placement mapped to the nearest distinct EEG-net sites." %}
 </div>
 
-<div class="figures figures--wide">
-{% include figure.html src="/assets/imgs/flex-search/flex-search_max_TI_field.png" alt="The left side of a brain, mostly coloured purple to orange by the TI field, on the crowns and walls of the folds alike" caption="`max_TI`: the largest envelope over all directions, so the largest of the three everywhere." %}
-{% include figure.html src="/assets/imgs/flex-search/flex-search_Normal_field.png" alt="The same brain almost entirely grey, with small coloured patches in the walls of the folds" caption="`dir_TI_normal`: only the part along the cortical normal. Here it is far weaker, and strongest in the walls of the folds." %}
-{% include figure.html src="/assets/imgs/flex-search/flex-search_tangent_field.png" alt="The same brain, coloured mainly on the crowns of the folds" caption="`dir_TI_tangential`: the strongest envelope within the surface plane. Here it carries most of `max_TI`." %}
-</div>
-
 ## References
 
 - [Original Paper: Weise K, Madsen KH, Worbs T, Knösche TR, Korshøj A, Thielscher A. A Leadfield-Free Optimization Framework for Transcranially Applied Electric Currents](https://www.sciencedirect.com/science/article/pii/S0010482525009990)

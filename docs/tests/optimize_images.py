@@ -38,7 +38,7 @@ BASEURL = "/TI-Toolbox"
 WIDTHS = (800, 1600)
 COLUMN = 800  # the article column; figure--wide is 1000 (docs/_sass/_prose.scss)
 # Chosen 2026-12-15 by looking at 2x crops of v3/simulator-run-page.png at 800 px (11 px labels)
-# and flex-search/flex-search_Normal_field.png at 1600 px (a smooth field). q70 blurred the labels,
+# and flex-search/flex-search_Normal_field.png at 1600 px (a smooth field, since removed). q70 blurred the labels,
 # washed out the blue of the selected entry and flattened the field's facets; q80 matched the PNG
 # at the size shown; q90 was 1.5x the bytes for no visible gain. Bytes, mean error /255:
 #   labels 800 px: q70 11,580 (1.27), q80 14,532 (1.02), q90 21,780 (0.69); PNG 420,281 at 1600 px
