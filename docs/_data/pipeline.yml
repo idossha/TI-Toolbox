@@ -51,13 +51,13 @@ data:
     name: Head model
     at: [20, 60, 60]
     picture: head
-    text: Scalp, skull, fluid, grey and white matter of this one head in 4.5 million tetrahedra, with the regions and caps that fit it.
+    text: Scalp, skull, fluid, grey and white matter of this one head in 4 to 5 million tetrahedra, with the regions and caps that fit it.
     file: m2m_ernie/
     links:
       - { title: Check the tissues, url: /wiki/tissue-analyzer/ }
       - { title: Brain atlases, url: /wiki/atlases/ }
     forms:
-      - { id: mesh, name: mesh, picture: head, text: "The tissues in 4.5 million tetrahedra, each with its own conductivity. Every search and every simulation runs on it.", file: m2m_ernie/ernie.msh }
+      - { id: mesh, name: mesh, picture: head, text: "The tissues in 4 to 5 million tetrahedra, each with its own conductivity. Every search and every simulation runs on it.", file: m2m_ernie/ernie.msh }
       - { id: regions, name: regions, picture: regions, text: "Atlases in the head's own space, from charm and from FastSurfer or FreeSurfer, to name a target or a region to measure.", file: derivatives/fastsurfer/sub-ernie/mri/aparc.DKTatlas+aseg.deep.nii.gz }
       - { id: caps, name: caps, picture: caps, text: "Every EEG cap SimNIBS knows, fitted to this head, so that a montage can name its electrodes.", file: m2m_ernie/eeg_positions/ }
       - { id: tensors, name: tensors, picture: tensors, route: diffusion, file: m2m_ernie/DTI_coregT1_tensor.nii.gz }
