@@ -93,8 +93,8 @@ export function startBeat(root, { state, now, currents, pickAt }) {
 
   // Only when it comes near the window, and again when its size changes.
   new IntersectionObserver(
-    ([e]) => {
-      seen = e.isIntersecting;
+    (entries) => {
+      seen = entries.at(-1).isIntersecting;
       draw();
     },
     { rootMargin: '40% 0px' }

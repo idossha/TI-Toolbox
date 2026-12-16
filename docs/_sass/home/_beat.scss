@@ -9,7 +9,8 @@
 }
 .beat__map {
   .slice { max-width: 21rem; margin: 0 auto 1rem; }
-  canvas { touch-action: none; cursor: crosshair; }
+  // The shape of the cut, known before its data: the page below it, and a link into it, stay in place.
+  canvas { aspect-ratio: 199 / 250; touch-action: none; cursor: crosshair; }
 }
 .beat__point {
   position: absolute;

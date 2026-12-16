@@ -57,6 +57,7 @@
   padding: 7px 12px;
   border-radius: var(--radius);
   font-size: 0.95rem;
+  white-space: nowrap;
   color: var(--color-text-muted);
   &:hover { color: var(--color-text); background: var(--color-hover); text-decoration: none; }
   &.is-active { color: var(--color-text); font-weight: 600; }

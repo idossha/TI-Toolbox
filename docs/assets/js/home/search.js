@@ -256,7 +256,8 @@ export function startSearch(root) {
   if (navigator.connection?.saveData) return;
   // The first search, once, when over half of the plot is in view, or of what the window can show of
   // it: not before, it costs 1.6 MB; nor later, a laptop shows 62 % of it under the section's heading.
-  const seen = new IntersectionObserver(([entry]) => {
+  const seen = new IntersectionObserver((entries) => {
+    const entry = entries.at(-1);
     if (entry.intersectionRect.height < 0.55 * Math.min(entry.boundingClientRect.height, innerHeight)) return;
     seen.disconnect();
     if (!loading && !root.dataset.done) start();

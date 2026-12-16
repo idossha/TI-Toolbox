@@ -82,9 +82,12 @@ export function startStory(root) {
     if (still.matches) [...pictures, ...steps].forEach((e) => e.style.removeProperty('opacity'));
     follow();
   }
-  // The picture's height places it and the first step (_story.scss).
+  // The picture's height places it and the first step (_story.scss): set at once, so that a link to a
+  // section below lands on it.
   const box = root.querySelector('.story__pictures');
-  new ResizeObserver(() => root.style.setProperty('--story-h', `${box.offsetHeight}px`)).observe(box);
+  const measure = () => root.style.setProperty('--story-h', `${box.offsetHeight}px`);
+  measure();
+  new ResizeObserver(measure).observe(box);
   root.classList.add('is-live');
   still.addEventListener('change', mode);
   addEventListener('scroll', later, { passive: true });
@@ -94,8 +97,8 @@ export function startStory(root) {
   // The film, once the page has loaded and the section comes into view; not on a phone,
   // with reduced motion or with Save-Data, where the stills do.
   if (!canvas || navigator.connection?.saveData) return;
-  const near = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting || still.matches) return;
+  const near = new IntersectionObserver((entries) => {
+    if (!entries.at(-1).isIntersecting || still.matches) return;
     near.disconnect();
     loadFilm(root.dataset.film, canvas, later).then(
       (made) => {
