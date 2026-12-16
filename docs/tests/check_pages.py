@@ -481,9 +481,10 @@ def check_widths(browser, server: Server, pages: list[str]) -> list[str]:
             page.set_viewport_size({"width": width, "height": HEIGHT})
             try:  # the live scene follows the new width with its next frame
                 page.wait_for_function("document.documentElement.scrollWidth <= innerWidth + 1", timeout=2000)
-            except Exception:  # still too wide after two seconds
+            except Exception:  # still too wide after two seconds, or a busy machine let the wait run out
                 over = page.evaluate("document.documentElement.scrollWidth - innerWidth")
-                faults.append(f"widths: /{route} is {over} px wider than a window of {width} px")
+                if over > 1:
+                    faults.append(f"widths: /{route} is {over} px wider than a window of {width} px")
         ctx.close()
         faults += [f"widths: {x}" for x in f]
     return faults
