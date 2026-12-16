@@ -5,11 +5,13 @@
 with the toolbox's formula (``tests/test_site_demo.py`` holds that formula to ``tit.calc``). The
 faults this prevents:
 
-* the page computes or labels the field wrongly: for each montage at three current splits the
+* the page computes or labels the field wrongly: for each target at three current splits the
   strongest value, its place and its position must be the expected ones, and the colour drawn there
-  must be the colour the scale gives that value;
-* the opening and the beat drift apart: a montage or a split chosen in one must show in the other,
-  and in both the spot must follow the slider's handle;
+  must be the colour the scale gives that value, whose top is the target's own strongest value;
+* a target is shown strongest somewhere else: at an even split the place named must be the target
+  itself, or for the insula, a thin ribbon, a place within 3 mm of it that is not called the insula;
+* the opening and the beat drift apart: a target or a split chosen in one must show in the other,
+  and for every target the spot must move toward the pair that gets less;
 * the search finds another best montage or other scores than the toolbox's formula does, or shows
   its answer before anyone has asked;
 * a click reads another place than the one under the pointer, or there is no way back;
@@ -27,8 +29,10 @@ Exit status: 0 clean, 1 faults, 2 cannot check.
 
 from __future__ import annotations
 
+import array
 import io
 import json
+import math
 import re
 import sys
 import zlib
@@ -56,9 +60,15 @@ for (const name of ['putImageData', 'fillRect', 'drawImage']) {
 
 
 def header(name: str) -> dict:
-    """The JSON header of a demo file."""
+    """The JSON header of a demo file, with the cut's labels as `labels` when it has them."""
     raw = zlib.decompress((DEMO / name).read_bytes(), -15)
-    return json.loads(raw[4 : 4 + int.from_bytes(raw[:4], "little")])
+    size = int.from_bytes(raw[:4], "little")
+    head = json.loads(raw[4 : 4 + size])
+    if "labels" in head["arrays"]:
+        at = 4 + size + head["arrays"]["labels"]["at"]
+        rows, columns = head["arrays"]["labels"]["shape"]
+        head["labels"] = array.array("H", raw[at : at + 2 * rows * columns])
+    return head
 
 
 class Home:
@@ -93,8 +103,42 @@ def settle(page) -> None:
     page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
 
 
-def choose(page, area: str, montage: str) -> None:
-    page.locator(f"{area} .choices input[value={montage}]").evaluate("e => e.click()")
+TARGETS = ("thalamus", "hippocampus", "insula")
+
+
+def choose(page, area: str, target: str, pairs: dict) -> None:
+    """Chooses a target and waits until its file has come and the scene shows it."""
+    page.locator(f"{area} .choices input[value={target}]").evaluate("e => e.click()")
+    page.wait_for_function(
+        "want => document.querySelector('#opening [data-names=blue]').textContent === want", arg="–".join(pairs["blue"])
+    )
+
+
+def place_of(places: dict, label: int) -> str:
+    """What the page calls a label, as home/opening.js writes it."""
+    name = places.get(str(label))
+    return ("the " + name if name.startswith(("left ", "right ")) else name) if name else "the brain"
+
+
+def apart(head: dict, at: list[float]) -> float:
+    """mm from a point of the head to the nearest point of the cut's grid that the atlas gives the
+    target's name, worked out from the packed labels."""
+    called = head["name"].lower()
+    mine = {int(k) for k, v in head["places"].items() if v in (called, "left " + called, "right " + called)}
+    d = [a - o for a, o in zip(at, head["origin"])]
+    u, v = (sum(a * b for a, b in zip(axis, d)) for axis in head["axes"][:2])
+    f = head["field"]
+    columns = head["arrays"]["labels"]["shape"][1]
+    r, c = round((f["y"] - v) / f["step"]), round((u - f["x"]) / f["step"])
+    return min(
+        math.hypot(i // columns - r, i % columns - c) * f["step"] for i, label in enumerate(head["labels"]) if label in mine
+    )
+
+
+def where(head: dict, label: int, at: list[float]) -> str:
+    """What the page says of a point: in the target, beside it (within 3 mm), or the atlas's name."""
+    far = apart(head, at)
+    return f"beside the {head['name'].lower()}" if 0 < far <= 3 else "in " + place_of(head["places"], label)
 
 
 def slide(page, slider: str, value: float) -> None:
@@ -105,26 +149,35 @@ def slide(page, slider: str, value: float) -> None:
 
 def check_opening(home: Home, expected: dict, opening: dict) -> None:
     page = home.page
-    written = home.text("[data-value]"), home.text("[data-place]")
+    written = home.text("[data-value]"), home.text("[data-place]"), home.text("[data-top]")
     page.wait_for_selector("#opening.is-live")
-    home.expect("the strongest value written in index.md", written[0], home.text("[data-value]"))
-    home.expect("its place written in index.md", written[1], home.text("[data-place]"))
+    home.expect("the strongest value written in opening.html", written[0], home.text("[data-value]"))
+    home.expect("its place written in opening.html", written[1], home.text("[data-place]"))
+    home.expect("the scale's top written in opening.html", written[2], home.text("[data-top]"))
     page.add_style_tag(content=".scene__mark { visibility: hidden }")
     for case in expected["opening"]:
-        montage, split = case["montage"], case["split"]
-        name = f"{montage}, split {split}"
-        choose(page, "#opening", montage)
+        target, split = case["target"], case["split"]
+        head = opening[target]
+        name = f"{target}, split {split}"
+        choose(page, "#opening", target, head["pairs"])
         slide(page, "#split-face", -split)
         settle(page)
-        place = opening["places"].get(str(case["label"]), "")
-        pairs = opening["montages"][montage]
+        place = where(head, case["label"], case["at"])
         home.expect(f"{name}: strongest", home.text("[data-value]"), f"{case['strongest']:.2f} V/m")
-        home.expect(f"{name}: place", home.text("[data-place]"), f"in the {place}, strongest on this cut")
+        home.expect(f"{name}: place", home.text("[data-place]"), f"{place}, strongest on this cut")
+        home.expect(f"{name}: the scale's top", home.text("[data-top]"), f"{head['top']:.2f}")
+        if split == 0:
+            home.expect(f"{target}: the scale's top is the strongest value", head["top"], round(case["strongest"], 2))
+            far = apart(head, case["at"])
+            if head["near"] == 0 and not (far == 0 and place.startswith("in ") and head["name"].lower() in place):
+                home.faults.append(f"{target}: at an even split the strongest point is {place}, {far:.1f} mm from the target")
+            if head["near"] and not (0 < far <= head["near"] and place == f"beside the {head['name'].lower()}"):
+                home.faults.append(f"{target}: at an even split the strongest point is {far:.1f} mm from the target and reads {place!r}")
         for area in ("#opening", "#beat"):
-            for side, current in (("left", 1 + split), ("right", 1 - split)):
-                home.expect(f"{name}: {area} {side} pair", home.text(f"{area} [data-names={side}]"), "–".join(pairs[side]))
-                home.expect(f"{name}: {area} {side} current", home.text(f"{area} [data-current={side}]"), f"{current:.1f} mA")
-        over = case["strongest"] > 0.175  # more than the scale's last number
+            for pair, current in (("blue", 1 + split), ("yellow", 1 - split)):
+                home.expect(f"{name}: {area} {pair} pair", home.text(f"{area} [data-names={pair}]"), "–".join(head["pairs"][pair]))
+                home.expect(f"{name}: {area} {pair} current", home.text(f"{area} [data-current={pair}]"), f"{current:.1f} mA")
+        over = case["strongest"] > head["top"] + 0.005  # more than the scale's last number
         home.expect(f"{name}: the scale says ≥", page.locator("[data-above]").is_visible(), over)
 
         # The colour drawn at that point is the colour the scale has for that value.
@@ -134,10 +187,10 @@ def check_opening(home: Home, expected: dict, opening: dict) -> None:
                  return [m.x + m.width / 2 - s.x, m.y + m.height / 2 - s.y]; }"""
         )
         wanted = page.evaluate(
-            """async ([url, v]) => { const f = await import(url);
-                 const i = Math.round(255 * Math.min(1, Math.max(0, (v - f.RANGE[0]) / (f.RANGE[1] - f.RANGE[0]))));
+            """async ([url, v, top]) => { const f = await import(url);
+                 const i = Math.round(255 * Math.min(1, Math.max(0, (v - f.LOW) / (top - f.LOW))));
                  return [...f.INFERNO.slice(i * 3, i * 3 + 3)]; }""",
-            [re.sub(r"home\.js.*", "field.js", page.get_attribute("script[src*='home/home.js']", "src")), case["strongest"]],
+            [re.sub(r"home\.js.*", "field.js", page.get_attribute("script[src*='home/home.js']", "src")), case["strongest"], head["top"]],
         )
         scene = home.picture("#opening .scene")
         around = [scene.getpixel((round(at[0]) + i, round(at[1]) + j)) for i in (-1, 0, 1) for j in (-1, 0, 1)]
@@ -155,7 +208,7 @@ def check_point(home: Home) -> None:
     mark = lambda: page.locator(".scene__mark").bounding_box()  # noqa: E731
     middle = lambda box: (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)  # noqa: E731
     sides = {s: middle(page.locator(".scene__side", has_text=s).bounding_box()) for s in "LR"}
-    for side, word in (("L", "left"), ("R", "right")):
+    for side, word in (("L", "left"), ("R", "right")):  # the thalamus, the first target
         # From the strongest point, near the midline, part of the way to the side's letter: in the
         # brain on both sides, not in a ventricle or a fold, where there is nothing to read.
         page.get_by_role("button", name="Back to the strongest point").click() if page.locator("[data-strongest]").is_visible() else None
@@ -185,37 +238,39 @@ def check_point(home: Home) -> None:
         home.faults.append("the mark is outside the scene")
 
 
-def check_beat(home: Home) -> None:
+def check_beat(home: Home, opening: dict) -> None:
     """Near a pair that pair's field is the larger one and the swing is small; between them it is large."""
     page = home.page
     page.locator("#beat .beat__map").scroll_into_view_if_needed()
     number = lambda name: float(re.search(r"[\d.]+", home.text(f"[data-says={name}]"))[0])  # noqa: E731
-    spot = lambda: float(page.locator(".beat__point").evaluate("e => parseFloat(e.style.left)"))  # noqa: E731
+    at = lambda s: page.locator(s).evaluate_all("es => es.map(e => [parseFloat(e.style.left), parseFloat(e.style.top)])")  # noqa: E731
+    spot = lambda: at(".beat__point")[0]  # noqa: E731
     checked = lambda area: page.locator(f"{area} .choices input:checked").input_value()  # noqa: E731
-    for montage in ("frontal", "visual", "thalamus"):
-        choose(page, "#beat", montage)
-        home.expect("the montage chosen in the beat, in the opening", checked("#opening"), montage)
+    for target in ("hippocampus", "insula", "thalamus"):
+        choose(page, "#beat", target, opening[target]["pairs"])
+        home.expect("the target chosen in the beat, in the opening", checked("#opening"), target)
         seen = {}
-        for label in ("Near the left pair", "Where they meet", "Near the right pair"):
+        for label in ("Near the blue pair", "Where they meet", "Near the yellow pair"):
             page.get_by_role("button", name=label).click()
             settle(page)
-            left, right, swing = (number(n) for n in ("left", "right", "sum"))
-            seen[label] = (left, right, swing)
-            if abs(swing - 2 * min(left, right)) > 0.021:  # each number is rounded to 0.01
-                home.faults.append(f"{montage}, {label}: swings by {swing}, but the weaker field is {min(left, right)}")
-        (l1, r1, s1), (_, _, s2), (l3, r3, s3) = seen.values()
-        if not (l1 > 1.5 * r1 and r3 > 1.5 * l3 and s2 > max(s1, s3)):
-            home.faults.append(f"{montage}: the three points do not show what the text says: {seen}")
-        # Seen from above, the head's left is on the left: the spot follows the handle.
+            blue, yellow, swing = (number(n) for n in ("blue", "yellow", "sum"))
+            seen[label] = (blue, yellow, swing)
+            if abs(swing - 2 * min(blue, yellow)) > 0.021:  # each number is rounded to 0.01
+                home.faults.append(f"{target}, {label}: swings by {swing}, but the weaker field is {min(blue, yellow)}")
+        (b1, y1, s1), (_, _, s2), (b3, y3, s3) = seen.values()
+        if not (b1 > 1.5 * y1 and y3 > 1.5 * b3 and s2 > max(s1, s3)):
+            home.faults.append(f"{target}: the three points do not show what the text says: {seen}")
+        # The spot moves toward the pair that gets less: in % of the slice, nearer that pair's middle.
         page.get_by_role("button", name="Where they meet").click()
-        across = []
-        for value in (-0.6, 0.6):
+        middles = [[sum(c) / 2 for c in zip(*at(f"#beat .electrode--{k}"))] for k in "ab"]
+        far = {}
+        for value in (-0.6, 0.6):  # blue gets 0.4 mA, then yellow does
             slide(page, "#split-above", value)
             settle(page)
-            across.append(spot())
+            far[value] = [((spot()[0] - m[0]) ** 2 + (spot()[1] - m[1]) ** 2) ** 0.5 for m in middles]
             home.expect("the split chosen in the beat, in the opening", float(page.locator("#split-face").input_value()), -value)
-        if across[1] - across[0] < 10:
-            home.faults.append(f"{montage}: the slider's handle goes right, the spot from {across[0]:.0f} % to {across[1]:.0f} %")
+        if not (far[-0.6][0] < far[0.6][0] and far[0.6][1] < far[-0.6][1]):
+            home.faults.append(f"{target}: the spot does not move toward the pair that gets less: {far}")
         slide(page, "#split-above", 0)
     before = spot()
     page.locator("#beat canvas").focus()
@@ -232,15 +287,14 @@ def scores(home: Home, name: str, pairs: list, want: dict) -> None:
     home.expect(f"{name}: focality", home.text("[data-says=focality]"), f"{want['focality']:.2f}")
 
 
-def check_search(home: Home, expected: dict, opening: dict, search: dict) -> None:
+def check_search(home: Home, expected: dict, search: dict) -> None:
     page = home.page
-    first = list(opening["montages"]["thalamus"].values())
-    above = page.locator(".search__above")
     page.wait_for_selector("#search.is-ready")
-    scores(home, "before the search", first, expected["targets"]["thalamus"]["opening"])
     if page.locator(".plot__still").is_visible() or page.locator("#search .plot__area canvas").is_visible():
         home.faults.append("the plot shows the answer before the search has run")
-    before = above.evaluate("e => [parseFloat(e.style.left), parseFloat(e.style.top)]")
+    if not page.locator(".slice__still--input").is_visible() or page.locator("#search dl").evaluate("e => getComputedStyle(e).visibility") != "hidden":
+        home.faults.append("before the search the result does not show only what goes in")
+    home.expect("before the search", home.text("[data-says=pairs]"), "32 positions, one target")
     for target in sorted(search["targets"], key=lambda t: t != "thalamus"):  # the one chosen at first
         want = expected["targets"][target]
         # Every text the status shows on the way: the count has to be seen growing.
@@ -257,16 +311,6 @@ def check_search(home: Home, expected: dict, opening: dict, search: dict) -> Non
         if not home.text("[data-status]").startswith("Scored in "):
             home.faults.append(f"{target}: the status says {home.text('[data-status]')!r}")
         scores(home, f"{target}, best", want["best"], want)
-        above.focus()
-        settle(page)
-        scores(home, f"{target}, the montage above", first, want["opening"])
-        if target == "thalamus":
-            now = above.evaluate("e => [parseFloat(e.style.left), parseFloat(e.style.top)]")
-            if max(abs(a - b) for a, b in zip(before, now)) > 0.2:
-                home.faults.append(f"the montage above stands at {before} % in index.md, and at {now} % after the search")
-        above.evaluate("e => e.blur()")
-        settle(page)
-        scores(home, f"{target}, best again", want["best"], want)
 
 
 def check_still(home: Home, still) -> None:
@@ -307,7 +351,6 @@ def check_missing(home: Home, without: str, expected: dict) -> None:
         ("#beat .beat__split", scripted),
         ("#search .plot__still", not scripted),
         ("#search .search__bar", scripted),
-        (".search__above", scripted),
     ):
         if shown(selector) != wanted:
             home.faults.append(f"without {without}, {selector} is {'hidden' if wanted else 'shown'}")
@@ -342,10 +385,11 @@ def main(site: Path) -> int:
             check_missing(home, "JavaScript", expected)
             stills["opening"] = home.picture("#opening .scene")
 
-        run("opening", lambda h: check_opening(h, expected, header("opening.bin")))
+        opening = {t: header(f"opening-{t}.bin") for t in TARGETS}
+        run("opening", lambda h: check_opening(h, expected, opening))
         run("reading a point", check_point)
-        run("beat", check_beat)
-        run("search", lambda h: check_search(h, expected, header("opening.bin"), header("search.bin")), reduced_motion="no-preference")
+        run("beat", lambda h: check_beat(h, opening))
+        run("search", lambda h: check_search(h, expected, header("search.bin")), reduced_motion="no-preference")
         run("at rest", check_rest, script=COUNT_DRAWS, reduced_motion="no-preference")
         run("no JavaScript", without_script, java_script_enabled=False)
         run("still picture", lambda h: check_still(h, stills["opening"]))

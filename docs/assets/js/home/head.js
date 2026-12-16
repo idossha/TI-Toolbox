@@ -1,27 +1,40 @@
-// The opened head in WebGL2: skin below the cut, scan and field on the cut, a montage's electrodes.
-// Lengths are mm in the cut's frame: x to the head's right, y to its front, z up from the cut.
-import { COVER, FADE, INFERNO, RANGE } from './field.js';
+// The opened head in WebGL2: the skin below a target's cut, scan and field on the cut, the target's
+// electrodes. Lengths are mm in the head's frame (x to its right, y to its front, z up); a cut's own
+// frame has x to the right, y to the front along the cut, z up from it.
+import { COVER, FADE as SHOWN, INFERNO } from './field.js';
 
 const PAIR = [
   [0.18, 0.48, 1.0],
   [0.95, 0.73, 0.06],
 ];
 const SKIN = [0.62, 0.65, 0.7];
+const HOUSING = [0.1, 0.1, 0.11];
+// The stimulation electrode, real size, as a profile of revolution (radius, height above the skin):
+// a housing 12.6 mm across and 2.2 mm high, a skirt 1.5 mm into the skin so that it never floats,
+// and inside the housing a back domed 0.35 mm.
+const RING = [[6.3, -1.5], [6.3, 2.2], [4.3, 2.2], [4.3, 1.2]];
+const BACK = Array.from({ length: 7 }, (_, i) => [4.3 * (1 - i / 6), 1.2 + 0.35 * (1 - (1 - i / 6) ** 2)]);
+// A change of target, in parts of its time. The lower of the two cuts is the floor of the open head
+// all the while: going down, the upper cut fades out and the skin's edge comes down after it; going
+// up, the edge rises first and the upper cut fades in on it, so that no cut floats over the skin.
+const DOWN = { fade: [0, 0.35], travel: [0.2, 1] };
+const UP = { fade: [0.65, 1], travel: [0, 0.8] };
 
-const VERTEX = `in vec3 at, normal; uniform mat4 P, V; out vec3 n, p; out float z;
-void main() { vec4 q = V * vec4(at, 1.); p = q.xyz; n = mat3(V) * normal; z = at.z; gl_Position = P * q; }`;
-const SURFACE = `in vec3 n, p; in float z; uniform vec3 base; uniform float cover; out vec4 o;
+const VERTEX = `in vec3 at, normal; uniform mat4 P, V; out vec3 n, p, w;
+void main() { vec4 q = V * vec4(at, 1.); p = q.xyz; n = mat3(V) * normal; w = at; gl_Position = P * q; }`;
+const SURFACE = `in vec3 n, p, w; uniform vec3 base; uniform vec4 clip; uniform vec2 low; uniform float cover; out vec4 o;
 void main() {
+  if (dot(clip.xyz, w) > clip.w) discard;
   vec3 N = normalize(n), v = normalize(-p);
   if (dot(N, v) < 0.) N = -N;
   float key = max(dot(N, normalize(vec3(-.45, .75, .6))), 0.), fill = max(dot(N, normalize(vec3(.8, .1, .35))), 0.);
   vec3 c = base * (.34 + .2 * (.5 + .5 * N.y) + .56 * key + .16 * fill);
-  float a = cover * smoothstep(-112., -64., z);
+  float a = cover * smoothstep(low.x, low.y, w.z);
   o = vec4(c * a, a);
 }`;
-const FLAT = `in vec2 at; uniform mat4 P, V; out vec2 p; void main() { p = at; gl_Position = P * V * vec4(at, 0., 1.); }`;
-const CUT = `in vec2 p; uniform sampler2D scan, left, right, inside, colours;
-uniform vec3 scanAt, fieldAt; uniform vec2 scanSize, fieldSize, current, range, fade; uniform float cover; out vec4 o;
+const FLAT = `in vec2 at; uniform mat4 P, V, M; out vec2 p; void main() { p = at; gl_Position = P * V * M * vec4(at, 0., 1.); }`;
+const CUT = `in vec2 p; uniform sampler2D scan, blue, yellow, inside, colours;
+uniform vec3 scanAt, fieldAt; uniform vec2 scanSize, fieldSize, current, range, fade; uniform float cover, show; out vec4 o;
 float envelope(float aa, float bb, float ab) {
   float low = min(aa, bb), d = abs(ab);
   return 2. * sqrt(low <= d ? low : (aa * bb - d * d) / (aa + bb - 2. * d));
@@ -29,27 +42,34 @@ float envelope(float aa, float bb, float ab) {
 void main() {
   vec2 s = (vec2(p.x - scanAt.x, scanAt.y - p.y) / scanAt.z + .5) / scanSize;
   vec2 f = (vec2(p.x - fieldAt.x, fieldAt.y - p.y) / fieldAt.z + .5) / fieldSize;
-  vec3 a = texture(left, f).xyz * current.x, b = texture(right, f).xyz * current.y;
+  vec3 a = texture(blue, f).xyz * current.x, b = texture(yellow, f).xyz * current.y;
   float e = envelope(dot(a, a), dot(b, b), dot(a, b));
   float in_ = smoothstep(.35, .65, texture(inside, f).r);
   vec3 hot = texture(colours, vec2((clamp((e - range.x) / (range.y - range.x), 0., 1.) * 255. + .5) / 256., .5)).rgb;
-  o = vec4(mix(vec3(texture(scan, s).r * .94), hot, cover * in_ * smoothstep(fade.x, fade.y, e)), 1.);
+  o = vec4(mix(vec3(texture(scan, s).r * .94), hot, cover * in_ * smoothstep(fade.x, fade.y, e)), 1.) * show;
 }`;
-const LINE = `in vec3 at; uniform mat4 P, V; void main() { gl_Position = P * V * vec4(at, 1.); }`;
+const LINE = `in vec3 at; uniform mat4 P, V, M; void main() { gl_Position = P * V * M * vec4(at, 1.); }`;
 const PLAIN = `uniform vec4 colour; out vec4 o; void main() { o = vec4(colour.rgb * colour.a, colour.a); }`;
 
 const sub = (a, b) => a.map((x, i) => x - b[i]);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => a.map((x) => x / (Math.hypot(...a) || 1));
+const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+export const ease = (t, [from, to] = [0, 1]) => {
+  const x = Math.min(1, Math.max(0, (t - from) / (to - from)));
+  return x * x * (3 - 2 * x);
+};
 
 /** Where the camera stands: `turn` degrees around the head from behind, `lift` degrees up. */
-const CENTRE = [0, 3, -31];
 const DISTANCE = 900;
 const HALF_HEIGHT = 116;
+// The skin fades out toward the mouth, mm up.
+const LOW = [-94, -46];
+const NOWHERE = [0, 0, 0, 1];
 
-/** Returns null where WebGL2 is missing: the page keeps the still picture. */
-export function createHead(canvas, { head, data }) {
+/** Returns null where WebGL2 is missing: the page keeps the still picture. `skin` is the first file's data. */
+export function createHead(canvas, skin) {
   const gl = canvas.getContext('webgl2', { antialias: true });
   if (!gl) return null;
 
@@ -99,14 +119,8 @@ export function createHead(canvas, { head, data }) {
   };
 
   const mm = (a) => Float32Array.from(a, (x) => x / 64);
-  const skinAt = mm(data.skin);
-  const skinNormal = normals(skinAt, data.skinFaces);
-  const skin = shape(solid, [['at', skinAt, 3], ['normal', skinNormal, 3]], data.skinFaces);
-  const face = shape(cut, [['at', mm(data.cap), 2]], data.capFaces);
-  const edge = mm(data.rim);
-  const rim = shape(line, [
-    ['at', Float32Array.from({ length: (edge.length / 2) * 3 }, (_, i) => (i % 3 < 2 ? edge[((i / 3) | 0) * 2 + (i % 3)] : 0.2)), 3],
-  ]);
+  const skinAt = mm(skin.skin);
+  const head = shape(solid, [['at', skinAt, 3], ['normal', normals(skinAt, skin.skinFaces), 3]], skin.skinFaces);
 
   const texture = (internal, w, h, format, type, pixels) => {
     const made = gl.createTexture();
@@ -117,39 +131,63 @@ export function createHead(canvas, { head, data }) {
     for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
     return made;
   };
-  const [scanH, scanW] = head.arrays.t1.shape;
-  const [fieldH, fieldW] = head.arrays.labels.shape;
-  const scan = texture(gl.R8, scanW, scanH, gl.RED, gl.UNSIGNED_BYTE, data.t1);
-  const inside = texture(gl.R8, fieldW, fieldH, gl.RED, gl.UNSIGNED_BYTE, data.inside.map((x) => x * 255));
   const colours = texture(gl.RGB8, 256, 1, gl.RGB, gl.UNSIGNED_BYTE, INFERNO);
 
-  /** A montage's two fields and four electrodes, made when it is first shown. */
-  const made = {};
-  const montage = (id) =>
-    (made[id] ??= {
-      fields: ['left', 'right'].map((side) => {
-        const pair = data[`${id}_${side}`];
-        const n = fieldW * fieldH;
-        const values = Float32Array.from({ length: n * 3 }, (_, k) => pair[(k % 3) * n + ((k / 3) | 0)] * head.field.unit);
-        return texture(gl.RGB16F, fieldW, fieldH, gl.RGB, gl.FLOAT, values);
-      }),
-      electrodes: ['left', 'right'].flatMap((side, i) =>
-        head.montages[id][side].map((name) => {
-          const at = head.electrodes[name];
-          const [p, n] = disc(at, outward(at, skinAt, skinNormal), 6, 4.5);
-          return { colour: PAIR[i], draw: shape(solid, [['at', p, 3], ['normal', n, 3]]) };
+  /** Everything a target draws, made once when its file has come. */
+  const targets = {};
+  function add(id, { head: h, data }) {
+    const [scanH, scanW] = h.arrays.t1.shape;
+    const [fieldH, fieldW] = h.arrays.labels.shape;
+    const n = fieldW * fieldH;
+    const [right, front, up] = h.axes;
+    const edge = mm(data.rim);
+    // The cut as z = c + s y, which blends from one target's to another's.
+    const s = -up[1] / up[2];
+    targets[id] = {
+      head: h,
+      centre: h.view.centre,
+      plane: [s, h.origin[2] - s * h.origin[1]],
+      M: new Float32Array([...right, 0, ...front, 0, ...up, 0, ...h.origin, 1]),
+      scanSize: [scanW, scanH],
+      fieldSize: [fieldW, fieldH],
+      maps: {
+        scan: texture(gl.R8, scanW, scanH, gl.RED, gl.UNSIGNED_BYTE, data.t1),
+        inside: texture(gl.R8, fieldW, fieldH, gl.RED, gl.UNSIGNED_BYTE, data.inside.map((x) => x * 255)),
+        ...Object.fromEntries(
+          ['blue', 'yellow'].map((pair) => {
+            const f = data[pair];
+            const values = Float32Array.from({ length: n * 3 }, (_, k) => f[(k % 3) * n + ((k / 3) | 0)] * h.field.unit);
+            return [pair, texture(gl.RGB16F, fieldW, fieldH, gl.RGB, gl.FLOAT, values)];
+          })
+        ),
+      },
+      face: shape(cut, [['at', mm(data.cap), 2]], data.capFaces),
+      rim: shape(line, [
+        ['at', Float32Array.from({ length: (edge.length / 2) * 3 }, (_, i) => (i % 3 < 2 ? edge[((i / 3) | 0) * 2 + (i % 3)] : 0.2)), 3],
+      ]),
+      // The target's outline on the cut, so that a visitor sees where it is.
+      outline: h.outline.map((ring) => shape(line, [['at', Float32Array.from(ring.flatMap(([x, y]) => [x, y, 0.25])), 3]])),
+      electrodes: ['blue', 'yellow'].flatMap((pair, i) =>
+        h.pairs[pair].flatMap((name) => {
+          const at = h.electrodes[name];
+          const [foot, normal] = [at.slice(0, 3), at.slice(3)];
+          return [
+            [HOUSING, revolve(RING, foot, normal)],
+            [PAIR[i], revolve(BACK, foot, normal)],
+          ].map(([colour, [p, q]]) => ({ colour, draw: shape(solid, [['at', p, 3], ['normal', q, 3]]) }));
         })
       ),
-    });
+    };
+  }
 
   let camera = null;
-  function look({ turn, lift }) {
+  function look({ turn, lift }, centre) {
     const a = (turn * Math.PI) / 180;
     const e = (lift * Math.PI) / 180;
     const back = [Math.cos(e) * Math.sin(a), -Math.cos(e) * Math.cos(a), Math.sin(e)];
     const right = unit(cross([0, 0, 1], back));
     const up = cross(back, right);
-    const eye = CENTRE.map((c, i) => c + back[i] * DISTANCE);
+    const eye = centre.map((c, i) => c + back[i] * DISTANCE);
     const f = DISTANCE / HALF_HEIGHT;
     const aspect = canvas.width / canvas.height;
     // A canvas narrower than the head is wide shows the whole head, smaller.
@@ -162,15 +200,27 @@ export function createHead(canvas, { head, data }) {
     };
   }
 
+  let shown = null;
   return {
+    add,
+    /**
+     * Draws `view.target` with the colour scale from `view.low` to the target's strongest value;
+     * while `view.from` is set, the change from that target, `view.t` of the way.
+     */
     draw(view) {
       const ratio = Math.min(devicePixelRatio || 1, 2);
       const w = Math.round(canvas.clientWidth * ratio);
       const h = Math.round(canvas.clientHeight * ratio);
       if (!w || !h) return;
       if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
-      look(view);
-      const { fields, electrodes } = montage(view.montage);
+      const to = (shown = targets[view.target]);
+      const from = view.from && view.t < 1 ? targets[view.from] : null;
+      const t = from ? view.t : 1;
+      look(view, from ? mix(from.centre, to.centre, ease(t)) : to.centre);
+      const rises = from && to.plane[1] > from.plane[1];
+      const { fade, travel } = rises ? UP : DOWN;
+      const [s, c] = from ? mix(from.plane, to.plane, ease(t, travel)) : to.plane;
+
       gl.viewport(0, 0, w, h);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -186,50 +236,63 @@ export function createHead(canvas, { head, data }) {
       use(solid);
       gl.uniform1f(solid.u('cover'), 1);
       gl.uniform3fv(solid.u('base'), SKIN);
-      skin(gl.TRIANGLES);
+      gl.uniform4f(solid.u('clip'), 0, -s, 1, c);
+      gl.uniform2fv(solid.u('low'), LOW);
+      head(gl.TRIANGLES);
 
-      use(cut);
-      const maps = { scan, left: fields[0], right: fields[1], inside, colours };
-      Object.entries(maps).forEach(([name, map], i) => {
-        gl.activeTexture(gl.TEXTURE0 + i);
-        gl.bindTexture(gl.TEXTURE_2D, map);
-        gl.uniform1i(cut.u(name), i);
-      });
-      gl.uniform3f(cut.u('scanAt'), head.scan.x, head.scan.y, head.scan.step);
-      gl.uniform3f(cut.u('fieldAt'), head.field.x, head.field.y, head.field.step);
-      gl.uniform2f(cut.u('scanSize'), scanW, scanH);
-      gl.uniform2f(cut.u('fieldSize'), fieldW, fieldH);
-      gl.uniform2f(cut.u('current'), 1 + view.split, 1 - view.split);
-      gl.uniform2fv(cut.u('range'), RANGE);
-      gl.uniform2fv(cut.u('fade'), FADE);
-      gl.uniform1f(cut.u('cover'), COVER);
-      face(gl.TRIANGLES);
+      // A target, how much of its cut shows, and how much of its electrodes; the lower cut first.
+      const upper = ease(t, fade);
+      const shows = [[to, rises ? upper : 1, ease(t, [0.5, 1])]];
+      if (from) shows[rises ? 'unshift' : 'push']([from, rises ? 1 : 1 - upper, 1 - ease(t, [0, 0.5])]);
+      for (const [target, show, worn] of shows) {
+        use(cut);
+        gl.uniformMatrix4fv(cut.u('M'), false, target.M);
+        Object.entries({ ...target.maps, colours }).forEach(([name, map], i) => {
+          gl.activeTexture(gl.TEXTURE0 + i);
+          gl.bindTexture(gl.TEXTURE_2D, map);
+          gl.uniform1i(cut.u(name), i);
+        });
+        const { scan, field, top } = target.head;
+        gl.uniform3f(cut.u('scanAt'), scan.x, scan.y, scan.step);
+        gl.uniform3f(cut.u('fieldAt'), field.x, field.y, field.step);
+        gl.uniform2fv(cut.u('scanSize'), target.scanSize);
+        gl.uniform2fv(cut.u('fieldSize'), target.fieldSize);
+        gl.uniform2f(cut.u('current'), 1 + view.split, 1 - view.split);
+        gl.uniform2f(cut.u('range'), view.low, top);
+        gl.uniform2fv(cut.u('fade'), SHOWN);
+        gl.uniform1f(cut.u('cover'), COVER);
+        gl.uniform1f(cut.u('show'), show);
+        target.face(gl.TRIANGLES);
 
-      use(line);
-      gl.uniform4f(line.u('colour'), ...SKIN.map((c) => c * 1.35), 1);
-      rim(gl.LINE_STRIP);
+        use(line);
+        gl.uniformMatrix4fv(line.u('M'), false, target.M);
+        gl.uniform4f(line.u('colour'), ...SKIN.map((v) => v * 1.35), show * worn);
+        target.rim(gl.LINE_STRIP);
+        gl.uniform4f(line.u('colour'), 1, 1, 1, 0.85 * show);
+        for (const ring of target.outline) ring(gl.LINE_LOOP);
 
-      // Each electrode twice: as it is, and faintly through the head where the head hides it.
-      use(solid);
-      for (const e of electrodes) {
-        gl.uniform3fv(solid.u('base'), e.colour);
-        gl.uniform1f(solid.u('cover'), 1);
-        e.draw(gl.TRIANGLES);
+        // Each electrode twice: as it is, and faintly through the head where the head hides it.
+        use(solid);
+        gl.uniform4fv(solid.u('clip'), NOWHERE);
+        gl.uniform2f(solid.u('low'), -1e4, 1 - 1e4);
+        for (const [depth, cover] of [[gl.LESS, 1], [gl.GREATER, 0.22]]) {
+          gl.depthFunc(depth);
+          gl.depthMask(depth === gl.LESS);
+          gl.uniform1f(solid.u('cover'), cover * worn);
+          for (const e of target.electrodes) {
+            gl.uniform3fv(solid.u('base'), e.colour);
+            e.draw(gl.TRIANGLES);
+          }
+        }
+        gl.depthFunc(gl.LESS);
+        gl.depthMask(true);
       }
-      gl.depthFunc(gl.GREATER);
-      gl.depthMask(false);
-      for (const e of electrodes) {
-        gl.uniform3fv(solid.u('base'), e.colour);
-        gl.uniform1f(solid.u('cover'), 0.22);
-        e.draw(gl.TRIANGLES);
-      }
-      gl.depthFunc(gl.LESS);
-      gl.depthMask(true);
     },
 
-    /** A point of the cut's frame in CSS pixels from the canvas's top left corner. */
-    project(point) {
-      const d = sub(point, camera.eye);
+    /** A point of the shown cut's frame in CSS pixels from the canvas's top left corner. */
+    project([x, y, z]) {
+      const { origin, axes } = shown.head;
+      const d = sub(origin.map((o, i) => o + axes[0][i] * x + axes[1][i] * y + axes[2][i] * z), camera.eye);
       const depth = -dot(d, camera.back);
       return [
         (1 + (dot(d, camera.right) * camera.zoom) / camera.aspect / depth) * 0.5 * canvas.clientWidth,
@@ -237,13 +300,15 @@ export function createHead(canvas, { head, data }) {
       ];
     },
 
-    /** The point of the cut under a CSS pixel. */
+    /** The point of the shown cut under a CSS pixel, in the cut's frame. */
     pick(px, py) {
+      const { origin, axes } = shown.head;
       const x = ((px / canvas.clientWidth) * 2 - 1) * (camera.aspect / camera.zoom);
       const y = (1 - (py / canvas.clientHeight) * 2) / camera.zoom;
       const ray = [0, 1, 2].map((i) => camera.right[i] * x + camera.up[i] * y - camera.back[i]);
-      const t = -camera.eye[2] / ray[2];
-      return [camera.eye[0] + ray[0] * t, camera.eye[1] + ray[1] * t];
+      const t = dot(sub(origin, camera.eye), axes[2]) / dot(ray, axes[2]);
+      const at = sub(camera.eye.map((e, i) => e + ray[i] * t), origin);
+      return [dot(at, axes[0]), dot(at, axes[1])];
     },
   };
 }
@@ -260,35 +325,27 @@ function normals(at, faces) {
   return n;
 }
 
-/** The scalp's outward direction around a point: the mean normal within 12 mm. */
-function outward(point, at, normal) {
-  let sum = [0, 0, 0];
-  for (let i = 0; i < at.length; i += 3) {
-    if (Math.hypot(at[i] - point[0], at[i + 1] - point[1], at[i + 2] - point[2]) > 12) continue;
-    sum = sum.map((s, j) => s + normal[i + j]);
-  }
-  const n = unit(sum);
-  return n[0] * point[0] + n[1] * point[1] < 0 ? n.map((x) => -x) : n;
-}
-
-/** A disc on the scalp, as triangles: `radius` wide and `height` tall, facing `up`. */
-function disc(centre, up, radius, height, sides = 48) {
-  const x = unit(cross([0, 0, 1], up));
+/** A profile of (radius, height) turned around `up` at `foot`, as triangles with their normals. */
+function revolve(profile, foot, up, sides = 48) {
+  const x = unit(cross(Math.abs(up[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], up));
   const y = cross(up, x);
-  const around = (i) => {
-    const a = (i / sides) * 2 * Math.PI;
-    return x.map((v, j) => v * Math.cos(a) + y[j] * Math.sin(a));
-  };
-  const on = (i, level) => around(i).map((v, j) => centre[j] + v * radius + up[j] * level);
-  const top = centre.map((v, j) => v + up[j] * height);
   const at = [];
   const normal = [];
-  for (let i = 0; i < sides; i++) {
-    const [a, b] = [around(i), around(i + 1)];
-    const [p, q, r, s] = [on(i, -2), on(i + 1, -2), on(i + 1, height), on(i, height)];
-    for (const [point, n] of [[p, a], [q, b], [r, b], [p, a], [r, b], [s, a], [top, up], [s, up], [r, up]]) {
-      at.push(...point);
-      normal.push(...n);
+  for (let k = 0; k + 1 < profile.length; k++) {
+    const [[r0, h0], [r1, h1]] = [profile[k], profile[k + 1]];
+    const long = Math.hypot(r1 - r0, h1 - h0);
+    const [out, rise] = [(h1 - h0) / long, (r0 - r1) / long];
+    const point = (i, r, h) => {
+      const a = (i / sides) * 2 * Math.PI;
+      const d = x.map((v, j) => v * Math.cos(a) + y[j] * Math.sin(a));
+      return [foot.map((f, j) => f + d[j] * r + up[j] * h), d.map((v, j) => v * out + up[j] * rise)];
+    };
+    for (let i = 0; i < sides; i++) {
+      const [p, q, r, s] = [point(i, r0, h0), point(i + 1, r0, h0), point(i + 1, r1, h1), point(i, r1, h1)];
+      for (const [position, n] of [p, q, r, p, r, s]) {
+        at.push(...position);
+        normal.push(...n);
+      }
     }
   }
   return [new Float32Array(at), new Float32Array(normal)];

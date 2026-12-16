@@ -9,6 +9,8 @@
 }
 .beat__map {
   .choices { margin: 0 auto 1.2rem; }
+  // The column is narrow: the three targets fit on one line without their legend, which stays for screen readers.
+  .choices legend { position: absolute; clip-path: inset(50%); }
   .slice { max-width: 21rem; margin: 0 auto 1rem; }
   canvas { touch-action: none; cursor: crosshair; }
 }

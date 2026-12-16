@@ -28,8 +28,9 @@ export function envelope(aa, bb, ab) {
   return 2 * Math.sqrt(low <= d ? low : (aa * bb - d * d) / (aa + bb - 2 * d));
 }
 
-// V/m. The colours run over RANGE; the field fades in over FADE, so the weakest part stays scan.
-export const RANGE = [0.03, 0.17];
+// V/m. The colours run from LOW to each target's strongest value; the field fades in over FADE, so
+// the weakest part stays scan.
+export const LOW = 0.03;
 export const FADE = [0.045, 0.085];
 export const COVER = 0.92;
 

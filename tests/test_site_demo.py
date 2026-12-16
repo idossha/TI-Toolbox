@@ -1,7 +1,8 @@
 """The website's demo data is scored with the toolbox's own formula.
 
 ``dev/build_site_demo.py`` computes the envelope from dot products, as the page does in the browser;
-``docs/tests/check_home.py`` holds the page to what it writes. These tests hold it to ``tit``.
+``docs/tests/check_home.py`` holds the page to what it writes. These tests hold it to ``tit``, and
+the opening's cuts to the plane each names.
 """
 
 import importlib.util
@@ -65,3 +66,16 @@ class TestSearch:
             rest = envelope_max([gm[a] - gm[b], gm[c] - gm[d]]).mean()
             assert s == pytest.approx(want)
             assert f == pytest.approx(want / rest)
+
+
+@pytest.mark.unit
+class TestCut:
+    @pytest.mark.parametrize("target", ["thalamus", "hippocampus", "insula"])
+    def test_frame_lies_on_the_cut(self, demo, target):
+        z0, y0, slope = demo.OPENING[target]["cut"]
+        origin, axes = demo.cut_frame((z0, y0, slope))
+        np.testing.assert_allclose(axes @ axes.T, np.eye(3), atol=1e-12)
+        for u, v in [(0, 0), (30, -40), (-50, 60)]:
+            x, y, z = origin + u * axes[0] + v * axes[1]
+            assert z == pytest.approx(z0 + slope * (y - y0))
+            assert x == pytest.approx(u)

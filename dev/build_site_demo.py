@@ -14,10 +14,12 @@ reads its meshes and only the second needs the polygon libraries::
 
 ATLAS is FastSurfer's ``aparc.DKTatlas+aseg.deep.nii.gz`` for ernie (a pre-processing output).
 
-``opening.bin``
-    the head cut open through the thalamus: skin below the cut, the cut face, the T1 and the atlas on
-    it, and for three montages the field of each electrode pair per mA. The page adds the two fields
-    itself.
+``opening-<target>.bin``
+    for each of three targets, the head cut open through it: the cut face, the T1 and the atlas on
+    it, the field of each electrode pair of the target's montage per mA (the page adds the two), and
+    where each electrode stands on the skin. The first, the thalamus, also holds the skin, below
+    every cut: the page clips it at the cut shown, so that the cut can travel from one target to
+    the next.
 ``search.bin``
     for 32 electrodes: the field at sampled elements of three targets and of the grey matter, and on
     one slice through each target. The page runs the exhaustive search on these.
@@ -41,16 +43,19 @@ from pathlib import Path
 import numpy as np
 
 NET = "EEG10-10_UI_Jurak_2007"
-# The opening's montages, one pair on each side of the head (left, right), all just below the cut.
-# Of the cortex on the cut, the first reaches the anterior cingulate most and the last the visual
-# areas; all three peak near the top of the page's one colour scale (RANGE in home/field.js).
-MONTAGES = {
-    "frontal": (("AF7", "FT7"), ("AF8", "FT8")),
-    "thalamus": (("FT7", "P7"), ("FT8", "P8")),
-    "visual": (("T7", "PO7"), ("T8", "PO8")),
+# The opening's targets, the default first. Each has its own montage, a blue and a yellow pair, and
+# its own cut through (x, y0, z0), rising `slope` mm per mm toward the front: z = z0 + slope (y - y0).
+# They were chosen by scoring montages of the cap on many cuts, 1.5 mm apart: with 1 mA in each pair
+# the strongest point of the cut lies in the target, or for the insula, a ribbon 2 to 4 mm thick,
+# within `near` mm of it (check_home.py holds the page to it), and every electrode stands at least
+# 3 mm below the cut, so that none floats over the opened head.
+OPENING = {
+    "thalamus": {"pairs": (("FT7", "P7"), ("FT8", "P8")), "cut": (18.0, 10.0, 0.10), "near": 0},
+    "hippocampus": {"pairs": (("T9", "P9"), ("F10", "PO8")), "cut": (2.0, 7.0, -0.075), "near": 0},
+    "insula": {"pairs": (("AF7", "AF8"), ("T7", "P9")), "cut": (14.0, 28.0, 0.20), "near": 3},
 }
-SIDES = ("left", "right")
-# An even cover of the scalp, left and right alike, with the thalamus montage among them.
+PAIRS = ("blue", "yellow")
+# An even cover of the scalp, left and right alike.
 POOL = (
     "Fp1 Fp2 AF7 AF8 F7 F3 Fz F4 F8 FT7 FC3 FCz FC4 FT8 T7 C3 Cz C4 T8 "
     "TP7 CP3 CPz CP4 TP8 P7 P3 Pz P4 P8 O1 Oz O2"
@@ -66,38 +71,45 @@ N_ROI, N_GM, SEED = 160, 640, 20261215
 # What the page calls the atlas's labels on the cut. Left has the number given here; right is
 # 1000 higher for the cortex, and listed for the rest.
 CORTEX = {
-    5: "cuneus", 8: "inferior parietal cortex", 10: "isthmus of the cingulate", 11: "lateral occipital cortex",
-    13: "lingual gyrus", 15: "middle temporal gyrus", 18: "pars opercularis", 19: "pars orbitalis",
-    20: "pars triangularis", 21: "pericalcarine cortex", 24: "precentral gyrus", 25: "precuneus",
-    26: "rostral anterior cingulate", 27: "rostral middle frontal gyrus", 28: "superior frontal gyrus",
-    30: "superior temporal gyrus", 34: "transverse temporal gyrus", 35: "insula",
+    2: "caudal anterior cingulate", 3: "caudal middle frontal gyrus", 5: "cuneus", 6: "entorhinal cortex",
+    7: "fusiform gyrus", 8: "inferior parietal cortex", 9: "inferior temporal gyrus", 10: "isthmus of the cingulate",
+    11: "lateral occipital cortex", 12: "lateral orbitofrontal cortex", 13: "lingual gyrus",
+    14: "medial orbitofrontal cortex", 15: "middle temporal gyrus", 16: "parahippocampal gyrus",
+    17: "paracentral lobule", 18: "pars opercularis", 19: "pars orbitalis", 20: "pars triangularis",
+    21: "pericalcarine cortex", 22: "postcentral gyrus", 23: "posterior cingulate", 24: "precentral gyrus",
+    25: "precuneus", 26: "rostral anterior cingulate", 27: "rostral middle frontal gyrus",
+    28: "superior frontal gyrus", 29: "superior parietal cortex", 30: "superior temporal gyrus",
+    31: "supramarginal gyrus", 34: "transverse temporal gyrus", 35: "insula",
 }  # fmt: skip
 DEEP = {
-    (2, 41): "white matter", (4, 43): "lateral ventricle", (10, 49): "thalamus", (11, 50): "caudate",
-    (12, 51): "putamen", (13, 52): "pallidum", (17, 53): "hippocampus", (31, 63): "choroid plexus",
+    (2, 41): "white matter", (4, 43): "lateral ventricle", (5, 44): "temporal horn of the lateral ventricle",
+    (7, 46): "cerebellar white matter", (8, 47): "cerebellar cortex", (10, 49): "thalamus", (11, 50): "caudate",
+    (12, 51): "putamen", (13, 52): "pallidum", (17, 53): "hippocampus", (18, 54): "amygdala",
+    (26, 58): "accumbens", (28, 60): "ventral diencephalon", (31, 63): "choroid plexus",
 }  # fmt: skip
+# The page writes "in the left …" and "in " before the others.
 PLACES = {
+    14: "the third ventricle",
+    15: "the fourth ventricle",
+    16: "the brainstem",
     24: "cerebrospinal fluid",
     77: "white matter",
+    85: "the optic chiasm",
     **{i + 1000 * h: f"{side} {name}" for i, name in CORTEX.items() for h, side in ((1, "left"), (2, "right"))},
     **{i: f"{side} {name}" for pair, name in DEEP.items() for i, side in zip(pair, ("left", "right"))},
 }
 
-# The cut: through (x, 10, 18), falling 1 mm per 10 mm toward the back, so it passes through both
-# thalami and lies about 10 mm above the electrodes.
-CUT_Z, CUT_SLOPE = 18.0, 0.10
 CUT_STEP, SLICE_STEP, SCAN_STEP = 1.5, 2.5, 1.0
 # V/m per mA in one step of the opening's stored fields: 25 times finer than the page's numbers, and
 # a third smaller to download than the full 16 bits.
 CUT_UNIT = 4e-4
 
 
-def cut_frame() -> tuple[np.ndarray, np.ndarray]:
-    """Origin and axes (right, front, up) of the cut, as rows."""
-    n = np.hypot(1, CUT_SLOPE)
-    return np.array([0, 10, CUT_Z]), np.array(
-        [[1, 0, 0], [0, 1 / n, CUT_SLOPE / n], [0, -CUT_SLOPE / n, 1 / n]]
-    )
+def cut_frame(cut: tuple[float, float, float]) -> tuple[np.ndarray, np.ndarray]:
+    """Origin and axes (right, front, up) of a cut (z0, y0, slope), as rows."""
+    z0, y0, slope = cut
+    n = np.hypot(1, slope)
+    return np.array([0, y0, z0]), np.array([[1, 0, 0], [0, 1 / n, slope / n], [0, -slope / n, 1 / n]])
 
 
 def grid(step: float, front: float = 111) -> tuple[np.ndarray, np.ndarray]:
@@ -135,6 +147,8 @@ def sample(leadfield: Path, m2m: Path, atlas: Path, out: Path) -> None:
     labels = np.asarray(image.dataobj).astype(np.int32)
     to_voxel = np.linalg.inv(image.affine)
 
+    from scipy.ndimage import distance_transform_edt
+
     def label_at(points: np.ndarray) -> np.ndarray:
         ijk = np.rint(nib.affines.apply_affine(to_voxel, points)).astype(int)
         ok = ((ijk >= 0) & (ijk < labels.shape)).all(1)
@@ -167,13 +181,20 @@ def sample(leadfield: Path, m2m: Path, atlas: Path, out: Path) -> None:
 
     picked = {"gm": draw(gm, N_GM), **{k: draw(v, N_ROI) for k, v in roi.items()}}
 
-    origin, axes = cut_frame()
     us, vs = grid(CUT_STEP)
-    cut = origin + np.stack(np.meshgrid(us, vs), -1).reshape(-1, 2) @ axes[:2]
-    cut_op, cut_inside = operator(cut)
+    result: dict[str, np.ndarray] = {}
+    cuts = {}
+    for k, target in OPENING.items():
+        origin, axes = cut_frame(target["cut"])
+        cut = origin + np.stack(np.meshgrid(us, vs), -1).reshape(-1, 2) @ axes[:2]
+        cuts[k], result[f"cut_inside_{k}"] = operator(cut)
+        result[f"cut_label_{k}"] = label_at(cut)
+        # mm from each point of the cut to the target's nearest voxel
+        apart = distance_transform_edt(~np.isin(labels, TARGETS[k]["labels"]), sampling=image.header.get_zooms()[:3])
+        ijk = np.clip(np.rint(nib.affines.apply_affine(to_voxel, cut)).astype(int), 0, np.array(labels.shape) - 1)
+        result[f"cut_apart_{k}"] = apart[tuple(ijk.T)]
     su, sv = grid(SLICE_STEP)
     height = {k: float(np.round(np.average(centre[v], axis=0, weights=volume[v])[2])) for k, v in roi.items()}
-    result: dict[str, np.ndarray] = {"cut_inside": cut_inside, "cut_label": label_at(cut)}
     slices = {}
     for k, z in height.items():
         xy = np.stack(np.meshgrid(su, sv), -1).reshape(-1, 2)
@@ -186,13 +207,13 @@ def sample(leadfield: Path, m2m: Path, atlas: Path, out: Path) -> None:
         names = [n.decode() if isinstance(n, bytes) else str(n) for n in data.attrs["electrode_names"]]
         reference, rows = names[0], {n: i for i, n in enumerate(names[1:])}  # the reference has no row
         assert data.attrs["units"] == "V/m" and data.attrs["current"] == "1A"
-        shown = {name for pairs in MONTAGES.values() for pair in pairs for name in pair}
+        shown = {name for t in OPENING.values() for pair in t["pairs"] for name in pair}
         need = sorted({*POOL, *shown} - {reference})
         whole = {n: data[rows[n]] * 1e-3 for n in need}  # V/m for 1 mA
         whole[reference] = np.zeros_like(next(iter(whole.values())))
-    for k, pairs in MONTAGES.items():
-        for side, (a, b) in zip(SIDES, pairs):
-            result[f"cut_{k}_{side}"] = cut_op @ (whole[a] - whole[b])
+    for k, target in OPENING.items():
+        for pair, (a, b) in zip(PAIRS, target["pairs"]):
+            result[f"cut_{k}_{pair}"] = cuts[k] @ (whole[a] - whole[b])
     for k, elements in picked.items():
         result[f"at_{k}"] = np.stack([whole[n][elements] for n in POOL])
     for k, (op, inside) in slices.items():
@@ -202,13 +223,12 @@ def sample(leadfield: Path, m2m: Path, atlas: Path, out: Path) -> None:
         result[f"size_{k}"] = np.array([len(roi[k]), volume[roi[k]].sum()])
 
     # The whole leadfield, as tit.opt.ex scores it (TImean_ROI, Focality), for the sample's best 40
-    # montages, the opening's first, and 200 at random.
+    # montages and 200 at random.
     table = montages(len(POOL))
-    opening = [POOL.index(n) for n in itertools.chain(*MONTAGES["thalamus"])]
     for k in TARGETS:
         strength, focality = score(result[f"at_{k}"], result["at_gm"], table)
         best = np.argsort(strength * focality)[::-1][:40]
-        some = np.concatenate([table[best], [opening], table[rng.choice(len(table), 200, replace=False)]])
+        some = np.concatenate([table[best], table[rng.choice(len(table), 200, replace=False)]])
         both = np.union1d(roi[k], gm)
         in_roi, in_gm = np.isin(both, roi[k]), tag[both] == 2
         full = []
@@ -267,7 +287,6 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
     data = np.load(work)
     out.mkdir(parents=True, exist_ok=True)
     position = electrode_positions(m2m)
-    origin, axes = cut_frame()
     scan = nib.load(m2m / "T1.nii.gz")
     voxels, to_voxel = np.asarray(scan.dataobj, np.float32), np.linalg.inv(scan.affine)
 
@@ -277,7 +296,8 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
         grey = (map_coordinates(voxels, at, order=3) - 1500) / (24800 - 1500)
         return np.round(np.clip(grey, 0, 1) * 255).astype(np.uint8)
 
-    # The skin: its outer shell, thinned, cut, and kept down to the mouth, where the page fades it.
+    # The skin: its outer shell, thinned, and kept from just above the highest cut down to the mouth,
+    # where the page fades it. The page clips it at the cut it shows.
     whole = trimesh.Trimesh(data["skin_v"], data["skin_f"], process=False)
     shell = max(whole.split(only_watertight=False), key=lambda part: len(part.faces))
     v, f = fast_simplification.simplify(
@@ -285,60 +305,103 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
     )
     shell = trimesh.Trimesh(v, f)
     trimesh.smoothing.filter_taubin(shell, iterations=4)
-    below = shell.slice_plane(origin, -axes[2]).slice_plane([0, 0, -112], [0, 0, 1])
-    to_cut = np.eye(4)
-    to_cut[:3, :3], to_cut[:3, 3] = axes, -axes @ origin
-    outline, _ = shell.section(plane_origin=origin, plane_normal=axes[2]).to_2D(to_2D=to_cut)
-    face = max(outline.polygons_full, key=lambda p: p.area)
+    us, vs = grid(CUT_STEP)
+    shape = (len(vs), len(us))
+    highest = max(z0 + slope * (y - y0) for z0, y0, slope in (t["cut"] for t in OPENING.values()) for y in (-115, 121))
+    skin = shell.slice_plane([0, 0, highest + 4], [0, 0, -1]).slice_plane([0, 0, -112], [0, 0, 1])
 
     def skin_at(z: float) -> list[list[list[float]]]:
         """The skin on a horizontal slice, ears apart, as closed rings in mm."""
         flat, _ = shell.section(plane_origin=[0, 0, z], plane_normal=[0, 0, 1]).to_2D(to_2D=np.eye(4))
         return [np.round(q.exterior.coords, 1).tolist() for q in flat.polygons_full if q.area > 30]
 
-    cap_v, cap_f = trimesh.creation.triangulate_polygon(face, engine="earcut")
+    opening = []
+    for k, target in OPENING.items():
+        origin, axes = cut_frame(target["cut"])
+        to_cut = np.eye(4)
+        to_cut[:3, :3], to_cut[:3, 3] = axes, -axes @ origin
+        outline, _ = shell.section(plane_origin=origin, plane_normal=axes[2]).to_2D(to_2D=to_cut)
+        face = max(outline.polygons_full, key=lambda p: p.area)
+        cap_v, cap_f = trimesh.creation.triangulate_polygon(face, engine="earcut")
 
-    us, vs = grid(CUT_STEP)
-    shape = (len(vs), len(us))
-    inside = data["cut_inside"].reshape(shape)
-    # Outside the brain the fields repeat their nearest value, so the edge does not fade to zero.
-    nearest = distance_transform_edt(~inside, return_distances=False, return_indices=True)
-    far = distance_transform_edt(~inside) > 3
-    fields = {}
-    for k, side in itertools.product(MONTAGES, SIDES):
-        e = data[f"cut_{k}_{side}"].reshape(*shape, 3)[tuple(nearest)]
-        e[far] = 0
-        fields[f"{k}_{side}"] = np.round(np.moveaxis(e, -1, 0) / CUT_UNIT).astype("<i2")
-    tu, tv = np.arange(-96, 100, 0.8), np.arange(114, -118, -0.8)
-    scan_points = origin + np.stack(np.meshgrid(tu, tv), -1) @ axes[:2]
-    found = np.unique(data["cut_label"][data["cut_inside"]]).tolist()
-    assert not set(found) - {0, *PLACES}, "a label on the cut has no name in PLACES"
-    write_bin(
-        out / "opening.bin",
-        {
-            "montages": {k: dict(zip(SIDES, pairs)) for k, pairs in MONTAGES.items()},
-            "electrodes": {
-                n: np.round(axes @ (position[n] - origin), 2).tolist()
-                for n in sorted({n for pairs in MONTAGES.values() for p in pairs for n in p})
+        inside, label = data[f"cut_inside_{k}"], data[f"cut_label_{k}"]
+        # Outside the brain the fields repeat their nearest value, so the edge does not fade to zero.
+        nearest = distance_transform_edt(~inside.reshape(shape), return_distances=False, return_indices=True)
+        far = distance_transform_edt(~inside.reshape(shape)) > 3
+        fields, stored = {}, []
+        for pair in PAIRS:
+            e = data[f"cut_{k}_{pair}"]
+            stored.append(np.round(e / CUT_UNIT) * CUT_UNIT)  # what the page reads
+            e = e.reshape(*shape, 3)[tuple(nearest)]
+            e[far] = 0
+            fields[pair] = np.round(np.moveaxis(e, -1, 0) / CUT_UNIT).astype("<i2")
+        for split in (-0.6, 0.0, 0.6):
+            p, q = stored[0] * (1 + split), stored[1] * (1 - split)
+            e = envelope((p**2).sum(1), (q**2).sum(1), (p * q).sum(1)) * inside
+            i = int(e.argmax())
+            at = origin + np.array([us[i % len(us)], vs[i // len(us)]]) @ axes[:2]
+            opening.append(
+                {
+                    "target": k,
+                    "split": split,
+                    "strongest": round(float(e[i]), 5),
+                    "at": at.round(1).tolist(),
+                    "label": int(label[i]),
+                    "fromTarget": round(float(data[f"cut_apart_{k}"][i]), 1),
+                }
+            )
+        assert opening[-2]["fromTarget"] <= target["near"], f"at an even split the {k} cut is strongest away from the target"
+
+        # Each electrode stands on the skin, at the point nearest its position, facing along the
+        # skin's mean normal under it (12.6 mm across).
+        below = shell.slice_plane(origin, -axes[2])
+        stands = {}
+        for name in itertools.chain(*target["pairs"]):
+            foot = trimesh.proximity.closest_point(shell, [position[name]])[0][0]
+            near = np.linalg.norm(shell.triangles_center - foot, axis=1) < 6.3
+            normal = (shell.face_normals[near] * shell.area_faces[near, None]).sum(0)
+            normal *= np.sign(normal @ (foot - shell.centroid)) / np.linalg.norm(normal)
+            height = axes[2] @ (foot - origin)
+            assert height < -3, f"{name} stands {height:.1f} mm from the {k} cut"
+            stands[name] = [*foot.round(2).tolist(), *normal.round(4).tolist()]
+
+        x0, y0, x1, y1 = face.bounds
+        tu, tv = np.arange(np.floor(x0) - 3, x1 + 3, 0.8), np.arange(np.ceil(y1) + 3, y0 - 3, -0.8)
+        found = np.unique(label[inside]).tolist()
+        assert not set(found) - {0, *PLACES}, f"a label on the {k} cut has no name in PLACES"
+        skin_arrays = {}
+        if not opening[:-3]:  # the first file holds the skin
+            skin_arrays = {
+                "skin": np.round(skin.vertices * 64).astype("<i2"),
+                "skinFaces": ordered(skin.faces).astype("<u2"),
+            }
+        write_bin(
+            out / f"opening-{k}.bin",
+            {
+                "name": TARGETS[k]["name"],
+                "near": target["near"],
+                "outline": outline_of(np.isin(label, TARGETS[k]["labels"]).reshape(shape), us, vs, CUT_STEP),
+                "pairs": dict(zip(PAIRS, target["pairs"])),
+                "electrodes": stands,
+                "origin": origin.tolist(),
+                "axes": axes.round(6).tolist(),
+                "top": round(opening[-2]["strongest"], 2),
+                "view": view_of(stands, below, origin + np.array([0, 3, -31]) @ axes),
+                "places": {i: PLACES[i] for i in found if i},
+                "scan": {"x": float(tu[0]), "y": float(tv[0]), "step": 0.8},
+                "field": {"x": float(us[0]), "y": float(vs[0]), "step": CUT_STEP, "unit": CUT_UNIT},
             },
-            "axes": axes.round(6).tolist(),
-            "origin": origin.tolist(),
-            "places": {i: PLACES[i] for i in found if i},
-            "scan": {"x": float(tu[0]), "y": float(tv[0]), "step": 0.8},
-            "field": {"x": float(us[0]), "y": float(vs[0]), "step": CUT_STEP, "unit": CUT_UNIT},
-        },
-        {
-            "skin": np.round(((below.vertices - origin) @ axes.T) * 64).astype("<i2"),
-            "skinFaces": ordered(below.faces).astype("<u2"),
-            "cap": np.round(cap_v * 64).astype("<i2"),
-            "capFaces": cap_f.astype("<u2"),
-            "rim": np.round(np.asarray(face.exterior.coords) * 64).astype("<i2"),
-            "t1": picture(scan_points),
-            "labels": data["cut_label"].reshape(shape).astype("<u2"),
-            "inside": inside.astype(np.uint8),
-            **fields,
-        },
-    )
+            {
+                **skin_arrays,
+                "cap": np.round(cap_v * 64).astype("<i2"),
+                "capFaces": cap_f.astype("<u2"),
+                "rim": np.round(np.asarray(face.exterior.coords) * 64).astype("<i2"),
+                "t1": picture(origin + np.stack(np.meshgrid(tu, tv), -1) @ axes[:2]),
+                "labels": label.reshape(shape).astype("<u2"),
+                "inside": inside.reshape(shape).astype(np.uint8),
+                **fields,
+            },
+        )
 
     (su, sv), (gu, gv) = grid(SLICE_STEP), grid(SCAN_STEP, front=121)
     arrays, targets, biggest = {}, {}, 0.0
@@ -373,14 +436,39 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
         },
         arrays,
     )
-    write_expected(out, data, biggest)
+    write_expected(out, data, biggest, opening)
 
 
-def outline_of(mask: np.ndarray, us: np.ndarray, vs: np.ndarray) -> list[list[list[float]]]:
+def view_of(stands: dict[str, list[float]], below, centre: np.ndarray) -> dict:
+    """Where the page's camera stands (degrees around the head from behind, and up, as in
+    home/head.js) so that the most electrodes are in plain sight: facing it, and not hidden by the
+    skin below the cut, with the cut seen from at least 40 degrees up. Of equal views, the one
+    nearest the first target's view from the front left (205, 46), so that a change of target turns
+    the head no more than it has to."""
+    from trimesh.ray.ray_triangle import RayMeshIntersector
+
+    rays = RayMeshIntersector(below)
+    feet, normals = np.array(list(stands.values()))[:, :3], np.array(list(stands.values()))[:, 3:]
+    best = None
+    for turn, lift in itertools.product(range(0, 360, 5), range(40, 61, 2)):
+        a, e = np.radians([turn, lift])
+        back = np.array([np.cos(e) * np.sin(a), -np.cos(e) * np.cos(a), np.sin(e)])
+        facing = normals @ back
+        start = feet + normals * 3
+        hidden = rays.intersects_any(start, centre + back * 900 - start)
+        seen = (facing > 0.25) & ~hidden
+        merit = (int(seen.sum()), -abs((turn - 205 + 180) % 360 - 180) - abs(lift - 46))
+        if best is None or merit > best[0]:
+            best = (merit, turn, lift)
+    print(f"view: turn {best[1]}, lift {best[2]}, {best[0][0]} electrodes in sight")
+    return {"turn": best[1], "lift": best[2], "centre": centre.round(2).tolist()}
+
+
+def outline_of(mask: np.ndarray, us: np.ndarray, vs: np.ndarray, step: float = SCAN_STEP) -> list[list[list[float]]]:
     """The outline of a region on a slice, as closed rings in mm with the voxel corners rounded."""
     from shapely import box, unary_union
 
-    half = SCAN_STEP / 2
+    half = step / 2
     area = unary_union([box(us[c] - half, vs[r] - half, us[c] + half, vs[r] + half) for r, c in np.argwhere(mask)])
     area = area.buffer(1).buffer(-2).buffer(1).simplify(0.15)
     parts = [g for g in getattr(area, "geoms", [area]) if g.area > 8]
@@ -406,7 +494,7 @@ def write_bin(path: Path, header: dict, arrays: dict[str, np.ndarray]) -> None:
     print(f"{path.name}: {len(packed) / 1000:.0f} kB packed, {(len(head) + len(body)) / 1000:.0f} kB unpacked")
 
 
-def write_expected(out: Path, data: np.lib.npyio.NpzFile, unit: float) -> None:
+def write_expected(out: Path, data: np.lib.npyio.NpzFile, unit: float, opening: list[dict]) -> None:
     """The answers, from the stored (rounded) numbers, for the page's tests."""
     table = montages(len(POOL))
     name = lambda m: [[POOL[m[0]], POOL[m[1]]], [POOL[m[2]], POOL[m[3]]]]  # noqa: E731
@@ -431,28 +519,10 @@ def write_expected(out: Path, data: np.lib.npyio.NpzFile, unit: float) -> None:
                 "bestShareOfTop40": round(float(merit[0] / merit.max()), 4),
                 "meanErrorStrength": round(float(error[:, 0].mean()), 4),
                 "meanErrorFocality": round(float(error[:, 1].mean()), 4),
-                "rankCorrelation": round(float(np.corrcoef(*(np.argsort(np.argsort(x[41:].prod(1))) for x in (small, full)))[0, 1]), 4),
+                "rankCorrelation": round(float(np.corrcoef(*(np.argsort(np.argsort(x[40:].prod(1))) for x in (small, full)))[0, 1]), 4),
             },
-            "opening": {"strength": round(float(small[40, 0]), 5), "focality": round(float(small[40, 1]), 4)},
         }
-    us, vs = grid(CUT_STEP)
-    origin, axes = cut_frame()
-    expected["opening"] = []
-    for k, split in itertools.product(MONTAGES, (-0.6, 0.0, 0.6)):
-        a, b = (np.round(data[f"cut_{k}_{side}"] / CUT_UNIT) * CUT_UNIT for side in SIDES)
-        p, q = a * (1 + split), b * (1 - split)
-        e = envelope((p**2).sum(1), (q**2).sum(1), (p * q).sum(1)) * data["cut_inside"]
-        i = int(e.argmax())
-        at = origin + np.array([us[i % len(us)], vs[i // len(us)]]) @ axes[:2]
-        expected["opening"].append(
-            {
-                "montage": k,
-                "split": split,
-                "strongest": round(float(e[i]), 5),
-                "at": at.round(1).tolist(),
-                "label": int(data["cut_label"][i]),
-            }
-        )
+    expected["opening"] = opening
     (out / "expected.json").write_text(json.dumps(expected, indent=1) + "\n")
     print(json.dumps(expected, indent=1))
 

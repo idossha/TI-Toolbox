@@ -1,5 +1,5 @@
 // The exhaustive search: a cloud of every montage's score, and the field of the one picked. Until it
-// runs, the plot holds one montage, the one shown further up the page (`data-before` in index.md).
+// runs, the plot is empty and the result shows what goes in: the target and the 32 positions.
 import { envelope, load } from './field.js';
 import { createSlice } from './slice.js';
 import { montages } from './search-worker.js';
@@ -17,7 +17,6 @@ export function startSearch(root) {
   const plot = root.querySelector('[data-plot]');
   const cloud = plot.querySelector('canvas');
   const ring = plot.querySelector('.search__ring');
-  const above = plot.querySelector('.search__above');
   const status = root.querySelector('[data-status]');
   const says = (name) => root.querySelector(`[data-says="${name}"]`);
   const choice = () => root.querySelector('input[name="target"]:checked').value;
@@ -25,7 +24,6 @@ export function startSearch(root) {
   let loading = null;
   let file = null;
   let table = null;
-  let before = -1; // the number of the montage further up
   let worker = null;
   let slices = {};
   let scores = null; // strength and focality of every montage, by its number
@@ -38,7 +36,6 @@ export function startSearch(root) {
       if (!file) status.textContent = 'Loading the fields of 32 electrodes…';
       file = await (loading ??= load(root.dataset.file));
       table ??= montages(file.head.pool.length);
-      before = number(above.dataset.montage.split(' ').map((name) => file.head.pool.indexOf(name)));
       score(choice());
     } catch {
       loading = null;
@@ -46,18 +43,11 @@ export function startSearch(root) {
       run.disabled = false;
     }
   }
-  /** The row of `table` that holds two pairs; its rows and pairs start with the lower number. */
-  function number([a, b, c, d]) {
-    const row = [[a, b], [c, d]].map((pair) => pair.sort((i, j) => i - j)).sort((p, q) => p[0] - q[0]).flat();
-    for (let m = 0; m < table.length; m += 4) if (row.every((e, i) => table[m + i] === e)) return m / 4;
-    return -1;
-  }
-
   function score(target) {
     worker?.terminate();
     root.classList.add('is-live');
     best = shown = -1;
-    ring.hidden = above.hidden = true;
+    ring.hidden = true;
     scores = new Float32Array((table.length / 4) * 2);
     clear();
     const began = performance.now();
@@ -98,7 +88,6 @@ export function startSearch(root) {
       status.textContent = `Scored in ${seconds.toFixed(1)} s on this computer. Point at the cloud to see another montage.`;
       run.disabled = false;
       root.dataset.done = target;
-      place(above, before);
       shown = -1;
       show(best);
     }
@@ -188,7 +177,7 @@ export function startSearch(root) {
     const [x, y] = [scores[m * 2], scores[m * 2 + 1]];
     says('rank').textContent = !root.dataset.done
       ? 'Best so far'
-      : { [before]: 'The thalamus montage above', [best]: 'Best montage, the highest strength × focality' }[m] ?? 'This montage';
+      : m === best ? 'Best montage, the highest strength × focality' : 'This montage';
     says('pairs').textContent = `${name(a)}–${name(b)} with ${name(c)}–${name(d)}`;
     says('strength').textContent = x.toFixed(2);
     says('focality').textContent = y.toFixed(2);
@@ -216,8 +205,6 @@ export function startSearch(root) {
   cloud.addEventListener('pointermove', point);
   cloud.addEventListener('pointerdown', point);
   cloud.addEventListener('pointerleave', leave);
-  for (const on of ['pointerenter', 'focus', 'click']) above.addEventListener(on, () => root.dataset.done && show(before));
-  for (const off of ['pointerleave', 'blur']) above.addEventListener(off, leave);
 
   run.addEventListener('click', start);
   root.querySelectorAll('input[name="target"]').forEach((input) =>
@@ -233,7 +220,8 @@ export function startSearch(root) {
   };
   new ResizeObserver(redraw).observe(cloud);
   document.addEventListener('themechange', redraw);
-  root.querySelectorAll('[data-before]').forEach((e) => (e.textContent = e.dataset.before));
+  says('rank').textContent = '';
+  says('pairs').textContent = '32 positions, one target';
   ring.hidden = true;
   root.classList.add('is-ready');
 }

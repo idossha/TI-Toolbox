@@ -1,12 +1,12 @@
 // One slice of the head in 2D, front up and the head's left on the left: the scan in grey, a field
 // in colour over it, outside the head nothing.
-import { COVER, FADE, INFERNO, RANGE, smoothstep } from './field.js';
+import { COVER, FADE, INFERNO, smoothstep } from './field.js';
 
 /**
  * `scan` and `field` are grids: {x, y} of the first column and row in mm, {step}, {shape: [rows, columns]}.
  * `outline` is the head's, as rings of [x, y]; `range` and `fade` are V/m.
  */
-export function createSlice(canvas, { scan, t1, field, inside, outline, range = RANGE, fade = FADE }) {
+export function createSlice(canvas, { scan, t1, field, inside, outline, range, fade = FADE }) {
   const [rows, columns] = scan.shape;
   const buffer = document.createElement('canvas');
   [buffer.width, buffer.height] = [columns, rows];

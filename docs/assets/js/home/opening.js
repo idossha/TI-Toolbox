@@ -1,39 +1,79 @@
-// The opening and the beat share one head, one montage, one split of the current and one point.
-import { RANGE, envelope, load, volts } from './field.js';
-import { createHead } from './head.js';
+// The opening and the beat share one head, one target, one split of the current and one point.
+import { LOW, envelope, load, volts } from './field.js';
+import { createHead, ease } from './head.js';
 import { startBeat } from './beat.js';
 
-const START = { turn: 205, lift: 46 };
+const FIRST = 'thalamus';
+const GLIDE = 1100; // ms for a change of target
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 export async function startOpening(root, beat) {
-  const file = await load(root.dataset.file);
-  const { head, data } = file;
-  const [rows, columns] = head.arrays.labels.shape;
-  const n = rows * columns;
+  // Each target has its own file; the first also holds the skin. The others come when the page is
+  // idle, or when they are asked for.
+  const files = {};
+  const bring = (id) => (files[id] ??= load(root.dataset.file.replace(FIRST, id)).then((file) => prepare(id, file)));
+  const targets = {};
+  let scene = null;
+  function prepare(id, { head, data }) {
+    const [rows, columns] = head.arrays.labels.shape;
+    const n = rows * columns;
+    const { origin, axes } = head;
+    let middle = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      if (data.inside[i]) middle = [middle[0] + (i % columns), middle[1] + ((i / columns) | 0), middle[2] + 1];
+    }
+    scene?.add(id, { head, data });
+    // The target's labels are those the atlas names after it ("left thalamus" for "Thalamus"), and
+    // `near` marks the points of the cut within 3 mm of one of its points.
+    const called = head.name.toLowerCase();
+    const mine = new Set(Object.keys(head.places).filter((k) => [called, 'left ' + called, 'right ' + called].includes(head.places[k])).map(Number));
+    const near = new Uint8Array(n);
+    const reach = Math.floor(3 / head.field.step);
+    for (let i = 0; i < n; i++) {
+      if (!mine.has(data.labels[i])) continue;
+      const [r, c] = [(i / columns) | 0, i % columns];
+      for (let dr = -reach; dr <= reach; dr++) {
+        for (let dc = -reach; dc <= reach; dc++) {
+          const [rr, cc] = [r + dr, c + dc];
+          if (rr >= 0 && cc >= 0 && rr < rows && cc < columns && Math.hypot(dr, dc) * head.field.step <= 3) near[rr * columns + cc] = 1;
+        }
+      }
+    }
+    return (targets[id] = {
+      called, mine, near,
+      id, head, data, rows, columns, n,
+      values: new Float32Array(n),
+      /** Both pairs' squared fields and their product at every sample of the cut, 1 mA in each. */
+      products: null,
+      /** A point of the head in the cut's frame. */
+      toCut: (p) => axes.map((axis) => axis.reduce((sum, a, i) => sum + a * (p[i] - origin[i]), 0)),
+      // The middle of the brain on the cut, where a walk from a pair inward goes.
+      middle: [head.field.x + (middle[0] / middle[2]) * head.field.step, head.field.y - (middle[1] / middle[2]) * head.field.step],
+    });
+  }
+  const first = await bring(FIRST);
 
   // `solved` counts the changes of the field, so that a scene knows when to paint it again.
-  const state = { ...START, montage: 'thalamus', split: 0, point: null, solved: 0 };
+  const state = { ...first.head.view, target: FIRST, split: 0, point: null, solved: 0, low: LOW, from: null, t: 1 };
+  let wanted = FIRST;
+  const now = () => targets[state.target];
 
-  /** At every sample of the cut: both pairs' squared fields and their product, for 1 mA in each. */
-  const products = {};
   function dotted() {
-    const { montage } = state;
-    if (products[montage]) return products[montage];
+    const r = now();
+    if (r.products) return r.products;
+    const { n, data, head } = r;
     const made = [0, 1, 2].map(() => new Float32Array(n));
-    const [left, right] = [data[montage + '_left'], data[montage + '_right']];
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < 3; j++) {
-        const a = left[j * n + i] * head.field.unit;
-        const b = right[j * n + i] * head.field.unit;
+        const a = data.blue[j * n + i] * head.field.unit;
+        const b = data.yellow[j * n + i] * head.field.unit;
         made[0][i] += a * a;
         made[1][i] += b * b;
         made[2][i] += a * b;
       }
     }
-    return (products[montage] = made);
+    return (r.products = made);
   }
-  const values = new Float32Array(n);
   const currents = () => [1 + state.split, 1 - state.split];
   const at = (i) => {
     const [p, q] = currents();
@@ -41,20 +81,24 @@ export async function startOpening(root, beat) {
     return [aa[i] * p * p, bb[i] * q * q, ab[i] * p * q];
   };
   function read(i) {
+    const { head, data, columns, called, mine, near } = now();
     const [aa, bb, ab] = at(i);
     const place = head.places[data.labels[i]];
+    const named = place ? (/^(left|right) /.test(place) ? 'the ' + place : place) : 'the brain';
     return {
       index: i,
       at: [head.field.x + (i % columns) * head.field.step, head.field.y - ((i / columns) | 0) * head.field.step],
-      left: Math.sqrt(aa),
-      right: Math.sqrt(bb),
+      blue: Math.sqrt(aa),
+      yellow: Math.sqrt(bb),
       // Along the envelope's own direction the weaker field has half of it; the stronger has at least that.
       ...along(aa, bb, ab),
       value: envelope(aa, bb, ab),
-      place: place ? (/^(left|right) /.test(place) ? 'the ' + place : place) : 'the brain',
+      // Where it is: in the target, beside it (within 3 mm), or what the atlas calls the place.
+      place: mine.has(data.labels[i]) ? 'in ' + named : near[i] ? 'beside the ' + called : 'in ' + named,
     };
   }
   function nearest([x, y]) {
+    const { head, data, rows, columns } = now();
     const c = Math.round((x - head.field.x) / head.field.step);
     const r = Math.round((head.field.y - y) / head.field.step);
     const i = r * columns + c;
@@ -62,6 +106,7 @@ export async function startOpening(root, beat) {
   }
   let strongest = null;
   function solve() {
+    const { n, data, values } = now();
     let best = 0;
     for (let i = 0; i < n; i++) {
       values[i] = data.inside[i] ? envelope(...at(i)) : 0;
@@ -72,38 +117,41 @@ export async function startOpening(root, beat) {
   }
 
   const canvas = root.querySelector('canvas');
-  const scene = createHead(canvas, file);
+  scene = createHead(canvas, first.data);
+  scene?.add(FIRST, first);
   const mark = root.querySelector('.scene__mark');
   const sides = [...root.querySelectorAll('.scene__side')];
   const value = root.querySelector('[data-value]');
   const place = root.querySelector('[data-place]');
   const back = root.querySelector('[data-strongest]');
   const above = root.querySelector('[data-above]');
+  const top = root.querySelector('[data-top]');
+  const scale = root.querySelector('.scale');
   // Face to face with the head its right is on the left; from above its left is.
   const sets = [controls(root, -1), ...(beat ? [controls(beat, 1)] : [])];
-  const other = beat && startBeat(beat, { file, state, values, currents, pickAt });
+  const other = beat && startBeat(beat, { state, now, currents, pickAt });
 
-  /** A montage choice and a slider. Both sets show the same; the spot follows the handle. */
+  /** A choice of target and a slider. Both sets show the same; the spot follows the handle. */
   function controls(area, toward) {
     const slider = area.querySelector('input[type="range"]');
     const choices = [...area.querySelectorAll('.choices input')];
-    const part = (name, side) => area.querySelector(`[data-${name}="${side}"]`);
+    const part = (name, pair) => area.querySelector(`[data-${name}="${pair}"]`);
     slider.addEventListener('input', () => {
       cancelAnimationFrame(sweep);
       setSplit(toward * slider.valueAsNumber);
     });
-    choices.forEach((choice) => choice.addEventListener('change', () => setMontage(choice.value)));
+    choices.forEach((choice) => choice.addEventListener('change', () => setTarget(choice.value)));
     return () => {
-      const [left, right] = currents().map((mA) => mA.toFixed(1) + ' mA');
-      const pairs = head.montages[state.montage];
-      choices.forEach((choice) => (choice.checked = choice.value === state.montage));
+      const [blue, yellow] = currents().map((mA) => mA.toFixed(1) + ' mA');
+      const { pairs } = now().head;
+      choices.forEach((choice) => (choice.checked = choice.value === wanted));
       slider.value = String(toward * state.split);
       slider.style.setProperty('--at', `${(0.5 + (toward * state.split) / 1.6) * 100}%`);
-      slider.setAttribute('aria-valuetext', `left pair ${left}, right pair ${right}`);
-      part('names', 'left').textContent = pairs.left.join('–');
-      part('names', 'right').textContent = pairs.right.join('–');
-      part('current', 'left').textContent = left;
-      part('current', 'right').textContent = right;
+      slider.setAttribute('aria-valuetext', `blue pair ${blue}, yellow pair ${yellow}`);
+      part('names', 'blue').textContent = pairs.blue.join('–');
+      part('names', 'yellow').textContent = pairs.yellow.join('–');
+      part('current', 'blue').textContent = blue;
+      part('current', 'yellow').textContent = yellow;
     };
   }
 
@@ -122,13 +170,16 @@ export async function startOpening(root, beat) {
     sides.forEach((s) => put(s, scene.project([s.textContent === 'L' ? -97 : 97, 0, 0])));
   }
   function tell() {
-    const now = reading();
-    value.textContent = volts(now.value);
-    place.textContent = `in ${now.place}` + (state.point === null ? ', strongest on this cut' : '');
+    const shown = reading();
+    const { top: highest } = now().head;
+    value.textContent = volts(shown.value);
+    place.textContent = shown.place + (state.point === null ? ', strongest on this cut' : '');
     back.hidden = state.point === null;
-    above.hidden = strongest.value < RANGE[1] + 0.005;
+    top.textContent = highest.toFixed(2);
+    scale.setAttribute('aria-label', `Colour scale from ${LOW.toFixed(2)} to ${highest.toFixed(2)} volts per metre`);
+    above.hidden = strongest.value < highest + 0.005;
     sets.forEach((show) => show());
-    other?.update(now);
+    other?.update(shown);
   }
   function setSplit(split) {
     state.split = Math.round(split * 100) / 100;
@@ -136,15 +187,63 @@ export async function startOpening(root, beat) {
     tell();
     redraw();
   }
-  /** Another montage starts at its own strongest point. */
-  function setMontage(montage) {
+  /** Another target starts at its own strongest point. The old one stays until the new file has come. */
+  async function setTarget(id) {
+    wanted = id;
+    sets.forEach((show) => show());
+    const target = await bring(id).catch(() => null);
+    if (wanted !== id) return;
+    if (!target) {
+      wanted = state.target;
+      sets.forEach((show) => show());
+      return;
+    }
+    if (state.target === id) return;
     cancelAnimationFrame(sweep);
-    state.montage = montage;
+    const from = state.target;
+    state.target = id;
     state.point = null;
     solve();
     tell();
-    redraw();
+    glide(from, target.head.view);
   }
+
+  // A change of target glides the head to the new target's view while the cut travels. Whoever turns
+  // the head meanwhile keeps it: the glide only moves the view while nobody has.
+  let turns = 0;
+  let held = false;
+  let moving = 0;
+  function glide(from, view) {
+    cancelAnimationFrame(moving);
+    const start = { turn: state.turn, lift: state.lift };
+    const by = ((((view.turn - start.turn) % 360) + 540) % 360) - 180;
+    const mine = turns;
+    if (still.matches || !scene) {
+      if (!held) Object.assign(state, { turn: start.turn + by, lift: view.lift });
+      state.from = null;
+      redraw();
+      return;
+    }
+    const began = performance.now();
+    state.from = from;
+    root.classList.add('is-moving');
+    const step = (time) => {
+      const t = Math.min(1, (time - began) / GLIDE);
+      if (turns === mine && !held) {
+        state.turn = start.turn + by * ease(t);
+        state.lift = start.lift + (view.lift - start.lift) * ease(t);
+      }
+      state.t = t;
+      if (t === 1) {
+        state.from = null;
+        root.classList.remove('is-moving');
+      }
+      paint();
+      if (t < 1) moving = requestAnimationFrame(step);
+    };
+    moving = requestAnimationFrame(step);
+  }
+
   /** Reads a point of the cut in mm, or the strongest one; false where there is no brain. */
   function pickAt(mm) {
     const i = mm ? nearest(mm) : -1;
@@ -159,12 +258,19 @@ export async function startOpening(root, beat) {
   setSplit(0);
   if (!scene) return;
 
-  turning(canvas, state, redraw, (x, y) => pickAt(scene.pick(x, y)));
+  turning(canvas, state, {
+    redraw,
+    turned: () => turns++,
+    hold: (on) => (held = on),
+    click: (x, y) => pickAt(scene.pick(x, y)),
+  });
   new ResizeObserver(redraw).observe(canvas);
   canvas.addEventListener('webglcontextlost', () => root.classList.remove('is-live'));
   paint();
   root.classList.add('is-live');
   document.documentElement.dataset.opening = 'live';
+  const later = window.requestIdleCallback ?? ((then) => setTimeout(then, 2000));
+  later(() => [...root.querySelectorAll('.choices input')].forEach((choice) => bring(choice.value).catch(() => {})));
 
   // Once, when the page opens: the spot comes in from the side and settles in the middle.
   // The reading is announced from the first change that the visitor makes.
@@ -172,8 +278,8 @@ export async function startOpening(root, beat) {
   for (const type of ['input', 'pointerdown', 'keydown']) root.addEventListener(type, announce, { once: true });
   if (!still.matches && scrollY < innerHeight / 2) {
     const began = performance.now();
-    const step = (now) => {
-      const t = Math.min(1, (now - began) / 2200);
+    const step = (time) => {
+      const t = Math.min(1, (time - began) / 2200);
       const split = 0.75 * (1 - t) ** 3 * Math.cos(t * 2.2);
       setSplit(t < 1 ? split : 0);
       if (t < 1) sweep = requestAnimationFrame(step);
@@ -187,12 +293,13 @@ function along(aa, bb, ab) {
   const d = Math.abs(ab);
   const half = envelope(aa, bb, ab) / 2;
   const strong = low > 0 && low <= d ? d / Math.sqrt(low) : half;
-  return aa < bb ? { alongLeft: half, alongRight: strong } : { alongLeft: strong, alongRight: half };
+  return aa < bb ? { alongBlue: half, alongYellow: strong } : { alongBlue: strong, alongYellow: half };
 }
 
 /** Drag or arrow keys turn the head; a click reads a point. Up and down still scroll a phone. */
-function turning(canvas, view, redraw, click) {
+function turning(canvas, view, { redraw, turned, hold, click }) {
   const turn = (dx, dy) => {
+    turned();
     view.turn -= dx;
     view.lift = Math.min(86, Math.max(18, view.lift + dy));
     redraw();
@@ -201,6 +308,7 @@ function turning(canvas, view, redraw, click) {
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button) return;
     from = { x: e.clientX, y: e.clientY, moved: 0 };
+    hold(true);
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -215,8 +323,12 @@ function turning(canvas, view, redraw, click) {
       click(e.clientX - box.left, e.clientY - box.top);
     }
     from = null;
+    hold(false);
   });
-  canvas.addEventListener('pointercancel', () => (from = null));
+  canvas.addEventListener('pointercancel', () => {
+    from = null;
+    hold(false);
+  });
   canvas.addEventListener('keydown', (e) => {
     const step = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -6], ArrowDown: [0, 6] }[e.key];
     if (!step) return;

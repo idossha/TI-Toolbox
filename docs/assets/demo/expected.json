@@ -19,12 +19,8 @@
     "focality": 1.7874,
     "bestShareOfTop40": 1.0,
     "meanErrorStrength": 0.0088,
-    "meanErrorFocality": 0.0114,
+    "meanErrorFocality": 0.0113,
     "rankCorrelation": 0.9984
-   },
-   "opening": {
-    "strength": 0.08234,
-    "focality": 1.2487
    }
   },
   "thalamus": {
@@ -44,13 +40,9 @@
     "strength": 0.19824,
     "focality": 1.3406,
     "bestShareOfTop40": 1.0,
-    "meanErrorStrength": 0.0096,
+    "meanErrorStrength": 0.0095,
     "meanErrorFocality": 0.0142,
     "rankCorrelation": 0.9988
-   },
-   "opening": {
-    "strength": 0.09739,
-    "focality": 1.4769
    }
   },
   "insula": {
@@ -70,52 +62,15 @@
     "strength": 0.23154,
     "focality": 2.1149,
     "bestShareOfTop40": 0.9978,
-    "meanErrorStrength": 0.0168,
-    "meanErrorFocality": 0.0182,
+    "meanErrorStrength": 0.0169,
+    "meanErrorFocality": 0.0183,
     "rankCorrelation": 0.9988
-   },
-   "opening": {
-    "strength": 0.05714,
-    "focality": 0.8664
    }
   }
  },
  "opening": [
   {
-   "montage": "frontal",
-   "split": -0.6,
-   "strongest": 0.15603,
-   "at": [
-    -43.5,
-    66.7,
-    23.7
-   ],
-   "label": 2
-  },
-  {
-   "montage": "frontal",
-   "split": 0.0,
-   "strongest": 0.2071,
-   "at": [
-    19.5,
-    59.3,
-    22.9
-   ],
-   "label": 41
-  },
-  {
-   "montage": "frontal",
-   "split": 0.6,
-   "strongest": 0.16191,
-   "at": [
-    43.5,
-    63.7,
-    23.4
-   ],
-   "label": 2020
-  },
-  {
-   "montage": "thalamus",
+   "target": "thalamus",
    "split": -0.6,
    "strongest": 0.14182,
    "at": [
@@ -123,10 +78,11 @@
     -1.9,
     16.8
    ],
-   "label": 1034
+   "label": 1034,
+   "fromTarget": 8.5
   },
   {
-   "montage": "thalamus",
+   "target": "thalamus",
    "split": 0.0,
    "strongest": 0.16981,
    "at": [
@@ -134,10 +90,11 @@
     17.5,
     18.7
    ],
-   "label": 49
+   "label": 49,
+   "fromTarget": 0.0
   },
   {
-   "montage": "thalamus",
+   "target": "thalamus",
    "split": 0.6,
    "strongest": 0.16929,
    "at": [
@@ -145,40 +102,80 @@
     -27.3,
     14.3
    ],
-   "label": 41
+   "label": 41,
+   "fromTarget": 22.8
   },
   {
-   "montage": "visual",
+   "target": "hippocampus",
    "split": -0.6,
-   "strongest": 0.21792,
+   "strongest": 0.1846,
    "at": [
-    -42.0,
-    -46.7,
-    12.3
+    -58.5,
+    -0.5,
+    2.6
    ],
-   "label": 2
+   "label": 2,
+   "fromTarget": 25.1
   },
   {
-   "montage": "visual",
+   "target": "hippocampus",
    "split": 0.0,
-   "strongest": 0.20843,
+   "strongest": 0.19867,
+   "at": [
+    -19.5,
+    10.0,
+    1.8
+   ],
+   "label": 17,
+   "fromTarget": 0.0
+  },
+  {
+   "target": "hippocampus",
+   "split": 0.6,
+   "strongest": 0.14414,
    "at": [
     1.5,
-    -49.7,
-    12.0
+    11.5,
+    1.7
    ],
-   "label": 1013
+   "label": 28,
+   "fromTarget": 14.2
   },
   {
-   "montage": "visual",
-   "split": 0.6,
-   "strongest": 0.1824,
+   "target": "insula",
+   "split": -0.6,
+   "strongest": 0.23468,
    "at": [
-    43.5,
-    -36.3,
-    13.4
+    -15.0,
+    54.5,
+    19.3
    ],
-   "label": 41
+   "label": 2,
+   "fromTarget": 6.8
+  },
+  {
+   "target": "insula",
+   "split": 0.0,
+   "strongest": 0.32167,
+   "at": [
+    -30.0,
+    32.4,
+    14.9
+   ],
+   "label": 2,
+   "fromTarget": 1.4
+  },
+  {
+   "target": "insula",
+   "split": 0.6,
+   "strongest": 0.21918,
+   "at": [
+    -58.5,
+    0.1,
+    8.4
+   ],
+   "label": 1015,
+   "fromTarget": 23.3
   }
  ]
 }

@@ -70,39 +70,21 @@
   box-shadow: 0 0 0 2px var(--color-bg);
   pointer-events: none;
 }
-// The montage shown further up: alone in the plot until the search has run, then a mark to come back to.
-.search__above {
-  position: absolute;
-  margin: -0.85rem 0 0 -0.85rem;
-  padding: 0 0.5rem 0 1.7rem;
-  border: 0;
-  border-radius: 0.85rem;
-  background: color-mix(in srgb, var(--color-bg) 82%, transparent);
-  font: 600 0.8rem/1.7rem var(--font-ui);
-  white-space: nowrap;
-  color: var(--color-text);
-  cursor: pointer;
-  &::before {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: 0.85rem;
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
-    background: var(--color-text);
-    transform: translate(-50%, -50%);
-  }
-}
+.plot__empty { position: absolute; inset: 0 0 12%; display: grid; place-items: center; margin: 0; text-align: center; }
+// Before the search has run the plot is empty and the result shows what goes in, with no numbers.
 .search {
-  .plot__area canvas, .slice canvas, .slice__still--before { display: none; }
+  .plot__area canvas, .plot__empty, .slice canvas, .slice__still--input { display: none; }
   &.is-ready {
     .plot__still, .slice__still { display: none; }
-    .slice__still--before { display: block; }
+    .slice__still--input { display: block; }
+  }
+  &.is-ready:not(.is-live) {
+    .scale, dl { visibility: hidden; }
+    .plot__empty { display: grid; }
   }
   &.is-live {
     .plot__area canvas, .slice canvas { display: block; }
-    .slice__still--before { display: none; }
+    .slice__still--input { display: none; }
   }
 }
 .search__result {
