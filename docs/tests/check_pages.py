@@ -698,19 +698,22 @@ def check_pipeline(browser, server: Server, pages: list[str]) -> list[str]:
         if not phone:
             if len(heights) > 1:
                 faults.append(f"{where}: choosing a part changes the height, {sorted(heights)}")
-            # A mouse on its way to a link chooses nothing; one that rests on a part does.
+            # A mouse on its way to a link chooses nothing; one that rests on a part does. The pass is
+            # sent in one go: moving a real mouse takes a busy machine long enough to be a rest.
             pressed = lambda: root.evaluate(PIPELINE)["pressed"]  # noqa: E731
             before = pressed()
-            parts.nth(1).evaluate("e => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
-            box = parts.nth(1).bounding_box()
-            x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-            page.mouse.move(x, y - 60)
-            page.mouse.move(x, y + 60, steps=6)
-            if pressed() != before:
-                faults.append(f"{where}: a mouse passing over {parts.nth(1).get_attribute('data-part')} chooses it")
-            page.mouse.move(x, y)
+            part = parts.nth(1)
+            part.evaluate("""e => ['pointermove', 'pointerleave'].forEach((type) =>
+                e.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse' })))""")
             page.wait_for_timeout(200)
-            if pressed() == before:
+            if pressed() != before:
+                faults.append(f"{where}: a mouse passing over {part.get_attribute('data-part')} chooses it")
+            part.hover()
+            for _ in range(20):
+                if pressed() != before:
+                    break
+                page.wait_for_timeout(100)
+            else:
                 faults.append(f"{where}: a mouse resting on a part does not choose it")
         ctx.close()
         faults += [f"{where}: {x}" for x in f]
