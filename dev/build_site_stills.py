@@ -11,8 +11,12 @@ to docs/assets/demo/ or docs/assets/js/home/, with the site being served (docs/s
     uv run --no-project dev/build_site_stills.py http://localhost:4000/ docs/assets/imgs/home
 
 The marks take one grey that reads on the light and the dark page; everything else is transparent.
+
+It also draws social.jpg from the opening's still: the picture other sites and chat programs show
+beside a link to a page of this site (1200x630, the size they all accept).
 """
 
+import base64
 import io
 import sys
 from pathlib import Path
@@ -29,6 +33,25 @@ NEUTRAL = """
   .scene .scale, .plot__tick, .search__ring, .slice__side, .site-header { visibility: hidden !important; }
   .plot__area { border-color: transparent !important; }
 """
+
+SOCIAL = """<!doctype html><meta charset="utf-8"><style>
+  @font-face {{ font-family: Jost; src: url({font}); font-weight: 100 900; }}
+  body {{ margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #16181c; color: #eef0f4;
+         display: grid; grid-template-columns: 590px 610px; align-items: center; }}
+  div {{ padding-left: 64px; }}
+  b {{ display: flex; align-items: center; gap: 14px; font: 500 34px/1 Jost; }}
+  b img {{ width: 44px; border-radius: 50%; }}
+  h1 {{ margin: 44px 0 0; font: 500 50px/1.12 Jost; letter-spacing: -0.01em; }}
+  p {{ margin: 28px 0 0; font: 400 23px/1.45 -apple-system, "Segoe UI", sans-serif; color: #99a1ae; }}
+  .still {{ height: 606px; }}
+</style><div><b><img src="{icon}">TI-Toolbox</b>
+<h1>See where two fields meet, before anyone wears an electrode</h1>
+<p>Free software for temporal interference stimulation</p></div><img class="still" src="{still}">"""
+
+
+def data(path: Path, kind: str) -> str:
+    return f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
+
 
 url, out = sys.argv[1], Path(sys.argv[2])
 out.mkdir(parents=True, exist_ok=True)
@@ -50,4 +73,16 @@ with sync_playwright() as p:
         picture = Image.open(io.BytesIO(png))
         picture.save(out / f"{name}.webp", quality=88, method=6)
         print(f"{name}.webp {picture.width}x{picture.height} {(out / f'{name}.webp').stat().st_size / 1000:.0f} kB")
+    assets = Path(__file__).resolve().parents[1] / "docs/assets"
+    card = browser.new_page(viewport={"width": 1200, "height": 630})
+    card.set_content(
+        SOCIAL.format(
+            font=data(assets / "fonts/jost-latin.woff2", "font/woff2"),
+            icon=data(assets / "imgs/icon.png", "image/png"),
+            still=data(out / "opening.webp", "image/webp"),
+        )
+    )
+    card.evaluate("document.fonts.ready")
+    card.screenshot(path=out / "social.jpg", type="jpeg", quality=88)
+    print(f"social.jpg 1200x630 {(out / 'social.jpg').stat().st_size / 1000:.0f} kB")
     browser.close()

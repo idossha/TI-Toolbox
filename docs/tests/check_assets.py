@@ -29,6 +29,8 @@ MEDIA_ATTR = re.compile(
     r"<(?:img|source|video|audio|embed)\b[^>]*?\b(?:src|srcset|poster)\s*=\s*[\"']([^\"']+)",
     re.IGNORECASE,
 )
+# The picture other sites show beside a link is named by its full public address.
+SHARE_IMAGE = re.compile(r'property="og:image" content="https://[^/"]+' + re.escape(BASEURL) + r'/([^"]+)"')
 SKIP_DIRS = {"api", "assets/vendor"}
 
 
@@ -47,6 +49,7 @@ def check(site: Path) -> list[str]:
         if any(rel == d or rel.startswith(d + "/") for d in SKIP_DIRS):
             continue
         html = page.read_text(encoding="utf-8", errors="ignore")
+        problems += [f"{rel}: missing link-preview picture {url}" for url in SHARE_IMAGE.findall(html) if not (site / url).is_file()]
         for raw in MEDIA_ATTR.findall(html):
             if _is_external(raw):
                 # checked before splitting: a data: URI's base64 payload

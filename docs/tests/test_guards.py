@@ -1,8 +1,8 @@
-"""Self-tests for the docs guards that are not plain file readers: each rule driven red once.
+"""Self-tests for the docs guards: each rule driven red once.
 
-What: the local GitHub Pages server (check_pages.py), the picture step (optimize_images.py),
-the navigation rules (check_nav.py) and the private-data rules (check_private.py). The browser
-checks themselves are proved by planting faults in a built site (docs/README.md, "Checks").
+What: the local GitHub Pages server (check_pages.py), the picture step (optimize_images.py), the
+asset addresses (check_assets.py), the navigation rules (check_nav.py) and the private-data rules
+(check_private.py). The browser checks themselves are proved by planting faults in a built site.
 Expected values are written from GitHub Pages' documented behaviour and from the HTML standard,
 never read back from the code under test. Run (2026-12-15)::
 
@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+import check_assets  # noqa: E402
 import check_nav  # noqa: E402
 import check_pages  # noqa: E402
 import check_private  # noqa: E402
@@ -171,6 +172,20 @@ class Pictures(unittest.TestCase):
             site = Path(tmp)
             (site / "index.html").write_text('<img src="/TI-Toolbox/assets/gone.png" alt="x">')
             self.assertEqual(optimize_images.optimize(site, log=lambda *_: None)[0], 1)
+
+
+class Assets(unittest.TestCase):
+    def test_missing_files_and_addresses_without_the_base_path_fail(self):
+        share = '<meta property="og:image" content="https://example.org/TI-Toolbox/assets/share.jpg" />'
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            (site / "assets").mkdir()
+            (site / "assets" / "a.png").write_bytes(b"x")
+            (site / "index.html").write_text('<img src="/TI-Toolbox/assets/a.png"><img src="/assets/a.png"><img src="/TI-Toolbox/b.png">' + share)
+            self.assertEqual(len(check_assets.check(site)), 3)
+            (site / "assets" / "share.jpg").write_bytes(b"x")
+            (site / "index.html").write_text('<img src="/TI-Toolbox/assets/a.png">' + share)
+            self.assertEqual(check_assets.check(site), [])
 
 
 class Navigation(unittest.TestCase):
