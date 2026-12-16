@@ -5,7 +5,7 @@ step. Without the script the steps are a list. One per page: the ids are fixed.
 
 Included with picture=<name>, this file writes one picture of the diagram (it calls itself for that).
 A picture with a <name>-end.webp beside it is a film: the page holds its last frame, and pipeline.js
-plays it.
+plays it. A step with `hand` points gets a hand that taps them on its first picture.
 {%- endcomment -%}
 {%- if include.picture -%}
 {%- capture src %}/assets/imgs/home/pipeline/{{ include.picture }}.webp{% endcapture -%}
@@ -42,7 +42,8 @@ plays it.
 {%- for step in pl.steps %}
 <div class="pipeline__detail{% if step.id == first %} is-on{% endif %}" data-detail="{{ step.id }}" data-kind="step">
 {%- assign a = step.pictures[0] %}{% assign b = step.pictures[1] %}
-<div class="pipeline__pictures">{% include pipeline.html picture=a show="in" %}{% include pipeline.html picture=b show="out" %}</div>
+<div class="pipeline__pictures">{% include pipeline.html picture=a show="in" %}{% include pipeline.html picture=b show="out" %}
+{%- if step.hand %}<svg class="pipeline__hand" viewBox="0 0 640 640" aria-hidden="true" focusable="false" data-hand>{% for p in step.hand %}<circle cx="{{ p[0] }}" cy="{{ p[1] }}" r="19"/>{% endfor %}<g><path d="M-5 4a5 5 0 0 1 10 0V22a4 4 0 0 1 8 1a4 4 0 0 1 7 2a4 4 0 0 1 7 3V40q0 12-12 14H-1q-8 0-12-8L-17 33a3.6 3.6 0 0 1 5.5-4.5L-5 33Z"/><path d="M5 22v8M13 23v8M20 25v8" fill="none"/></g></svg>{% endif %}</div>
 <p class="pipeline__title"><b>{{ step.name }}</b> {{ step.sub }}</p>
 <p class="pipeline__text">{{ step.text }}</p>
 {%- assign dirs = "in,out" | split: "," %}

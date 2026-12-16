@@ -164,6 +164,7 @@ for (const root of document.querySelectorAll('[data-pipeline]')) {
     parts.forEach((p) => p.setAttribute('aria-pressed', String(p === part)));
     const detail = details.find((d) => d.dataset.detail === id);
     details.forEach((d) => d.classList.toggle('is-on', d === detail));
+    root.querySelectorAll('[data-hand]').forEach((h) => h.getAnimations({ subtree: true }).forEach((a) => a.cancel()));
     groups.forEach((g) => g.classList.remove('is-on'));
     chart.querySelectorAll('[data-mark]').forEach((n) => { delete n.dataset.mark; n.querySelector('.pipeline__mark').textContent = ''; });
     chart.querySelectorAll('.is-lit').forEach((f) => f.classList.remove('is-lit'));
@@ -177,7 +178,35 @@ for (const root of document.querySelectorAll('[data-pipeline]')) {
     light(ins, true);
     show(detail, 'in');
     if (filmOf(detail)) fetched(filmOf(detail));
-    timer = setTimeout(() => { light(outs, true); show(detail, 'out'); }, OUT);
+    const hand = handOf(detail);
+    timer = setTimeout(() => { light(outs, true); show(detail, 'out'); }, hand ? tap(hand) : OUT);
+  }
+
+  // By hand: a hand comes in, taps each electrode of the montage on the cap, which lights in its pair's
+  // colour, and leaves; then the montage shows. Returns when, in ms, the montage should show.
+  const handOf = (detail) => (calm.matches ? null : detail.querySelector('[data-hand]'));
+  const MOVE = 520, TAP = 260;
+  function tap(hand) {
+    hand.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    const finger = hand.querySelector('g'), rings = [...hand.querySelectorAll('circle')];
+    const at = (c, k = 2.2) => `translate(${c.getAttribute('cx')}px, ${c.getAttribute('cy')}px) scale(${k})`;
+    const end = 200 + rings.length * (MOVE + TAP) + 300;
+    const frames = [{ transform: 'translate(660px, 700px) scale(2.2)', offset: 0 }];
+    let t = 200;
+    rings.forEach((ring) => {
+      t += MOVE;
+      frames.push({ transform: at(ring), offset: t / end, easing: 'ease-out' });
+      frames.push({ transform: at(ring, 1.9), offset: (t + TAP / 2) / end, easing: 'ease-in-out' });
+      frames.push({ transform: at(ring), offset: (t + TAP) / end, easing: 'ease-in-out' });
+      ring.animate([{ opacity: 0, transform: 'scale(1.8)' }, { opacity: 1, transform: 'scale(1)' }],
+        { delay: t + TAP / 2, duration: 220, easing: 'ease-out', fill: 'forwards' });
+      t += TAP;
+    });
+    frames.push({ transform: 'translate(700px, 640px) scale(2.2)', offset: 1 });
+    finger.animate(frames, { duration: end, easing: 'ease-in-out', fill: 'forwards' });
+    hand.animate([{ opacity: 1 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: end + 350 })
+      .finished.then(() => [finger, ...rings].forEach((e) => e.getAnimations().forEach((a) => a.cancel())), () => {});
+    return end;
   }
 
   // The In and Out rows show their picture again, to flip between before and after.

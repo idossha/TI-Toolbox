@@ -161,6 +161,9 @@ steps:
     sub: pick or click
     at: [66, 28, 138, 48]
     pictures: [caps, montage]
+    # A hand taps these two electrodes of caps.webp (FT7 and P7, the near pair of the montage picture),
+    # in its 640 px: their centres, measured. Measure again when caps.webp is drawn again.
+    hand: [[432, 358], [562, 282]]
     text: For a montage you already know. Pick the pairs on an EEG cap, or click them onto the scalp in 3D.
     in: { head: [mesh, caps] }
     out: { montage: [] }

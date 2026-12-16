@@ -131,6 +131,19 @@
   img[data-show] { opacity: 0; transition: opacity 0.35s; }
   img.is-shown { opacity: 1; }
 }
+// The hand that taps a montage onto the cap (pipeline.js plays it; at rest it is not there).
+.pipeline__hand {
+  grid-area: 1 / 1;
+  height: 250px;
+  width: auto;
+  aspect-ratio: 1;
+  max-width: 100%;
+  opacity: 0;
+  pointer-events: none;
+  overflow: visible;
+  circle { fill: none; stroke: #5b8ff9; stroke-width: 7; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  g path { fill: #fff; stroke: #1b1d22; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+}
 .pipeline__table {
   align-self: center;
   width: auto;
@@ -167,7 +180,7 @@ button.pipeline__row:hover > span:last-child { color: var(--color-heading); }
 
 // In the guide there is less room beside the diagram: with a smaller picture the text ends with it.
 @container (max-width: 860px) {
-  .pipeline__pictures img { height: 180px; }
+  .pipeline__pictures img, .pipeline__hand { height: 180px; }
   .pipeline__pictures:has(table) { height: 180px; }
   .pipeline__table th, .pipeline__table td { padding-block: 0.15rem; }
 }
@@ -194,7 +207,7 @@ button.pipeline__row:hover > span:last-child { color: var(--color-heading); }
     &.is-on:has(table) { grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
     > * { grid-column: 2; }
     .pipeline__pictures { grid-area: 1 / 1 / span 4; margin: 0; }
-    .pipeline__pictures img { width: 84px; height: 84px; }
+    .pipeline__pictures img, .pipeline__hand { width: 84px; height: 84px; }
     .pipeline__text, .pipeline__links { grid-column: 1 / -1; order: 1; }
     .pipeline__pictures:has(table) { grid-area: auto / 1 / auto / -1; order: 1; height: auto; margin: 0.4rem 0 0; }
     p { margin: 0 0 0.4rem; font-size: 0.875rem; line-height: 1.4; }
@@ -212,6 +225,7 @@ html:not(.js) {
   .pipeline__detail { display: block; grid-area: auto; visibility: visible; opacity: 1; }
   .pipeline__pictures { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
   .pipeline__pictures img { grid-area: auto; width: 100%; height: auto; opacity: 1; }
+  .pipeline__hand { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pipeline__detail.is-on, .pipeline__pictures img[data-show] { transition: none; }
