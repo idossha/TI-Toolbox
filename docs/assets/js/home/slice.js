@@ -2,6 +2,57 @@
 // in colour over it, outside the head nothing.
 import { COVER, FADE, INFERNO, smoothstep } from './field.js';
 
+// The stimulation electrode as the 3D head draws it (head.js): a housing 12.6 mm across and 2.2 mm
+// high, with its back 8.6 mm across.
+const HOUSING = { radius: 6.3, high: 2.2, back: 4.3 };
+
+/** Points of the plane (mm), convex hull, counter-clockwise. */
+function hull(points) {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => list.reduce((h, q) => {
+    while (h.length > 1 && cross(h.at(-2), h.at(-1), q) <= 0) h.pop();
+    return [...h, q];
+  }, []);
+  const lower = half(p), upper = half(p.reverse());
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}
+
+/**
+ * An electrode seen from above the cut: its foot and normal in the cut's frame (mm) give the outline
+ * of the housing and of its back, each as points of the cut's plane.
+ */
+export function seenFromAbove(foot, normal) {
+  const n = normal.map((x) => x / Math.hypot(...normal));
+  const pick = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const u = cross(n, pick).map((x, _, a) => x / Math.hypot(...a));
+  const v = cross(n, u);
+  const ring = (radius, high) => Array.from({ length: 48 }, (_, i) => {
+    const t = (i / 48) * 2 * Math.PI;
+    return [0, 1].map((k) => foot[k] + n[k] * high + radius * (Math.cos(t) * u[k] + Math.sin(t) * v[k]));
+  });
+  return { housing: hull([...ring(HOUSING.radius, 0), ...ring(HOUSING.radius, HOUSING.high)]), back: hull(ring(HOUSING.back, HOUSING.high)) };
+}
+
+/** A mark over a slice for one electrode; `stand` draws it at its foot and normal (mm, the slice's frame). */
+export function electrodeMark(className) {
+  const mark = document.createElement('span');
+  mark.className = `slice-electrode ${className}`;
+  mark.innerHTML = '<svg viewBox="-40 -40 80 80" aria-hidden="true"><polygon class="slice-electrode__housing"/><polygon class="slice-electrode__back"/></svg>';
+  return mark;
+}
+export function stand(mark, slice, foot, normal) {
+  const perMm = ((slice.percent([1, 0])[0] - slice.percent([0, 0])[0]) / 100) * mark.parentNode.clientWidth;
+  const shape = seenFromAbove(foot, normal);
+  const px = (list) => list.map(([x, y]) => `${((x - foot[0]) * perMm).toFixed(2)},${(-(y - foot[1]) * perMm).toFixed(2)}`).join(' ');
+  const [housing, back] = mark.querySelectorAll('polygon');
+  housing.setAttribute('points', px(shape.housing));
+  back.setAttribute('points', px(shape.back));
+  [mark.style.left, mark.style.top] = slice.percent(foot).map((p) => p + '%');
+}
+
+
 /**
  * `scan` and `field` are grids: {x, y} of the first column and row in mm, {step}, {shape: [rows, columns]}.
  * `outline` is the head's, as rings of [x, y]; `range` and `fade` are V/m.

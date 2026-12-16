@@ -348,18 +348,12 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
             )
         assert opening[-2]["fromTarget"] <= target["near"], f"at an even split the {k} cut is strongest away from the target"
 
-        # Each electrode stands on the skin, at the point nearest its position, facing along the
-        # skin's mean normal under it (12.6 mm across).
         below = shell.slice_plane(origin, -axes[2])
         stands = {}
         for name in itertools.chain(*target["pairs"]):
-            foot = trimesh.proximity.closest_point(shell, [position[name]])[0][0]
-            near = np.linalg.norm(shell.triangles_center - foot, axis=1) < 6.3
-            normal = (shell.face_normals[near] * shell.area_faces[near, None]).sum(0)
-            normal *= np.sign(normal @ (foot - shell.centroid)) / np.linalg.norm(normal)
-            height = axes[2] @ (foot - origin)
+            stands[name] = stand_on(shell, position[name])
+            height = axes[2] @ (np.array(stands[name][:3]) - origin)
             assert height < -3, f"{name} stands {height:.1f} mm from the {k} cut"
-            stands[name] = [*foot.round(2).tolist(), *normal.round(4).tolist()]
 
         x0, y0, x1, y1 = face.bounds
         tu, tv = np.arange(np.floor(x0) - 3, x1 + 3, 0.8), np.arange(np.ceil(y1) + 3, y0 - 3, -0.8)
@@ -425,6 +419,7 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
         {
             "pool": POOL,
             "positions": [position[n].round(1).tolist() for n in POOL],
+            "stands": [stand_on(shell, position[n]) for n in POOL],
             "targets": targets,
             "unit": biggest / 32767,
             "scan": {"x": float(gu[0]), "y": float(gv[0]), "step": SCAN_STEP, "shape": [len(gv), len(gu)]},
@@ -433,6 +428,18 @@ def pack(work: Path, m2m: Path, out: Path) -> None:
         arrays,
     )
     write_expected(out, data, biggest, opening)
+
+
+def stand_on(shell, position: np.ndarray) -> list[float]:
+    """Where an electrode stands on the skin: the point nearest its position, facing along the
+    skin's mean normal under it (12.6 mm across), as foot and normal in mm."""
+    import trimesh
+
+    foot = trimesh.proximity.closest_point(shell, [position])[0][0]
+    near = np.linalg.norm(shell.triangles_center - foot, axis=1) < 6.3
+    normal = (shell.face_normals[near] * shell.area_faces[near, None]).sum(0)
+    normal *= np.sign(normal @ (foot - shell.centroid)) / np.linalg.norm(normal)
+    return [*foot.round(2).tolist(), *normal.round(4).tolist()]
 
 
 def view_of(stands: dict[str, list[float]], below, centre: np.ndarray) -> dict:

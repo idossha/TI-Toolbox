@@ -1,7 +1,7 @@
 // The exhaustive search: a cloud of every montage's score, and the field of the one picked. Until it
 // runs, the plot is empty and the result shows what goes in: the target and the 32 positions.
 import { envelope, load } from './field.js';
-import { createSlice } from './slice.js';
+import { createSlice, electrodeMark, stand } from './slice.js';
 import { montages } from './search-worker.js';
 
 // The same axes for every target, so that the clouds compare: V/m in the target, target over grey
@@ -118,6 +118,7 @@ export function startSearch(root) {
     }
   }
 
+  let resized = null;
   function slice(target) {
     const { head, data } = file;
     const canvas = root.querySelector('[data-slice] canvas');
@@ -132,14 +133,17 @@ export function startSearch(root) {
     });
     canvas.style.aspectRatio = String(slices[target].aspect);
     const over = canvas.parentNode;
-    over.querySelectorAll('.electrode').forEach((e) => e.remove());
+    over.querySelectorAll('.slice-electrode').forEach((e) => e.remove());
     head.pool.forEach((name, i) => {
-      const dot = document.createElement('span');
-      dot.className = 'electrode';
-      dot.dataset.name = name;
-      [dot.style.left, dot.style.top] = slices[target].percent(head.positions[i]).map((p) => p + '%');
-      over.append(dot);
+      const mark = electrodeMark('');
+      mark.dataset.name = name;
+      over.append(mark);
+      stand(mark, slices[target], head.stands[i].slice(0, 3), head.stands[i].slice(3));
     });
+    // The marks are drawn in px: again when the slice changes size.
+    resized ??= new ResizeObserver(() => over.querySelectorAll('.slice-electrode').forEach((mark, i) =>
+      stand(mark, slices[root.dataset.target], file.head.stands[i].slice(0, 3), file.head.stands[i].slice(3))));
+    resized.observe(canvas);
     root.dataset.target = target;
   }
 
@@ -169,9 +173,9 @@ export function startSearch(root) {
     const s = slices[target];
     s.paint(values);
     s.trace(head.targets[target].outline, '#ffffff', 0.9);
-    root.querySelectorAll('.electrode').forEach((dot, i) => {
-      dot.classList.toggle('electrode--a', i === a || i === b);
-      dot.classList.toggle('electrode--b', i === c || i === d);
+    root.querySelectorAll('.slice-electrode').forEach((mark, i) => {
+      mark.classList.toggle('slice-electrode--a', i === a || i === b);
+      mark.classList.toggle('slice-electrode--b', i === c || i === d);
     });
     const name = (i) => head.pool[i];
     const [x, y] = [scores[m * 2], scores[m * 2 + 1]];

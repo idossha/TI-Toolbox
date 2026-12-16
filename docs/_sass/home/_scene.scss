@@ -209,25 +209,9 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
 }
 .slice__side--l { right: 100%; margin-right: 0.35em; }
 .slice__side--r { left: 100%; margin-left: 0.35em; }
-.electrode {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  margin: -3.5px 0 0 -3.5px;
-  border-radius: 50%;
-  background: var(--color-border-strong);
-  pointer-events: none;
-}
-.electrode--a, .electrode--b {
-  width: 16px;
-  height: 16px;
-  margin: -8px 0 0 -8px;
-  background: var(--pair-a);
-  box-shadow: 0 0 0 2px var(--color-bg);
-}
-.electrode--b { background: var(--pair-b); }
-// An electrode on the cut seen from above (beat.js draws its outline around its foot).
-.beat-electrode {
+// An electrode seen from above the slice, at its real size and facing (slice.js draws its outline
+// around its foot). Those of no montage are outlines only, so that they hide nothing.
+.slice-electrode {
   position: absolute;
   width: 0;
   height: 0;
@@ -235,9 +219,13 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
   svg { position: absolute; left: -40px; top: -40px; width: 80px; max-width: none; height: 80px; overflow: visible; }
 }
 // The housing in its pair's colour, ringed in the page colour; the back a shade darker inside it.
-.beat-electrode__housing { fill: var(--pair-a); stroke: var(--color-bg); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
-.beat-electrode__back { fill: #000; opacity: 0.3; }
-.beat-electrode--b .beat-electrode__housing { fill: var(--pair-b); }
+.slice-electrode__housing { fill: none; stroke: rgba(205, 212, 224, 0.75); stroke-width: 1.2; stroke-linejoin: round; }
+.slice-electrode__back { fill: none; }
+.slice-electrode--a, .slice-electrode--b {
+  .slice-electrode__housing { fill: var(--pair-a); stroke: var(--color-bg); stroke-width: 2; paint-order: stroke; }
+  .slice-electrode__back { fill: #000; opacity: 0.3; }
+}
+.slice-electrode--b .slice-electrode__housing { fill: var(--pair-b); }
 
 @media (max-width: 900px) {
   .opening { grid-template-columns: minmax(0, 1fr); min-height: 0; margin-top: 2rem; }
