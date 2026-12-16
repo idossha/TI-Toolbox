@@ -2,9 +2,14 @@
 // shows it: both pairs' fields at 1 mA, as squared lengths and their dot product, and a slice to draw.
 import { load } from '../home/field.js';
 import { createSlice, electrodeMark, stand } from '../home/slice.js';
+import { scaleTop } from './words.js';
 
 const files = {};
-export const loadOnce = (url) => (files[url] ??= load(url));
+/** A file that did not arrive is asked for again the next time a lesson needs it. */
+export const loadOnce = (url) => (files[url] ??= load(url).catch((error) => {
+  delete files[url];
+  throw error;
+}));
 
 export async function loadCut(url) {
   const { head, data } = await loadOnce(url);
@@ -57,6 +62,7 @@ export function cutSlice(root, cut, range) {
     range,
   });
   canvas.style.aspectRatio = String(slice.aspect);
+  scaleTop(root, range);
   const names = [...head.pairs.blue, ...head.pairs.yellow];
   const marks = names.map((_, i) => {
     const mark = electrodeMark(`slice-electrode--${i < 2 ? 'a' : 'b'}`);

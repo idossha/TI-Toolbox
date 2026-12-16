@@ -4,7 +4,10 @@
 // beat is 2 min(a, b). The petal is that beat for every direction; the dot is the neuron's.
 import { envelope, volts } from '../home/field.js';
 import { loadCut } from './cut.js';
+import { playOnce } from './play.js';
 import { tiMax } from './words.js';
+
+const TURN = 4200; // ms to turn to one side, to the other and back
 
 const dot = (u, w) => u[0] * w[0] + u[1] * w[1] + u[2] * w[2];
 const along = (a, b, n) => 2 * Math.min(Math.abs(dot(a, n)), Math.abs(dot(b, n)));
@@ -65,15 +68,15 @@ export async function start(root) {
     const [x, y] = point(here, degrees);
     trace('dot').setAttribute('cx', x.toFixed(1));
     trace('dot').setAttribute('cy', y.toFixed(1));
-    slider.setAttribute('aria-valuetext', `${degrees} degrees, beat ${volts(here)}`);
+    slider.setAttribute('aria-valuetext', `${Math.round(degrees)} degrees, beat ${volts(here)}`);
     now.replaceChildren(
       `Along this neuron the beat is ${volts(here)}. The largest that any direction sees here, `,
       tiMax(),
       `, is ${volts(most)}${most > flat * 1.05 ? ', along a direction out of this cut' : ''}.`,
     );
   }
-  slider.addEventListener('input', () => show(slider.valueAsNumber));
-  // Start along the larger part of the two fields, where the beat is clear.
-  slider.value = String(best);
-  show(best);
+  // It rests along the larger part of the two fields, where the beat is clear, and turns no further
+  // than the slider does: there the drawing would jump from head to foot.
+  const reach = Math.min(best, 179 - best, 80);
+  playOnce(root, show, (t) => best + reach * Math.sin(Math.PI * (1 - Math.cos(Math.PI * t))), TURN);
 }

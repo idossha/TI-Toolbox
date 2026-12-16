@@ -35,20 +35,28 @@
 }
 .lesson__live { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; }
 .lesson__stage {
-  // As tall as the window leaves beside the control and the sentence (`--room`), at the slice's
-  // shape of about 4 wide to 5 high.
-  --room: 13rem;
-  .slice { max-width: #{"min(22rem, 100%, max(14rem, (100svh - var(--header-height) - var(--room)) * 0.8))"}; margin: 0 auto; }
+  // As tall as the window leaves beside the scale, the control and the sentence (`--room`), at the
+  // slice's shape of about 4 wide to 5 high.
+  --room: 15rem;
+  --tall: #{"min(27.5rem, max(17.5rem, 100svh - var(--header-height) - var(--room)))"};
+  .slice { max-width: #{"min(100%, var(--tall) * 0.8)"}; margin: 0 auto; }
   // Room for the L and R beside the slice on a narrow screen.
   padding-inline: 1.4rem;
+  .scale { margin: 0.6rem 0 0; }
 }
 
-// Each picture has a still, for a visitor without JavaScript; the live picture replaces it.
-.lesson__still { display: block; min-width: 0; img { display: block; width: 100%; height: auto; } }
+// Each picture has a still, for a visitor without JavaScript; the live picture replaces it, in the
+// place kept for it where there is a script.
+.lesson__still { display: block; min-width: 0; img { width: 100%; height: auto; } }
 .lesson.is-live .lesson__still { display: none; }
 .lesson:not(.is-live) {
-  .lesson__live, .lesson__trace, .slice canvas, .polar, .profile, .heads__one, .slice__side, .lesson__point { display: none; }
+  .lesson__live, .lesson__trace, .slice, .scale, .direction__polar, .profile, .heads__one { display: none; }
 }
+.lesson:not(.is-live) .lesson__stage { padding: 0; } // a still holds the room around its picture
+html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden; }
+// The stills of a single slice are cropped to it, its letters and its scale, and stand where the live one will.
+.lesson__stage--slice .lesson__still img { width: #{"min(100%, (var(--tall) + 1.6rem) * 0.884)"}; margin: 0 auto; }
+.lesson__missing { margin: 0; font-size: var(--size-note); color: var(--color-text); }
 .lesson__stage--traces, .lesson__stage--chart { padding: 0; }
 .lesson__stage--traces { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
 .lesson__trace figcaption, .heads__one figcaption {
@@ -57,9 +65,9 @@
   font-variant-numeric: tabular-nums;
 }
 .trace { display: block; width: 100%; height: 88px; margin-top: 0.4rem; overflow: visible; }
-.trace--tall { height: 180px; }
+.trace--half { height: 60px; }
+.trace--whole { height: 120px; } // twice the height for twice the range: the two traces above add up by eye
 .wave--membrane { stroke: var(--color-text); }
-.wave--band { fill: var(--color-text-muted); fill-opacity: 0.35; stroke: none; }
 
 .lesson__control {
   display: flex;
@@ -116,44 +124,64 @@
   border-radius: 50%;
   box-shadow: 0 0 0 1.5px var(--stage);
   pointer-events: none;
-  span { position: absolute; left: 20px; top: -4px; font-size: 0.8rem; font-weight: 600; color: var(--stage-text); text-shadow: 0 0 3px var(--stage), 0 0 2px var(--stage); }
+  // On a ground of its own: the scan under it is as light as the number.
+  span {
+    position: absolute;
+    left: 17px;
+    top: -1px;
+    width: 1rem;
+    border-radius: 50%;
+    background: var(--stage);
+    color: var(--stage-text);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1rem;
+    text-align: center;
+  }
 }
-.trace--time { height: 40px; margin: 0; }
+.lesson__time {
+  display: grid;
+  input { width: 100%; margin: 0.2rem 0 0; accent-color: var(--color-primary); }
+}
+// Narrower by the slider's handle, so that the line in it stands above the handle.
+.trace--time { width: calc(100% - 16px); height: 40px; margin: 0 8px; }
 .trace__now { stroke: var(--color-text); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .lesson__key {
   display: flex;
   flex-wrap: wrap;
   gap: 0.2rem 1.2rem;
-  margin: 0.3rem 0 0;
+  margin: 0;
   font-size: var(--size-note);
   color: var(--color-text-muted);
 }
 .key::before { content: ""; display: inline-block; width: 1.2em; height: 2px; margin-right: 0.4em; vertical-align: middle; background: var(--color-text-muted); }
 .key--meet::before { background: var(--wave-envelope); }
 
-// The walk from ear to ear: the plot, its names and ticks, and the scan along the walk as its floor.
+// The walk from ear to ear: the key, the plot and its ticks.
 .profile__area { position: relative; }
-.profile__plot { display: block; width: 100%; height: 220px; overflow: hidden; }
+.profile__area { margin-top: 0.8rem; }
+.profile__plot { display: block; width: 100%; height: 230px; overflow: hidden; }
 .profile__grid { stroke: var(--color-border); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .profile__beat { fill: var(--wave-envelope); fill-opacity: 0.22; stroke: var(--wave-envelope); stroke-width: 2px; vector-effect: non-scaling-stroke; }
-.profile__label, .profile__tick {
+.profile__tick {
   position: absolute;
+  right: 100%;
+  margin-right: 0.4rem;
+  translate: 0 -50%;
   font-size: var(--size-note);
   line-height: 1;
   white-space: nowrap;
-  pointer-events: none;
+  color: var(--color-text-muted);
 }
-.profile__label { color: var(--color-text); }
-.profile__label--beat { color: var(--wave-envelope); font-weight: 600; }
-.profile__tick { right: 100%; margin-right: 0.4rem; translate: 0 -50%; color: var(--color-text-muted); }
-.profile__floor { display: block; width: 100%; border-radius: 2px; }
 .profile__ends {
+  position: relative;
   display: flex;
   justify-content: space-between;
   margin: 0.4rem 0 0;
   font-size: var(--size-note);
   color: var(--color-text-muted);
 }
+[data-middle] { position: absolute; translate: -50% 0; }
 .lesson__stage--chart { padding-left: 4rem; }
 
 // The neuron between the two fields, and the beat it sees.
@@ -163,13 +191,14 @@
   align-items: center;
   gap: 1.5rem;
   padding: 0;
+  .lesson__still { grid-column: 1 / -1; }
 }
 .polar { display: block; width: 100%; overflow: visible; }
 .polar__petal { fill: none; stroke: var(--wave-envelope); stroke-width: 1.5; }
 .polar__dot { fill: var(--wave-envelope); stroke: var(--color-bg); stroke-width: 1.5; }
 .polar__arrow { stroke-width: 3; stroke-linecap: round; opacity: 0.85; }
 .polar__arrow--a { stroke: var(--pair-a); }
-.polar__arrow--b { stroke: var(--pair-b); }
+.polar__arrow--b { stroke: var(--pair-b-line); }
 .polar__name, .polar__side { font-size: 10px; fill: var(--color-text-muted); }
 .polar__name--petal { fill: var(--wave-envelope); }
 .polar__side { font-weight: 600; fill: var(--color-text); }
@@ -182,7 +211,7 @@
 .direction__most { stroke: var(--color-text-muted); stroke-width: 1px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .direction__key { margin: 0.4rem 0 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; font-size: var(--size-note); color: var(--color-text-muted); }
 .key--a::before { background: var(--pair-a); height: 3px; }
-.key--b::before { background: var(--pair-b); height: 3px; }
+.key--b::before { background: var(--pair-b-line); height: 3px; }
 .key--most::before { height: 0; border-top: 1px dashed var(--color-text-muted); background: none; }
 .direction__beat .trace { height: 150px; }
 
@@ -193,8 +222,9 @@
   align-items: end;
   gap: 1.6rem 3.4rem;
   padding-inline: 1.4rem;
-  .lesson__still { grid-column: 1 / -1; }
-  .slice { max-width: #{"min(100%, max(10rem, (100svh - var(--header-height) - 17rem) * 0.8))"}; margin: 0 auto; }
+  .lesson__still, .scale { grid-column: 1 / -1; }
+  .scale { margin: 0; }
+  .slice { max-width: #{"min(100%, max(10rem, (100svh - var(--header-height) - 19rem) * 0.8))"}; margin: 0 auto; }
   figcaption { margin-top: 0.6rem; text-align: center; strong { display: block; color: var(--color-text); } }
 }
 .heads__one { margin: 0; }

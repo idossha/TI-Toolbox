@@ -42,6 +42,8 @@
 
   --shadow: rgba(21, 24, 29, 0.1);
   --cloud: rgba(59, 91, 169, 0.28);
+  --electrode-line: #8b94a1; // reads on the page and on a scan
+  --pair-b-line: #b98600; // a thin line in the pair's own yellow is lost on white (1.8 to 1; this is 3.2)
   --wave-envelope: #c2410c;
 
   --code-comment: #5a6473;
@@ -84,6 +86,8 @@
 
   --shadow: rgba(0, 0, 0, 0.5);
   --cloud: rgba(147, 170, 226, 0.26);
+  --electrode-line: rgba(205, 212, 224, 0.75);
+  --pair-b-line: #f2b90f;
   --wave-envelope: #f98e09;
 
   --code-comment: #99a1ae;

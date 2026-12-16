@@ -6,23 +6,31 @@ data in Python (``tests/test_site_learn.py`` holds its formula to ``tit.calc``).
 prevents:
 
 * a lesson computes or labels its numbers wrongly: the first lesson's field at three moments, the
-  deep lesson's pair, strongest field, depth and thalamus share at three turns, the heads lesson's
-  beat, share and rank in both heads for every montage, the fast lesson's share against the passive
+  deep lesson's pair, strongest field and thalamus share at three turns, the heads lesson's beat,
+  share and rank in both heads for every montage, the fast lesson's share against the passive
   model's formula, and the numbers written in learn.md (496 pairs, 44 %, 269 of 107,880, 0.2 %, and
   the best montage beside one pair) must be the expected ones;
 * the first lesson draws every place swelling together, where the two fields push against each other
   too: there the field is weak when the others are strong;
+* a picture says something else than its words: left and right change places, a pair's line or its
+  share of the slider is in the other pair's color, the sum swells more or less often than the
+  sentence says, or a color scale names another top than the one painted with;
 * the color under the deep lesson's mark, on the turn that sets the scale, is not near its top, so
   the mark and the picture disagree;
 * a control moves the sentence but not the picture, or the picture but not the sentence;
 * the beat's peak does not move toward the pair that gets less current;
 * a neuron turned across the fields sees as large a beat as one along them;
-* the first lesson does not play once on arrival, keeps playing, plays with reduced motion, or does
-  not fit the first screen at 1288 x 678;
-* a lesson loads its data or script before it comes near, or a sound plays before anyone presses
-  Listen;
+* a lesson does not play once when it comes into view, does not come to rest, keeps playing under a
+  person's hand, or plays with reduced motion;
+* a screen reader is read a lesson's sentence at every step of a movement, or never;
+* the first lesson does not fit the first screen at 1288 x 678, or jumps when it goes live;
+* a lesson loads its data or script before it comes near, a sound plays before anyone presses
+  Listen, is not the beat the picture shows, or plays on when the beat is changed;
 * the page draws while nobody touches it;
-* a visitor without JavaScript gets an empty hole or a dead control instead of the stills;
+* the link to the home page's search lands short of it, as content above grows after the jump, so
+  the search never starts by itself;
+* a visitor without JavaScript, or whose data did not arrive, gets an empty hole, a picture too small
+  to read or a dead control instead of the stills, or the stills of the other theme;
 * a phone scrolls sideways, or one head's R runs into the other head's L.
 
 Every wait is for a state of the page, never for a time, except where the point is that nothing
@@ -48,6 +56,9 @@ DOCS = Path(__file__).parents[1]
 EXPECTED = DOCS / "assets" / "demo" / "learn-expected.json"
 SOFTWARE = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
 LESSONS = ("slow", "deep", "fast", "beat", "weaker", "direction", "heads")
+PLAYS = {"slow": (0, 250), "deep": (0, 16), "fast": (0, 1), "beat": (2000, 2010), "weaker": (-0.8, 0.8), "direction": (25, 175)}
+RESTS = {"slow": 250, "deep": 0, "fast": 1, "beat": 2010, "weaker": 0}  # where each slider comes to rest
+WINDOW = 0.2  # s, the beat lesson's
 TAU = 0.0165  # s, the membrane time constant the fast lesson names (Eyal 2016)
 LOW = 0.03  # V/m, the bottom of the color scale (docs/assets/js/home/field.js)
 
@@ -71,15 +82,38 @@ def scale_position(rgb) -> float:
 
 
 COUNT = """
-window.draws = 0; window.sounds = 0;
+window.draws = 0; window.sounds = []; window.tones = [];
 for (const name of ['putImageData', 'fillRect', 'drawImage', 'stroke', 'fill']) {
   const real = CanvasRenderingContext2D.prototype[name];
   CanvasRenderingContext2D.prototype[name] = function (...a) { window.draws++; return real.apply(this, a); };
 }
 const Real = window.AudioContext;
-window.AudioContext = function (...a) { window.sounds++; return new Real(...a); };
+window.AudioContext = function (...a) { const made = new Real(...a); window.sounds.push(made); return made; };
+const begin = OscillatorNode.prototype.start;
+OscillatorNode.prototype.start = function (...a) { window.tones.push(this.frequency.value); return begin.apply(this, a); };
 new MutationObserver((list) => { window.draws += list.length; })
   .observe(document, { subtree: true, attributes: true, attributeFilter: ['d', 'transform', 'x1', 'x2', 'y1', 'y2'] });
+"""
+# Each slider's way: how far it went, where it is, and since when.
+WAYS = """
+window.ways = {}; window.said = [];
+const look = () => {
+  for (const s of document.querySelectorAll('.lesson.is-live input[type=range]')) {
+    const now = +s.value, way = (ways[s.closest('.lesson').id] ??= { min: now, max: now, at: now, since: performance.now() });
+    if (now !== way.at) Object.assign(way, { at: now, since: performance.now() });
+    Object.assign(way, { min: Math.min(way.min, now), max: Math.max(way.max, now) });
+  }
+  requestAnimationFrame(look);
+};
+requestAnimationFrame(look);
+new MutationObserver((list) => list.forEach((m) => {
+  const said = m.target.nodeType === 1 && m.target.closest('.lesson [aria-live]');
+  if (said && said.textContent) window.said.push(said.textContent);
+})).observe(document, { subtree: true, childList: true });
+"""
+SHIFTS = """
+window.shifted = 0;
+new PerformanceObserver((list) => list.getEntries().forEach((e) => (window.shifted += e.value))).observe({ type: 'layout-shift', buffered: true });
 """
 COME_NEAR = """async (id) => {
   const l = document.getElementById(id);
@@ -94,11 +128,14 @@ class Visit:
         self.context = browser.new_context(
             viewport={"width": context.pop("width", 1288), "height": context.pop("height", 678)},
             reduced_motion=context.pop("reduced_motion", "reduce"),
-            **{k: v for k, v in context.items() if k != "script"},
+            **{k: v for k, v in context.items() if k not in ("script", "lose")},
         )
         self.page = self.context.new_page()
-        if "script" in context:
-            self.page.add_init_script(context["script"])
+        for script in context.get("script", []):
+            self.page.add_init_script(script)
+        if "lose" in context:  # files that do not arrive; ERR_ABORTED is not a fault of the page
+            pattern, times = context["lose"]
+            self.page.route(pattern, lambda route: route.abort("aborted"), times=times)
         self.asked: list[str] = []
         self.page.on("request", lambda r: self.asked.append(r.url.split("?")[0]))
         check_pages.watch(self.page, faults)
@@ -200,8 +237,8 @@ def check_deep(visit: Visit, expected: dict) -> None:
         visit.expect(
             f"deep, turn {turn}",
             visit.text("#deep [data-now]"),
-            f"{one} and {two}, 1 mA: the field is strongest, {volts(want['strongest'])}, {math.floor(want['depth'] + 0.5)} mm under the skin"
-            f"{', in the thalamus' if want['inThalamus'] else ''}. The thalamus gets {volts(want['thalamus'])} on average, {share} % of that.",
+            f"{one} and {two}, 1 mA: the field is strongest at the circle, {volts(want['strongest'])}. "
+            f"The thalamus gets {volts(want['thalamus'])} on average, {share} % of that.",
         )
         # The color under the mark is the top of the scale only on the turn that sets it.
         canvas = page.locator("#deep canvas")
@@ -230,9 +267,10 @@ def check_deep(visit: Visit, expected: dict) -> None:
 
 def check_fast(visit: Visit) -> None:
     visit.near("fast")
-    for value in (0.303, 1):
+    for value, window in ((0.3, "307 ms"), (1, "1.5 ms")):
         slide(visit.page, "#fast-frequency", value)
         settle(visit.page)
+        visit.expect(f"fast at {value} of the slider, three cycles", visit.text('#fast [data-says="window"]'), window)
         text = visit.text("#fast [data-now]")
         f = float(re.search(r"At ([\d.,]+) Hz", text).group(1).replace(",", ""))
         gain = 100 / math.sqrt(1 + (2 * math.pi * f * TAU) ** 2)
@@ -255,7 +293,7 @@ def check_heads(visit: Visit, expected: dict) -> None:
         name = f"{'–'.join(montage[0])} with {'–'.join(montage[1])}"
         if m:
             own, other = ("ernie", "mni") if heads["ernie"][m]["rank"] == 1 else ("mni", "ernie")
-            said = f"{name}: the best of 107,880 for {names[own]}. In {names[other]} it ranks {ordinal(heads[other][m]['rank'])}."
+            said = f"{name}: the best of 107,880 for {names[own]}. For {names[other]} it is {ordinal(heads[other][m]['rank'])}, nearly as good."
         else:
             above = {k: f"{round(100 * heads[k][m]['above'])} %" for k in names}
             said = (
@@ -277,6 +315,8 @@ def check_controls(visit: Visit) -> None:
         "direction": lambda: slide(page, "#direction-angle", 10),
         "heads": lambda: page.locator('#heads input[value="2"]').check(force=True),
     }
+    # The picture without its words, which change with the control on their own.
+    page.add_style_tag(content=".lesson__stage figcaption, .lesson__stage .scale { visibility: hidden !important }")
     for lesson, move in moves.items():
         visit.near(lesson)
         before = visit.picture(f"#{lesson} .lesson__stage"), visit.text(f"#{lesson} [data-now]")
@@ -286,8 +326,13 @@ def check_controls(visit: Visit) -> None:
             visit.faults.append(f"{lesson}: its control does not change the picture")
         if before[1] == after[1] or not after[1]:
             visit.faults.append(f"{lesson}: its control does not change the sentence ({after[1]!r})")
-        if page.locator(f"#{lesson} [data-now]").get_attribute("aria-live") != "polite":
-            visit.faults.append(f"{lesson}: its sentence is not read out when it changes")
+        try:
+            page.wait_for_function(
+                "(id) => { const l = document.getElementById(id); return l.querySelector('[aria-live=polite]')?.textContent === l.querySelector('[data-now]').textContent; }",
+                arg=lesson, timeout=10_000,
+            )
+        except Exception:
+            visit.faults.append(f"{lesson}: its sentence is not read out once it rests")
 
 
 def check_physics(visit: Visit) -> None:
@@ -312,30 +357,153 @@ def check_physics(visit: Visit) -> None:
         visit.faults.append(f"direction: along the fields the neuron sees {along} V/m, across them {across} V/m")
 
 
-def check_arrival(visit: Visit, plays: bool) -> None:
-    """The first lesson plays once on arrival and then rests; with reduced motion it does not move."""
+MARKS = """() => {
+  const token = (name) => { const e = document.body.appendChild(document.createElement('i')); e.style.color = `var(${name})`; const c = getComputedStyle(e).color; e.remove(); return c; };
+  const [blue, yellow, beat] = ['--pair-a', '--pair-b-line', '--wave-envelope'].map(token);
+  const due = { '#beat first': blue, '#beat second': yellow, '#beat envelope': beat, '#weaker blue': blue, '#weaker yellow': yellow,
+    '#weaker beat': beat, '#direction blue': blue, '#direction yellow': yellow, '#slow meet': beat };
+  const faults = [];
+  for (const [name, color] of Object.entries(due)) {
+    const [lesson, trace] = name.split(' '), seen = getComputedStyle(document.querySelector(`${lesson} [data-trace="${trace}"]`)).stroke;
+    if (seen !== color) faults.push(`the line ${name} is drawn in ${seen}, not ${color}`);
+  }
+  if (new Set(Object.values(due)).size < 3) faults.push('the two pairs and the beat do not have a color each');
+  // FT7 and P7, the blue pair, stand on the left of the head; FT8 and P8, the yellow pair, on the right.
+  for (const slice of document.querySelectorAll('#slow .slice, #heads .slice')) {
+    const c = slice.querySelector('canvas').getBoundingClientRect(), middle = (c.left + c.right) / 2;
+    const x = (pair) => [...slice.querySelectorAll(`.slice-electrode--${pair}`)].map((e) => e.getBoundingClientRect().left);
+    if (x('a').length !== 2 || x('b').length !== 2 || Math.max(...x('a')) > middle || Math.min(...x('b')) < middle)
+      faults.push(`${slice.closest('.lesson').id}: the blue pair stands at ${x('a')}, the yellow at ${x('b')}, the middle is ${middle}`);
+  }
+  return faults;
+}"""
+
+
+def check_pictures(visit: Visit, expected: dict) -> None:
+    """What a picture draws is what its words say: its colors, its sides, its scale and the beat's count."""
+    page = visit.page
+    for lesson in LESSONS:
+        visit.near(lesson)
+    visit.faults.extend(page.evaluate(MARKS))
+    tops = {"slow": expected["slow"]["top"], "deep": max(t["strongest"] for t in expected["levelSlice"]["turns"]), "heads": 0.25}
+    for lesson, top in tops.items():
+        if not re.search(rf" 0\.03 to (≥ )?{top:.2f} V/m$", visit.text(f"#{lesson} .scale")):
+            visit.faults.append(f"{lesson}: its color scale reads {visit.text(f'#{lesson} .scale')!r}, its picture is painted from 0.03 to {top:.2f} V/m")
+
+    def heights(lesson: str, trace: str) -> list[float]:
+        d = page.locator(f'#{lesson} [data-trace="{trace}"]').get_attribute("d")
+        return [float(y) for y in re.findall(r"[ML]-?[\d.]+ (-?[\d.]+)", d)]
+
+    def turns(ys: list[float]) -> int:
+        """How often a line crosses the middle."""
+        signs = [y > 0 for y in ys if y]
+        return sum(a != b for a, b in zip(signs, signs[1:]))
+
+    for second in (2000, 2010, 2025):
+        slide(page, "#beat-second", second)
+        beats = (second - 2000) * WINDOW
+        one, two, both = (heights("beat", name) for name in ("first", "second", "sum"))
+        if round(turns(two) - turns(one)) != round(2 * beats):
+            visit.faults.append(f"beat at {second} Hz: the second current has {(turns(two) - turns(one)) / 2} cycles more than the first, expected {beats:.0f}")
+        if any(abs(a + b - c) > 0.11 for a, b, c in zip(one, two, both)):
+            visit.faults.append(f"beat at {second} Hz: the sum drawn is not the two currents added")
+        swing = heights("beat", "envelope")[: len(one)]
+        low = [abs(y) < 0.1 * max(map(abs, swing)) for y in swing]
+        fades = sum(b and not a for a, b in zip(low, low[1:]))
+        if fades != round(beats):
+            visit.faults.append(f"beat at {second} Hz: the sum fades {fades} times in {WINDOW} s, the sentence says {second - 2000} times a second")
+    slide(page, "#split-above", 0)
+    blue, yellow = heights("weaker", "blue"), heights("weaker", "yellow")
+    if not (blue[0] < blue[-1] and yellow[0] > yellow[-1]):  # up is less
+        visit.faults.append("weaker: the blue pair's field is not stronger on the left and the yellow pair's on the right")
+    for split, share in ((-0.8, "0%"), (0, "50%"), (0.8, "100%")):
+        slide(page, "#split-above", split)
+        seen = page.locator("#split-above").evaluate("(e) => e.style.getPropertyValue('--at')")
+        if seen != share:
+            visit.faults.append(f"weaker: at {1 + split:.1f} mA the blue pair's part of the slider is {seen}, not {share}")
+
+
+def check_arrival(visit: Visit) -> None:
+    """The first lesson fits the first screen and takes its still picture's place without a jump."""
     page = visit.page
     page.wait_for_selector("#slow.is-live")
+    settle(page)
     header = page.evaluate("document.querySelector('.site-header').offsetHeight")
     tall = page.evaluate("document.getElementById('slow').getBoundingClientRect().bottom")
     if tall > 678 + 1:
         visit.faults.append(f"the first lesson ends at {tall:.0f} px, below the first screen (678 px, header {header} px)")
-    if plays:
-        page.wait_for_function("document.getElementById('slow-time').value < 200", timeout=30_000)
-        page.wait_for_function("document.getElementById('slow-time').value == 250", timeout=120_000)
-        page.wait_for_timeout(1000)  # the point is that nothing happens
-        if page.locator("#slow-time").input_value() != "250":
-            visit.faults.append("the first lesson keeps playing after it reached its end")
-    else:
-        page.wait_for_timeout(1500)  # the point is that nothing happens
-        if page.locator("#slow-time").input_value() != "250":
-            visit.faults.append("the first lesson plays with reduced motion")
+    if (shifted := page.evaluate("shifted")) > 0.01:
+        visit.faults.append(f"the first screen jumps while it loads: layout shift {shifted:.3f}")
+
+
+def check_plays(visit: Visit) -> None:
+    """In a window that holds the whole page every lesson plays once, all at a time, and comes to rest
+    without a word read out; then the page draws no more."""
+    page = visit.page
+    page.add_style_tag(content=".lesson--first { min-height: 0 !important }")  # it fills any window
+    page.wait_for_function(
+        "(n) => Object.keys(ways).length === n && Object.values(ways).every((w) => w.max > w.min && performance.now() - w.since > 1500)",
+        arg=len(PLAYS), timeout=120_000,
+    )
+    ways = page.evaluate("ways")
+    for lesson, (low, high) in PLAYS.items():
+        way, far = ways[lesson], 0.1 * (high - low)
+        if way["min"] > low + far or way["max"] < high - far:
+            visit.faults.append(f"{lesson}: plays from {way['min']} to {way['max']}, not from {low} to {high}")
+        if lesson in RESTS and abs(way["at"] - RESTS[lesson]) > 1e-9:
+            visit.faults.append(f"{lesson}: rests at {way['at']}, not at {RESTS[lesson]}")
+    if said := page.evaluate("said"):
+        visit.faults.append(f"{len(said)} sentences are read out though nobody did anything: {said[0]!r}")
+    try:
+        page.wait_for_function("document.querySelector('#search img[data-film]').src.startsWith('blob:')", timeout=30_000)
+    except Exception:
+        visit.faults.append("search: its film does not play when it comes into view")
+    page.wait_for_timeout(500)
+    before = page.evaluate("draws")
+    page.wait_for_timeout(2000)  # the point is that nothing happens
+    drawn = page.evaluate("draws") - before
+    if not before or drawn:
+        visit.faults.append(f"at rest the page drew {drawn} times in 2 s ({before} before)")
+    # Ten quick steps are one sentence, the last.
+    page.locator("#direction-angle").evaluate(
+        "(e) => { for (let k = 0; k < 10; k++) { e.value = 20 + k; e.dispatchEvent(new Event('input', { bubbles: true })); } }"
+    )
+    page.wait_for_function("said.length", timeout=10_000)
+    page.wait_for_timeout(1000)  # the point is that no more follows
+    if page.evaluate("said") != [page.text_content("#direction [data-now]")]:
+        visit.faults.append(f"direction: ten quick steps are read out as {page.evaluate('said')}")
+
+
+def check_hand(visit: Visit) -> None:
+    """A person's hand on the slider ends its movement where it is."""
+    page = visit.page
+    page.evaluate("document.getElementById('weaker').scrollIntoView({ block: 'center', behavior: 'instant' })")
+    page.wait_for_function("ways.weaker?.at < -0.3", timeout=60_000)
+    page.locator("#split-above").dispatch_event("pointerdown")
+    settle(page)
+    held = page.locator("#split-above").input_value()
+    page.wait_for_timeout(1000)  # the point is that nothing happens
+    if page.locator("#split-above").input_value() != held:
+        visit.faults.append("weaker: its slider goes on moving under a person's hand")
+
+
+def check_still(visit: Visit) -> None:
+    """With reduced motion nothing moves by itself: each lesson starts where it would come to rest."""
+    for lesson in (*LESSONS, "search"):
+        visit.near(lesson)
+    visit.page.wait_for_timeout(1500)  # the point is that nothing happens
+    for lesson, way in visit.page.evaluate("ways").items():
+        if way["min"] != way["max"] or lesson in RESTS and way["at"] != RESTS[lesson]:
+            visit.faults.append(f"with reduced motion {lesson} moves from {way['min']} to {way['max']}, or does not rest at {RESTS.get(lesson)}")
+    if visit.page.locator("#search img[data-film]").get_attribute("src").startswith("blob:"):
+        visit.faults.append("with reduced motion the search's film plays")
 
 
 def check_lazy(visit: Visit) -> None:
     """Data and scripts come only when their lesson comes near; sound only after a press."""
-    settle(visit.page)
-    visit.page.wait_for_timeout(1500)  # the point is that nothing more loads
+    page = visit.page
+    settle(page)
+    page.wait_for_timeout(1500)  # the point is that nothing more loads
     for name in ("learn-heads.bin", "heads.js", "direction.js", "search.js"):
         if any(url.endswith(name) for url in visit.asked):
             visit.faults.append(f"{name} loads before its lesson comes near")
@@ -343,34 +511,89 @@ def check_lazy(visit: Visit) -> None:
         visit.near(lesson)
     if not any(url.endswith("learn-heads.bin") for url in visit.asked):
         visit.faults.append("learn-heads.bin never loads")
-    if visit.page.evaluate("window.sounds"):
+    if page.evaluate("sounds.length"):
         visit.faults.append("a sound starts before anyone presses Listen")
     visit.near("beat")
-    visit.page.locator("#beat [data-listen]").click()
-    visit.page.wait_for_function("window.sounds === 1", timeout=10_000)
+    page.locator("#beat [data-listen]").click()
+    page.wait_for_function("sounds.length === 1 && tones.length === 2", timeout=10_000)
+    low, high = sorted(page.evaluate("tones"))
+    if high - low != RESTS["beat"] - 2000:
+        visit.faults.append(f"beat: the two tones are {low} and {high} Hz, not {RESTS['beat'] - 2000} Hz apart")
+    slide(page, "#beat-second", 2000)
+    try:  # well before the 3 s the tones last on their own
+        page.wait_for_function("sounds[0].state === 'closed'", timeout=1500)
+    except Exception:
+        visit.faults.append("beat: the old beat sounds on after the second current is changed")
 
 
-def check_rest(visit: Visit) -> None:
-    for lesson in LESSONS:
-        visit.near(lesson)
-    visit.page.wait_for_timeout(500)
-    before = visit.page.evaluate("window.draws")
-    visit.page.wait_for_timeout(2000)  # the point is that nothing happens
-    drawn = visit.page.evaluate("window.draws") - before
-    if not before or drawn:
-        visit.faults.append(f"at rest the page drew {drawn} times in 2 s ({before} before)")
-
-
-def check_no_script(visit: Visit) -> None:
+def stills(visit: Visit, without: str) -> None:
+    """Each lesson's still picture stands there, large enough to read."""
     page = visit.page
     for lesson in LESSONS:
-        still = page.locator(f"#{lesson} .lesson__still img")
+        still = page.locator(f"#{lesson} .lesson__still img:visible")
+        if still.count() != 1:
+            visit.faults.append(f"without {without}, {lesson} shows {still.count()} still pictures")
+            continue
         still.scroll_into_view_if_needed()
         page.wait_for_function("(e) => e.complete", arg=still.element_handle(), timeout=30_000)
-        if not still.is_visible() or not still.evaluate("(e) => e.naturalWidth"):
-            visit.faults.append(f"without JavaScript, {lesson} shows no still picture")
+        if not still.evaluate("(e) => e.naturalWidth"):
+            visit.faults.append(f"without {without}, {lesson}'s still picture does not load")
+        wide, stage = still.bounding_box()["width"], page.locator(f"#{lesson} .lesson__stage").bounding_box()["width"]
+        if wide < (300 if lesson in ("slow", "deep") else 0.98 * stage):  # those two are a slice, as high as the window allows
+            visit.faults.append(f"without {without}, {lesson}'s still picture is {wide:.0f} px wide in a place of {stage:.0f} px")
         if page.locator(f"#{lesson} .lesson__control").first.is_visible():
-            visit.faults.append(f"without JavaScript, {lesson} shows a control that does nothing")
+            visit.faults.append(f"without {without}, {lesson} shows a control that does nothing")
+
+
+def check_lost(visit: Visit) -> None:
+    """Where a lesson's data did not arrive its still stays with a word about it, in the theme the
+    visitor chose, not the system's; and the lesson tries again when it next comes near."""
+    page = visit.page
+    page.wait_for_selector("#slow .lesson__missing", timeout=30_000)
+    still = page.locator("#slow .lesson__still img:visible")
+    if still.count() != 1 or still.get_attribute("src").endswith("-dark.webp"):
+        visit.faults.append("a visitor who chose the light theme in a dark system does not see the light still")
+    page.evaluate("scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })")
+    settle(page)
+    page.evaluate("scrollTo({ top: 0, behavior: 'instant' })")
+    page.wait_for_selector("#slow.is-live", timeout=30_000)
+    if page.locator("#slow .lesson__missing").count():
+        visit.faults.append("slow: says that it could not load after it did")
+
+
+STILL_SCROLL = """() => new Promise((done) => {
+  let [last, since] = [scrollY, performance.now()];
+  const look = () => {
+    if (scrollY !== last) [last, since] = [scrollY, performance.now()];
+    if (performance.now() - since > 800) done(); else requestAnimationFrame(look);
+  };
+  look();
+})"""
+
+
+def check_link(visit: Visit) -> None:
+    """The link to the search lands on it, where its first run starts by itself (home/search.js)."""
+    page = visit.page
+    visit.near("search")
+    with page.expect_navigation():
+        page.locator("#search .lesson__words a").click()
+    page.wait_for_load_state("load")
+    # The page scrolls to the section smoothly, once it has loaded: wait for that scroll to begin and to end.
+    try:
+        page.wait_for_function("scrollY > 0", timeout=20_000)
+    except Exception:
+        visit.faults.append("the link to the search does not scroll to it")
+        return
+    page.evaluate(STILL_SCROLL)
+    landed = page.evaluate(
+        "() => [document.getElementById('search').getBoundingClientRect().top, parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)]"
+    )
+    if abs(landed[0] - landed[1]) > 40:
+        visit.faults.append(f"the link to the search lands with the section's top at {landed[0]:.0f} px, not at {landed[1]:.0f} px")
+    try:
+        page.wait_for_selector("#search[data-done]", timeout=90_000)
+    except Exception:
+        visit.faults.append("the link to the search lands where the search does not start by itself")
 
 
 SIDES = """() => {
@@ -380,6 +603,12 @@ SIDES = """() => {
     const [x, y] = [Math.max(p.left, q.left) - Math.min(p.right, q.right), Math.max(p.top, q.top) - Math.min(p.bottom, q.bottom)];
     if (x < 6 && y < 0) faults.push(`${lesson}: ${a} and ${b} run into each other`);
   }));
+  // Seen from above, the head's left is on the left: L before the picture, R behind it.
+  for (const slice of document.querySelectorAll('.slice')) {
+    const c = slice.querySelector('canvas').getBoundingClientRect(), id = slice.closest('.lesson').id;
+    const [l, r] = ['L', 'R'].map((side) => [...slice.querySelectorAll('.slice__side')].find((e) => e.textContent === side)?.getBoundingClientRect());
+    if (!l || !r || l.right > c.left + 1 || r.left < c.right - 1) faults.push(`${id}: L does not stand on the left of the slice and R on its right`);
+  }
   return marks.length < 8 ? [`only ${marks.length} side letters`] : faults;
 }"""
 
@@ -413,20 +642,26 @@ def main(site: Path) -> int:
             faults.extend(f"{name}: {f}" for f in mine)
             print(f"{name}: {'clean' if not mine else f'{len(mine)} faults'}", flush=True)
 
+        moving = {"reduced_motion": "no-preference"}
         run("written numbers", lambda v: check_written(v, expected))
         run("slow", lambda v: check_slow(v, expected))
         run("deep", lambda v: check_deep(v, expected))
         run("fast", check_fast)
         run("heads", lambda v: check_heads(v, expected))
+        run("pictures", lambda v: check_pictures(v, expected))
         run("controls", check_controls)
         run("physics", check_physics)
-        run("arrival", lambda v: check_arrival(v, True), reduced_motion="no-preference")
-        run("arrival, reduced motion", lambda v: check_arrival(v, False))
-        run("lazy", check_lazy, script=COUNT)
-        run("at rest", check_rest, script=COUNT)
-        run("no JavaScript", check_no_script, java_script_enabled=False)
+        run("arrival", check_arrival, script=[SHIFTS], **moving)
+        run("plays once", check_plays, script=[WAYS, COUNT], height=9000, **moving)
+        run("a hand on it", check_hand, script=[WAYS], **moving)
+        run("reduced motion", check_still, script=[WAYS])
+        run("lazy", check_lazy, script=[COUNT])
+        run("no JavaScript", lambda v: stills(v, "JavaScript"), java_script_enabled=False)
+        run("no data", check_lost, lose=("**/opening-thalamus.bin*", 1), color_scheme="dark", script=["localStorage.setItem('theme', 'light')"])
         for width in (320, 390):
             run(f"phone {width}", check_phone, width=width, height=844)
+        # 1000 px tall: the whole plot is in view at the jump's end, whatever the fonts make of the words above it.
+        run("the link to the search", check_link, width=390, height=1000, **moving)
         browser.close()
     server.close()
     for f in faults:

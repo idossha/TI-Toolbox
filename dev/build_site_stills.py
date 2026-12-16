@@ -28,7 +28,7 @@ from playwright.sync_api import sync_playwright
 
 NEUTRAL = """
   :root { --color-bg: transparent !important; --cloud: rgba(98, 128, 200, 0.3) !important;
-          --color-text: #7d8794 !important; --color-border-strong: #7d8794 !important; }
+          --color-text: #7d8794 !important; --color-border-strong: #7d8794 !important; --electrode-line: #8b94a1 !important; }
   html, body { background: none !important; }
   .scene { width: 686px !important; height: 700px !important; color: #7d8794; }
   .scene canvas { transition: none !important; }
@@ -58,27 +58,21 @@ def data(path: Path, kind: str) -> str:
 
 
 def lessons(browser, url: str, out: Path) -> None:
-    """Each lesson of /learn/ in both themes, at the moment or choice that shows what it teaches."""
-    telling = {"slow": ("#slow-time", 250), "fast": ("#fast-frequency", 1), "heads": ('input[name="montage"]', 0)}
+    """Each lesson of /learn/ in both themes, where it rests: with reduced motion it starts there."""
     for scheme, suffix in (("light", ""), ("dark", "-dark")):
         page = browser.new_page(
             viewport={"width": 1288, "height": 800}, device_scale_factor=2, reduced_motion="reduce", color_scheme=scheme
         )
         page.goto(url + "learn/")
+        # Cropped to the slice and its letters, so that the still has the live picture's size on a phone too.
+        page.add_style_tag(content=".lesson__stage--slice { width: 412px; justify-self: center; }")
         for lesson in page.locator(".lesson:has(.lesson__still)").all():
             name = lesson.get_attribute("id")
             lesson.scroll_into_view_if_needed()
             page.wait_for_selector(f"#{name}.is-live", timeout=60_000)
-            control, value = telling.get(name, (None, None))
-            if name == "heads":
-                page.locator(control).nth(value).check(force=True)
-            elif control:
-                page.locator(control).evaluate(
-                    "(e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }", str(value)
-                )
             page.wait_for_timeout(300)
             picture = Image.open(io.BytesIO(lesson.locator(".lesson__stage").screenshot()))
-            picture.save(out / f"{name}{suffix}.webp", quality=88, method=6)
+            picture.save(out / f"{name}{suffix}.webp", quality=80, method=6)
             print(f"{name}{suffix}.webp {picture.width}x{picture.height} {(out / f'{name}{suffix}.webp').stat().st_size / 1000:.0f} kB")
 
 

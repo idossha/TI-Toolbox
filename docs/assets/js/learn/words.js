@@ -8,3 +8,8 @@ export function tiMax() {
   name.append('TI', sub);
   return name;
 }
+
+/** Writes the top of the color range a picture is painted with beside its scale. */
+export function scaleTop(root, range) {
+  root.querySelector('[data-top]').textContent = range[1].toFixed(2);
+}

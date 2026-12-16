@@ -219,7 +219,7 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
   svg { position: absolute; left: -40px; top: -40px; width: 80px; max-width: none; height: 80px; overflow: visible; }
 }
 // The housing in its pair's colour, ringed in the page colour; the back a shade darker inside it.
-.slice-electrode__housing { fill: none; stroke: rgba(205, 212, 224, 0.75); stroke-width: 1.2; stroke-linejoin: round; }
+.slice-electrode__housing { fill: none; stroke: var(--electrode-line); stroke-width: 1.2; stroke-linejoin: round; }
 .slice-electrode__back { fill: none; }
 .slice-electrode--a, .slice-electrode--b {
   .slice-electrode__housing { fill: var(--pair-a); stroke: var(--color-bg); stroke-width: 2; paint-order: stroke; }

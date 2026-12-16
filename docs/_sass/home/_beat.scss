@@ -66,7 +66,7 @@
   vector-effect: non-scaling-stroke;
 }
 .wave--a { stroke: var(--pair-a); }
-.wave--b { stroke: var(--pair-b); }
+.wave--b { stroke: var(--pair-b-line); }
 .wave--envelope { stroke: var(--wave-envelope); stroke-width: 2.25px; }
 // The swing: from the envelope's narrowest to its widest, at the right edge.
 .traces__swing {

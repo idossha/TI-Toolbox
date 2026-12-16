@@ -7,19 +7,19 @@ description: What temporal interference is, in short lessons with fields compute
 
 {%- assign v = site.time | date: '%s' -%}
 {%- capture cut %}{{ '/assets/demo/opening-thalamus.bin' | relative_url }}?v={{ v }}{% endcapture -%}
-{%- capture still %}{{ '/assets/imgs/learn/' | relative_url }}{% endcapture -%}
 {%- assign heads = "ernie,mni" | split: "," -%}
 {%- capture doi %}<a href="https://doi.org/{% endcapture -%}
 
 <section class="lesson lesson--first" id="slow" data-lesson="slow" data-file="{{ cut }}" aria-labelledby="slow-title">
   <div class="lesson__words">
     <h1 id="slow-title">How temporal interference (TI) works</h1>
-    <p class="lead">In temporal interference (TI), two electric currents, each too fast for a neuron to follow, add up to a slow beat inside the head. Here it is in a real head, 25 times slower: near each pair of electrodes the field stays strong, and where both pairs are about equally strong it swells and fades.</p>
+    <p class="lead">Temporal interference (TI) aims to reach a place deep in the brain from outside the skull, with as little effect as possible on the brain above it. Two electric currents, each too fast for a neuron to follow, add up to a slow beat. Here it is in a real head, 25 times slower: near each pair of electrodes the field stays strong, and where both pairs are about equally strong it swells and fades.</p>
+    <p>The white outline is the thalamus, a relay station for signals in the middle of the brain. The strength of a field is given in volts per meter (V/m).</p>
     <p class="fine">This page explains a research method. It is not medical advice and not advice to stimulate anyone.</p>
   </div>
   <figure class="lesson__picture">
-    <div class="lesson__stage">
-      <picture class="lesson__still"><source srcset="{{ still }}slow-dark.webp" media="(prefers-color-scheme: dark)"><img src="{{ still }}slow.webp" width="912" height="664" alt="A cut through the example head at the level of the thalamus, seen from above, with a blue pair of electrodes on the left and a yellow pair on the right. Near each pair the field is strong; between them, where the beat is at its low, it almost vanishes."></picture>
+    <div class="lesson__stage lesson__stage--slice">
+      {% include learn/still.html name="slow" w="826" h="930" alt="A cut through the example head at the level of the thalamus, seen from above, with a blue pair of electrodes on the left and a yellow pair on the right. Near each pair the field is strong; between them, where the beat is at its low, it almost vanishes." %}
       <div class="slice">
         <canvas role="img" aria-label="The same cut, live: the color shows how strong the field is at this moment."></canvas>
         <span class="slice__side slice__side--l" aria-hidden="true">L</span>
@@ -27,18 +27,18 @@ description: What temporal interference is, in short lessons with fields compute
         <span class="lesson__point" data-point="meet" aria-hidden="true"><span>1</span></span>
         <span class="lesson__point" data-point="near" aria-hidden="true"><span>2</span></span>
       </div>
+      {% include learn/scale.html of="The field now" top="0.17" over=true %}
     </div>
     <div class="lesson__live">
       <div class="lesson__time">
         <svg class="trace trace--time" viewBox="0 -100 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--envelope" data-trace="meet"/><path class="wave" data-trace="near"/><line class="trace__now" data-trace="now" y1="-100" y2="0"/></svg>
-        <p class="lesson__key" aria-hidden="true"><span class="key key--meet">1 where the pairs meet</span> <span class="key">2 beside the blue pair</span></p>
+        <input id="slow-time" type="range" min="0" max="300" step="1" value="250" aria-label="Time">
       </div>
       <div class="lesson__control">
+        <p class="lesson__key" aria-hidden="true"><span class="key key--meet">1 where the pairs meet</span> <span class="key">2 beside the blue pair</span></p>
         <button type="button" class="lesson__play" data-play>Play again</button>
-        <label for="slow-time">Time</label>
-        <input id="slow-time" type="range" min="0" max="300" step="1" value="250">
       </div>
-      <figcaption class="lesson__now" data-now aria-live="polite"></figcaption>
+      <figcaption class="lesson__now" data-now></figcaption>
     </div>
   </figure>
 </section>
@@ -46,24 +46,25 @@ description: What temporal interference is, in short lessons with fields compute
 <section class="lesson" id="deep" data-lesson="deep" data-file="{{ '/assets/demo/learn-slice.bin' | relative_url }}?v={{ v }}" aria-labelledby="deep-title">
   <div class="lesson__words">
     <h2 id="deep-title">The deep brain is hard to reach</h2>
-    <p>Most of the current never reaches the brain: skin and skull take about three quarters of it ({{ doi }}10.1038/s41467-018-02928-3">Vöröslakos 2018</a>). Turn one pair around the head and watch the thalamus, outlined on this level slice. The field can peak deep, beside a fluid-filled ventricle, but none of the 496 pairs that 32 positions make is strongest in the thalamus. It gets at most 44&nbsp;% of the strongest field.</p>
+    <p>Most of the current never reaches the brain: skin and skull take about three quarters of it ({{ doi }}10.1038/s41467-018-02928-3">Vöröslakos 2018</a>). Turn one pair around the head, from one position of an EEG cap to the next, and watch the thalamus on this level slice. The field can peak deep, beside a fluid-filled ventricle, but none of the 496 pairs that 32 positions make is strongest in the thalamus. It gets at most 44&nbsp;% of the strongest field.</p>
   </div>
   <figure class="lesson__picture">
-    <div class="lesson__stage">
-      <picture class="lesson__still"><source srcset="{{ still }}deep-dark.webp" media="(prefers-color-scheme: dark)"><img src="{{ still }}deep.webp" loading="lazy" width="912" height="661" alt="A level slice through the example head's thalami with the field of one pair of electrodes, Fp2 and Oz. The field is strongest near the back of the brain, far from the outlined thalamus."></picture>
+    <div class="lesson__stage lesson__stage--slice">
+      {% include learn/still.html name="deep" w="826" h="926" alt="A level slice through the example head's thalami with the field of one pair of electrodes, Fp2 and Oz. The field is strongest near the back of the brain, far from the outlined thalamus." %}
       <div class="slice">
         <canvas role="img" aria-label="The same slice, live, with the field of the pair chosen below."></canvas>
         <span class="slice__side slice__side--l" aria-hidden="true">L</span>
         <span class="slice__side slice__side--r" aria-hidden="true">R</span>
         <span class="lesson__point" data-point="top" aria-hidden="true"></span>
       </div>
+      {% include learn/scale.html of="The field" top="0.39" %}
     </div>
     <div class="lesson__live">
       <div class="lesson__control">
         <label for="deep-turn">Turn the pair around the head</label>
         <input id="deep-turn" type="range" min="0" max="16" step="1" value="0">
       </div>
-      <figcaption class="lesson__now" data-now aria-live="polite"></figcaption>
+      <figcaption class="lesson__now" data-now></figcaption>
     </div>
   </figure>
 </section>
@@ -75,16 +76,16 @@ description: What temporal interference is, in short lessons with fields compute
   </div>
   <figure class="lesson__picture">
     <div class="lesson__stage lesson__stage--traces">
-      <picture class="lesson__still"><source srcset="{{ still }}fast-dark.webp" media="(prefers-color-scheme: dark)"><img src="{{ still }}fast.webp" loading="lazy" width="912" height="382" alt="Two traces at 2,000 hertz: the current swings fully, the membrane's voltage hardly moves."></picture>
-      <figure class="lesson__trace"><figcaption>The current</figcaption><svg class="trace" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave" data-trace="current"/></svg></figure>
+      {% include learn/still.html name="fast" w="1218" h="510" alt="Two traces at 2,000 hertz: the current swings fully, the membrane's voltage hardly moves." %}
+      <figure class="lesson__trace"><figcaption>The current, three cycles in <span data-says="window">1.5 ms</span></figcaption><svg class="trace" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave" data-trace="current"/></svg></figure>
       <figure class="lesson__trace"><figcaption>The membrane's voltage</figcaption><svg class="trace" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--membrane" data-trace="membrane"/></svg></figure>
     </div>
     <div class="lesson__live">
       <div class="lesson__control">
-        <label for="fast-frequency">Frequency</label>
-        <input id="fast-frequency" type="range" min="0" max="1" step="0.001" value="0.303">
+        <label for="fast-frequency">Raise the frequency</label>
+        <input id="fast-frequency" type="range" min="0" max="1" step="0.02" value="1">
       </div>
-      <figcaption class="lesson__now" data-now aria-live="polite"></figcaption>
+      <figcaption class="lesson__now" data-now></figcaption>
     </div>
   </figure>
 </section>
@@ -96,29 +97,33 @@ description: What temporal interference is, in short lessons with fields compute
   </div>
   <figure class="lesson__picture">
     <div class="lesson__stage lesson__stage--traces">
-      <picture class="lesson__still"><source srcset="{{ still }}beat-dark.webp" media="(prefers-color-scheme: dark)"><img src="{{ still }}beat.webp" loading="lazy" width="912" height="315" alt="The sum of a 2,000 and a 2,010 hertz current over half a second: a band that swells and fades five times, outlined in orange."></picture>
-      <figure class="lesson__trace"><figcaption>Both currents together, and their beat</figcaption><svg class="trace trace--tall" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--band" data-trace="sum"/><path class="wave wave--envelope" data-trace="envelope"/></svg></figure>
+      {% include learn/still.html name="beat" w="1218" h="736" alt="Two currents, 2,000 and 2,010 hertz, over 0.2 seconds. Their peaks drift out of step and back, so their sum swells and fades twice, outlined in orange." %}
+      <figure class="lesson__trace"><figcaption>The first current, 2,000&nbsp;Hz</figcaption><svg class="trace trace--half" viewBox="0 -50 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--a" data-trace="first"/></svg></figure>
+      <figure class="lesson__trace"><figcaption>The second, <span data-says="second">2,010 Hz</span></figcaption><svg class="trace trace--half" viewBox="0 -50 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--b" data-trace="second"/></svg></figure>
+      <figure class="lesson__trace"><figcaption class="lesson__key">Both together <span class="key key--meet">the beat</span></figcaption><svg class="trace trace--whole" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave" data-trace="sum"/><path class="wave wave--envelope" data-trace="envelope"/></svg></figure>
     </div>
     <div class="lesson__live">
       <div class="lesson__control">
-        <label for="beat-second">Second current</label>
+        <label for="beat-second">The second current</label>
         <input id="beat-second" type="range" min="2000" max="2040" step="1" value="2010">
         <button type="button" class="lesson__play" data-listen>Listen</button>
       </div>
-      <figcaption class="lesson__now" data-now aria-live="polite"></figcaption>
+      <figcaption class="lesson__now" data-now></figcaption>
     </div>
   </figure>
 </section>
 
 <section class="lesson" id="weaker" data-lesson="weaker" data-file="{{ cut }}" aria-labelledby="weaker-title">
   <div class="lesson__words">
-    <h2 id="weaker-title">The beat is only as strong as the weaker field</h2>
+    <h2 id="weaker-title">The weaker field sets the beat</h2>
     <p>Walk through the brain from left to right, in a strip 13.5&nbsp;mm wide. The blue pair's field falls, the yellow pair's rises. Where both push along the same line, the total swings between their sum and their difference, so the beat is twice the weaker field. It peaks near where the two are equal. Share the current differently and the peak moves.</p>
+    <p>That is the idea of TI: the beat can be strongest deep inside, where neither pair's own field is.</p>
   </div>
   <figure class="lesson__picture">
     <div class="lesson__stage lesson__stage--chart">
-      <picture class="lesson__still"><source srcset="{{ still }}weaker-dark.webp" media="(prefers-color-scheme: dark)"><img src="{{ still }}weaker.webp" loading="lazy" width="912" height="463" alt="Along a line through the brain from left to right: the blue pair's field falls, the yellow pair's rises, and the orange beat peaks near the middle where they are equal."></picture>
+      {% include learn/still.html name="weaker" w="1218" h="592" alt="Along a line through the brain from left to right: the blue pair's field falls, the yellow pair's rises, and the orange beat peaks near the middle where they are equal." %}
       <div class="profile" aria-hidden="true">
+        <p class="lesson__key"><span class="key key--a">blue pair's field</span> <span class="key key--b">yellow pair's field</span> <span class="key key--meet">the beat</span></p>
         <div class="profile__area">
         <svg class="profile__plot" viewBox="0 0 1000 400" preserveAspectRatio="none">
           <g data-trace="ticks"></g>
@@ -126,21 +131,17 @@ description: What temporal interference is, in short lessons with fields compute
           <path class="wave wave--a" data-trace="blue"/>
           <path class="wave wave--b" data-trace="yellow"/>
         </svg>
-        <span class="profile__label" data-label="blue">Blue pair's field</span>
-        <span class="profile__label" data-label="yellow">Yellow pair's field</span>
-        <span class="profile__label profile__label--beat" data-label="beat">The beat</span>
         <span class="profile__tick" data-tick="0.1">0.1 V/m</span>
         <span class="profile__tick" data-tick="0.2">0.2 V/m</span>
         </div>
-        <canvas class="profile__floor"></canvas>
-        <p class="profile__ends"><span>Left</span><span>Right</span></p>
+        <p class="profile__ends"><span>Left</span><span data-middle>Middle</span><span>Right</span></p>
       </div>
     </div>
     <div class="lesson__live">
       <div class="lesson__control">
         {% include split.html seen="above" label="Share 2 mA between the pairs" %}
       </div>
-      <figcaption class="lesson__now" data-now aria-live="polite"></figcaption>
+      <figcaption class="lesson__now" data-now></figcaption>
     </div>
   </figure>
 </section>
@@ -152,7 +153,7 @@ description: What temporal interference is, in short lessons with fields compute
   </div>
   <figure class="lesson__picture">
     <div class="lesson__stage lesson__stage--direction">
-      <picture class="lesson__still"><source srcset="{{ still }}direction-dark.webp" media="(prefers-color-scheme: dark)"><img src="{{ still }}direction.webp" loading="lazy" width="912" height="483" alt="A neuron in the right thalamus between the two pairs' fields, which point nearly front to back. Lying along them, it sees a large beat."></picture>
+      {% include learn/still.html name="direction" w="1218" h="644" alt="A neuron in the right thalamus between the two pairs' fields, which point nearly front to back. Lying along them, it sees a large beat." %}
       <div class="direction__polar">
       <svg class="polar" viewBox="-130 -130 260 260" aria-hidden="true">
         <line class="polar__arrow polar__arrow--a" data-trace="blue"/>
@@ -179,7 +180,7 @@ description: What temporal interference is, in short lessons with fields compute
         <label for="direction-angle">Turn the neuron</label>
         <input id="direction-angle" type="range" min="0" max="179" step="1" value="90">
       </div>
-      <figcaption class="lesson__now" data-now aria-live="polite"></figcaption>
+      <figcaption class="lesson__now" data-now></figcaption>
     </div>
   </figure>
 </section>
@@ -187,11 +188,11 @@ description: What temporal interference is, in short lessons with fields compute
 <section class="lesson" id="heads" data-lesson="heads" data-file="{{ '/assets/demo/learn-heads.bin' | relative_url }}?v={{ v }}" aria-labelledby="heads-title">
   <div class="lesson__words">
     <h2 id="heads-title">No two heads are alike</h2>
-    <p>Skull, fluid and folds differ from head to head, and so does the field. In 25 modeled heads, with one fixed montage for each target, the share of the target above 0.1&nbsp;V/m ran from under 10&nbsp;% to over 80&nbsp;% ({{ doi }}10.1038/s41598-021-99749-0">von Conta 2021</a>). Compare the example head with an average of 152 people's scans (MNI152). These two agree on much the same best montage, but only a model of each can tell.</p>
+    <p>Skull, fluid and folds differ from head to head, and so does the field. Which electrodes are used, and with how much current, is called a montage. In 25 modeled heads, with one fixed montage for each target, the share of the target above 0.1&nbsp;V/m ran from under 10&nbsp;% to over 80&nbsp;% ({{ doi }}10.1038/s41598-021-99749-0">von Conta 2021</a>). Compare the example head with an average of 152 people's scans (MNI152). These two agree on much the same best montage, but only a model of each can tell.</p>
   </div>
   <figure class="lesson__picture">
     <div class="lesson__stage lesson__stage--heads">
-      <picture class="lesson__still"><source srcset="{{ still }}heads-dark.webp" media="(prefers-color-scheme: dark)"><img src="{{ still }}heads.webp" loading="lazy" width="912" height="549" alt="The example head and an average head side by side, each cut through the thalamus, with the beat of the same montage on one color scale."></picture>
+      {% include learn/still.html name="heads" w="1218" h="808" alt="The example head and an average head side by side, each cut through the thalamus, with the beat of the same montage on one color scale." %}
       {%- for h in heads %}
       <figure class="heads__one" data-head="{{ h }}">
         <div class="slice">
@@ -202,17 +203,18 @@ description: What temporal interference is, in short lessons with fields compute
         <figcaption><strong>{% if h == 'ernie' %}Example{% else %}Average{% endif %} head</strong> <span data-says="{{ h }}"></span></figcaption>
       </figure>
       {%- endfor %}
+      {% include learn/scale.html of="The beat" top="0.25" over=true %}
     </div>
     <div class="lesson__live">
       <div class="lesson__control">
         <fieldset class="lesson__choice">
           <legend>Montage</legend>
-          <label><input type="radio" name="montage" value="0" checked><span>The one above</span></label>
+          <label><input type="radio" name="montage" value="0" checked><span>From the lessons above</span></label>
           <label><input type="radio" name="montage" value="1"><span>Best for the example head</span></label>
           <label><input type="radio" name="montage" value="2"><span>Best for the average head</span></label>
         </fieldset>
       </div>
-      <figcaption class="lesson__now" data-now aria-live="polite"></figcaption>
+      <figcaption class="lesson__now" data-now></figcaption>
     </div>
   </figure>
 </section>
@@ -227,7 +229,7 @@ description: What temporal interference is, in short lessons with fields compute
     <div class="lesson__stage lesson__stage--film">
       <img class="search__film" src="{{ '/assets/imgs/home/pipeline/ex-end.webp' | relative_url }}" data-film="{{ '/assets/imgs/home/pipeline/ex.webp' | relative_url }}" width="640" height="640" loading="lazy" alt="{{ site.data.pipeline.pictures.ex }}">
     </div>
-    <figcaption class="search__caption">Montages of a real Ex-search on the example head, from the worst to the best. The thalami are colored by the mean beat in them.</figcaption>
+    <figcaption class="search__caption">Montages from a real search on the example head, from the worst to the best. The thalami are colored by the mean beat in them.</figcaption>
     <div class="lesson__live">
       <div class="lesson__control"><button type="button" class="lesson__play" data-play>Watch it again</button></div>
     </div>
@@ -266,6 +268,7 @@ description: What temporal interference is, in short lessons with fields compute
   <div>
     <h2 id="words-title">Words to know</h2>
     <dl class="learn-words">
+      <dt>Thalamus</dt><dd>Two egg-shaped relay stations, one on each side, in the middle of the brain. Most signals from the senses pass through them.</dd>
       <dt>Carrier</dt><dd>The fast alternating current one pair of electrodes drives, thousands of cycles a second, for example 2,000&nbsp;Hz.</dd>
       <dt>Beat</dt><dd>The slow rise and fall of the summed field, at the difference of the two carrier frequencies.</dd>
       <dt>TI<sub>max</sub></dt><dd>How far the field's size swings over one beat, along the direction where that swing is largest, in V/m.</dd>

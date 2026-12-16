@@ -4,6 +4,7 @@
 import { LOW, volts } from '../home/field.js';
 import { createSlice, electrodeMark, stand } from '../home/slice.js';
 import { loadOnce } from './cut.js';
+import { scaleTop } from './words.js';
 
 const RANGE = [LOW, 0.25];
 const STRONG = 0.1; // V/m, the threshold of von Conta 2021
@@ -14,6 +15,7 @@ const ordinal = (n) => n.toLocaleString('en') + (n % 100 >= 11 && n % 100 <= 13 
 export async function start(root) {
   const { head, data } = await loadOnce(root.dataset.file);
   const now = root.querySelector('[data-now]');
+  scaleTop(root, RANGE);
   // One scale for both: each slice is as wide as its scan, the wider filling its column.
   const wide = (key) => head.arrays[key + 'T1'].shape[1] * head.heads[key].scan.step;
   const widest = Math.max(...Object.keys(head.heads).map(wide));
@@ -94,7 +96,7 @@ export async function start(root) {
     const other = own && Object.keys(head.best).find((k) => k !== own);
     const share = (key) => `${Math.round(100 * beat[key].above)} %`;
     now.textContent = own
-      ? `${montage}: the best of 107,880 for ${NAMES[own]}. In ${NAMES[other]} it ranks ${ordinal(head.ranks[other][m])}.`
+      ? `${montage}: the best of 107,880 for ${NAMES[own]}. For ${NAMES[other]} it is ${ordinal(head.ranks[other][m])}, nearly as good.`
       : `${montage}, as in the lessons above: ${share('ernie')} of the thalamus gets more than ${STRONG} V/m in the example head, ${share('mni')} in the average head.`;
   }
   for (const input of root.querySelectorAll('input[name="montage"]')) input.addEventListener('change', () => show(Number(input.value)));

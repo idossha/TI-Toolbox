@@ -4,11 +4,11 @@
 // of the two: those places swell while the others fade.
 import { LOW, envelope, volts } from '../home/field.js';
 import { cutSlice, loadCut } from './cut.js';
+import { playOnce } from './play.js';
 
 const BEAT = 10; // Hz, 2,010 − 2,000
 const SLOWER = 25;
-const PLAYED = 250; // ms of real time played once: two and a half beats, ending where the pairs cancel
-const still = matchMedia('(prefers-reduced-motion: reduce)');
+const PLAYED = 250; // ms of real time: two and a half beats, ending where the pairs cancel
 
 /** The largest length of A cos(ωt) + B cos(ωt + phase) over one fast cycle, from |A|², |B|² and A·B. */
 function size(aa, bb, ab, phase) {
@@ -60,34 +60,9 @@ export async function start(root) {
     const moment =
       phase < 0.15 || phase > 0.85 ? 'the two currents are in step' :
       phase > 0.35 && phase < 0.65 ? 'the two currents are opposed' : 'the two currents drift apart and back';
+    slider.setAttribute('aria-valuetext', `${Math.round(ms)} ms`);
     now.textContent = `At ${Math.round(ms)} ms ${moment}: the field is ${volts(at(meet, ms))} where the pairs meet and ${volts(at(near, ms))} beside the blue pair.`;
   }
-  slider.addEventListener('input', () => {
-    cancelAnimationFrame(frame);
-    show(slider.valueAsNumber);
-  });
-
-  let frame = 0;
-  function play() {
-    cancelAnimationFrame(frame);
-    const began = performance.now();
-    const step = (time) => {
-      const ms = Math.min(PLAYED, (time - began) / SLOWER);
-      slider.value = String(ms);
-      show(ms);
-      if (ms < PLAYED) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-  }
+  const play = playOnce(root, show, (t) => t * PLAYED, PLAYED * SLOWER);
   root.querySelector('[data-play]').addEventListener('click', play);
-  show(slider.valueAsNumber);
-  // Once, when it first comes into view.
-  if (!still.matches) {
-    const seen = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      seen.disconnect();
-      play();
-    }, { threshold: 0.6 });
-    seen.observe(root.querySelector('.lesson__picture'));
-  }
 }
