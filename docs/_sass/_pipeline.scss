@@ -1,5 +1,5 @@
 // The pipeline diagram (_includes/pipeline.html), on the home page and in the guide. It fits itself
-// to the width it gets: the chosen part's details beside it, or under it where that is too narrow.
+// to the width it gets: the chosen part's panel beside it, or at the foot of the window on a phone.
 
 .pipeline { container-type: inline-size; }
 .pipeline__split {
@@ -10,29 +10,28 @@
 
 .pipeline__chart {
   position: relative;
-  height: 530px;
+  height: 516px;
   svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
-  line { stroke: var(--color-border-strong); stroke-width: 1.5px; }
+  polyline { fill: none; stroke: var(--color-border-strong); stroke-width: 1.25px; }
   path { fill: var(--color-border-strong); }
-  .is-on line { stroke: var(--color-primary); stroke-width: 2px; animation: pipeline-flow 0.5s linear 2; }
+  .is-on polyline { stroke: var(--color-primary); stroke-width: 2px; }
   .is-on path { fill: var(--color-primary); }
+  // A route, and the quiet lines of _data/pipeline.yml, are drawn only while they are lit.
+  .is-quiet:not(.is-on) { display: none; }
 }
-@keyframes pipeline-flow {
-  from { stroke-dasharray: 7px 5px; stroke-dashoffset: 24px; }
-  to { stroke-dasharray: 7px 5px; stroke-dashoffset: 0; }
-}
+.pipeline__dot { fill: var(--color-primary); }
 
-// A tool is a box; a file that travels between two tools is only its name.
-.pipeline__part {
+// A step is a box; data is its name, with its forms in small words under it.
+.pipeline__step {
   position: absolute;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 2px 6px;
-  border: 1.5px solid transparent;
+  border: 1.5px solid var(--color-border-strong);
   border-radius: 8px;
-  background: none;
+  background: var(--color-surface);
   font: inherit;
   line-height: 1.25;
   text-align: center;
@@ -40,65 +39,134 @@
   cursor: pointer;
   b { font-weight: 600; white-space: nowrap; }
   span { font-size: 0.8rem; text-wrap: balance; color: var(--color-text-muted); }
-}
-.pipeline__part--tool { border-color: var(--color-border-strong); background-color: var(--color-surface); }
-// A line may pass behind a name.
-.pipeline__part--file b { padding: 0 8px; background: var(--color-bg); }
-.pipeline__part:hover { background: linear-gradient(var(--color-hover), var(--color-hover)) var(--color-bg); b { background: none; } }
-.pipeline__part[aria-pressed="true"] {
-  border-color: var(--color-primary);
-  background: linear-gradient(var(--color-primary-soft), var(--color-primary-soft)) var(--color-bg);
-  b { background: none; }
-}
-.pipeline__group {
-  position: absolute;
-  top: 142px;
-  left: 4.5%;
-  width: 91%;
-  height: 90px;
-  margin: 0;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: 12px;
-  span {
-    position: absolute;
-    top: -0.8em;
-    left: 10px;
-    padding: 0 6px;
-    background: var(--color-bg);
-    font-size: 0.8rem;
-    color: var(--color-text-muted);
-  }
+  &:hover { background: linear-gradient(var(--color-hover), var(--color-hover)) var(--color-surface); }
+  &[aria-pressed="true"] { border-color: var(--color-primary); background: linear-gradient(var(--color-primary-soft), var(--color-primary-soft)) var(--color-bg); }
 }
 
-// All details lie in one cell, so that the tallest sets the height and choosing moves nothing.
+.pipeline__data {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  :where(button) { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+}
+.pipeline__data--end { align-items: flex-end; }
+.pipeline__name {
+  position: relative;
+  z-index: 1;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-text);
+  &:hover { background: var(--color-hover); }
+  &[aria-pressed="true"] { background: var(--color-primary-soft); color: var(--color-heading); }
+}
+.pipeline__forms {
+  font-size: 0.78rem;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  button { position: relative; padding: 0 1px; }
+  // A finger needs more than the word: the target reaches 44 px into the space around it, under
+  // the name above it, which stays on top.
+  @media (pointer: coarse) { button::after { content: ""; position: absolute; inset: -14px -3px; } }
+  button:hover, button.is-lit { color: var(--color-text); }
+  button[aria-pressed="true"] { color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
+}
+
+// "in" and "out" beside a name: in a ring for what goes in, filled for what comes out, so that they
+// differ by more than colour. The panel's In and Out rows wear the same marks.
+.pipeline__mark, .pipeline__detail .pipeline__row[aria-pressed="true"] > span:first-child {
+  padding: 0 0.45em;
+  border: 1px solid var(--color-primary);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--color-primary);
+}
+.pipeline__mark {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  margin-right: 4px;
+  transform: translateY(-50%);
+  &:empty { display: none; }
+}
+[data-mark="out"] .pipeline__mark, .pipeline__detail .pipeline__row[data-show="out"][aria-pressed="true"] > span:first-child {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+// All panels lie in one cell, so that the tallest sets the height and choosing moves nothing.
 .pipeline__details { display: grid; align-content: start; }
 .pipeline__detail {
   grid-area: 1 / 1;
   visibility: hidden;
   opacity: 0;
   &.is-on { visibility: visible; opacity: 1; transition: opacity 0.2s; }
-  img { display: block; width: auto; height: 290px; max-width: 100%; margin: 0 0 0.6rem; object-fit: contain; }
-  p { margin: 0 0 0.8rem; color: var(--color-text-muted); font-size: 0.95rem; line-height: 1.55; }
-  .pipeline__name { margin: 0 0 0.3rem; line-height: 1.3; }
-  .pipeline__name b { margin-right: 0.35em; font-family: var(--font-display); font-size: 1.5rem; font-weight: 500; color: var(--color-heading); }
-  dl { margin: 0 0 0.8rem; font-size: 0.9rem; line-height: 1.5; }
-  dl div { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); margin: 0.2rem 0; }
-  dt { color: var(--color-text-muted); }
-  dd { margin: 0; overflow-wrap: anywhere; }
-  .pipeline__links { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin: 0; }
+  p { margin: 0 0 0.6rem; color: var(--color-text-muted); font-size: 0.95rem; line-height: 1.5; }
+  .pipeline__title { margin: 0 0 0.25rem; line-height: 1.3; }
+  .pipeline__title b { margin-right: 0.35em; font-family: var(--font-display); font-size: 1.5rem; font-weight: 500; color: var(--color-heading); }
+  .pipeline__links { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin: 0.4rem 0 0; }
   .pipeline__links a { font-weight: 600; }
 }
+// The step's input and its output in one place: one turns into the other.
+.pipeline__pictures {
+  display: grid;
+  margin: 0 0 0.6rem;
+  img { grid-area: 1 / 1; display: block; width: auto; height: 250px; max-width: 100%; object-fit: contain; }
+  img[data-show] { opacity: 0; transition: opacity 0.35s; }
+  img.is-shown { opacity: 1; }
+}
+.pipeline__table {
+  align-self: center;
+  width: auto;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  th, td { padding: 0.3rem 0.9rem 0.3rem 0; border-bottom: 1px solid var(--color-border-soft); text-align: left; }
+  th { font-weight: 400; color: var(--color-text-muted); }
+  td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; color: var(--color-heading); }
+  td:last-child { text-align: left; font-family: inherit; color: var(--color-text-muted); }
+}
+// The table stands where a picture would, at a picture's height.
+.pipeline__pictures:has(table) { height: 250px; align-content: center; }
+
+.pipeline__detail .pipeline__row {
+  display: grid;
+  grid-template-columns: 4.4rem minmax(0, 1fr);
+  align-items: baseline;
+  width: 100%;
+  margin: 0;
+  padding: 0.15rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--color-text);
+  > span:first-child { justify-self: start; color: var(--color-text-muted); }
+  code { justify-self: start; overflow-wrap: anywhere; font-size: 0.8rem; }
+}
+button.pipeline__row { cursor: pointer; }
+button.pipeline__row:hover > span:last-child { color: var(--color-heading); }
 
 // In the guide there is less room beside the diagram: with a smaller picture the text ends with it.
 @container (max-width: 860px) {
-  .pipeline__detail img { height: 190px; }
+  .pipeline__pictures img { height: 180px; }
+  .pipeline__pictures:has(table) { height: 180px; }
+  .pipeline__table th, .pipeline__table td { padding-block: 0.15rem; }
 }
 
-// Under the diagram the details stay at the foot of the window, in sight of the part just tapped.
+// Under the diagram the panel stays at the foot of the window, in sight of the part just tapped.
 @container (max-width: 600px) {
   .pipeline__split { display: block; }
-  .pipeline__part { padding: 2px; font-size: 0.9rem; }
-  .pipeline__part span, .pipeline__group span { font-size: 0.75rem; }
+  .pipeline__step { padding: 2px; font-size: 0.82rem; }
+  .pipeline__data { font-size: 0.95rem; }
+  .pipeline__step span { font-size: 0.72rem; }
   .pipeline__details {
     position: sticky;
     bottom: 0;
@@ -107,27 +175,44 @@
     padding: 0.9rem var(--gutter) 1rem;
     border-top: 1px solid var(--color-border);
     background: var(--color-bg);
-    box-shadow: 0 -10px 24px -12px var(--shadow);
   }
   .pipeline__detail {
     display: none;
     &.is-on { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 0.9rem; }
-    img { width: 84px; height: 84px; margin: 0; }
-    p { margin: 0 0 0.45rem; font-size: 0.875rem; line-height: 1.45; }
-    .pipeline__name b { font-size: 1.2rem; }
-    dl { margin: 0 0 0.45rem; font-size: 0.85rem; line-height: 1.4; }
+    > :not(.pipeline__pictures) { grid-column: 2; }
+    .pipeline__pictures { grid-row: 1 / span 6; margin: 0; }
+    .pipeline__pictures img { width: 84px; height: 84px; }
+    .pipeline__pictures:has(table) { grid-column: 1 / -1; grid-row: auto; order: 9; height: auto; margin: 0.3rem 0 0; }
+    p { margin: 0 0 0.4rem; font-size: 0.875rem; line-height: 1.4; }
+    .pipeline__text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .pipeline__title b { font-size: 1.2rem; }
   }
+  .pipeline__table {
+  align-self: center;
+  width: auto;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  th, td { padding: 0.3rem 0.9rem 0.3rem 0; border-bottom: 1px solid var(--color-border-soft); text-align: left; }
+  th { font-weight: 400; color: var(--color-text-muted); }
+  td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; color: var(--color-heading); }
+  td:last-child { text-align: left; font-family: inherit; color: var(--color-text-muted); }
+}
+// The table stands where a picture would, at a picture's height.
+.pipeline__pictures:has(table) { height: 250px; align-content: center; }
+
+.pipeline__detail .pipeline__row { grid-template-columns: 3.6rem minmax(0, 1fr); font-size: 0.85rem; }
 }
 
-// Without the script the parts are a list, and there is nothing to choose.
+// Without the script the steps are a list, each with its input and its output.
 html:not(.js) {
-  .pipeline__chart { display: none; }
+  .pipeline__chart, .pipeline__detail[data-kind="data"] { display: none; }
   .pipeline__split { display: block; }
-  .pipeline__details { position: static; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 2.5rem 2rem; margin: 0; padding: 0; border: 0; box-shadow: none; }
+  .pipeline__details { position: static; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 2.5rem 2rem; margin: 0; padding: 0; border: 0; }
   .pipeline__detail { display: block; grid-area: auto; visibility: visible; opacity: 1; }
-  .pipeline__detail img { width: auto; height: 130px; margin: 0 0 0.6rem; }
+  .pipeline__pictures { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .pipeline__pictures img { grid-area: auto; width: 100%; height: auto; opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pipeline__chart .is-on line { animation: none; }
-  .pipeline__detail.is-on { transition: none; }
+  .pipeline__detail.is-on, .pipeline__pictures img[data-show] { transition: none; }
 }

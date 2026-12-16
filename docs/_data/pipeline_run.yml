@@ -10,7 +10,6 @@ setup: |
   from tit import get_path_manager
 
   pm = get_path_manager("/path/to/your/project")
-  thalami = pm.fastsurfer_mri("ernie") + "/aparc.DKTatlas+aseg.deep.nii.gz"
 
 steps:
   prepare:
@@ -44,6 +43,7 @@ steps:
     code: |
       from tit.opt import FlexConfig, run_flex_search
 
+      thalami = pm.fastsurfer_mri("ernie") + "/aparc.DKTatlas+aseg.deep.nii.gz"
       result = run_flex_search(FlexConfig(
           subject_id="ernie", goal="mean", postproc="max_TI", current_mA=1.0,
           electrode=FlexConfig.ElectrodeConfig(),
@@ -64,11 +64,12 @@ steps:
     code: |
       from tit.opt import ExConfig, run_ex_search
 
+      thalami = pm.fastsurfer_mri("ernie") + "/aparc.DKTatlas+aseg.deep.nii.gz"
       result = run_ex_search(ExConfig(
           subject_id="ernie",
           leadfield_hdf="ernie_leadfield_EEG10-10_UI_Jurak_2007.hdf5",
           roi_name="thalami", roi_names=[],
-          roi_atlas=[ExConfig.AtlasROI(thalami, label=10), ExConfig.AtlasROI(thalami, label=49)],
+          roi_atlas=[ExConfig.AtlasROI(thalami, label=n) for n in (10, 49)],
           electrodes=ExConfig.BucketElectrodes(
               e1_plus=["FT7", "F7"], e1_minus=["P7", "TP7"],
               e2_plus=["FT8", "F8"], e2_minus=["P8", "TP8"]),

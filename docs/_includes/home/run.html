@@ -1,40 +1,38 @@
 <section class="run" id="pipeline" aria-labelledby="run-title">
   <div class="words">
-    <h2 id="run-title">One pipeline. Click through it, or script it</h2>
-    <p>These are the steps of every study, and each is a page in the app and a function in Python. Choose one to see what goes in, what comes out, and how to run it both ways.</p>
+    <h2 id="run-title">One pipeline. <span>Click through it, or script it</span></h2>
+    <p>This is the pipeline of every study: each step is a page in the app and a function in Python. Choose one to see what goes in and what comes out.</p>
   </div>
   {% include pipeline.html %}
-  <div class="run__rows">
-    <div class="run__app">
-      {%- assign themes = "light,dark" | split: "," %}
-      {%- for theme in themes %}
-      <img class="only-{{ theme }}" src="{{ '/assets/imgs/home/app-simulator-' | append: theme | append: '.webp' | relative_url }}" width="1280" height="348" alt="A job in the Simulator: the head ernie, the cap EEG10-10, the montage Thalamus with its pairs FT7–P7 and FT8–P8, and 1 mA for each." loading="lazy">
-      {%- endfor %}
+  {%- comment %} The chosen step in the app and in Python (_data/pipeline_run.yml); pipeline.js shows
+  the one that follows the diagram. Without the script, the Simulator's. {% endcomment %}
+  {%- assign runs = site.data.pipeline_run.steps %}
+  {%- assign themes = "light,dark" | split: "," %}
+  {%- comment %} The shared first lines, without their blank line, in a quieter tone. {% endcomment %}
+  {%- assign setup = site.data.pipeline_run.setup | strip | escape | newline_to_br | strip_newlines | replace: "<br /><br />", "<br />" %}
+  <div class="run__strip" data-pipeline-strip>
+  {%- for step in site.data.pipeline.steps %}
+    {%- assign r = runs[step.id] | default: runs.simulate %}
+    <div class="run__step{% if step.id == 'simulate' %} is-on{% endif %}" data-strip="{{ step.id }}">
+      <div class="run__app">
+        <p><b>In the app.</b> {{ r.app.text }} <a href="{{ r.app.link.url | relative_url }}">{{ r.app.link.title }}</a></p>
+        <div class="run__shot">
+        {%- for theme in themes %}
+          {%- capture src %}/assets/imgs/home/{{ r.app.picture }}-{{ theme }}.webp{% endcapture %}
+          {%- assign have = site.static_files | where: "path", src | size %}
+          {%- if have == 0 %}{% capture src %}/assets/imgs/home/app-simulator-{{ theme }}.webp{% endcapture %}{% endif %}
+          <img class="only-{{ theme }}" src="{{ src | relative_url }}" width="{{ r.app.width }}" height="{{ r.app.height }}" alt="{{ r.app.alt }}" loading="lazy">
+        {%- endfor %}
+        </div>
+      </div>
+      <div class="run__code">
+        <p><b>In Python.</b> {{ r.code_text }} <a href="{{ r.code_link.url | relative_url }}">{{ r.code_link.title }}</a></p>
+        <div class="run__box">
+          <pre class="run__setup">{{ setup }}</pre>
+{% highlight python %}{{ r.code }}{% endhighlight %}
+        </div>
+      </div>
     </div>
-    <p>In the Simulator a row is a job: a head, a montage and its currents. <a href="{{ '/wiki/overview/' | relative_url }}">Tour the app</a></p>
-    <div class="run__code">
-{% highlight python %}
-from tit import get_path_manager
-from tit.sim import SimulationConfig, run_simulation
-from tit.sim import load_montages, upsert_montage
-
-get_path_manager("/path/to/your/project")
-cap = "EEG10-10_UI_Jurak_2007.csv"
-upsert_montage(
-    eeg_net=cap,
-    montage_name="Thalamus",
-    electrode_pairs=[["FT7", "P7"], ["FT8", "P8"]],
-    mode="U",
-)
-
-for subject in ["ernie"]:
-    run_simulation(SimulationConfig(
-        subject_id=subject,
-        montages=load_montages(["Thalamus"], cap),
-        intensities=[1.0, 1.0],
-    ))
-{% endhighlight %}
-    </div>
-    <p>The same job in Python, where a loop can run it for everyone in the study. <a href="{{ '/wiki/notebooks/' | relative_url }}">Notebooks and scripts</a></p>
+  {%- endfor %}
   </div>
 </section>

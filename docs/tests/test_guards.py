@@ -1,8 +1,8 @@
 """Self-tests for the docs guards: each rule driven red once.
 
 What: the local GitHub Pages server (check_pages.py), the picture step (optimize_images.py), the
-asset addresses (check_assets.py), the navigation rules (check_nav.py) and the private-data rules
-(check_private.py). The browser checks themselves are proved by planting faults in a built site.
+asset addresses (check_assets.py), the navigation rules (check_nav.py), the pipeline diagram's data
+(check_pages.py) and the private-data rules (check_private.py). The browser checks themselves are proved by planting faults in a built site.
 Expected values are written from GitHub Pages' documented behaviour and from the HTML standard,
 never read back from the code under test. Run (2026-12-15)::
 
@@ -22,6 +22,8 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+
+import yaml  # noqa: E402
 
 import check_assets  # noqa: E402
 import check_nav  # noqa: E402
@@ -211,6 +213,32 @@ class Navigation(unittest.TestCase):
                 '<nav class="docs__pager"><a href="/TI-Toolbox/wiki/dev/">next</a></nav>')
             faults, cross = check_nav.audience_faults(site, {"/wiki/a/"}, {"/wiki/dev/"})
             self.assertEqual((len(faults), cross), (1, ["/wiki/a/ -> /wiki/dev/"]))
+
+
+class Pipeline(unittest.TestCase):
+    """What the diagram must light is worked out from its data, so the data's own rules come first."""
+
+    def setUp(self):
+        self.data = yaml.safe_load(check_pages.PIPELINE_DATA.read_text(encoding="utf-8"))
+
+    def test_the_site_s_own_data_is_whole(self):
+        self.assertEqual(check_pages.pipeline_data_faults(self.data), [])
+
+    def test_an_unknown_form_a_missing_line_and_an_idle_line_are_found(self):
+        step = next(s for s in self.data["steps"] if s["id"] == "simulate")
+        step["in"]["head"].append("bones")
+        self.assertEqual(len(check_pages.pipeline_data_faults(self.data)), 1)
+        step["in"]["head"].pop()
+        line = self.data["lines"].pop("flex>montage")
+        self.assertEqual(len(check_pages.pipeline_data_faults(self.data)), 1)
+        self.data["lines"] = {**self.data["lines"], "flex>montage": line, "flex>results": line}
+        self.assertEqual(len(check_pages.pipeline_data_faults(self.data)), 1)
+
+    def test_a_step_lights_what_it_needs_and_no_more(self):
+        lit, marks = check_pages.pipeline_expect(self.data, "simulate")
+        self.assertEqual(lit, ["head>simulate", "montage>simulate", "simulate>field"])
+        self.assertEqual(marks, {"head": "in", "montage": "in", "field": "out"})
+        self.assertIn("head.tensors>simulate", check_pages.pipeline_expect(self.data, "scan.dwi")[0])
 
 
 class Private(unittest.TestCase):

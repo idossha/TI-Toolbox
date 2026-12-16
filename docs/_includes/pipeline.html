@@ -1,46 +1,97 @@
 {%- comment -%}
-The pipeline as a diagram: what the toolbox does, what goes in and what comes out. Its parts and
-their text are in _data/pipeline.yml; assets/js/pipeline.js chooses a part. Without the script the
-parts are a list. One per page: the ids are fixed.
+The pipeline as a diagram that answers, for every step, what goes in and what comes out. Its parts,
+lists, lines and text are in _data/pipeline.yml; assets/js/pipeline.js draws the lines and plays a
+step. Without the script the steps are a list. One per page: the ids are fixed.
 
-The lines are drawn here, x in percent and y in px, to the places the parts have in the data. Each
-group carries the name that the parts use in `lines`.
+Included with picture=<name>, this file writes one picture of the diagram (it calls itself for that): pipeline/<name>.webp once it exists, else its older sibling step-<old>.webp.
 {%- endcomment -%}
+{%- if include.picture -%}
+{%- assign p = site.data.pipeline.pictures[include.picture] -%}
+{%- capture src %}/assets/imgs/home/pipeline/{{ include.picture }}.webp{% endcapture -%}
+{%- assign have = site.static_files | where: "path", src | size -%}
+{%- if have == 0 %}{% capture src %}/assets/imgs/home/step-{{ p.old }}.webp{% endcapture %}{% assign alt = site.data.pipeline.olds[p.old] %}{% else %}{% assign alt = p.alt %}{% endif -%}
+<img src="{{ src | relative_url }}" width="640" height="640" alt="{{ alt }}" loading="lazy"{% if include.show %} data-show="{{ include.show }}"{% endif %}>
+{%- else -%}
+{%- assign pl = site.data.pipeline -%}
 {%- assign first = "prepare" -%}
 <div class="pipeline" data-pipeline>
+<script type="application/json">{"data":{{ pl.data | jsonify }},"steps":{{ pl.steps | jsonify }},"lines":{{ pl.lines | jsonify }},"quiet":{{ pl.quiet | jsonify }}}</script>
 <div class="pipeline__split">
 <div class="pipeline__chart">
-<svg aria-hidden="true" focusable="false">
-<g data-line="scan"><line x1="26.5%" y1="30" x2="31.4%" y2="30"/><svg x="31.4%" y="30"><path d="M0 0L-8 -4.5V4.5z"/></svg></g>
-<g data-line="model"><line x1="50%" y1="61" x2="50%" y2="74"/><line x1="50%" y1="116" x2="50%" y2="140"/><svg x="50%" y="140"><path d="M0 0L-4.5 -8H4.5z"/></svg></g>
-<g data-line="bypass"><line x1="50%" y1="95" x2="98%" y2="95"/><line x1="98%" y1="95" x2="98%" y2="344"/><line x1="98%" y1="344" x2="68.8%" y2="344"/><svg x="68.8%" y="344"><path d="M0 0L8 -4.5V4.5z"/></svg></g>
-<g data-line="montage"><line x1="50%" y1="233" x2="50%" y2="246"/><line x1="50%" y1="288" x2="50%" y2="312"/><svg x="50%" y="312"><path d="M0 0L-4.5 -8H4.5z"/></svg></g>
-<g data-line="field"><line x1="50%" y1="375" x2="50%" y2="388"/><line x1="50%" y1="430" x2="50%" y2="444"/><line x1="25%" y1="444" x2="75%" y2="444"/><line x1="25%" y1="444" x2="25%" y2="466"/><svg x="25%" y="466"><path d="M0 0L-4.5 -8H4.5z"/></svg><line x1="75%" y1="444" x2="75%" y2="466"/><svg x="75%" y="466"><path d="M0 0L-4.5 -8H4.5z"/></svg></g>
-</svg>
-<p class="pipeline__group"><span>Choose the electrodes</span></p>
-{%- for part in site.data.pipeline.parts %}
-<button type="button" class="pipeline__part pipeline__part--{{ part.kind }}" data-part="{{ part.id }}" data-lines="{{ part.lines }}" aria-controls="pipeline-detail" aria-pressed="{% if part.id == first %}true{% else %}false{% endif %}" style="left:{{ part.at[0] }}%;width:{{ part.at[1] }}%;top:{{ part.at[2] }}px;height:{{ part.at[3] }}px"><b>{{ part.name }}</b> <span>{{ part.sub }}</span></button>
-{%- endfor %}
-</div>
-<div class="pipeline__details" id="pipeline-detail" aria-live="polite">
-{%- for part in site.data.pipeline.parts %}
-<div class="pipeline__detail{% if part.id == first %} is-on{% endif %}" data-detail="{{ part.id }}">
-<img src="{{ '/assets/imgs/home/step-' | append: part.picture | append: '.webp' | relative_url }}" width="640" height="640" alt="{{ part.alt }}" loading="lazy">
-<div>
-<p class="pipeline__name"><b>{{ part.name }}</b> {{ part.sub }}</p>
-<p>{{ part.text }}</p>
-{%- if part.in or part.file %}
-<dl>
-{%- if part.in %}<div><dt>In</dt><dd>{{ part.in }}</dd></div>{% endif -%}
-{%- if part.out %}<div><dt>Out</dt><dd>{{ part.out }}</dd></div>{% endif -%}
-{%- if part.file %}<div><dt>File</dt><dd><code>{{ part.file }}</code></dd></div>{% endif -%}
-</dl>
+<svg aria-hidden="true" focusable="false"></svg>
+{%- for id in pl.order %}
+{%- assign step = pl.steps | where: "id", id | first %}
+{%- if step %}
+<button type="button" class="pipeline__step" data-part="{{ id }}" aria-controls="pipeline-detail" aria-pressed="{% if id == first %}true{% else %}false{% endif %}" style="left:{{ step.at[0] }}%;width:{{ step.at[1] }}%;top:{{ step.at[2] }}px;height:{{ step.at[3] }}px"><b>{{ step.name }}</b> <span>{{ step.sub }}</span></button>
+{%- else %}
+{%- assign d = pl.data | where: "id", id | first %}
+<div class="pipeline__data{% if d.align %} pipeline__data--{{ d.align }}{% endif %}" data-node="{{ id }}" style="left:{{ d.at[0] }}%;width:{{ d.at[1] }}%;top:{{ d.at[2] }}px">
+<button type="button" class="pipeline__name" data-part="{{ id }}" aria-controls="pipeline-detail" aria-pressed="false">{{ d.name }}<span class="pipeline__mark" aria-hidden="true"></span></button>
+{%- if d.forms %}
+<span class="pipeline__forms">{% for f in d.forms %}{% unless forloop.first %}<span aria-hidden="true"> · </span>{% endunless %}<button type="button" data-part="{{ id }}.{{ f.id }}" aria-controls="pipeline-detail" aria-pressed="false" aria-label="{{ d.name }}: {{ f.name }}">{{ f.name }}</button>{% endfor %}</span>
+{%- else %}
+<span class="pipeline__forms">{{ d.sub }}</span>
 {%- endif %}
-<p class="pipeline__links">{% for link in part.links %}<a href="{% if link.url contains '://' %}{{ link.url }}{% else %}{{ link.url | relative_url }}{% endif %}">{{ link.title }}</a> {% endfor %}</p>
 </div>
+{%- endif %}
+{%- endfor %}
 </div>
+<div class="pipeline__details" id="pipeline-detail">
+{%- comment %} The steps: picture, name, sentence, In, Out, links. {% endcomment %}
+{%- for step in pl.steps %}
+<div class="pipeline__detail{% if step.id == first %} is-on{% endif %}" data-detail="{{ step.id }}" data-kind="step">
+{%- assign a = step.pictures[0] %}{% assign b = step.pictures[1] %}
+<div class="pipeline__pictures">{% include pipeline.html picture=a show="in" %}{% include pipeline.html picture=b show="out" %}</div>
+<p class="pipeline__title"><b>{{ step.name }}</b> {{ step.sub }}</p>
+<p class="pipeline__text">{{ step.text }}</p>
+{%- assign dirs = "in,out" | split: "," %}
+{%- for dir in dirs %}
+{%- assign items = step[dir] %}
+{%- if dir == "in" %}{% assign also = step.in_also %}{% else %}{% assign also = step.out_also %}{% endif %}
+<button type="button" class="pipeline__row" data-show="{{ dir }}" aria-pressed="false"><span>{% if dir == "in" %}In{% else %}Out{% endif %}</span> <span>
+{%- for pair in items %}{% assign d = pl.data | where: "id", pair[0] | first %}{% unless forloop.first %} · {% endunless %}{{ d.name }}
+{%- for x in pair[1] %}{% assign xid = x | remove: "?" %}{% assign form = d.forms | where: "id", xid | first %}{% if forloop.first %}: {% else %}, {% endif %}{{ form.name }}{% if x contains "?" %} ({% if step.notes[xid] %}{{ step.notes[xid] }}{% else %}optional{% endif %}){% endif %}{% endfor %}
+{%- endfor %}{% if also %}{% if items %} · {% endif %}{{ also }}{% endif %}</span></button>
+{%- endfor %}
+<p class="pipeline__links">{% for link in step.links %}<a href="{% if link.url contains '://' %}{{ link.url }}{% else %}{{ link.url | relative_url }}{% endif %}">{{ link.title }}</a> {% endfor %}</p>
+</div>
+{%- endfor %}
+{%- comment %} The data and their forms: picture, name, sentence, From, Used by, File, links. {% endcomment %}
+{%- for d in pl.data %}
+{%- assign count = d.forms.size | default: 0 %}
+{%- for i in (0..count) %}
+{%- if i == 0 %}{% assign f = nil %}{% assign key = d.id %}{% assign picture = d.picture %}{% assign text = d.text %}{% assign file = d.file %}
+{%- else %}{% assign j = i | minus: 1 %}{% assign f = d.forms[j] %}{% capture key %}{{ d.id }}.{{ f.id }}{% endcapture %}{% assign picture = f.picture %}{% assign file = f.file %}{% assign text = f.text %}{% endif %}
+<div class="pipeline__detail" data-detail="{{ key }}" data-kind="data">
+{%- if f.rows %}
+<div class="pipeline__pictures"><table class="pipeline__table"><tbody>
+{%- for row in f.rows %}{% assign m = site.data.pipeline_results | where: "Metric", row[0] | first %}{% assign v = m.Value | plus: 0 %}
+<tr><th scope="row">{{ row[1] }}</th><td>{% if row[0] == "n_elements" %}{{ v }}{% else %}{% assign t = v | round: 2 | append: "" %}{% assign parts = t | split: "." %}{% if parts[1].size == 1 %}{% assign t = t | append: "0" %}{% endif %}{{ t }}{% endif %}</td><td>{{ row[2] }}</td></tr>
+{%- endfor %}
+</tbody></table></div>
+{%- else %}
+<div class="pipeline__pictures">{% include pipeline.html picture=picture %}</div>
+{%- endif %}
+<p class="pipeline__title"><b>{% if f %}{{ f.name }}</b> {{ d.name }}{% else %}{{ d.name }}</b>{% endif %}</p>
+<p class="pipeline__text">{% if text %}{{ text }}{% else %}{{ pl.routes[f.route] }}{% endif %}</p>
+{%- assign dirs = "out,in" | split: "," %}
+{%- for dir in dirs %}
+{%- assign names = "" %}
+{%- for step in pl.steps %}{% for pair in step[dir] %}{% if pair[0] == d.id %}
+{%- assign hit = false %}{% if f == nil or pair[1].size == 0 %}{% assign hit = true %}{% endif %}
+{%- for x in pair[1] %}{% assign xid = x | remove: "?" %}{% if xid == f.id %}{% assign hit = true %}{% endif %}{% endfor %}
+{%- if hit %}{% capture names %}{{ names }}{% if names != "" %}, {% endif %}{{ step.name }}{% endcapture %}{% endif %}
+{%- endif %}{% endfor %}{% endfor %}
+<p class="pipeline__row"><span>{% if dir == "out" %}From{% else %}Used by{% endif %}</span> <span>{% if names == "" %}you{% else %}{{ names }}{% endif %}</span></p>
+{%- endfor %}
+{%- if file %}<p class="pipeline__row"><span>File</span> <code>{{ file }}</code></p>{% endif %}
+<p class="pipeline__links">{% for link in d.links %}<a href="{% if link.url contains '://' %}{{ link.url }}{% else %}{{ link.url | relative_url }}{% endif %}">{{ link.title }}</a> {% endfor %}</p>
+</div>
+{%- endfor %}
 {%- endfor %}
 </div>
 </div>
+<p class="pipeline__said sr-only" aria-live="polite"></p>
 </div>
 <script type="module" src="{{ '/assets/js/pipeline.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
+{%- endif -%}

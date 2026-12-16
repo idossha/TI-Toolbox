@@ -1,28 +1,49 @@
-// The pipeline, and each step in the app and in Python ------------------------------
+// The pipeline, and the chosen step in the app and in Python ------------------------
 
-// The same job twice, one above the other, each beside a line about it.
-.run__rows {
+.run h2 span { display: block; }
+.run .pipeline { margin-top: 2.5rem; }
+
+// The strip under the diagram: the app on the left, Python on the right. Every step lies in one
+// cell, so the tallest sets the height and choosing a step moves nothing.
+.run__strip { display: grid; margin-top: 2rem; }
+.run__step {
+  grid-area: 1 / 1;
   display: grid;
-  grid-template-columns: minmax(0, 640px) minmax(0, 24rem);
-  align-items: center;
-  gap: 1.2rem clamp(1.5rem, 4vw, 4rem);
-  margin-top: 2.2rem;
-  > p { margin: 0; color: var(--color-text-muted); }
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.8rem clamp(1.5rem, 4vw, 3rem);
+  align-items: start;
+  align-content: start;
+  visibility: hidden;
+  &.is-on { visibility: visible; }
+  // Both sentences in one row, so that the picture and the code start at one height.
+  > div { display: contents; }
+  > div > p { grid-row: 1; }
+  p { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--color-text-muted); }
+  p b { font-weight: 600; color: var(--color-text); }
 }
-.run__app {
+.run__shot {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   overflow: hidden;
   img { width: 100%; height: auto; }
 }
-.run__code {
-  min-width: 0;
-  pre { margin: 0; font-size: 0.82rem; }
+.run__shot, .run__box { grid-row: 2; min-width: 0; }
+// One box: the shared first lines in a quieter tone, then the step's own. Long lines scroll inside
+// it, never the page; the longest code (Ex-search) sets the strip's height for every step.
+.run__box {
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--color-code-bg);
+  pre { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; font-size: 0.72rem; line-height: 1.38; }
+  .highlight { margin: 0; padding: 0 0.9rem 0.6rem; background: none; }
 }
+.run__setup { padding: 0.6rem 0.9rem 1em !important; color: var(--code-comment); }
 
-@media (max-width: 900px) { .run__rows { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .run__step { grid-template-columns: minmax(0, 1fr); > div > p, .run__shot, .run__box { grid-row: auto; } }
+  .run__shot { margin-bottom: 1rem; }
+}
 @media (max-width: 560px) {
   // The start of the row at its own size, not all of it too small to read.
-  .run__app img { height: 168px; object-fit: cover; object-position: left; }
-  .run__rows > p { margin-bottom: 1.2rem; }
+  .run__shot img { height: 168px; object-fit: cover; object-position: left; }
 }

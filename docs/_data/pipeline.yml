@@ -1,162 +1,250 @@
-# The pipeline diagram (_includes/pipeline.html), on the home page and at the top of the guide.
-#   kind      tool: a step of the toolbox, a box; file: what travels between two steps, a label
-#   at        left and width in percent of the diagram, top and height in px; the lines between the
-#             parts are drawn in the include, at the same places
-#   lines     the lines that light up with this part, by their names in the include
-#   picture   assets/imgs/home/step-<picture>.webp (dev/build_site_pictures.py steps)
-#   text, in, out, file, links
-#             what the part shows when it is chosen: `in` and `out` for a step, `file` for a file
-parts:
+# The pipeline diagram (_includes/pipeline.html), on the home page and at the top of the guide. It
+# answers two questions for every step: what goes in, and what comes out. Everything it shows, the
+# lines, the in and out marks, the panel and the checks of docs/tests/check_pages.py, comes from the
+# `in` and `out` lists of the steps.
+#
+#   data      what travels between the steps: a name between the boxes, its forms small words under
+#             it. A form with `route` belongs to that route: its lines are drawn only when lit, and
+#             its panel says what the route is for (`routes`), unless it has a text of its own.
+#             Choosing a step lights only what it needs; choosing a form of a route lights the route.
+#   steps     the boxes. `in` and `out` map a data id to the forms that go in or come out (an empty
+#             list: the data as a whole). A form ending in `?` (quoted) is optional; `notes` says more than
+#             "optional". `in_also` and `out_also`: what goes in or comes out that the diagram does
+#             not draw.
+#   align     end: the name and forms stand at the right of their place, not in its middle
+#   at        left and width in percent of the diagram, then top (and a box's height) in px
+#   pictures  [in, out] for a step, one for data and forms: a name from `pictures` below
+#   lines     one per pair of data and step that the lists name. A point is [x, y]: x in percent, y in
+#             px, or an edge of a part, <id>.l .r .t .b (left, right, top, bottom) .cx .cy (middle).
+#             An item travels on the line of its form if it has one ("head.tensors>simulate"), else
+#             on the line of its data.
+#   quiet     lines drawn only while they are lit, besides those of a route: the diagram at rest shows
+#             the main way through it, and a step shows all it takes when it is chosen
+#   order     the order of the parts on the page, which is the order of the keyboard
+
+order: [scan, prepare, head, flex, ex, hand, montage, simulate, field, measure, look, results]
+
+data:
   - id: scan
-    kind: file
     name: Your scan
-    sub: an MRI
-    at: [0, 26, 8, 44]
-    lines: scan
-    picture: scan
-    alt: An MRI scan of a head, cut down the middle and seen from its left side.
-    text: A T1 scan as DICOM or NIfTI. A T2 is recommended, a diffusion scan is optional. No scan yet? The app can download a public example head.
-    file: sourcedata/sub-ernie/T1w/
+    at: [0, 27, 2]
+    align: end
+    picture: scan-t1
+    text: The MRI of one person, as DICOM or NIfTI. No scan yet? The app downloads a public example head.
+    file: sourcedata/sub-ernie/
     links:
       - { title: Put the scans in place, url: "/wiki/pre-processing/#required-input-data-structure" }
       - { title: Example data, url: /wiki/example-data/ }
+    forms:
+      - { id: t1, name: T1, picture: scan-t1, text: "The T1-weighted scan, the one every head needs.", file: sub-ernie/anat/sub-ernie_T1w.nii.gz }
+      - { id: t2, name: T2, picture: scan-t2, text: "A T2-weighted scan sharpens the border between skull and fluid. Recommended, not needed.", file: sub-ernie/anat/sub-ernie_T2w.nii.gz }
+      - { id: dwi, name: DWI, picture: scan-dwi, route: diffusion }
 
-  - id: prepare
-    kind: tool
-    name: Pre-processing
-    sub: SimNIBS charm
-    at: [32, 36, 0, 60]
-    lines: scan model
-    picture: head
-    alt: The head model with its top cut off. Rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face.
-    text: Turns the scan into a model of this one head, once per person. FastSurfer or FreeSurfer can add finer brain regions, and QSIPrep the direction in which tissue conducts.
-    in: T1, and T2 and diffusion if you have them
-    out: Head model, brain regions, caps fitted to the head
-    links:
-      - { title: Prepare a head, url: /wiki/pre-processing/ }
-
-  - id: model
-    kind: file
+  - id: head
     name: Head model
-    sub: a mesh
-    at: [37, 26, 76, 38]
-    lines: model bypass
+    at: [20, 60, 60]
     picture: head
-    alt: The head model with its top cut off. Rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face.
-    text: Scalp, skull, fluid, grey and white matter in 4.5 million tetrahedra, each tissue with its own conductivity. Every search and every simulation runs on it.
-    file: m2m_ernie/ernie.msh
+    text: Scalp, skull, fluid, grey and white matter of this one head in 4.5 million tetrahedra, with the regions and caps that fit it.
+    file: m2m_ernie/
     links:
       - { title: Check the tissues, url: /wiki/tissue-analyzer/ }
-      - { title: EEG caps, url: /wiki/eeg-caps/ }
+      - { title: Brain atlases, url: /wiki/atlases/ }
+    forms:
+      - { id: mesh, name: mesh, picture: head, text: "The tissues in 4.5 million tetrahedra, each with its own conductivity. Every search and every simulation runs on it.", file: m2m_ernie/ernie.msh }
+      - { id: regions, name: regions, picture: regions, text: "Atlases in the head's own space, from charm and from FastSurfer or FreeSurfer, to name a target or a region to measure.", file: m2m_ernie/segmentation/ }
+      - { id: caps, name: caps, picture: caps, text: "Every EEG cap SimNIBS knows, fitted to this head, so that a montage can name its electrodes.", file: m2m_ernie/eeg_positions/ }
+      - { id: tensors, name: tensors, picture: tensors, route: diffusion, file: m2m_ernie/DTI_coregT1_tensor.nii.gz }
+      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Fibre tracts that QSIRecon traces from the DWI, for TetraVox to show beside the field. Optional, and only to look at.", file: derivatives/qsirecon/sub-ernie/ }
+
+  - id: montage
+    name: Montage
+    sub: pairs and currents
+    at: [30, 40, 214]
+    picture: montage
+    text: Which electrodes form each pair, and the current each pair gets. Two pairs make temporal interference, four or more make the multipolar kind (mTI).
+    file: code/ti-toolbox/config/montage_list.json
+    links:
+      - { title: Where montages come from, url: "/wiki/simulator/#montage-sources" }
+
+  - id: field
+    name: Field
+    at: [25, 50, 336]
+    picture: field
+    text: The size of the beat at every point of the head, called TI_max, and the carrier fields beside it, in V/m.
+    file: Simulations/Thalamus/TI/
+    links:
+      - { title: How each field is defined, url: /wiki/field-definitions/ }
+    forms:
+      - { id: volume, name: mesh, picture: field, text: "The field in every tetrahedron of the head, stored on its mesh.", file: Simulations/Thalamus/TI/mesh/Thalamus_TI.msh }
+      - { id: surface, name: surface, picture: field-surface, text: "The field on the middle layer of the cortex, for maps of the brain's surface.", file: Simulations/Thalamus/TI/mesh/surfaces/Thalamus_TI_central.msh }
+      - { id: nifti, name: NIfTI, picture: field-nifti, text: "The field as images in the space of the scan and of MNI, if you ask for them.", file: Simulations/Thalamus/TI/niftis/Thalamus_TI_subject_TI_max.nii.gz }
+
+  - id: results
+    name: Results
+    at: [0, 50, 470]
+    picture: target
+    text: What the field does in your region, as numbers, an overlay to look at and figures.
+    file: Simulations/Thalamus/Analyses/
+    links:
+      - { title: Reading the results, url: /wiki/analyzer-results/ }
+    forms:
+      # rows: [metric of _data/pipeline_results.csv, its name here, unit]. That file is the demo study's
+      # Simulations/Thalamus/Analyses/Mesh/<…>/results.csv, copied as the Analyzer wrote it.
+      - id: table
+        name: table
+        picture: target
+        text: "The Analyzer's numbers for both thalami of ernie, from its file results.csv."
+        file: Analyses/Mesh/…/results.csv
+        rows:
+          - [roi_mean, Mean in the target, V/m]
+          - [roi_max, Peak in the target, V/m]
+          - [gm_mean, Mean in the grey matter, V/m]
+          - [roi_focality, "Focality, target ÷ grey matter", ""]
+          - [ti_selectivity, TI selectivity, ""]
+          - [n_elements, Elements in the target, ""]
+      - { id: overlay, name: overlay, picture: overlay, text: "The region on the head with the field inside it, to open in TetraVox.", file: Analyses/Mesh/…/roi_overlay.msh }
+      - { id: figures, name: figures, picture: figures, text: "A histogram of the field in the region, and a report.", file: Analyses/Mesh/…/histogram.png }
+
+routes:
+  diffusion: "With a diffusion scan, current can run more easily along the fibres: QSIPrep cleans it, the toolbox fits tensors, and the Simulator can use them. The default model needs none of this."
+
+steps:
+  - id: prepare
+    name: Pre-processing
+    sub: SimNIBS charm
+    at: [34, 32, 0, 46]
+    pictures: [scan-t1, head]
+    text: Turns the scan into a model of this one head, once per person. FastSurfer or FreeSurfer add finer brain regions, QSIPrep the direction in which tissue conducts.
+    in: { scan: [t1, "t2?", "dwi?"] }
+    out: { head: [mesh, regions, caps, "tensors?", "tracts?"] }
+    notes: { t2: recommended, tensors: from a DWI, tracts: from a DWI }
+    links:
+      - { title: Prepare a head, url: /wiki/pre-processing/ }
+      - { title: Diffusion, url: /wiki/diffusion-processing/ }
 
   - id: flex
-    kind: tool
     name: Flex-search
-    sub: anywhere on the scalp
-    at: [7, 27, 155, 64]
-    lines: model montage
-    picture: flex
-    alt: The head with the part of its skin in green where Flex-search may place electrodes, from the forehead up and down to the temples.
-    text: Moves the electrodes freely over the allowed skin, here in green, and solves the field for every try. It keeps the placement that reaches your target best.
-    in: Head model, a target, a goal
-    out: The best placement it found
+    sub: the whole scalp
+    at: [6, 28, 138, 48]
+    pictures: [target, flex]
+    text: Moves the electrodes freely over the allowed skin and solves the field for every try. It keeps the placement that reaches your target best.
+    in: { head: [mesh] }
+    in_also: a target and a goal
+    out: { montage: [] }
     links:
       - { title: Search the scalp, url: /wiki/flex-search/ }
 
   - id: ex
-    kind: tool
     name: Ex-search
     sub: the sites of a cap
-    at: [36.5, 27, 155, 64]
-    lines: model montage
-    picture: ex
-    alt: The same head with every position of an EEG cap as a white dot, two of them in blue.
+    at: [36, 28, 138, 48]
+    pictures: [target, ex]
     text: Scores every combination of the cap positions you allow, in milliseconds each, and ranks them. For when the electrodes have to sit on a real cap.
-    in: Head model, a cap, a target
-    out: A ranked list of montages
+    in: { head: [mesh, caps] }
+    in_also: a target
+    out: { montage: [] }
+    out_also: a ranked list
     links:
       - { title: Search a cap, url: /wiki/ex-search/ }
 
   - id: hand
-    kind: tool
     name: By hand
     sub: pick or click
-    at: [66, 27, 155, 64]
-    lines: model montage
-    picture: electrodes
-    alt: A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right.
+    at: [66, 28, 138, 48]
+    pictures: [head, montage]
     text: For a montage you already know. Pick the pairs on an EEG cap, or click them onto the scalp in 3D.
-    in: Head model
-    out: A montage
+    in: { head: [mesh, caps] }
+    out: { montage: [] }
     links:
       - { title: Make a montage, url: "/wiki/simulator/#montage-sources" }
       - { title: Click on the scalp, url: /wiki/electrode-placement/ }
 
-  - id: montage
-    kind: file
-    name: Montage
-    sub: pairs and currents
-    at: [34, 32, 248, 38]
-    lines: montage
-    picture: electrodes
-    alt: A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right.
-    text: Which electrodes form each pair, and the current each pair gets. Two pairs make temporal interference, four or more make the multipolar kind (mTI).
-    links:
-      - { title: Where montages come from, url: "/wiki/simulator/#montage-sources" }
-
   - id: simulate
-    kind: tool
     name: Simulator
     sub: finite elements
-    at: [32, 36, 314, 60]
-    lines: montage bypass field
-    picture: field
-    alt: The brain cut level through the thalami, with the interference field in purple to orange, strongest in the middle between the two pairs of electrodes.
-    text: Solves the electric field of each pair in the whole head, then works out how strongly the two beat together at every point. Queue as many montages and people as you need.
-    in: Head model, montage
-    out: The field
+    at: [34, 32, 272, 48]
+    pictures: [montage, field]
+    text: Solves the electric field of each pair in the whole head, then works out how strongly the two beat together at every point.
+    in: { head: [mesh, "tensors?"], montage: [] }
+    out: { field: [volume, surface, "nifti?"] }
+    notes: { nifti: if you ask }
     links:
       - { title: Run a simulation, url: /wiki/simulator/ }
 
-  - id: field
-    kind: file
-    name: Field
-    sub: in V/m
-    at: [39, 22, 390, 38]
-    lines: field
-    picture: field
-    alt: The brain cut level through the thalami, with the interference field in purple to orange, strongest in the middle between the two pairs of electrodes.
-    text: The size of the beat at every point of the brain, called TI_max, and the carrier fields beside it. It is stored on the head's mesh, and as NIfTI images if you ask for them.
-    file: Simulations/Thalamus/TI/mesh/Thalamus_TI.msh
-    links:
-      - { title: How each field is defined, url: /wiki/field-definitions/ }
-
   - id: measure
-    kind: tool
     name: Analyzer
     sub: your region
-    at: [7, 36, 468, 60]
-    lines: field
-    picture: target
-    alt: The two thalami as solid objects in a faint brain, coloured by the field, brightest where they face each other.
+    at: [6, 38, 406, 48]
+    pictures: [field, target]
     text: The mean, the peak and the focality of the field in a region, for one person or a group. Here both thalami get 0.10 V/m on average, 1.6 times the mean of the grey matter.
-    in: The field, a region
-    out: Numbers as CSV, figures, a report
+    in: { field: [volume, nifti], head: [regions] }
+    out: { results: [table, overlay, figures] }
     links:
       - { title: Analyze a field, url: /wiki/analyzer/ }
       - { title: Compare groups, url: /wiki/cluster-permutation-testing/ }
 
   - id: look
-    kind: tool
     name: TetraVox
     sub: 3D viewer
-    at: [57, 36, 468, 60]
-    lines: field
-    picture: cortex
-    alt: A glass head with its four electrodes and the whole cortex inside, coloured by the field.
+    at: [56, 38, 406, 48]
+    pictures: [field, viewer]
     text: Opens the head, the electrodes and the field in one scene, with one click from Results. For figures there are also Nilearn plots and an export to Blender.
-    in: The field, the head, the scan
-    out: Pictures
+    in: { field: [volume, surface], results: ["overlay?"], head: ["tracts?"] }
+    out_also: a scene, pictures
     links:
       - { title: Open a result, url: /wiki/visualizers/ }
       - { title: TetraVox, url: "https://idossha.github.io/tetravox/" }
+
+lines:
+  scan>prepare: [[scan.r, scan.cy], [prepare.l, scan.cy]]
+  scan.dwi>prepare: [[scan.dwi.r, scan.dwi.cy], [prepare.l, scan.dwi.cy]]
+  prepare>head: [[50, prepare.b], [50, head.t]]
+  head>flex: [[50, head.b], [50, 124], [20, 124], [20, flex.t]]
+  head>ex: [[50, head.b], [50, ex.t]]
+  head>hand: [[50, head.b], [50, 124], [80, 124], [80, hand.t]]
+  head>simulate: [[50, head.b], [50, 124], [95, 124], [95, 290], [simulate.r, 290]]
+  head>measure: [[50, head.b], [50, 124], [2, 124], [2, 430], [measure.l, 430]]
+  head.tensors>simulate: [[head.tensors.cx, head.tensors.b], [head.tensors.cx, 113], [98, 113], [98, 306], [simulate.r, 306]]
+  head.tracts>look: [[head.tracts.cx, head.tracts.b], [head.tracts.cx, 113], [98, 113], [98, 430], [look.r, 430]]
+  flex>montage: [[20, flex.b], [20, 200], [50, 200], [50, montage.t]]
+  ex>montage: [[50, ex.b], [50, montage.t]]
+  hand>montage: [[80, hand.b], [80, 200], [50, 200], [50, montage.t]]
+  montage>simulate: [[50, montage.b], [50, simulate.t]]
+  simulate>field: [[50, simulate.b], [50, field.t]]
+  field>measure: [[50, field.b], [50, 392], [25, 392], [25, measure.t]]
+  field>look: [[50, field.b], [50, 392], [75, 392], [75, look.t]]
+  measure>results: [[25, measure.b], [25, results.t]]
+  results>look: [[results.r, results.cy], [75, results.cy], [75, look.b]]
+quiet: [head>simulate, head>measure, results>look]
+
+# What a picture's name stands for: assets/imgs/home/pipeline/<name>.webp once it exists (see
+# dev/build_site_pictures.py), until then its older sibling assets/imgs/home/step-<old>.webp, which
+# `olds` describes.
+olds:
+  scan: "An MRI scan of a head, cut down the middle and seen from its left side."
+  head: "The head model with its top cut off. Rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face."
+  electrodes: "A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right."
+  flex: "The head with the part of its skin in green where Flex-search may place electrodes, from the forehead up and down to the temples."
+  ex: "The same head with every position of an EEG cap as a white dot, two of them in blue."
+  field: "The brain cut level through the thalami, with the interference field in purple to orange, strongest in the middle between the two pairs of electrodes."
+  target: "The two thalami as solid objects in a faint brain, coloured by the field, brightest where they face each other."
+  cortex: "A glass head with its four electrodes and the whole cortex inside, coloured by the field."
+pictures:
+  scan-t1: { old: scan, alt: "An MRI scan of a head, cut down the middle and seen from its left side." }
+  scan-t2: { old: scan, alt: "The T2 scan of the same head." }
+  scan-dwi: { old: scan, alt: "The diffusion scan of the same head." }
+  head: { old: head, alt: "The head model with its top cut off. Rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face." }
+  regions: { old: head, alt: "The head model with its brain regions, each in its own colour." }
+  caps: { old: ex, alt: "The head with every position of an EEG cap as a white dot." }
+  tensors: { old: head, alt: "The brain with the direction in which it conducts best at every point." }
+  tracts: { old: cortex, alt: "Fibre tracts of the brain inside a glass head." }
+  target: { old: target, alt: "The two thalami as solid objects in a faint brain, coloured by the field, brightest where they face each other." }
+  montage: { old: electrodes, alt: "A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right." }
+  flex: { old: flex, alt: "The head with the part of its skin in green where Flex-search may place electrodes, from the forehead up and down to the temples." }
+  ex: { old: ex, alt: "The same head with every position of an EEG cap as a white dot, two of them in blue." }
+  field: { old: field, alt: "The brain cut level through the thalami, with the interference field in purple to orange, strongest in the middle between the two pairs of electrodes." }
+  field-surface: { old: cortex, alt: "The cortex coloured by the field." }
+  field-nifti: { old: field, alt: "The field as an image over the scan." }
+  overlay: { old: target, alt: "Both thalami on the head, coloured by the field inside them." }
+  figures: { old: target, alt: "A histogram of the field in both thalami." }
+  viewer: { old: cortex, alt: "A glass head with its four electrodes and the whole cortex inside, coloured by the field." }

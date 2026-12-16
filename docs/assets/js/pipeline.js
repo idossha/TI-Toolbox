@@ -1,18 +1,158 @@
-// The pipeline diagram (_includes/pipeline.html): choosing a part shows what it does, what goes in
-// and what comes out, and lights the lines that lead to it and away from it.
+// The pipeline diagram (_includes/pipeline.html, _data/pipeline.yml). Choosing a step plays it once:
+// what goes in lights and travels to the step, then what comes out travels away from it, and the
+// panel's picture turns from the input into the output. It ends still, with both lit and marked.
+// Choosing data lights the step that makes it and the steps that take it, in the same way; choosing
+// a form of a route (DWI, tensors, tracts) lights the whole route.
 const REST = 90; // ms that a mouse has to rest on a part: on its way to a link it chooses nothing
+const TRAVEL = 450; // ms a dot takes along a line
+const OUT = 650; // ms after the start that the outputs follow the inputs
+const NS = 'http://www.w3.org/2000/svg';
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 for (const root of document.querySelectorAll('[data-pipeline]')) {
+  const { data, steps, lines, quiet } = JSON.parse(root.querySelector('script[type="application/json"]').textContent);
+  const chart = root.querySelector('.pipeline__chart');
+  const svg = chart.querySelector('svg');
   const parts = [...root.querySelectorAll('[data-part]')];
   const details = [...root.querySelectorAll('[data-detail]')];
-  const lines = [...root.querySelectorAll('[data-line]')];
+  const said = root.querySelector('.pipeline__said');
+  const stepOf = new Map(steps.map((s) => [s.id, s]));
+  const routeOf = new Map(data.flatMap((d) => (d.forms || []).filter((f) => f.route).map((f) => [`${d.id}.${f.id}`, f.route])));
 
-  function choose(part) {
-    const lit = part.dataset.lines.split(' ');
-    parts.forEach((p) => p.setAttribute('aria-pressed', String(p === part)));
-    details.forEach((d) => d.classList.toggle('is-on', d.dataset.detail === part.dataset.part));
-    lines.forEach((line) => line.classList.toggle('is-on', lit.includes(line.dataset.line)));
+  // The items of a step, one per form (or one for data taken whole), each with the line it travels on.
+  const items = (step, dir) => Object.entries(step[dir] || {}).flatMap(([node, forms]) =>
+    (forms.length ? forms : [null]).map((f) => {
+      const form = f && f.replace('?', ''), optional = !!f && f.endsWith('?');
+      const own = form && (dir === 'in' ? `${node}.${form}>${step.id}` : `${step.id}>${node}.${form}`);
+      return { node, form, optional, line: own && own in lines ? own : dir === 'in' ? `${node}>${step.id}` : `${step.id}>${node}` };
+    }));
+
+  // What a choice lights: the lines toward the chosen part (`in`), then away from it (`out`).
+  function lit(id) {
+    const step = stepOf.get(id);
+    // A step lights what it needs; what is optional is only named in its panel.
+    if (step) return { in: items(step, 'in').filter((i) => !i.optional), out: items(step, 'out').filter((i) => !i.optional) };
+    const route = routeOf.get(id);
+    const ids = route ? [...routeOf].filter(([, r]) => r === route).map(([k]) => k) : [id];
+    const found = { in: [], out: [] };
+    for (const one of ids) {
+      const [node, form] = one.split('.');
+      for (const s of steps) {
+        const match = (i) => i.node === node && (!form || !i.form || i.form === form);
+        found.in.push(...items(s, 'out').filter(match)); // its maker: toward the data
+        found.out.push(...items(s, 'in').filter(match)); // its users: away from it
+      }
+    }
+    return found;
   }
+
+  // Lines are drawn in px from the data's points, again whenever the chart changes size.
+  const groups = new Map();
+  function edge(ref, axis) {
+    if (typeof ref === 'number') return axis === 'x' ? (ref / 100) * chart.clientWidth : ref;
+    const cut = ref.lastIndexOf('.');
+    const id = ref.slice(0, cut), side = ref.slice(cut + 1);
+    const part = chart.querySelector(`[data-part="${id}"]`);
+    const whole = ['t', 'b', 'cx'].includes(side) && chart.querySelector(`[data-node="${id}"]`);
+    const r = (whole || part).getBoundingClientRect(), c = chart.getBoundingClientRect();
+    const gap = part.classList.contains('pipeline__step') ? 1 : 5;
+    return { l: r.left - c.left - gap, r: r.right - c.left + gap, cx: (r.left + r.right) / 2 - c.left,
+      t: r.top - c.top - gap, b: r.bottom - c.top + gap, cy: (r.top + r.bottom) / 2 - c.top }[side];
+  }
+  function draw() {
+    for (const [key, spec] of Object.entries(lines)) {
+      let g = groups.get(key);
+      if (!g) {
+        g = document.createElementNS(NS, 'g');
+        g.dataset.line = key;
+        g.append(document.createElementNS(NS, 'polyline'), document.createElementNS(NS, 'path'));
+        if (quiet.includes(key) || key.split('>').some((end) => routeOf.has(end))) g.classList.add('is-quiet');
+        groups.set(key, g);
+        svg.append(g);
+      }
+      const pts = spec.map(([x, y]) => [edge(x, 'x'), edge(y, 'y')]);
+      g.points = pts;
+      g.firstChild.setAttribute('points', pts.map((p) => p.join(',')).join(' '));
+      const [[x0, y0], [x1, y1]] = pts.slice(-2), a = Math.atan2(y1 - y0, x1 - x0) * (180 / Math.PI);
+      g.lastChild.setAttribute('d', 'M0 0L-8 -4.5V4.5z');
+      g.lastChild.setAttribute('transform', `translate(${x1} ${y1}) rotate(${a})`);
+    }
+  }
+
+  // A dot travels once along a line, in the direction it points.
+  function travel(g) {
+    const pts = g.points, lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+    const total = lens.reduce((a, b) => a + b, 0);
+    let run = 0;
+    const frames = pts.map((p, i) => {
+      if (i) run += lens[i - 1];
+      return { transform: `translate(${p[0]}px, ${p[1]}px)`, offset: total ? run / total : i / (pts.length - 1) };
+    });
+    const dot = document.createElementNS(NS, 'circle');
+    dot.setAttribute('r', '3.5');
+    dot.classList.add('pipeline__dot');
+    svg.append(dot);
+    dot.animate(frames, { duration: TRAVEL, easing: 'ease-in-out' }).finished.then(() => dot.remove(), () => dot.remove());
+  }
+
+  let chosen = null, timer = 0;
+  function show(detail, dir) {
+    detail.querySelectorAll('[data-show]').forEach((e) => {
+      if (e.tagName === 'IMG') e.classList.toggle('is-shown', e.dataset.show === dir);
+      else e.setAttribute('aria-pressed', String(e.dataset.show === dir));
+    });
+  }
+  function light(list, dir, move) {
+    const step = stepOf.get(chosen);
+    for (const i of list) {
+      const g = groups.get(i.line);
+      g.classList.add('is-on');
+      svg.append(g); // a lit line lies above the unlit lines that share its way
+      if (move) travel(g);
+      if (step) {
+        chart.querySelector(`[data-node="${i.node}"] .pipeline__mark`).textContent = dir;
+        chart.querySelector(`[data-node="${i.node}"]`).dataset.mark = dir;
+        if (i.form) chart.querySelector(`[data-part="${i.node}.${i.form}"]`).classList.add('is-lit');
+      }
+    }
+  }
+
+  // The strip of the home page follows the step, or for data the step that makes it.
+  const strips = [...document.querySelectorAll('[data-pipeline-strip] [data-strip]')];
+  function follow(id) {
+    const step = stepOf.has(id) ? id : steps.find((s) => id.split('.')[0] in (s.out || {}))?.id;
+    if (step) strips.forEach((s) => s.classList.toggle('is-on', s.dataset.strip === step));
+  }
+
+  function choose(part, play = true) {
+    const id = part.dataset.part;
+    if (id === chosen) return;
+    chosen = id;
+    follow(id);
+    clearTimeout(timer);
+    svg.querySelectorAll('.pipeline__dot').forEach((d) => d.remove());
+    parts.forEach((p) => p.setAttribute('aria-pressed', String(p === part)));
+    const detail = details.find((d) => d.dataset.detail === id);
+    details.forEach((d) => d.classList.toggle('is-on', d === detail));
+    groups.forEach((g) => g.classList.remove('is-on'));
+    chart.querySelectorAll('[data-mark]').forEach((n) => { delete n.dataset.mark; n.querySelector('.pipeline__mark').textContent = ''; });
+    chart.querySelectorAll('.is-lit').forEach((f) => f.classList.remove('is-lit'));
+    if (play) said.textContent = [...detail.querySelectorAll('.pipeline__row')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()).join('. ');
+    const { in: ins, out: outs } = lit(id);
+    if (calm.matches || !play) {
+      light(ins, 'in', false);
+      light(outs, 'out', false);
+      show(detail, 'out');
+      return;
+    }
+    light(ins, 'in', true);
+    show(detail, 'in');
+    timer = setTimeout(() => { light(outs, 'out', true); show(detail, 'out'); }, OUT);
+  }
+
+  // The In and Out rows show their picture again, to flip between before and after.
+  root.querySelectorAll('button.pipeline__row').forEach((row) =>
+    row.addEventListener('click', () => show(row.closest('[data-detail]'), row.dataset.show)));
 
   let rest = 0;
   for (const part of parts) {
@@ -24,5 +164,9 @@ for (const root of document.querySelectorAll('[data-pipeline]')) {
     });
     part.addEventListener('pointerleave', () => clearTimeout(rest));
   }
-  choose(parts.find((p) => p.getAttribute('aria-pressed') === 'true'));
+  draw();
+  new ResizeObserver(draw).observe(chart);
+  document.fonts?.ready.then(draw);
+  const start = parts.find((p) => p.getAttribute('aria-pressed') === 'true');
+  choose(start, false);
 }

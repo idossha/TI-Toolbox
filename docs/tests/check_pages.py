@@ -15,7 +15,8 @@ the same way, because only a browser sees them:
 * a page wider than its window at any width from 320 px, a heading as small as the text, a script
   error, a request that fails;
 * a multi-megabyte file on the first view: bytes are counted at the server, per page;
-* a diagram whose part shows nothing, another part's text, or text outside a phone's window;
+* a diagram whose part shows nothing, another part's text, or text outside a phone's window, or
+  that lights other lines or marks than its in and out lists in ``_data/pipeline.yml`` say;
 * a theme that flashes white on the next page, a menu a phone cannot open, a skip link or a
   focus ring that is not there, sidebar groups that stay shut without JavaScript, motion that
   ignores prefers-reduced-motion.
@@ -647,53 +648,141 @@ def check_phone(browser, server: Server, pages: list[str]) -> list[str]:
     return faults + [f"phone: {x}" for x in f]
 
 
+# The pipeline diagram (_includes/pipeline.html). What it must light comes from _data/pipeline.yml,
+# read here on its own, not from the page's script: every step lights exactly the lines of what it
+# needs (its `in` and `out` without the optional forms), data lights the step that makes it and
+# the steps that take it, and a form of a route lights the whole route.
+PIPELINE_DATA = Path(__file__).resolve().parents[1] / "_data" / "pipeline.yml"
+
+
+def pipeline_items(step: dict, way: str, lines: dict) -> list[tuple[str, str | None, bool, str]]:
+    """(data, form, optional, line) for every item of a step's `in` or `out`."""
+    found = []
+    for node, forms in (step.get(way) or {}).items():
+        for f in forms or [None]:
+            form = f.rstrip("?") if f else None
+            own = form and (f"{node}.{form}>{step['id']}" if way == "in" else f"{step['id']}>{node}.{form}")
+            whole = f"{node}>{step['id']}" if way == "in" else f"{step['id']}>{node}"
+            found.append((node, form, bool(f) and f.endswith("?"), own if own in lines else whole))
+    return found
+
+
+def pipeline_expect(pl: dict, part: str) -> tuple[list[str], dict[str, str]]:
+    """The lines a chosen part lights, sorted, and the in or out mark of each data name."""
+    steps = {s["id"]: s for s in pl["steps"]}
+    if part in steps:
+        need = {w: [i for i in pipeline_items(steps[part], w, pl["lines"]) if not i[2]] for w in ("in", "out")}
+        marks = {i[0]: w for w in ("in", "out") for i in need[w]}
+        return sorted({i[3] for w in need for i in need[w]}), marks
+    routes = {f"{d['id']}.{f['id']}": f["route"] for d in pl["data"] for f in d.get("forms") or [] if f.get("route")}
+    ids = [k for k, r in routes.items() if r == routes[part]] if part in routes else [part]
+    lit = set()
+    for one in ids:
+        node, _, form = one.partition(".")
+        for s in pl["steps"]:
+            for way in ("in", "out"):
+                lit |= {i[3] for i in pipeline_items(s, way, pl["lines"]) if i[0] == node and (not form or not i[1] or i[1] == form)}
+    return sorted(lit), {}
+
+
+def pipeline_data_faults(pl: dict) -> list[str]:
+    """Every id the lists name exists, every item has a line, every line carries an item."""
+    faults = []
+    forms = {d["id"]: {f["id"] for f in d.get("forms") or []} for d in pl["data"]}
+    steps = {s["id"] for s in pl["steps"]}
+    if sorted(pl["order"]) != sorted([*forms, *steps]):
+        faults.append(f"order {pl['order']} is not every data and step once")
+    used = set()
+    for s in pl["steps"]:
+        for way in ("in", "out"):
+            for node, fs in (s.get(way) or {}).items():
+                if node not in forms:
+                    faults.append(f"{s['id']} {way}: no data {node}")
+                    continue
+                faults += [f"{s['id']} {way}: {node} has no form {f}" for f in fs if f.rstrip("?") not in forms[node]]
+            for node, _, _, line in pipeline_items(s, way, pl["lines"]):
+                if line in pl["lines"]:
+                    used.add(line)
+                else:
+                    faults.append(f"{s['id']} {way}: {node} has no line {line}")
+        faults += [f"{s['id']}: no picture {p}" for p in s["pictures"] if p not in pl["pictures"]]
+    faults += [f"line {k} carries nothing" for k in pl["lines"] if k not in used]
+    faults += [f"quiet line {k} is not a line" for k in pl.get("quiet") or [] if k not in pl["lines"]]
+    for d in pl["data"]:
+        faults += [f"{d['id']}: no picture {p}" for p in [d["picture"], *(f["picture"] for f in d.get("forms") or [])] if p not in pl["pictures"]]
+    return faults
+
+
 PIPELINE = """async (root) => {
   await new Promise((done) => setTimeout(done, 60));
   const on = (selector, test) => [...root.querySelectorAll(selector)].filter(test);
   const details = on('[data-detail]', (d) => getComputedStyle(d).visibility === 'visible' && d.offsetHeight);
-  const box = details[0]?.getBoundingClientRect(), picture = details[0]?.querySelector('img');
-  await picture?.decode().catch(() => {});
+  const box = details[0]?.getBoundingClientRect();
+  const pictures = details[0] ? [...details[0].querySelectorAll('img')] : [];
+  await Promise.all(pictures.map((p) => p.decode().catch(() => {})));
+  const shown = pictures.filter((p) => getComputedStyle(p).opacity !== '0');
+  const chart = root.querySelector('.pipeline__chart').getBoundingClientRect();
+  // A line may end beside a part but not run through one: every drawn segment against every box,
+  // name, form word and mark, shrunk by 1.5 px so that an arrow at a box's edge does not count.
+  const parts = on('.pipeline__step, .pipeline__name, .pipeline__forms button, .pipeline__mark', (e) => e.offsetWidth)
+    .map((e) => { const r = e.getBoundingClientRect(); return { name: e.dataset.part || e.textContent, l: r.left - chart.left + 1.5,
+      r: r.right - chart.left - 1.5, t: r.top - chart.top + 1.5, b: r.bottom - chart.top - 1.5 }; });
+  const crossed = [];
+  for (const g of on('[data-line]', (g) => getComputedStyle(g).display !== 'none')) {
+    const pts = g.querySelector('polyline').getAttribute('points').trim().split(/\\s+/).map((p) => p.split(',').map(Number));
+    pts.slice(1).forEach(([x1, y1], i) => {
+      const [x0, y0] = pts[i];
+      for (const p of parts) if (Math.max(x0, x1) > p.l && Math.min(x0, x1) < p.r && Math.max(y0, y1) > p.t && Math.min(y0, y1) < p.b)
+        crossed.push(`${g.dataset.line} through ${p.name}`);
+    });
+  }
   return {
     details: details.map((d) => d.dataset.detail),
     pressed: on('[data-part]', (p) => p.getAttribute('aria-pressed') === 'true').map((p) => p.dataset.part),
     lit: on('[data-line]', (l) => l.classList.contains('is-on')).map((l) => l.dataset.line).sort(),
-    picture: picture?.naturalWidth > 0, height: root.offsetHeight,
+    marks: Object.fromEntries(on('[data-node]', (n) => n.dataset.mark).map((n) => [n.dataset.node, n.querySelector('.pipeline__mark').textContent])),
+    picture: shown.length === 1 && shown[0].naturalWidth > 0 || !!details[0]?.querySelector('table td'),
+    height: root.querySelector('.pipeline__details').offsetHeight + '/' + root.offsetHeight,
     seen: !!box && box.top >= 0 && box.bottom <= innerHeight + 1,
-    cut: on('[data-part] b', (b) => { const o = b.getBoundingClientRect(), p = b.parentNode.getBoundingClientRect(),
-      r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect();
-      return t.left < p.left || t.right > p.right || o.top < p.top || p.bottom < p.top + p.height; }).map((b) => b.textContent),
+    crossed,
   };
 }"""
 
 
 def check_pipeline(browser, server: Server, pages: list[str]) -> list[str]:
-    """The pipeline diagram: each part shows its own details and lights its own lines, and nothing jumps."""
-    faults: list[str] = []
-    for route, width in (("", 1440), ("wiki/", 1190), ("", 390), ("wiki/", 390)):
+    """The pipeline diagram: every part lights what _data/pipeline.yml says, and nothing jumps."""
+    import yaml  # docs/tests/requirements.txt
+
+    pl = yaml.safe_load(PIPELINE_DATA.read_text(encoding="utf-8"))
+    faults = [f"pipeline.yml: {x}" for x in pipeline_data_faults(pl)]
+    every = [*pl["order"], *(f"{d['id']}.{f['id']}" for d in pl["data"] for f in d.get("forms") or [])]
+    for route, width in (("", 1440), ("", 1190), ("wiki/", 1190), ("", 390), ("wiki/", 390)):
         phone = width < 600
         ctx, page, f, _, _ = open_page(
             browser, server, route, width=width, has_touch=phone, is_mobile=phone, reduced_motion="reduce"
         )
         where = f"the pipeline on /{route} at {width} px"
         root = page.locator("[data-pipeline]")
-        parts = root.locator("[data-part]")
         heights = set()
-        for i in range(parts.count()):
-            part = parts.nth(i)
-            name, lines = part.get_attribute("data-part"), part.get_attribute("data-lines").split()
-            part.evaluate("e => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
+        for name in every:
+            part = root.locator(f'[data-part="{name}"]')
+            # On a phone the panel stands at the foot of the window: a person brings the part above it.
+            part.evaluate("(e, phone) => { e.scrollIntoView({ block: phone ? 'start' : 'center', behavior: 'instant' }); if (phone) scrollBy(0, -140); }", phone)
             part.tap() if phone else part.click()
             now = root.evaluate(PIPELINE)
+            lit, marks = pipeline_expect(pl, name)
             if now["details"] != [name] or now["pressed"] != [name]:
                 faults.append(f"{where}: {name} shows {now['details']}, pressed {now['pressed']}")
-            if now["lit"] != sorted(lines):
-                faults.append(f"{where}: {name} lights {now['lit']}, not {lines}")
+            if now["lit"] != lit:
+                faults.append(f"{where}: {name} lights {now['lit']}, not {lit}")
+            if now["marks"] != marks:
+                faults.append(f"{where}: {name} marks {now['marks']}, not {marks}")
             if not now["picture"]:
-                faults.append(f"{where}: {name} has no picture")
-            if now["cut"]:
-                faults.append(f"{where}: the names of {now['cut']} do not fit their parts")
+                faults.append(f"{where}: {name} shows no picture, or more than one")
+            if now["crossed"]:
+                faults.append(f"{where}: with {name} chosen a line runs through a part: {now['crossed']}")
             if phone and not now["seen"]:
-                faults.append(f"{where}: after a tap on {name} its details are outside the window")
+                faults.append(f"{where}: after a tap on {name} its panel is outside the window")
             heights.add(now["height"])
         if not phone:
             if len(heights) > 1:
@@ -702,12 +791,12 @@ def check_pipeline(browser, server: Server, pages: list[str]) -> list[str]:
             # sent in one go: moving a real mouse takes a busy machine long enough to be a rest.
             pressed = lambda: root.evaluate(PIPELINE)["pressed"]  # noqa: E731
             before = pressed()
-            part = parts.nth(1)
+            part = root.locator('[data-part="flex"]')
             part.evaluate("""e => ['pointermove', 'pointerleave'].forEach((type) =>
                 e.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse' })))""")
             page.wait_for_timeout(200)
             if pressed() != before:
-                faults.append(f"{where}: a mouse passing over {part.get_attribute('data-part')} chooses it")
+                faults.append(f"{where}: a mouse passing over flex chooses it")
             part.hover()
             for _ in range(20):
                 if pressed() != before:
@@ -717,7 +806,39 @@ def check_pipeline(browser, server: Server, pages: list[str]) -> list[str]:
                 faults.append(f"{where}: a mouse resting on a part does not choose it")
         ctx.close()
         faults += [f"{where}: {x}" for x in f]
-    return faults
+    return faults + check_pipeline_play(browser, server, pl)
+
+
+def check_pipeline_play(browser, server: Server, pl: dict) -> list[str]:
+    """With motion, a step plays once: its inputs first and the In picture, then its outputs and the
+    Out picture, and it ends still with the strip of the home page on that step."""
+    faults: list[str] = []
+    ctx, page, f, _, _ = open_page(browser, server, "", width=1190, reduced_motion="no-preference")
+    root = page.locator("[data-pipeline]")
+    state = """root => ({ lit: [...root.querySelectorAll('[data-line].is-on')].map((l) => l.dataset.line).sort(),
+      showing: root.querySelector('[data-detail="simulate"] img.is-shown')?.dataset.show,
+      strip: document.querySelector('[data-strip].is-on')?.dataset.strip,
+      dots: root.querySelectorAll('.pipeline__dot').length })"""
+    steps = {s["id"]: s for s in pl["steps"]}
+    ins = sorted({i[3] for i in pipeline_items(steps["simulate"], "in", pl["lines"]) if not i[2]})
+    part = root.locator('[data-part="simulate"]')
+    part.evaluate("e => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
+    part.click()
+    page.wait_for_timeout(250)
+    early = root.evaluate(state)
+    if early["lit"] != ins or early["showing"] != "in" or not early["dots"]:
+        faults.append(f"play: 250 ms after choosing the Simulator {early}, not its inputs {ins} with the In picture and dots")
+    page.wait_for_timeout(1400)
+    late = root.evaluate(state)
+    if late["lit"] != pipeline_expect(pl, "simulate")[0] or late["showing"] != "out" or late["dots"]:
+        faults.append(f"play: 1.65 s after choosing the Simulator {late}, not still on its inputs and outputs")
+    if late["strip"] != "simulate":
+        faults.append(f"play: the strip shows {late['strip']}, not simulate")
+    root.locator('[data-part="head.caps"]').click()
+    if root.evaluate(state)["strip"] != "prepare":
+        faults.append("play: choosing the head's caps does not move the strip to Pre-processing, which makes them")
+    ctx.close()
+    return faults + [f"play: {x}" for x in f]
 
 
 def check_about(browser, server: Server, pages: list[str]) -> list[str]:
