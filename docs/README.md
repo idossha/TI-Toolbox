@@ -122,6 +122,7 @@ layout or style is used):
 | Three-column docs layout | `docs/_includes/docs.html` (sidebar / article / on this page), with `sidebar.html` and `pager.html` |
 | Pictures with captions | `docs/_includes/figure.html` |
 | Pipeline diagram, on the home page and in the guide | `docs/_data/pipeline.yml` (parts, text, links), `docs/_includes/pipeline.html`, `docs/assets/js/pipeline.js`; its pictures: `dev/build_site_pictures.py steps` |
+| Papers on the Publications page | `docs/_data/publications.yml`, newest first; the page itself is `docs/wiki/publications.md` |
 | Head before the first paint (theme, no flash) | `docs/_includes/head.html` (`check_no_flash.py`) |
 | Behaviour | `docs/assets/js/site.js` (menus, theme switch, search box), `toc.js` (on this page), `lightbox.js` (picture viewer), `downloads.js`, `search/` |
 | Home page | `docs/index.md` (the order), one file per section in `docs/_includes/home/` and `docs/_sass/home/`, its live parts in `docs/assets/js/home/` |
