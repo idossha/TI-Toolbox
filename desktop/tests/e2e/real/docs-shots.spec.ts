@@ -22,8 +22,9 @@
  *
  * Light theme, window 1280x800 CSS pixels at the display's scale (2x on a Mac). Pictures are
  * written at device pixels, capped at `MAX_WIDTH` so a full window comes out 2000 px wide (a page
- * shows it 800-1000 px wide, i.e. crisp on a 2x screen). The home page's two pictures of the
- * Simulator's job list, light and dark, are WebP (quality 90) at the full device scale.
+ * shows it 800-1000 px wide, i.e. crisp on a 2x screen). The home page's pipeline shows each step
+ * in the app ("Home rows": `app-<step>-{light,dark}.webp`, docs/_data/pipeline_run.yml): WebP
+ * (quality 90) at the full device scale, every one `HOME_ROW` CSS pixels, so 1280 x 348 at 2x.
  * `TIT_DOCS_SHOTS_DIR` / `TIT_DOCS_HOME_DIR` redirect the output, e.g. to check selectors first;
  * `TIT_DOCS_TEXT_DIR` also writes each picture's text (innerText) there, to search before committing.
  */
@@ -76,10 +77,14 @@ test.describe.configure({ mode: "serial" });
  * Writes `el` (default: the whole window) at device pixels, scaled down to `MAX_WIDTH` if wider.
  * CDP rather than `page.screenshot`: Playwright's own crop is CSS pixels on Electron.
  */
-async function capture(name: string, el?: Locator, opts: { maxHeight?: number; webp?: boolean } = {}): Promise<void> {
+async function capture(
+  name: string,
+  el?: Locator,
+  opts: { maxHeight?: number; webp?: boolean; box?: { x: number; y: number; width: number; height: number } } = {},
+): Promise<void> {
   await page.mouse.move(4, 4);
   await page.waitForTimeout(1000);
-  const box = el ? (await el.boundingBox())! : { x: 0, y: 0, ...page.viewportSize()! };
+  const box = opts.box ?? (el ? (await el.boundingBox())! : { x: 0, y: 0, ...page.viewportSize()! });
   const clip = { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, opts.maxHeight ?? Infinity), scale: 1 };
   // The device width from a first PNG (bytes 16-19 of its header): window.devicePixelRatio read
   // from the page was 1 on some pages of a 2x window, which left those pictures 2560 px wide.
@@ -91,6 +96,28 @@ async function capture(name: string, el?: Locator, opts: { maxHeight?: number; w
   writeFileSync(join(opts.webp ? HOME : SHOTS, `${name}.${format}`), Buffer.from(data, "base64"));
   // The words in the picture, for the privacy search before it is kept (subject ids, home folders).
   if (TEXT) writeFileSync(join(TEXT, `${name}.txt`), await (el ?? page.locator("body")).innerText());
+}
+
+/** The home page's pipeline shows one step's place in the app at a time, all at one size. */
+const HOME_ROW = { width: 640, height: 174 };
+
+/**
+ * Writes `app-<step>-{dark,light}.webp`: `HOME_ROW` CSS pixels of the window from `origin()` (its
+ * top left), at full device scale, in both themes; the window is left light.
+ */
+async function homeRow(step: string, origin: () => Promise<{ x: number; y: number }>): Promise<void> {
+  for (const theme of ["dark", "light"] as const) {
+    await setTheme(page, theme);
+    await capture(`app-${step}-${theme}`, undefined, { webp: true, box: { ...(await origin()), ...HOME_ROW } });
+  }
+}
+
+/** The top left of `el`, shifted by `dx`, `dy` CSS pixels. */
+function corner(el: Locator, dx = 0, dy = 0): () => Promise<{ x: number; y: number }> {
+  return async () => {
+    const b = (await el.boundingBox())!;
+    return { x: b.x + dx, y: b.y + dy };
+  };
 }
 
 async function open(id: string): Promise<void> {
@@ -233,6 +260,92 @@ test.describe("Fill", () => {
   });
 });
 
+/**
+ * The home page's pipeline: for each step, its place in the app beside the Python that does the
+ * same (docs/_data/pipeline_run.yml). The Simulator's is taken with the Simulator's pictures below.
+ */
+test.describe("Home rows", () => {
+  test.skip(FILL, "the pictures are taken in a separate, read-only run");
+  const section = (row: Locator) => row.locator("xpath=ancestor::section[1]");
+
+  test("Home: pre-processing", async () => {
+    await open("preprocess");
+    const panel = page.locator('[data-page-panel="preprocess"]');
+    // The subject list folded to its summary line ("ernie · one job per subject"), so the steps fit.
+    if (await panel.locator(".subjects-field-body").isVisible()) await panel.getByTestId("subjects-change").click();
+    await page.waitForTimeout(2500);
+    await homeRow("prepare", corner(panel.getByTestId("subjects-field"), 0, -6));
+  });
+
+  test("Home: flex-search", async () => {
+    test.setTimeout(120_000);
+    await open("optimizer");
+    const row = optRows(page).first();
+    await setOptCell(page, row, "method", "Flex");
+    await setOptCell(page, row, "goal", "Mean TImax");
+    await pickThalamus(await openOptEditor(page, row));
+    await closeOptEditor(page);
+    await homeRow("flex", corner(section(row)));
+  });
+
+  test("Home: ex-search", async () => {
+    test.setTimeout(180_000);
+    const { row } = await fillExRow();
+    await closeOptEditor(page);
+    await homeRow("ex", corner(section(row)));
+  });
+
+  test("Home: by hand", async () => {
+    test.setTimeout(120_000);
+    await fillSimRow();
+    await page.getByRole("button", { name: `Edit ${MONTAGE}`, exact: true }).click();
+    const editor = page.getByText(`Edit montage "${MONTAGE}"`).locator("xpath=ancestor::section[1]");
+    await expect(editor).toBeVisible();
+    await page.waitForTimeout(2000);
+    // The pairs and the buttons under them: from the editor's left edge, its Channels label down.
+    const channels = editor.getByText("Channels", { exact: true });
+    await homeRow("hand", async () => ({ x: (await editor.boundingBox())!.x, y: (await channels.boundingBox())!.y - 12 }));
+    await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  });
+
+  test("Home: analyzer", async () => {
+    test.setTimeout(120_000);
+    const row = await fillAnalysisRow();
+    await homeRow("measure", corner(section(row)));
+  });
+
+  test("Home: results", async () => {
+    // 40 px wider than the others: the preview pane stops growing at a share of the window, and
+    // at 1280 that share is a little narrower than one row.
+    await page.setViewportSize({ width: VIEW.width + 40, height: VIEW.height });
+    try {
+      await open("results");
+      await page.getByTestId(`results-subject-${SUBJECT}`).click();
+      await page.getByTestId(`results-node-simulation:${SUBJECT}:${MONTAGE}`).click();
+      await page.waitForTimeout(3000);
+      // The preview pane widened with its divider's arrow keys until it alone fills the row: the
+      // simulation's field files and the button that opens them in TetraVox.
+      const button = page.getByRole("button", { name: "Open in viewer" });
+      const right = async () => {
+        const b = (await button.boundingBox())!;
+        return b.x + b.width + 12;
+      };
+      const bottom = async () => {
+        const b = (await button.boundingBox())!;
+        return b.y + b.height + 8;
+      };
+      const left = async () => (await page.getByText(/^path$/i).locator("visible=true").first().boundingBox())!.x - 12;
+      const divider = page.locator('[data-page-panel="results"] [role="separator"]').last();
+      for (let i = 0; i < 80 && (await right()) - (await left()) < HOME_ROW.width; i++) await divider.press("ArrowLeft");
+      expect((await right()) - (await left())).toBeGreaterThanOrEqual(HOME_ROW.width);
+      await divider.blur();
+      await homeRow("look", async () => ({ x: (await right()) - HOME_ROW.width, y: (await bottom()) - HOME_ROW.height }));
+    } finally {
+      await page.setViewportSize(VIEW);
+    }
+  });
+});
+
 test.describe("Pictures", () => {
   test.skip(FILL, "the pictures are taken in a separate, read-only run");
 
@@ -352,13 +465,8 @@ test.describe("Pictures", () => {
     await page.locator('[data-page-panel="simulator"]').getByRole("radio", { name: "L", exact: true }).click();
     await page.waitForTimeout(2500);
     await capture("simulator-run-page");
-    // The home page shows the job above the script that does the same, at full size and in the
-    // reader's own theme.
-    const jobs = page.locator("section.form-section", { has: page.locator("tr[data-job-row]") });
-    for (const theme of ["dark", "light"] as const) {
-      await setTheme(page, theme);
-      await capture(`app-simulator-${theme}`, jobs, { webp: true });
-    }
+    // The home page's pipeline row for this step (see "Home rows").
+    await homeRow("simulator", corner(page.locator("section.form-section", { has: page.locator("tr[data-job-row]") })));
   });
 
   test("Simulator free-hand editor with dots on the scalp", async () => {
