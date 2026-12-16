@@ -5,15 +5,21 @@
 #
 #   data      what travels between the steps: a name between the boxes, its forms small words under
 #             it. A form with `route` belongs to that route: its lines are drawn only when lit, and
-#             its panel says what the route is for (`routes`), unless it has a text of its own.
+#             its panel says what the route is for and where to read more (`routes`), unless it has a
+#             text of its own.
 #             Choosing a step lights only what it needs; choosing a form of a route lights the route.
+#             `from` and `into` name who else it comes from or goes to, besides the steps.
 #   steps     the boxes. `in` and `out` map a data id to the forms that go in or come out (an empty
-#             list: the data as a whole). A form ending in `?` (quoted) is optional; `notes` says more than
-#             "optional". `in_also` and `out_also`: what goes in or comes out that the diagram does
-#             not draw.
+#             list: the data as a whole). A form ending in `?` (quoted) is optional. `notes` says in a
+#             few words what a form is for. `in_also` and `out_also`: what goes in or comes out that
+#             the diagram does not draw.
 #   align     end: the name and forms stand at the right of their place, not in its middle
 #   at        left and width in percent of the diagram, then top (and a box's height) in px
-#   pictures  [in, out] for a step, one for data and forms: a name from `pictures` below
+#   pictures  [in, out] for a step, one for data and forms: a name from `pictures` below. The films of
+#             the two searches show real runs, and their steps' texts those runs' numbers
+#             (dev/build_site_films.py). A table's `rows` are [metric, name, unit, digits after the
+#             point] of _data/pipeline_results.csv, which is the demo study's voxel analysis of both
+#             thalami as the Analyzer wrote it.
 #   lines     one per pair of data and step that the lists name. A point is [x, y]: x in percent, y in
 #             px, or an edge of a part, <id>.l .r .t .b (left, right, top, bottom) .cx .cy (middle).
 #             An item travels on the line of its form if it has one ("head.tensors>simulate"), else
@@ -31,6 +37,7 @@ data:
     align: end
     picture: scan-t1
     text: The MRI of one person, as DICOM or NIfTI. No scan yet? The app downloads a public example head.
+    from: your scanner
     file: sourcedata/sub-ernie/
     links:
       - { title: Put the scans in place, url: "/wiki/pre-processing/#required-input-data-structure" }
@@ -38,7 +45,7 @@ data:
     forms:
       - { id: t1, name: T1, picture: scan-t1, text: "The T1-weighted scan, the one every head needs.", file: sub-ernie/anat/sub-ernie_T1w.nii.gz }
       - { id: t2, name: T2, picture: scan-t2, text: "A T2-weighted scan sharpens the border between skull and fluid. Recommended, not needed.", file: sub-ernie/anat/sub-ernie_T2w.nii.gz }
-      - { id: dwi, name: DWI, picture: scan-dwi, route: diffusion }
+      - { id: dwi, name: DWI, picture: scan-dwi, route: diffusion, file: sub-ernie/dwi/sub-ernie_dwi.nii.gz }
 
   - id: head
     name: Head model
@@ -51,10 +58,10 @@ data:
       - { title: Brain atlases, url: /wiki/atlases/ }
     forms:
       - { id: mesh, name: mesh, picture: head, text: "The tissues in 4.5 million tetrahedra, each with its own conductivity. Every search and every simulation runs on it.", file: m2m_ernie/ernie.msh }
-      - { id: regions, name: regions, picture: regions, text: "Atlases in the head's own space, from charm and from FastSurfer or FreeSurfer, to name a target or a region to measure.", file: m2m_ernie/segmentation/ }
+      - { id: regions, name: regions, picture: regions, text: "Atlases in the head's own space, from charm and from FastSurfer or FreeSurfer, to name a target or a region to measure.", file: derivatives/fastsurfer/sub-ernie/mri/aparc.DKTatlas+aseg.deep.nii.gz }
       - { id: caps, name: caps, picture: caps, text: "Every EEG cap SimNIBS knows, fitted to this head, so that a montage can name its electrodes.", file: m2m_ernie/eeg_positions/ }
       - { id: tensors, name: tensors, picture: tensors, route: diffusion, file: m2m_ernie/DTI_coregT1_tensor.nii.gz }
-      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Fibre tracts that QSIRecon traces from the DWI, for TetraVox to show beside the field. Optional, and only to look at.", file: derivatives/qsirecon/sub-ernie/ }
+      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Fibre tracts of this brain, when you choose a QSIRecon workflow that traces them. TetraVox opens them beside the field. The toolbox does not compute with them yet.", file: derivatives/qsirecon/sub-ernie/ }
 
   - id: montage
     name: Montage
@@ -76,37 +83,38 @@ data:
       - { title: How each field is defined, url: /wiki/field-definitions/ }
     forms:
       - { id: volume, name: mesh, picture: field, text: "The field in every tetrahedron of the head, stored on its mesh.", file: Simulations/Thalamus/TI/mesh/Thalamus_TI.msh }
-      - { id: surface, name: surface, picture: field-surface, text: "The field on the middle layer of the cortex, for maps of the brain's surface.", file: Simulations/Thalamus/TI/mesh/surfaces/Thalamus_TI_central.msh }
-      - { id: nifti, name: NIfTI, picture: field-nifti, text: "The field as images in the space of the scan and of MNI, if you ask for them.", file: Simulations/Thalamus/TI/niftis/Thalamus_TI_subject_TI_max.nii.gz }
+      - { id: surface, name: surface, picture: field-surface, text: "The field on the middle layer of the cortex, for maps of the brain's surface and for measuring a region of the cortex.", file: Simulations/Thalamus/TI/mesh/surfaces/Thalamus_TI_central.msh }
+      - { id: nifti, name: NIfTI, picture: field-nifti, text: "The field as images, in the space of the scan and of MNI, for measuring a deep region and for other programs.", file: Simulations/Thalamus/TI/niftis/Thalamus_TI_subject_TI_max.nii.gz }
 
   - id: results
     name: Results
     at: [0, 50, 470]
-    picture: target
+    picture: overlay
     text: What the field does in your region, as numbers, an overlay to look at and figures.
+    into: your paper
     file: Simulations/Thalamus/Analyses/
     links:
       - { title: Reading the results, url: /wiki/analyzer-results/ }
     forms:
-      # rows: [metric of _data/pipeline_results.csv, its name here, unit]. That file is the demo study's
-      # Simulations/Thalamus/Analyses/Mesh/<…>/results.csv, copied as the Analyzer wrote it.
       - id: table
         name: table
-        picture: target
         text: "The Analyzer's numbers for both thalami of ernie, from its file results.csv."
-        file: Analyses/Mesh/…/results.csv
+        file: Analyses/Voxel/…/results.csv
         rows:
-          - [roi_mean, Mean in the target, V/m]
-          - [roi_max, Peak in the target, V/m]
-          - [gm_mean, Mean in the grey matter, V/m]
-          - [roi_focality, "Focality, target ÷ grey matter", ""]
-          - [ti_selectivity, TI selectivity, ""]
-          - [n_elements, Elements in the target, ""]
-      - { id: overlay, name: overlay, picture: overlay, text: "The region on the head with the field inside it, to open in TetraVox.", file: Analyses/Mesh/…/roi_overlay.msh }
-      - { id: figures, name: figures, picture: figures, text: "A histogram of the field in the region, and a report.", file: Analyses/Mesh/…/histogram.png }
+          - [roi_mean, Mean in the target, V/m, 3]
+          - [roi_max, Peak in the target, V/m, 3]
+          - [gm_mean, Mean in the grey matter, V/m, 3]
+          - [roi_focality, "Focality, target ÷ grey matter", "", 2]
+          - [ti_selectivity, TI selectivity, "", 2]
+          - [n_elements, Voxels in the target, "", 0]
+      - { id: overlay, name: overlay, picture: overlay, text: "The field inside the region, to open in TetraVox: an image when you measure in voxels, a mesh when you measure on the surface.", file: Analyses/Voxel/…/roi_overlay.nii.gz }
+      - { id: figures, name: figures, picture: figures, text: "A histogram of the field in the region, and a report.", file: Analyses/Voxel/…/histogram.png }
 
 routes:
-  diffusion: "With a diffusion scan, current can run more easily along the fibres: QSIPrep cleans it, the toolbox fits tensors, and the Simulator can use them. The default model needs none of this."
+  diffusion:
+    text: "With a diffusion scan, current can run more easily along the fibres: QSIPrep cleans it, the toolbox fits tensors, and the Simulator can use them. The default model needs none of this."
+    links:
+      - { title: Diffusion, url: /wiki/diffusion-processing/ }
 
 steps:
   - id: prepare
@@ -117,7 +125,7 @@ steps:
     text: Turns the scan into a model of this one head, once per person. FastSurfer or FreeSurfer add finer brain regions, QSIPrep the direction in which tissue conducts.
     in: { scan: [t1, "t2?", "dwi?"] }
     out: { head: [mesh, regions, caps, "tensors?", "tracts?"] }
-    notes: { t2: recommended, tensors: from a DWI, tracts: from a DWI }
+    notes: { t2: recommended, tensors: from a DWI, tracts: "from a DWI, if you ask" }
     links:
       - { title: Prepare a head, url: /wiki/pre-processing/ }
       - { title: Diffusion, url: /wiki/diffusion-processing/ }
@@ -127,9 +135,10 @@ steps:
     sub: the whole scalp
     at: [6, 28, 138, 48]
     pictures: [target, flex]
-    text: Moves the electrodes freely over the allowed skin and solves the field for every try. It keeps the placement that reaches your target best.
-    in: { head: [mesh] }
-    in_also: a target and a goal
+    text: Moves the electrodes freely over the allowed skin and solves the field for every placement that fits. In the picture, 1,352 tries raise the mean in both thalami from 0.08 to 0.25 V/m.
+    in: { head: [mesh, regions] }
+    in_also: a goal
+    notes: { regions: for the target }
     out: { montage: [] }
     links:
       - { title: Search the scalp, url: /wiki/flex-search/ }
@@ -139,9 +148,9 @@ steps:
     sub: the sites of a cap
     at: [36, 28, 138, 48]
     pictures: [target, ex]
-    text: Scores every combination of the cap positions you allow, in milliseconds each, and ranks them. For when the electrodes have to sit on a real cap.
-    in: { head: [mesh, caps] }
-    in_also: a target
+    text: Solves the field of each cap position once (the leadfield), then scores every way to make two pairs of them and ranks the list. In the picture, 32 positions make 107,880 montages, from 0.03 to 0.20 V/m in both thalami.
+    in: { head: [mesh, caps, regions] }
+    notes: { regions: for the target }
     out: { montage: [] }
     out_also: a ranked list
     links:
@@ -151,7 +160,7 @@ steps:
     name: By hand
     sub: pick or click
     at: [66, 28, 138, 48]
-    pictures: [head, montage]
+    pictures: [caps, montage]
     text: For a montage you already know. Pick the pairs on an EEG cap, or click them onto the scalp in 3D.
     in: { head: [mesh, caps] }
     out: { montage: [] }
@@ -165,9 +174,9 @@ steps:
     at: [34, 32, 272, 48]
     pictures: [montage, field]
     text: Solves the electric field of each pair in the whole head, then works out how strongly the two beat together at every point.
-    in: { head: [mesh, "tensors?"], montage: [] }
+    in: { head: [mesh, caps, "tensors?"], montage: [] }
     out: { field: [volume, surface, "nifti?"] }
-    notes: { nifti: if you ask }
+    notes: { caps: for electrode names, nifti: if you ask }
     links:
       - { title: Run a simulation, url: /wiki/simulator/ }
 
@@ -175,10 +184,11 @@ steps:
     name: Analyzer
     sub: your region
     at: [6, 38, 406, 48]
-    pictures: [field, target]
-    text: The mean, the peak and the focality of the field in a region, for one person or a group. Here both thalami get 0.10 V/m on average, 1.6 times the mean of the grey matter.
-    in: { field: [volume, nifti], head: [regions] }
+    pictures: [field-nifti, overlay]
+    text: The mean, the peak and the focality of the field in a region, for one person or a group. Here both thalami get 0.10 V/m on average, 1.5 times the mean of the grey matter.
+    in: { field: [surface, nifti], head: [regions] }
     out: { results: [table, overlay, figures] }
+    notes: { surface: for the cortex, nifti: for deep regions, regions: for the target }
     links:
       - { title: Analyze a field, url: /wiki/analyzer/ }
       - { title: Compare groups, url: /wiki/cluster-permutation-testing/ }
@@ -189,7 +199,7 @@ steps:
     at: [56, 38, 406, 48]
     pictures: [field, viewer]
     text: Opens the head, the electrodes and the field in one scene, with one click from Results. For figures there are also Nilearn plots and an export to Blender.
-    in: { field: [volume, surface], results: ["overlay?"], head: ["tracts?"] }
+    in: { field: [volume, surface, "nifti?"], results: ["overlay?"], head: ["tracts?"] }
     out_also: a scene, pictures
     links:
       - { title: Open a result, url: /wiki/visualizers/ }
@@ -217,34 +227,24 @@ lines:
   results>look: [[results.r, results.cy], [75, results.cy], [75, look.b]]
 quiet: [head>simulate, head>measure, results>look]
 
-# What a picture's name stands for: assets/imgs/home/pipeline/<name>.webp once it exists (see
-# dev/build_site_pictures.py), until then its older sibling assets/imgs/home/step-<old>.webp, which
-# `olds` describes.
-olds:
-  scan: "An MRI scan of a head, cut down the middle and seen from its left side."
-  head: "The head model with its top cut off. Rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face."
-  electrodes: "A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right."
-  flex: "The head with the part of its skin in green where Flex-search may place electrodes, from the forehead up and down to the temples."
-  ex: "The same head with every position of an EEG cap as a white dot, two of them in blue."
-  field: "The brain cut level through the thalami, with the interference field in purple to orange, strongest in the middle between the two pairs of electrodes."
-  target: "The two thalami as solid objects in a faint brain, coloured by the field, brightest where they face each other."
-  cortex: "A glass head with its four electrodes and the whole cortex inside, coloured by the field."
+# What each picture shows, for those who do not see it: docs/assets/imgs/home/pipeline/<name>.webp, by
+# dev/build_site_pictures.py; flex and ex, the two films, by dev/build_site_films.py.
 pictures:
-  scan-t1: { old: scan, alt: "An MRI scan of a head, cut down the middle and seen from its left side." }
-  scan-t2: { old: scan, alt: "The T2 scan of the same head." }
-  scan-dwi: { old: scan, alt: "The diffusion scan of the same head." }
-  head: { old: head, alt: "The head model with its top cut off. Rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face." }
-  regions: { old: head, alt: "The head model with its brain regions, each in its own colour." }
-  caps: { old: ex, alt: "The head with every position of an EEG cap as a white dot." }
-  tensors: { old: head, alt: "The brain with the direction in which it conducts best at every point." }
-  tracts: { old: cortex, alt: "Fibre tracts of the brain inside a glass head." }
-  target: { old: target, alt: "The two thalami as solid objects in a faint brain, coloured by the field, brightest where they face each other." }
-  montage: { old: electrodes, alt: "A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right." }
-  flex: { old: flex, alt: "The head with the part of its skin in green where Flex-search may place electrodes, from the forehead up and down to the temples." }
-  ex: { old: ex, alt: "The same head with every position of an EEG cap as a white dot, two of them in blue." }
-  field: { old: field, alt: "The brain cut level through the thalami, with the interference field in purple to orange, strongest in the middle between the two pairs of electrodes." }
-  field-surface: { old: cortex, alt: "The cortex coloured by the field." }
-  field-nifti: { old: field, alt: "The field as an image over the scan." }
-  overlay: { old: target, alt: "Both thalami on the head, coloured by the field inside them." }
-  figures: { old: target, alt: "A histogram of the field in both thalami." }
-  viewer: { old: cortex, alt: "A glass head with its four electrodes and the whole cortex inside, coloured by the field." }
+  scan-t1: "An MRI scan of a head as two crossing slices, one level through the middle of the brain and one standing across it from ear to ear."
+  scan-t2: "The T2 scan of the same head on the same two slices. Fluid is bright in it."
+  scan-dwi: "The diffusion scan of the same head on the same two slices, coarser than the T1."
+  head: "The head model with its top cut off: rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face."
+  regions: "A see-through head with the surface of the brain divided into regions, each in its own colour."
+  caps: "The head with an electrode at every position of an EEG cap."
+  tensors: "The brain cut level through the thalami in a see-through head, coloured by the direction in which it conducts best: red from left to right, green from front to back, blue up and down."
+  tracts: "Fibre tracts of the brain in a see-through head, coloured by their direction."
+  target: "A see-through head with both thalami inside, in one plain colour."
+  montage: "A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right."
+  flex: "A see-through head with both thalami inside. Two blue and two yellow electrodes move over the scalp from one placement to a better one, and the thalami brighten from purple to yellow."
+  ex: "A see-through head with the positions of an EEG cap as grey discs and both thalami inside. Two blue and two yellow electrodes stand on one montage after another, and the thalami turn from dark purple to orange."
+  field: "The head cut level through the thalami: the brain in grey, the field over it in purple to orange, strongest between the two thalami, and the electrodes on the scalp."
+  field-surface: "The surface of the brain in a see-through head, coloured by the field."
+  field-nifti: "The field in purple to orange over the MRI scan, on three crossing slices."
+  overlay: "A see-through head with both thalami inside, coloured by the field in them."
+  figures: "A histogram of the field in both thalami, 0.10 V/m on average, beside the field in the grey matter, 0.07 V/m on average."
+  viewer: "The head model with its top cut off, the field on the cut through the brain and an electrode on the skin."

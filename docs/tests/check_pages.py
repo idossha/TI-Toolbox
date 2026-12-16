@@ -650,8 +650,8 @@ def check_phone(browser, server: Server, pages: list[str]) -> list[str]:
 
 # The pipeline diagram (_includes/pipeline.html). What it must light comes from _data/pipeline.yml,
 # read here on its own, not from the page's script: every step lights exactly the lines of what it
-# needs (its `in` and `out` without the optional forms), data lights the step that makes it and
-# the steps that take it, and a form of a route lights the whole route.
+# needs (its `in` and `out` without the optional forms) and marks that data; data lights the step that
+# makes it and the steps that take it and marks those; and a form of a route lights the whole route.
 PIPELINE_DATA = Path(__file__).resolve().parents[1] / "_data" / "pipeline.yml"
 
 
@@ -667,26 +667,32 @@ def pipeline_items(step: dict, way: str, lines: dict) -> list[tuple[str, str | N
     return found
 
 
-def pipeline_expect(pl: dict, part: str) -> tuple[list[str], dict[str, str]]:
-    """The lines a chosen part lights, sorted, and the in or out mark of each data name."""
+def pipeline_expect(pl: dict, part: str) -> tuple[list[str], dict[str, str], list[str]]:
+    """The lines a chosen part lights, sorted; the in or out mark of each data name (for a step) or
+    step (for data): what goes into the step is "in", what comes out of it "out"; and the forms that
+    light with them, for a step those it needs and for a form of a route the whole route's."""
     steps = {s["id"]: s for s in pl["steps"]}
     if part in steps:
         need = {w: [i for i in pipeline_items(steps[part], w, pl["lines"]) if not i[2]] for w in ("in", "out")}
         marks = {i[0]: w for w in ("in", "out") for i in need[w]}
-        return sorted({i[3] for w in need for i in need[w]}), marks
+        return sorted({i[3] for w in need for i in need[w]}), marks, sorted({f"{i[0]}.{i[1]}" for w in need for i in need[w] if i[1]})
     routes = {f"{d['id']}.{f['id']}": f["route"] for d in pl["data"] for f in d.get("forms") or [] if f.get("route")}
     ids = [k for k, r in routes.items() if r == routes[part]] if part in routes else [part]
-    lit = set()
+    lit, marks = set(), {}
     for one in ids:
         node, _, form = one.partition(".")
         for s in pl["steps"]:
             for way in ("in", "out"):
-                lit |= {i[3] for i in pipeline_items(s, way, pl["lines"]) if i[0] == node and (not form or not i[1] or i[1] == form)}
-    return sorted(lit), {}
+                hit = {i[3] for i in pipeline_items(s, way, pl["lines"]) if i[0] == node and (not form or not i[1] or i[1] == form)}
+                lit |= hit
+                if hit and one == part:
+                    marks[s["id"]] = way
+    return sorted(lit), marks, sorted(ids) if part in routes else []
 
 
 def pipeline_data_faults(pl: dict) -> list[str]:
-    """Every id the lists name exists, every item has a line, every line carries an item."""
+    """Every id the lists name exists, every item has a line, every line carries an item, and every
+    picture is shown."""
     faults = []
     forms = {d["id"]: {f["id"] for f in d.get("forms") or []} for d in pl["data"]}
     steps = {s["id"] for s in pl["steps"]}
@@ -705,11 +711,13 @@ def pipeline_data_faults(pl: dict) -> list[str]:
                     used.add(line)
                 else:
                     faults.append(f"{s['id']} {way}: {node} has no line {line}")
-        faults += [f"{s['id']}: no picture {p}" for p in s["pictures"] if p not in pl["pictures"]]
     faults += [f"line {k} carries nothing" for k in pl["lines"] if k not in used]
     faults += [f"quiet line {k} is not a line" for k in pl.get("quiet") or [] if k not in pl["lines"]]
-    for d in pl["data"]:
-        faults += [f"{d['id']}: no picture {p}" for p in [d["picture"], *(f["picture"] for f in d.get("forms") or [])] if p not in pl["pictures"]]
+    shown = {p for s in pl["steps"] for p in s["pictures"]}
+    for d in pl["data"]:  # a form with `rows` shows a table instead
+        shown |= {d["picture"], *(f["picture"] for f in d.get("forms") or [] if "rows" not in f)}
+    faults += [f"no picture {p}" for p in sorted(shown - set(pl["pictures"]))]
+    faults += [f"picture {p} is shown nowhere" for p in sorted(set(pl["pictures"]) - shown)]
     return faults
 
 
@@ -740,7 +748,10 @@ PIPELINE = """async (root) => {
     details: details.map((d) => d.dataset.detail),
     pressed: on('[data-part]', (p) => p.getAttribute('aria-pressed') === 'true').map((p) => p.dataset.part),
     lit: on('[data-line]', (l) => l.classList.contains('is-on')).map((l) => l.dataset.line).sort(),
-    marks: Object.fromEntries(on('[data-node]', (n) => n.dataset.mark).map((n) => [n.dataset.node, n.querySelector('.pipeline__mark').textContent])),
+    marks: Object.fromEntries(on('.pipeline__mark', (m) => m.offsetWidth).map((m) => { const e = m.closest('[data-node], .pipeline__step');
+      return [e.dataset.node || e.dataset.part, m.textContent]; })),
+    cut: !!details[0] && ((p) => p.scrollHeight > p.clientHeight + 1)(details[0].querySelector('.pipeline__text')),
+    forms: on('.pipeline__forms .is-lit', () => true).map((b) => b.dataset.part).sort(),
     picture: shown.length === 1 && shown[0].naturalWidth > 0 || !!details[0]?.querySelector('table td'),
     height: root.querySelector('.pipeline__details').offsetHeight + '/' + root.offsetHeight,
     seen: !!box && box.top >= 0 && box.bottom <= innerHeight + 1,
@@ -770,15 +781,19 @@ def check_pipeline(browser, server: Server, pages: list[str]) -> list[str]:
             part.evaluate("(e, phone) => { e.scrollIntoView({ block: phone ? 'start' : 'center', behavior: 'instant' }); if (phone) scrollBy(0, -140); }", phone)
             part.tap() if phone else part.click()
             now = root.evaluate(PIPELINE)
-            lit, marks = pipeline_expect(pl, name)
+            lit, marks, forms = pipeline_expect(pl, name)
             if now["details"] != [name] or now["pressed"] != [name]:
                 faults.append(f"{where}: {name} shows {now['details']}, pressed {now['pressed']}")
             if now["lit"] != lit:
                 faults.append(f"{where}: {name} lights {now['lit']}, not {lit}")
             if now["marks"] != marks:
                 faults.append(f"{where}: {name} marks {now['marks']}, not {marks}")
+            if now["forms"] != forms:
+                faults.append(f"{where}: {name} lights the words {now['forms']}, not {forms}")
             if not now["picture"]:
                 faults.append(f"{where}: {name} shows no picture, or more than one")
+            if now["cut"]:
+                faults.append(f"{where}: {name}'s text is cut off")
             if now["crossed"]:
                 faults.append(f"{where}: with {name} chosen a line runs through a part: {now['crossed']}")
             if phone and not now["seen"]:
@@ -834,11 +849,52 @@ def check_pipeline_play(browser, server: Server, pl: dict) -> list[str]:
         faults.append(f"play: 1.65 s after choosing the Simulator {late}, not still on its inputs and outputs")
     if late["strip"] != "simulate":
         faults.append(f"play: the strip shows {late['strip']}, not simulate")
-    root.locator('[data-part="head.caps"]').click()
-    if root.evaluate(state)["strip"] != "prepare":
-        faults.append("play: choosing the head's caps does not move the strip to Pre-processing, which makes them")
+    for part, step in (("head.caps", "prepare"), ("montage", "hand"), ("scan.dwi", "prepare")):
+        root.locator(f'[data-part="{part}"]').click()
+        if (now := root.evaluate(state)["strip"]) != step:
+            faults.append(f"play: choosing {part} moves the strip to {now}, not to {step}")
+    films = root.locator("[data-detail] img[data-film]").evaluate_all("all => all.map((i) => i.closest('[data-detail]').dataset.detail)")
+    if films != ["flex", "ex"]:
+        faults.append(f"play: the films are those of {films}, not of the two searches")
+    for step in films:
+        faults += check_film(page, root, step)
     ctx.close()
-    return faults + [f"play: {x}" for x in f]
+    ctx, page, g, _, _ = open_page(browser, server, "", width=1190, reduced_motion="reduce")
+    for step in films:
+        page.locator(f'[data-pipeline] [data-part="{step}"]').click()
+        src = page.locator(f'[data-detail="{step}"] img.is-shown').get_attribute("src")
+        if not src.endswith(f"{step}-end.webp"):
+            faults.append(f"play: with reduced motion {step} shows {src}, not the last frame of its film")
+    ctx.close()
+    return faults + [f"play: {x}" for x in f + g]
+
+
+def check_film(page, root, step: str) -> list[str]:
+    """A search's film follows its In picture, moves, ends still, and runs again from its Out row."""
+    film = root.locator(f'[data-detail="{step}"] img[data-film]')
+
+    def runs() -> int:
+        """How often the picture changed, looked at every 250 ms until it stood still for a second."""
+        page.wait_for_function("e => e.classList.contains('is-shown') && e.src.startsWith('blob:')", arg=film.element_handle(), timeout=20_000)
+        page.wait_for_timeout(300)  # the pictures cross-fade
+        seen, changes, still = film.screenshot(), 0, 0
+        while still < 4 and changes < 60:
+            page.wait_for_timeout(250)
+            now = film.screenshot()
+            changes, still, seen = (changes, still + 1, seen) if now == seen else (changes + 1, 0, now)
+        return changes
+
+    root.locator(f'[data-part="{step}"]').click()
+    first = runs()
+    shown = root.locator(f'[data-detail="{step}"] img.is-shown').count()
+    root.locator(f'[data-detail="{step}"] button[data-show="in"]').click()
+    back = root.locator(f'[data-detail="{step}"] img.is-shown').get_attribute("data-show")
+    root.locator(f'[data-detail="{step}"] button[data-show="out"]').click()
+    again = runs()
+    faults = [] if 3 <= first < 60 and 3 <= again < 60 else [f"play: the film of {step} changed {first} times, then {again} times: it does not play once and stop"]
+    if shown != 1 or back != "in":
+        faults.append(f"play: {step} shows {shown} pictures after its film, and the {back} picture for its In row")
+    return faults
 
 
 def check_about(browser, server: Server, pages: list[str]) -> list[str]:

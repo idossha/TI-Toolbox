@@ -59,7 +59,7 @@ steps:
       width: 1280
       height: 348
       alt: "An Ex-search job in the Optimizer: the head ernie, the cap EEG10-10_UI_Jurak_2007, both thalami as the target, two channels, 2 mA in all and 16 montages to score."
-      text: "Choose which electrodes of a cap each pair may use, and every combination is scored and ranked."
+      text: "Choose which electrodes of a cap each pair may use, and every combination is scored and ranked. This row is a small search of 16 montages."
       link: { title: Ex-search, url: /wiki/ex-search/ }
     code: |
       from tit.opt import ExConfig, run_ex_search
@@ -67,10 +67,10 @@ steps:
       thalami = pm.fastsurfer_mri("ernie") + "/aparc.DKTatlas+aseg.deep.nii.gz"
       result = run_ex_search(ExConfig(
           subject_id="ernie",
-          leadfield_hdf="ernie_leadfield_EEG10-10_UI_Jurak_2007.hdf5",
+          leadfield_hdf="ernie_leadfield_EEG10-10_UI_Jurak_2007.hdf5",  # tit.opt.leadfield makes it
           roi_name="thalami", roi_names=[],
           roi_atlas=[ExConfig.AtlasROI(thalami, label=n) for n in (10, 49)],
-          electrodes=ExConfig.BucketElectrodes(
+          electrodes=ExConfig.BucketElectrodes(  # two sites for each end of a pair: 16 montages
               e1_plus=["FT7", "F7"], e1_minus=["P7", "TP7"],
               e2_plus=["FT8", "F8"], e2_minus=["P8", "TP8"]),
       ))
@@ -123,13 +123,14 @@ steps:
       picture: app-measure
       width: 1280
       height: 348
-      alt: "An analysis in the Analyzer: the head ernie, the simulation Thalamus on the mesh, and both thalami of aparc.DKTatlas+aseg.deep as the target."
+      alt: "An analysis in the Analyzer: the head ernie, the simulation Thalamus in voxel space with the field chosen automatically, and both thalami of aparc.DKTatlas+aseg.deep as the target."
       text: "Choose a simulation and a region, and the Analyzer measures the field there."
       link: { title: Analyzer, url: /wiki/analyzer/ }
     code: |
       from tit.analyzer import Analyzer
 
-      analyzer = Analyzer(subject_id="ernie", simulation="Thalamus", space="mesh")
+      # voxel space for a deep region, "mesh" for the cortex
+      analyzer = Analyzer(subject_id="ernie", simulation="Thalamus", space="voxel")
       roi = analyzer.analyze_subcortical(
           atlas="aparc.DKTatlas+aseg.deep.nii.gz",
           region=["Left-Thalamus-Proper", "Right-Thalamus-Proper"],
@@ -150,7 +151,7 @@ steps:
       import glob
       from tit.analyzer import Analyzer
 
-      Analyzer(subject_id="ernie", simulation="Thalamus").analyze_subcortical(
+      Analyzer(subject_id="ernie", simulation="Thalamus", space="voxel").analyze_subcortical(
           atlas="aparc.DKTatlas+aseg.deep.nii.gz",
           region=["Left-Thalamus-Proper", "Right-Thalamus-Proper"],
           visualize=True,  # also writes the overlay and a scene for TetraVox

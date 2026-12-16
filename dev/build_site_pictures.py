@@ -1,35 +1,38 @@
 #!/usr/bin/env python3
-"""Build the website's rendered pictures: the pipeline's steps and the guide pages' field figures.
+"""Build the website's rendered pictures: the pipeline's, the home page's story and the guide's.
 
 Every picture is drawn by Tetravox from a JSON job, without a window (``--job``), on ernie, so the
-set has one look: one T1 window, one colour per tissue, blue and yellow for the two pairs, fields
-in inferno. Run it with SimNIBS's Python (it reads and writes meshes with ``simnibs.mesh_io`` and
-takes every envelope from ``tit.calc``)::
+set has one look: one pose, one colour per tissue, blue and yellow for the two pairs, fields in
+inferno. Electrodes are Tetravox's own shapes (``PointsLayer.shape``, Tetravox after 0.9.1). Run it
+with SimNIBS's Python (it reads and writes meshes with ``simnibs.mesh_io`` and takes every envelope
+from ``tit.calc``)::
 
     export TETRAVOX_APP=/Applications/Tetravox.app/Contents/MacOS/Tetravox
     simnibs_python dev/build_site_pictures.py \\
         --m2m  <project>/derivatives/SimNIBS/sub-ernie/m2m_ernie \\
         --sim  <project>/derivatives/SimNIBS/sub-ernie/Simulations/Thalamus \\
         --aseg <project>/derivatives/fastsurfer/sub-ernie/mri/aparc.DKTatlas+aseg.deep.nii.gz \\
+        --dwi  <simnibs4_examples>/org/ernie_dMRI.nii.gz \\
         --work /tmp/site-pictures  [group or picture ...]
 
-Groups: ``numbers`` (the study numbers, no pictures), ``steps`` (or one of ``step-scan`` ...
-``step-cortex``), ``flex`` (the three flex-search field pictures), ``nets`` (the two net pictures and
-the buckets), ``skin`` (the skin-region margins), ``mti`` (the two drawn mTI figures, plain
-numbers only). No argument builds them all. The site's set was built from the app study
-``ti-study`` with the Thalamus simulation, ``TETRAVOX_APP`` set as above, and SimNIBS 4.6::
-
-    ~/Applications/SimNIBS-4.6/bin/simnibs_python dev/build_site_pictures.py \\
-        --m2m  ti-study/derivatives/SimNIBS/sub-ernie/m2m_ernie \\
-        --sim  ti-study/derivatives/SimNIBS/sub-ernie/Simulations/Thalamus \\
-        --aseg ti-study/derivatives/fastsurfer/sub-ernie/mri/aparc.DKTatlas+aseg.deep.nii.gz \\
-        --work /tmp/site-pictures
+Groups: ``numbers`` (the study numbers, no pictures), ``pipeline`` (or one of ``scan-t1`` ...
+``viewer``, see ``PIPELINE``), ``story`` (or one of ``story-1-scan`` ... ``story-5-target``),
+``flex`` (the three flex-search field pictures), ``nets`` (the two net pictures), ``buckets`` (the
+ex-search buckets on a flat map of the cap), ``skin`` (the skin-region margins), ``mti`` (the two
+drawn mTI figures, plain numbers only). No argument builds them all. ``tractogram`` builds the
+tracts picture's tractogram and needs DIPY, which SimNIBS's Python lacks: run that group once with
+any Python that has dipy and nibabel (``python dev/build_site_pictures.py <same arguments>
+tractogram``); the rest reuses its file.
 
 ``--sim`` is a TI-Toolbox simulation of the home page's study (EEG10-10_UI_Jurak_2007, FT7-P7 and
-FT8-P8, 1 mA each); ``--aseg`` is the FastSurfer segmentation, whose labels 10 and 49 are the left
-and right thalamus. Nothing is written to the project: derived meshes go to ``--work``, pictures
-to ``docs/assets/imgs``. The numbers each picture was staged with (brightness window, field
-threshold, colour range) are printed and written to ``<work>/numbers.json``.
+FT8-P8, 1 mA each), with an Analyzer run in it for ``figures``; ``--aseg`` is the FastSurfer
+segmentation, whose labels 10 and 49 are the left and right thalamus; ``--dwi`` is the raw
+diffusion scan of SimNIBS's public example dataset (github.com/simnibs/example-dataset, release
+v4.1, ``org/ernie_dMRI.nii.gz``). The site's set was built from the app study ``ti-study`` with the
+Thalamus simulation and SimNIBS 4.6. Nothing is written to the project: derived files go to
+``--work``, pictures to ``docs/assets/imgs``. The numbers each picture was staged with (windows,
+field threshold, colour range, the tractogram's counts) are printed and written to
+``<work>/numbers.json``.
 
 Not wired into CI: the pictures are generated offline and committed.
 """
@@ -53,12 +56,6 @@ IMGS = ROOT / "docs/assets/imgs"
 # ---------------------------------------------------------------------------
 # The set's look
 # ---------------------------------------------------------------------------
-#: ernie's T1: white-matter median 19,795 and p99 24,827, so the window keeps white matter grey;
-#: ``clearBackground`` drops the air below it, so a slice plane in 3D is the head, not a square.
-T1_WINDOW = {
-    "scale": {"kind": "linear", "lo": 1500, "hi": 24800},
-    "clearBackground": {"enabled": True, "value": 1500},
-}
 #: One muted colour per SimNIBS tissue, so that a field is the only saturated thing.
 TISSUE_RGB = {
     1: (0.95, 0.94, 0.91),  # white matter
@@ -73,7 +70,7 @@ TISSUE_RGB = {
 }
 WM, GM, CSF, SCALP, EYES, COMPACT, SPONGY, BLOOD, MUSCLE = 1, 2, 3, 5, 6, 7, 8, 9, 10
 #: The two TI pairs: blue and yellow, the pair that survives colour blindness.
-PAIR_RGB = ((0.05, 0.45, 1.0), (1.0, 0.85, 0.0))
+PAIR_RGB = ((0x5B / 255, 0x8F / 255, 0xF9 / 255), (0xF2 / 255, 0xB8 / 255, 0x07 / 255))  # #5b8ff9, #f2b807
 CORTEX_GREY = [0.80, 0.79, 0.77, 1]
 PAGE_BG = (0x16, 0x18, 0x1C)
 BIG = 1e9  # JSON has no Infinity; a threshold's ``hi`` only has to sit above the maximum
@@ -178,7 +175,7 @@ def run_job(name, files, actions, work, window=(400, 300)):
     return [out / f for f in files if not Path(f).name.startswith("_")]
 
 
-def to_webp(png, dest, size=None, quality=90, ground=PAGE_BG):
+def to_webp(png, dest, size=None, quality=90, ground=PAGE_BG, max_kb=None):
     """Save a transparent capture as WebP under ``docs/assets/imgs``, on ``ground``; ``None`` keeps it
     transparent, for a picture that stands on the light and the dark page alike."""
     from PIL import Image
@@ -190,7 +187,10 @@ def to_webp(png, dest, size=None, quality=90, ground=PAGE_BG):
         im = im.resize(size, Image.LANCZOS)
     dest.parent.mkdir(parents=True, exist_ok=True)
     im.save(dest, "WEBP", quality=quality, method=6)
-    print(f"  -> {dest.relative_to(ROOT)} {im.size[0]}x{im.size[1]} {dest.stat().st_size // 1024} KB")
+    while max_kb and dest.stat().st_size > max_kb * 1024 and quality > 60:  # the page's weight budget
+        quality -= 4
+        im.save(dest, "WEBP", quality=quality, method=6)
+    print(f"  -> {dest.relative_to(ROOT)} {im.size[0]}x{im.size[1]} {dest.stat().st_size // 1024} KB q{quality}")
     return dest
 
 
@@ -396,18 +396,24 @@ def brain_field_stats(sim: Path) -> dict[str, float]:
 
 
 # ---------------------------------------------------------------------------
-# A. The pipeline (docs/_data/pipeline.yml): one head, one study, a picture for each part
+# A. The pipeline and the story: one head, one pose, one scale
 # ---------------------------------------------------------------------------
-STEPS = ("step-scan", "step-head", "step-flex", "step-ex", "step-electrodes", "step-field", "step-target",
-         "step-cortex")
+#: docs/_data/pipeline.yml's pictures (docs/assets/imgs/home/pipeline/<name>.webp), in the order of the
+#: pipeline: the scan's forms, the head model's, the search's target, the montage, the field's forms,
+#: the results' and the viewer's scene.
+PIPELINE = ("scan-t1", "scan-t2", "scan-dwi", "head", "regions", "caps", "tensors", "tracts", "target",
+            "montage", "field", "field-surface", "field-nifti", "overlay", "figures", "viewer")
+#: The home page's story (docs/_includes/home/story.html): five of the same scenes, wider.
+STORY = {"story-1-scan": "scan-t1", "story-2-head": "head", "story-3-electrodes": "montage",
+         "story-4-field": "field", "story-5-target": "overlay"}
 STEP_SIZE = (1200, 1200)
-STEP_WINDOW = (300, 300)  # rendered at 4x
 STEP_SAVED = (640, 640)  # shown at 290 px or less
-#: The home page's live scene's camera, so that the pictures continue it: in front of the face, 25
-#: degrees towards the head's left, 46 degrees above the horizon. The left pair (blue) faces it.
-STEP_CAM = {"az": 25, "el": 46, "distance": 455, "target": (4, 0, -26)}
-#: The scan from the left, level: a side view is what everyone knows an MRI by.
-SCAN_CAM = {"az": 90, "el": 0, "distance": 430, "target": (2, 19, 4)}
+STORY_SIZE = (1600, 1200)
+WINDOW_3D = (300, 300)  # captures render at their own size; this only has to be small
+#: One pose for every scene, so that one picture turns into the next in place: in front of the face,
+#: 45 degrees towards the head's left and 32 above the horizon, so that the near (blue) pair faces
+#: the camera and a cut through the head still reads; the target centres the head in the square.
+STEP_CAM = {"az": 45, "el": 32, "distance": 455, "target": (13, 9, -26)}
 THAL_CENTRE = (2.0, 9.0, 18.0)  # mean of FastSurfer labels 10 and 49 on ernie (RAS mm)
 #: The live scene's opening: z = 18 + 0.10 (y - 10), through both thalami and 10 mm above the
 #: electrodes; everything above it is removed. Kept side: normal . x + offset >= 0.
@@ -416,139 +422,468 @@ TOP_CUT = ((_N / np.linalg.norm(_N)).tolist(), 17.0 / float(np.linalg.norm(_N)))
 #: The brain stops near the foramen magnum: the brain stem below is a stick under the picture.
 NECK = ([0.0, 0.0, 1.0], 70.0)
 BRAIN_GREY = [0.50, 0.49, 0.48, 1]
-#: In 3D the scan's plane drops voxels below this, which is how the air around the head goes.
-T1_CLEAR = 1500
+#: The montage's cortex opacity. Behind four cortex sheets the far yellow electrodes keep, at 600 px,
+#: a mean core colour of about (157, 128, 65), max - min 92, against about 130 through the glass alone;
+#: at 0.55 it was 40 and they read as grey (measured 2026-12-16).
+MONTAGE_GM = 0.2
+#: A scan's planes in 3D: the axial one at the cut's height and the coronal one through the thalami;
+#: the cursor's x is outside the head, so the sagittal plane shows nothing. Every scan uses them.
+AXIAL_Z = THAL_CENTRE[2]
+SCAN_CURSOR = [-110.0, THAL_CENTRE[1], AXIAL_Z]
+#: In 3D a scan's plane drops voxels at or below its ``clearBackground`` value; ``scan_in_head`` sets
+#: the air to 0 and lifts every voxel inside the head above it, so only the air goes.
+CLEAR = 0.0
 #: The field's colours: inferno over 0.03..0.17 V/m, hidden below 0.07 with a soft edge (the
 #: thalamus simulation's grey-matter mean is 0.065 V/m and its p99.9 0.164 V/m).
 FIELD = {"colormap": "inferno", "scale": {"kind": "linear", "lo": 0.03, "hi": 0.17},
          "threshold": {"lo": 0.07, "hi": BIG, "symmetric": False, "mode": "hide", "softEdge": 0.1}}
+#: The same on a NIfTI's planes in 3D: ``clearBackground`` drops what is at or below 0.07 V/m, because a
+#: volume's ``threshold`` in ``hide`` mode drew no plane at all in a 3D pane (Tetravox 0.9.0).
+NIFTI_FIELD = {"colormap": "inferno", "scale": FIELD["scale"], "clearBackground": {"enabled": True, "value": 0.07}}
 #: On the cortex this deep montage is weaker than in the brain's core (TI_max on the central surface:
 #: p50 0.062, p90 0.086, p99 0.123 V/m), so cortex pictures have their own scale, shared by all.
 CORTEX_FIELD = {**FIELD, "scale": {"kind": "linear", "lo": 0.02, "hi": 0.13},
                 "threshold": {**FIELD["threshold"], "lo": 0.055}}
+#: The see-through scalp's opacity, one value in every picture (and in the films).
+GLASS = 0.22
+#: The thalami coloured by the field over the range inside them (p2..p98 of TI_max at the vertices of
+#: ``thalamus_surface``: 0.051..0.149 V/m), so that they are not dark on dark.
+OVERLAY_FIELD = {"colormap": "inferno", "scale": {"kind": "linear", "lo": 0.05, "hi": 0.15},
+                 "threshold": {"lo": 0, "hi": BIG, "symmetric": False, "mode": "hide", "softEdge": 0}}
+#: The target before anything is computed on it: one plain light colour, not a field's.
+TARGET_RGB = [0.93, 0.90, 0.84, 1]
+#: Electrodes as Tetravox draws them on the skin (``PointsLayer.shape``): the four that carry current
+#: are the 12.6 mm stimulation electrode, a cap's positions the EEG electrode.
+STIM = {"shape": "stim-electrode", "radiusMm": 6.3, "showLabels": False}
+EEG = {"shape": "eeg-electrode", "radiusMm": 4.0, "showLabels": False}
+#: The tractogram: deterministic tracking on the head model's tensors, thinned for a 290 px picture.
+TRACT_SEEDS = 200_000
+TRACT_MIN_MM = 60.0
+TRACT_KEEP = 2500
 
 
-def scan_without_air(m2m: Path, work: Path) -> Path:
-    """The T1 with nothing outside the head, and what is dark inside it (bone, airways) kept dark.
+def scan_in_head(src: Path, m2m: Path, work: Path, name: str, frame: int | None = None) -> tuple[Path, list]:
+    """``src`` on the T1's grid with nothing outside the head; returns the file and its window
+    (p1..p99.5 inside).
 
-    The head is SimNIBS's own segmentation, closed over the nose and mouth and filled, so that the
-    picture has an outline and no holes on a white page. Voxels inside are never made brighter than
-    the window's black.
+    A scan on another grid (the raw DWI, 2 mm) is resampled linearly onto the T1's, so that every
+    scan has the same outline: the head of SimNIBS's tissues, closed over the nose and mouth and
+    filled, so that a plane has no holes, and cut to where the scan has data. Voxels inside are
+    lifted just above ``CLEAR``, never brighter than the window's black (a thousandth of its white).
+    """
+    import nibabel as nib
+    from nibabel.processing import resample_from_to
+    from scipy import ndimage
+
+    t1 = nib.load(str(m2m / "T1.nii.gz"))
+    img = nib.load(str(src))
+    if frame is not None:
+        img = img.slicer[..., frame]
+    if img.shape[:3] != t1.shape or not np.allclose(img.affine, t1.affine):
+        img = resample_from_to(img, t1, order=1, cval=np.nan)
+    data = np.asanyarray(img.dataobj).astype(np.float32).squeeze()
+    solid = np.asanyarray(nib.load(str(m2m / "final_tissues.nii.gz")).dataobj).squeeze() > 0
+    pad = 14
+    closed = ndimage.binary_closing(np.pad(solid, pad), ndimage.generate_binary_structure(3, 1), iterations=12)
+    head = closed[pad:-pad, pad:-pad, pad:-pad]
+    head = np.stack([ndimage.binary_fill_holes(plane) for plane in head]) & np.isfinite(data)
+    data = np.nan_to_num(data)
+    lo, hi = (float(v) for v in np.percentile(data[head], (1, 99.5)))
+    out = work / f"{name}.nii.gz"
+    if not out.exists():
+        lifted = np.where(head, np.maximum(data, 1e-3 * hi), 0).astype(np.float32)
+        nib.save(nib.Nifti1Image(lifted, t1.affine), str(out))
+    return out, [lo, hi]
+
+
+def regions_surface(m2m: Path, aseg: Path, work: Path) -> list[Path]:
+    """ernie's two central surfaces with FastSurfer's DKT regions as ``.annot`` files beside them.
+
+    A vertex takes the cortical label (1000s left, 2000s right) of its voxel, or of the nearest
+    cortical voxel when it falls just outside one. Each region keeps its FreeSurfer colour mixed
+    60 % towards grey, so that the atlas stays quieter than a field. Tetravox puts an ``.annot``
+    opened with a surface onto the surface of its hemisphere.
     """
     import nibabel as nib
     from scipy import ndimage
 
-    out = work / "scan-without-air.nii.gz"
-    if out.exists():
+    out = [work / f"{h}.{kind}" for h in ("lh", "rh") for kind in ("central.gii", "DKT.annot")]
+    if all(p.exists() for p in out):
         return out
-    t1 = nib.load(str(m2m / "T1.nii.gz"))
-    tissues = np.asanyarray(nib.load(str(m2m / "final_tissues.nii.gz")).dataobj).squeeze() > 0
-    pad = 14
-    closed = ndimage.binary_closing(np.pad(tissues, pad), ndimage.generate_binary_structure(3, 1), iterations=12)
-    head = closed[pad:-pad, pad:-pad, pad:-pad]
-    head = np.stack([ndimage.binary_fill_holes(plane) for plane in head])
-    data = np.asanyarray(t1.dataobj).astype(np.float32)
-    data = np.where(head, np.maximum(data, T1_CLEAR + 1), 0)
-    nib.save(nib.Nifti1Image(data, t1.affine), str(out))
+    img = nib.load(str(aseg))
+    data = np.asanyarray(img.dataobj).astype(int)
+    cortex = (data >= 1000) & (data < 3000)
+    _, near = ndimage.distance_transform_edt(~cortex, return_indices=True)
+    labels = data[tuple(near)]
+    lut = {}
+    for row in (ROOT / "resources/atlas/FreeSurferColorLUT.txt").read_text().splitlines():
+        f = row.split()
+        if len(f) >= 5 and f[0].isdigit():
+            lut[int(f[0])] = (f[1], np.array([int(v) for v in f[2:5]]))
+    for h in ("lh", "rh"):
+        surf = nib.load(str(m2m / "surfaces" / f"{h}.central.gii"))
+        ijk = np.rint(nib.affines.apply_affine(np.linalg.inv(img.affine), surf.darrays[0].data)).astype(int)
+        lab = labels[tuple(ijk.T)]
+        ids = sorted(set(lab.tolist()))
+        ctab = np.array([[*np.rint(0.4 * lut[i][1] + 0.6 * 158).astype(int), 0] for i in ids])
+        nib.save(surf, str(work / f"{h}.central.gii"))
+        nib.freesurfer.write_annot(str(work / f"{h}.DKT.annot"), np.searchsorted(ids, lab).astype(np.int32),
+                                   ctab, [lut[i][0].encode() for i in ids], fill_ctab=True)
     return out
 
 
-def steps(args, work: Path, numbers: dict, want: set[str]):
+def tensor_colours(m2m: Path, work: Path, z: float) -> list[Path]:
+    """The head model's tensors as a direction-coloured section at height ``z``: red left-right,
+    green front-back, blue up-down, the principal eigenvector's world direction scaled by FA (full
+    at 0.7), over grey and white matter. Glyphs at every second voxel cannot be read at 290 px.
+
+    The six FSL components are in FSL's voxel frame, which on this left-handed grid is the voxel
+    axes, so the affine's columns take an eigenvector to world RAS. The section is a sheet of one
+    square per voxel with an ``.annot`` beside it whose regions are the colours, quantised to six
+    levels a channel: Tetravox opened this grid's RGB24 NIfTI as a scalar volume.
+    """
+    import nibabel as nib
+
+    out = [work / "lh.tensors.gii", work / "lh.tensors.annot"]
+    if all(p.exists() for p in out):
+        return out
+    img = nib.load(str(m2m / "DTI_coregT1_tensor.nii.gz"))
+    assert np.linalg.det(img.affine[:3, :3]) < 0, "FSL's frame is the voxel frame only on a left-handed grid"
+    inv = np.linalg.inv(img.affine)
+    axis = int(np.argmax(np.abs(inv[:3, 2])))  # the voxel axis that runs up
+    level = int(round((inv @ [0, 0, z, 1])[axis]))
+    tissue = np.asanyarray(nib.load(str(m2m / "final_tissues.nii.gz")).dataobj).squeeze()
+    take = [slice(None)] * 3
+    take[axis] = level
+    brain = np.isin(tissue[tuple(take)], (WM, GM))
+    comps = np.asanyarray(img.dataobj).astype(np.float32)[tuple(take)][brain]
+    xx, xy, xz, yy, yz, zz = comps.T
+    evals, evecs = np.linalg.eigh(np.stack([np.stack([xx, xy, xz], -1), np.stack([xy, yy, yz], -1),
+                                            np.stack([xz, yz, zz], -1)], -2))
+    lam = np.clip(evals, 0, None)
+    fa = np.sqrt(1.5 * ((lam - lam.mean(1, keepdims=True)) ** 2).sum(1) / np.maximum((lam ** 2).sum(1), 1e-30))
+    axes = img.affine[:3, :3] / np.linalg.norm(img.affine[:3, :3], axis=0)
+    rgb = 0.12 + 0.88 * np.abs(evecs[:, :, -1] @ axes.T) * np.clip(fa / 0.7, 0, 1)[:, None]
+    code = np.rint(rgb * 5).astype(int)  # six levels a channel
+    label = code[:, 0] * 36 + code[:, 1] * 6 + code[:, 2]
+    ids = np.unique(label)
+    others = [k for k in range(3) if k != axis]
+    cells = np.argwhere(brain)
+    corners = []
+    for du, dv in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)):
+        ijk = np.zeros((len(cells), 3))
+        ijk[:, axis] = level
+        ijk[:, others[0]] = cells[:, 0] + du
+        ijk[:, others[1]] = cells[:, 1] + dv
+        corners.append(nib.affines.apply_affine(img.affine, ijk))
+    verts = np.stack(corners, 1).reshape(-1, 3).astype(np.float32)
+    q = np.arange(len(cells))[:, None] * 4
+    tris = np.concatenate([q + [0, 1, 2], q + [0, 2, 3]]).astype(np.int32)
+    if np.dot(np.cross(verts[1] - verts[0], verts[2] - verts[0]), [0, 0, 1]) < 0:
+        tris = tris[:, ::-1]  # face up, towards the camera
+    nib.save(nib.GiftiImage(darrays=[
+        nib.gifti.GiftiDataArray(verts, intent="NIFTI_INTENT_POINTSET", datatype="NIFTI_TYPE_FLOAT32"),
+        nib.gifti.GiftiDataArray(tris, intent="NIFTI_INTENT_TRIANGLE", datatype="NIFTI_TYPE_INT32")]), str(out[0]))
+    levels = np.stack([ids // 36, ids // 6 % 6, ids % 6], 1) * 51
+    ctab = np.column_stack([levels, np.zeros(len(ids), int)])
+    nib.freesurfer.write_annot(str(out[1]), np.repeat(np.searchsorted(ids, label), 4).astype(np.int32), ctab,
+                               [f"rgb{int(i)}".encode() for i in ids], fill_ctab=True)
+    return out
+
+
+def tractogram(m2m: Path, work: Path) -> tuple[Path, dict]:
+    """A whole-brain tractogram of ernie from the head model's tensors, with DIPY; returns its numbers.
+
+    ``DTI_coregT1_tensor.nii.gz`` holds the six FSL components (xx, xy, xz, yy, yz, zz) on the T1's
+    grid, in FSL's voxel frame, which on this grid (determinant < 0) is the voxel axes themselves, the
+    frame DIPY tracks in. Each voxel of grey and white matter gives its principal eigenvector and FA.
+    DIPY's EuDX getter follows the eigenvectors from ``TRACT_SEEDS`` seeds drawn at random (seed 0)
+    in white matter with FA > 0.25, in 0.5 mm steps, turning at most 35 degrees a step, and stops
+    where FA falls below 0.2. Streamlines shorter than ``TRACT_MIN_MM`` are dropped and
+    ``TRACT_KEEP`` of the rest kept at random, so that the picture stays readable. This is a picture
+    of how a tractogram looks in Tetravox, made for the site: the toolbox itself does not track.
+    Needs DIPY (not in SimNIBS's Python; any Python with dipy and nibabel can build this group).
+    """
+    out = work / "tracts-dti.tck"
+    numbers_path = work / "tracts-dti.json"
+    if out.exists() and numbers_path.exists():
+        return out, json.loads(numbers_path.read_text())
+    import nibabel as nib
+    from dipy.data import default_sphere
+    from dipy.direction.peaks import PeaksAndMetrics
+    from dipy.reconst.dti import fractional_anisotropy
+    from dipy.tracking import utils
+    from dipy.tracking.local_tracking import LocalTracking
+    from dipy.tracking.stopping_criterion import ThresholdStoppingCriterion
+    from dipy.tracking.streamline import Streamlines, length
+
+    img = nib.load(str(m2m / "DTI_coregT1_tensor.nii.gz"))
+    assert np.linalg.det(img.affine[:3, :3]) < 0, "FSL's frame is the voxel frame only on a left-handed grid"
+    tissue = np.asanyarray(nib.load(str(m2m / "final_tissues.nii.gz")).dataobj).squeeze()
+    brain = np.isin(tissue, (WM, GM))
+    xx, xy, xz, yy, yz, zz = np.moveaxis(np.asanyarray(img.dataobj).astype(np.float32)[brain], -1, 0)
+    evals, evecs = np.linalg.eigh(np.stack([np.stack([xx, xy, xz], -1), np.stack([xy, yy, yz], -1),
+                                            np.stack([xz, yz, zz], -1)], -2))
+    evals, v1 = np.clip(evals[:, ::-1], 0, None), evecs[:, :, -1]
+    fa = np.zeros(brain.shape, np.float32)
+    fa[brain] = np.nan_to_num(fractional_anisotropy(evals))
+    verts = default_sphere.vertices.astype(np.float32)
+    pam = PeaksAndMetrics()
+    pam.sphere = default_sphere
+    pam.peak_dirs = np.zeros(brain.shape + (1, 3), np.float32)
+    pam.peak_dirs[brain, 0] = v1
+    pam.peak_values = pam.qa = fa[..., None]
+    pam.gfa = fa
+    pam.peak_indices = np.full(brain.shape + (1,), -1, np.int32)
+    pam.peak_indices[brain, 0] = np.concatenate(
+        [np.abs(v1[i:i + 200_000] @ verts.T).argmax(1) for i in range(0, len(v1), 200_000)])
+    pam.ang_thr, pam.qa_thr, pam.total_weight = 35.0, 0.2, 0.5
+    seeds = utils.seeds_from_mask((tissue == WM) & (fa > 0.25), img.affine, density=1)
+    rng = np.random.default_rng(0)
+    seeds = seeds[rng.choice(len(seeds), min(len(seeds), TRACT_SEEDS), replace=False)]
+    lines = Streamlines(LocalTracking(pam, ThresholdStoppingCriterion(fa, 0.2), seeds, img.affine,
+                                      step_size=0.5, return_all=False, random_seed=0))
+    mm = np.asarray(list(length(lines)))
+    long = np.flatnonzero(mm >= TRACT_MIN_MM)
+    keep = np.sort(rng.choice(long, min(len(long), TRACT_KEEP), replace=False))
+    nib.streamlines.save(nib.streamlines.Tractogram([lines[i] for i in keep], affine_to_rasmm=np.eye(4)),
+                         str(out))
+    numbers = {"seeds": int(len(seeds)), "streamlines": int(len(lines)), "long": int(len(long)),
+               "kept": int(len(keep)), "kept_length_mm_p50": float(np.median(mm[keep])),
+               "dipy": __import__("dipy").__version__}
+    numbers_path.write_text(json.dumps(numbers, indent=1) + "\n")
+    return out, numbers
+
+
+def analyzer_figure(args, work: Path, numbers: dict, dest: Path):
+    """The Analyzer's histogram for both thalami, redrawn for a 290 px picture.
+
+    The Analyzer runs as the app runs it for a deep target (voxel space, grey matter,
+    ``analyze_subcortical`` on FastSurfer's Left- and Right-Thalamus-Proper, ``visualize=True``,
+    written to ``<work>/analyzer``), and the arrays it hands ``save_histogram`` are caught on the
+    way: the field and voxel volumes of the whole grey matter and of the ROI, and the ROI mean.
+    ``save_histogram`` fixes its own colours, size and text (rainbow bars on a 14 x 10 inch page),
+    so it cannot be restyled; this draws the same 100 bins as two shares of volume, grey for the
+    whole grey matter and the field's orange for the thalami, with both means, on a transparent
+    ground in a grey that reads on the dark and the light page.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    import tit.analyzer.analyzer as analyzer
+    from tit.paths import get_path_manager
+
+    caught = {}
+    analyzer.save_histogram = lambda **kw: caught.update(kw)
+    get_path_manager(str(args.m2m.parents[3]))
+    an = analyzer.Analyzer(args.m2m.name.removeprefix("m2m_"), args.sim.name, space="voxel",
+                           output_dir=str(work / "analyzer"))
+    result = an.analyze_subcortical(args.aseg.name, ["Left-Thalamus-Proper", "Right-Thalamus-Proper"],
+                                    visualize=True)
+    gm, gm_w = caught["whole_head_values"], caught["whole_head_weights"]
+    roi, roi_w = caught["roi_values"], caught["roi_weights"]
+    edges = np.histogram_bin_edges(gm, bins=100)
+    shares = [np.histogram(v, bins=edges, weights=w)[0] / w.sum() * 100 for v, w in ((gm, gm_w), (roi, roi_w))]
+    means = float(np.average(gm, weights=gm_w)), float(caught["roi_mean"])
+    ink, data = "#8b919a", "#f98e09"  # a mid grey reads on #16181c and on white; the field's orange
+    plt.rcParams.update({"font.family": "sans-serif", "font.size": 20, "text.color": ink,
+                         "axes.labelcolor": ink, "xtick.color": ink, "ytick.color": ink})
+    fig, ax = plt.subplots(figsize=(6.4, 6.4), dpi=200)
+    width = edges[1] - edges[0]
+    ax.bar(edges[:-1], shares[0], width=width, align="edge", color=ink, alpha=0.45, linewidth=0)
+    ax.bar(edges[:-1], shares[1], width=width, align="edge", color=data, alpha=0.9, linewidth=0)
+    top = max(s.max() for s in shares) * 1.25
+    for mean, color, label, side in zip(means, (ink, data), ("grey\nmatter", "thalami"), (-1, 1)):
+        ax.axvline(mean, color=color, linewidth=2.5)  # each label on the side away from the other
+        ax.text(mean + side * 0.004, top * 0.98, f"{label}\n{mean:.2f} V/m", va="top",
+                ha="right" if side < 0 else "left", linespacing=1.15, color=color)
+    ax.set_ylim(0, top)
+    ax.set_xlim(0, 0.2)
+    ax.set_xticks([0, 0.1, 0.2], ["0", "0.1", "0.2"])
+    ax.set_xlabel("TI_max (V/m)")
+    ax.set_ylabel("share of volume (%)")
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(ink)
+    fig.subplots_adjust(0.17, 0.15, 0.94, 0.97)
+    png = work / "render" / "figures.png"
+    png.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(png, transparent=True)
+    plt.close(fig)
+    to_webp(png, dest, size=STEP_SAVED, quality=90, ground=None)
+    numbers["figures"] = {"route": "voxel, analyze_subcortical", "gm_voxels": int(gm.size), "roi_voxels": int(roi.size),
+                          "gm_mean": means[0], "roi_mean": means[1], "roi_focality": result.roi_focality,
+                          "bins": 100}
+
+
+def scenes(args, work: Path, numbers: dict, want: set[str]) -> dict:
+    """``name -> (files, actions)`` for every 3D scene in ``want``; all share STEP_CAM."""
     paths = sim_paths(args.sim)
     tissues = tissue_meshes(args.m2m, work)
     head = args.m2m / f"{args.m2m.name.removeprefix('m2m_')}.msh"
-    balls = [points_geo(work / f"pair{i + 1}.geo", cap_positions(args.m2m, pair))
+    pairs = [points_geo(work / f"pair{i + 1}.geo", cap_positions(args.m2m, pair))
              for i, pair in enumerate(STUDY_PAIRS)]
-    cam = STEP_CAM
     tag = lambda **kw: {"colorMode": "tag", "showColorbar": False, **kw}
-    ball_patches = [s(layer=b.name, patch={"color": [*rgb, 1], "radiusMm": 7.0, "showLabels": False})
-                    for b, rgb in zip(balls, PAIR_RGB)]
-    glass = lambda opacity, **kw: s(layer=tissues["scalp"].name, patch=tag(
-        tagStyle=tissue_style(opacity={SCALP: opacity}), **kw))
+    electrodes = [s(layer=b.name, patch={"color": [*rgb, 1], **STIM}) for b, rgb in zip(pairs, PAIR_RGB)]
+    scalp = tissues["scalp"]
+    glass = lambda opacity, **kw: s(layer=scalp.name, patch=tag(tagStyle=tissue_style(opacity={SCALP: opacity}), **kw))
     grey = {str(t): {"visible": True, "opacity": 1, "color": BRAIN_GREY} for t in (1, 2, 1001, 1002)}
-    close = {**cam, "distance": 330, "target": [-3.0, 2.0, 2.0]}
-    numbers["steps"] = {
-        "camera": cam, "camera_scan": SCAN_CAM, "camera_target": close, "t1_window": T1_WINDOW["scale"],
-        "t1_clear": T1_CLEAR, "cut": TOP_CUT, "neck_clip": NECK, "field": FIELD, "cortex_field": CORTEX_FIELD,
-        "field_percentiles_brain_V_per_m": brain_field_stats(args.sim),
-    }
+    faint = lambda o: {str(t): {"visible": True, "opacity": o, "color": BRAIN_GREY} for t in (1, 2, 1001, 1002)}
+    faint_brain = lambda o: s(layer=tissues["brain"].name, patch=tag(
+        faceMode="both", clip=clip(NECK, caps=False), tagStyle={**tissue_style(), **faint(o)}))
+    planes = lambda layer, extra: s(layer=layer, patch={"showIn3D": True, "showColorbar": False, **extra})
     jobs = {}
+    windows = numbers.setdefault("scan_windows", {})
 
-    # The scan: the T1's sagittal plane beside the midline; the cursor's y and z are outside the
-    # head, so the other two planes show nothing.
-    if "step-scan" in want:
-        scan = scan_without_air(args.m2m, work)
-        jobs["step-scan"] = ([scan], [
-            s(layer=scan.name, patch={"showIn3D": True, "showColorbar": False, **T1_WINDOW}),
-            s(cursor=[THAL_CENTRE[0], 118.0, 118.0])], SCAN_CAM)
+    # The scan's three forms on the same two planes: the T1, the T2 (registered to it by charm) and
+    # the raw diffusion scan, a diffusion-weighted frame (b = 1000 s/mm^2), resampled from its 2 mm grid.
+    if "scan-t1" in want:
+        t1, windows["t1"] = scan_in_head(args.m2m / "T1.nii.gz", args.m2m, work, "scan-t1")
+        jobs["scan-t1"] = ([t1], [planes(t1.name, window(windows["t1"])), s(cursor=SCAN_CURSOR)])
+    if "scan-t2" in want:
+        t2, windows["t2"] = scan_in_head(args.m2m / "T2_reg.nii.gz", args.m2m, work, "scan-t2")
+        jobs["scan-t2"] = ([t2], [planes(t2.name, window(windows["t2"])), s(cursor=SCAN_CURSOR)])
+    if "scan-dwi" in want:
+        if not args.dwi:
+            sys.exit("scan-dwi needs --dwi (the raw diffusion scan, e.g. org/ernie_dMRI.nii.gz)")
+        dwi, windows["dwi"] = scan_in_head(args.dwi, args.m2m, work, "scan-dwi", frame=DWI_FRAME)
+        jobs["scan-dwi"] = ([dwi], [planes(dwi.name, window(windows["dwi"])), s(cursor=SCAN_CURSOR)])
 
     # The head model: the head mesh opened by the live scene's cut, every tissue in section.
-    jobs["step-head"] = ([head], [
-        s(layer=head.name, patch=tag(tagStyle=tissue_style(), faceMode="both", clip=clip(TOP_CUT)))],
-        cam)
+    jobs["head"] = ([head], [s(layer=head.name, patch=tag(tagStyle=tissue_style(), faceMode="both",
+                                                            clip=clip(TOP_CUT)))])
 
-    # Flex search: where it may place an electrode on this head, with no margin.
-    if "step-flex" in want:
-        skin_mesh = skin_regions(args.m2m, work)
-        jobs["step-flex"] = ([skin_mesh, skin_mesh], [
-            s(layer=0, patch={"colorMode": "solid", "solidColor": [*TISSUE_RGB[SCALP], 1], "showColorbar": False}),
-            s(layer=1, patch={"colorMode": "overlay", "showColorbar": False,
-                              "overlay": {"name": "valid_+0mm", "component": "mag"}, **SKIN_REGION})], cam)
+    # Its regions: FastSurfer's DKT atlas on the cortex, in muted colours, in the see-through head.
+    if "regions" in want:
+        jobs["regions"] = ([scalp, *regions_surface(args.m2m, args.aseg, work)], [glass(GLASS)])
 
-    # Ex search: every position of the study's cap, the two pairs among them.
+    # Its caps: every position of the study's cap on the scalp, the cap's own electrode.
     cap = points_geo(work / "net-study.geo", cap_positions(args.m2m, None))
-    jobs["step-ex"] = ([tissues["scalp"], cap, *balls], [
-        s(layer=tissues["scalp"].name, patch=tag(tagStyle=tissue_style())),
-        s(layer=cap.name, patch={"color": [*NET_RGB, 1], "radiusMm": 5.0, "showLabels": False}),
-        *ball_patches], cam)
+    jobs["caps"] = ([scalp, cap], [s(layer=scalp.name, patch=tag(tagStyle=tissue_style())),
+                                   s(layer=cap.name, patch={"color": [*NET_RGB, 1], **EEG})])
 
-    # The electrodes: four balls on the scalp in their pair's colour; the cortex under a
-    # translucent scalp is itself translucent, because P8 sits behind it from any view that
-    # shows the face (a ray test against the grey-matter surface).
-    jobs["step-electrodes"] = ([tissues["scalp"], tissues["gm"], *balls], [
-        glass(0.25), s(layer=tissues["gm"].name, patch=tag(tagStyle=tissue_style(opacity={GM: 0.55}))),
-        *ball_patches], cam)
+    # Its tensors: their principal directions in colour (``tensor_colours``) on the axial plane
+    # through the thalami, on the brain cut just below that plane, in the see-through head.
+    if "tensors" in want:
+        jobs["tensors"] = ([scalp, tissues["brain"], *tensor_colours(args.m2m, work, AXIAL_Z)], [
+            glass(GLASS),
+            s(layer=tissues["brain"].name, patch=tag(faceMode="both", clip=clip(([0, 0, -1], AXIAL_Z - 1.0), NECK),
+                                                     tagStyle={**tissue_style(), **grey})),
+        ])
 
-    # The field: the brain under the same cut, muted grey; TI_max on grey and white matter only,
-    # over FIELD's threshold. The field's cut sits 0.4 mm above the grey one's, so the two caps
-    # never fight.
+    # Tracts: a tractogram computed for this picture (``tractogram``), coloured by direction.
+    if "tracts" in want:
+        tck, numbers["tracts"] = tractogram(args.m2m, work)
+        jobs["tracts"] = ([scalp, tck], [glass(GLASS), s(layer=tck.name, patch={
+            "colorMode": "direction", "lineWidthPx": 1, "showColorbar": False})])
+
+    # The target, as the two searches take it: both thalami, solid, in the see-through head.
+    if want & {"target", "overlay"}:
+        thal = thalamus_surface(args.aseg, args.sim, work)
+        jobs["target"] = ([scalp, tissues["brain"], thal], [
+            glass(GLASS), faint_brain(0.05),
+            s(layer=thal.name, patch={"colorMode": "solid", "solidColor": TARGET_RGB, "showColorbar": False})])
+        # The overlay: the same thalami coloured by TI_max on the field's scale.
+        jobs["overlay"] = ([scalp, tissues["brain"], thal], [
+            glass(GLASS), faint_brain(0.05),
+            s(layer=thal.name, patch={"colorMode": "overlay", "showColorbar": False,
+                                      "overlay": {"name": "TI_max", "component": "mag"},
+                                      **OVERLAY_FIELD})])
+
+    # The montage: the four electrodes on the see-through head; the far pair sits behind the cortex
+    # from any view that shows the face, so the cortex is faint (MONTAGE_GM).
+    jobs["montage"] = ([scalp, tissues["gm"], *pairs], [
+        glass(GLASS), s(layer=tissues["gm"].name, patch=tag(tagStyle=tissue_style(opacity={GM: MONTAGE_GM}))),
+        *electrodes])
+
+    # The field on the mesh: the brain under the same cut, muted grey; TI_max on grey and white
+    # matter only, over FIELD's threshold. The field's cut sits 0.4 mm above the grey one's, so the
+    # two caps never fight.
     field_tags = tissue_style(visible=(WM, GM), field=(WM, GM))
-    jobs["step-field"] = ([tissues["scalp"], tissues["brain"], paths["ti"], *balls], [
-        glass(0.14, clip=clip(TOP_CUT, caps=False)),
+    jobs["field"] = ([scalp, tissues["brain"], paths["ti"], *pairs], [
+        glass(GLASS, clip=clip(TOP_CUT, caps=False)),
         s(layer=tissues["brain"].name, patch=tag(faceMode="both", clip=clip(TOP_CUT, NECK),
                                                  tagStyle={**tissue_style(), **grey})),
         s(layer=paths["ti"].name, patch=tag(
             faceMode="both", field={"source": "elm", "name": "TI_max", "component": "mag"},
             clip=clip((TOP_CUT[0], TOP_CUT[1] + 0.4), NECK), tagStyle=field_tags, **FIELD)),
-        *ball_patches], cam)
+        *electrodes])
 
-    # The target: both thalami as objects coloured by TI_max on the same scale, standing out of
-    # the faint cut brain; the same direction, closer.
-    if "step-target" in want:
-        thal = thalamus_surface(args.aseg, args.sim, work)
-        faint = {str(t): {"visible": True, "opacity": 0.15, "color": BRAIN_GREY} for t in (1, 2, 1001, 1002)}
-        jobs["step-target"] = ([tissues["brain"], thal], [
-            s(layer=tissues["brain"].name, patch=tag(faceMode="both", clip=clip(TOP_CUT, NECK, caps=False),
-                                                     tagStyle={**tissue_style(), **faint})),
-            s(layer=thal.name, patch={"colorMode": "overlay", "showColorbar": False,
-                                      "overlay": {"name": "TI_max", "component": "mag"},
-                                      **FIELD, "threshold": {**FIELD["threshold"], "lo": 0}})],
-            close)
+    # The viewer's scene: what Tetravox opens for a simulation, the head model in section under the
+    # same cut, the field on grey and white matter, the electrodes on the scalp.
+    jobs["viewer"] = ([head, paths["ti"], *pairs], [
+        s(layer=head.name, patch=tag(tagStyle=tissue_style(), faceMode="both", clip=clip(TOP_CUT))),
+        s(layer=paths["ti"].name, patch=tag(
+            faceMode="both", field={"source": "elm", "name": "TI_max", "component": "mag"},
+            clip=clip((TOP_CUT[0], TOP_CUT[1] + 0.4), NECK), tagStyle=field_tags, **FIELD)),
+        *electrodes])
 
-    # The viewer: head, electrodes and the field on the whole cortex in one scene.
-    if "step-cortex" in want:
+    # The field on the cortex: the central surface (``three_fields``) in the see-through head.
+    if "field-surface" in want:
+        from simnibs import mesh_io
+
         surf = three_fields(args.sim, args.m2m, work)
-        jobs["step-cortex"] = ([surf, surf, tissues["scalp"], *balls], [
-            s(layer=0, patch={"colorMode": "solid", "solidColor": CORTEX_GREY, "showColorbar": False}),
-            s(layer=1, patch={"colorMode": "overlay", "showColorbar": False,
-                              "overlay": {"name": "TI_max", "component": "mag"}, **CORTEX_FIELD}),
-            glass(0.16), *ball_patches], cam)
+        # The whole cortex in colour, from its lowest value: a cut-off leaves grey patches that read
+        # as holes at 290 px.
+        lo = float(np.min(mesh_io.read_msh(str(surf)).field["TI_max"].value))
+        whole = {**CORTEX_FIELD, "scale": {**CORTEX_FIELD["scale"], "lo": round(lo, 4)},
+                 "threshold": {**CORTEX_FIELD["threshold"], "lo": 0, "softEdge": 0}}
+        numbers["cortex_field_whole"] = whole
+        cortex = [s(layer=0, patch={"colorMode": "solid", "solidColor": CORTEX_GREY, "showColorbar": False}),
+                  s(layer=1, patch={"colorMode": "overlay", "showColorbar": False,
+                                    "overlay": {"name": "TI_max", "component": "mag"}, **whole})]
+        jobs["field-surface"] = ([surf, surf, scalp, *pairs], [*cortex, glass(GLASS), *electrodes])
 
-    for name, (files, acts, view) in jobs.items():
+    # The field as NIfTI: the grey- and white-matter TI_max volumes the Simulator writes, over the
+    # T1, on three planes through the thalami.
+    if "field-nifti" in want:
+        t1, windows["t1"] = scan_in_head(args.m2m / "T1.nii.gz", args.m2m, work, "scan-t1")
+        niftis = [args.sim / "TI" / "niftis" / f"{part}_{args.sim.name}_TI_subject_TI_max.nii.gz"
+                  for part in ("grey", "white")]
+        jobs["field-nifti"] = ([scalp, t1, *niftis, *pairs], [
+            glass(GLASS), planes(t1.name, window(windows["t1"])), *(planes(n.name, NIFTI_FIELD) for n in niftis),
+            s(cursor=list(THAL_CENTRE)), *electrodes])
+    return jobs
+
+
+def window(lo_hi) -> dict:
+    lo, hi = lo_hi
+    return {"scale": {"kind": "linear", "lo": lo, "hi": hi}, "clearBackground": {"enabled": True, "value": CLEAR}}
+
+
+#: The raw diffusion scan's frame shown: the first diffusion-weighted one (frames 0-3 are b = 0).
+DWI_FRAME = 4
+
+
+def pipeline(args, work: Path, numbers: dict, want: set[str]):
+    """Render the pipeline's pictures (640 x 640, transparent) and the story's (1600 x 1200, on the
+    dark page), each from its scene, in one job per scene."""
+    numbers["pipeline"] = {"camera": STEP_CAM, "cut": TOP_CUT, "neck_clip": NECK, "field": FIELD,
+                           "cortex_field": CORTEX_FIELD, "field_percentiles_brain_V_per_m": brain_field_stats(args.sim)}
+    shots = {name: [] for name in PIPELINE}
+    for name in PIPELINE:
         if name in want:
-            png = run_job(name, files, [s(layout="3d-only"), *acts, *shot3d(name, STEP_SIZE, view)], work,
-                          STEP_WINDOW)
-            to_webp(png[0], IMGS / "home" / f"{name}.webp", size=STEP_SAVED, quality=86, ground=None)
+            shots[name].append((name, STEP_SIZE))
+    for story, name in STORY.items():
+        if story in want:
+            shots[name].append((story, STORY_SIZE))
+    if "figures" in want:
+        analyzer_figure(args, work, numbers, IMGS / "home" / "pipeline" / "figures.webp")
+    shots.pop("figures")
+    need = {name for name, outs in shots.items() if outs}
+    for name, (files, acts) in scenes(args, work, numbers, need).items():
+        if name not in need:
+            continue
+        caps = [a for out, size in shots[name] for a in shot3d(out, size, STEP_CAM)]
+        for png in run_job(name, files, [s(layout="3d-only"), *acts, *caps], work, WINDOW_3D):
+            if png.stem in STORY:
+                to_webp(png, IMGS / "home" / f"{png.stem}.webp")
+            else:
+                to_webp(png, IMGS / "home" / "pipeline" / f"{png.stem}.webp", size=STEP_SAVED, quality=86,
+                        ground=None, max_kb=130)
 
 
 # ---------------------------------------------------------------------------
@@ -592,8 +927,7 @@ def flex_fields(args, work: Path, numbers: dict):
     numbers["flex_fields"] = {"camera": CORTEX_CAM, "field": CORTEX_FIELD, "surface": surf.name}
 
 
-NETS = {"EEG10-20_Okamoto_2004": ("ex-search_EEG10-20_Okamoto_2004_net", 6.0),
-        "GSN-HydroCel-256": ("ex-search_GSN256_net", 3.5)}
+NETS = ("EEG10-20_Okamoto_2004", "ex-search_EEG10-20_Okamoto_2004_net"), ("GSN-HydroCel-256", "ex-search_GSN256_net")
 NET_RGB = (0.93, 0.93, 0.95)
 #: The ex-search dialog's example buckets (its settings picture): E1+ F3, F7; E1- P3, P7;
 #: E2+ F4, F8; E2- P4, P8, on the study's cap.
@@ -601,37 +935,94 @@ BUCKETS = ((("F3", "F7"), ("P3", "P7")), (("F4", "F8"), ("P4", "P8")))
 
 
 def nets(args, work: Path, numbers: dict):
-    """Two nets on ernie's scalp, and the search's candidate sites, from the steps' camera."""
+    """Two nets on ernie's scalp, drawn as Tetravox's EEG electrode."""
     scalp = tissue_meshes(args.m2m, work)["scalp"]
-    files = [scalp]
-    for net in NETS:
-        files.append(points_geo(work / f"net-{net}.geo", cap_positions(args.m2m, None, net)))
-    cap = points_geo(work / "net-study.geo", cap_positions(args.m2m, None))
-    cand = [points_geo(work / f"buckets-pair{i + 1}.geo",
-                       cap_positions(args.m2m, [lab for b in pair for lab in b]))
-            for i, pair in enumerate(BUCKETS)]
-    files += [cap, *cand]
+    nets = [points_geo(work / f"net-{net}.geo", cap_positions(args.m2m, None, net)) for net, _ in NETS]
+    files = [scalp, *nets]
     hide = [s(layer=f.name, patch={"visible": False}) for f in files[1:]]
     acts = [s(layout="3d-only"), s(layer=scalp.name, patch={"colorMode": "tag", "showColorbar": False,
                                                             "tagStyle": tissue_style()})]
     cam = {"az": 25, "el": 30, "distance": 560, "target": (0, 5, -5)}
-    top = {"az": 0, "el": 85, "distance": 480, "target": (0, 5, 20)}  # all four buckets in view
-    for (net, (out, r)), f in zip(NETS.items(), files[1:]):
-        acts += [*hide, s(layer=f.name, patch={"visible": True, "color": [*NET_RGB, 1],
-                                               "radiusMm": r, "showLabels": False}),
+    for (_, out), f in zip(NETS, nets):
+        acts += [*hide, s(layer=f.name, patch={"visible": True, "color": [*NET_RGB, 1], **EEG}),
                  *shot3d(out, GUIDE_SIZE, cam)]
-    acts += [*hide, s(layer=cap.name, patch={"visible": True, "color": [*NET_RGB, 1], "radiusMm": 3.0,
-                                             "showLabels": False}),
-             *(s(layer=c.name, patch={"visible": True, "color": [*rgb, 1], "radiusMm": 7.0,
-                                      "showLabels": False}) for c, rgb in zip(cand, PAIR_RGB)),
-             *shot3d("ex-search_buckets", GUIDE_SIZE, top)]
     for png in run_job("nets", files, acts, work, GUIDE_WINDOW):
-        if png.stem == "ex-search_buckets":
-            to_webp(png, IMGS / "ex-search" / "ex-search_buckets.webp")
-        else:
-            save_png(png, IMGS / "ex-search" / f"{png.stem}.png")
-    numbers["nets"] = {"camera": cam, "camera_buckets": top, "electrodes": {n: len(cap_positions(args.m2m, None, n)) for n in NETS},
-                       "buckets": BUCKETS}
+        save_png(png, IMGS / "ex-search" / f"{png.stem}.png")
+    numbers["nets"] = {"camera": cam,
+                       "electrodes": {n: len(cap_positions(args.m2m, None, n)) for n, _ in NETS}}
+
+
+def buckets_map(args, work: Path, numbers: dict):
+    """The ex-search buckets as a flat map of the study's cap on ernie, for the paper style of the
+    guide's figures (white page, ``figure--paper``).
+
+    Every position of EEG10-10_UI_Jurak_2007 on ernie is projected azimuthal-equidistantly about the
+    line from the head's centre (the centre of the sphere fitted to the positions) through Cz: the distance from the centre is the angle from that line,
+    the nose (the anterior direction, projected) points up and the head's left is on the left. The
+    eight sites of ``BUCKETS`` are large, in the pair colours, named, and each bucket's name stands
+    once beside its two sites. The outline is a circle just outside the lowest position, with a nose.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    rows = [r.split(",") for r in (args.m2m / "eeg_positions" / f"{STUDY_NET}.csv").read_text().splitlines()]
+    names = [r[-1] for r in rows if r[0] in ("Electrode", "ReferenceElectrode")]
+    pos = np.array(cap_positions(args.m2m, names))
+    # sphere fit: |p|^2 = 2 p.c + (r^2 - |c|^2), linear in c
+    sol = np.linalg.lstsq(np.c_[2 * pos, np.ones(len(pos))], (pos ** 2).sum(1), rcond=None)[0]
+    v = pos - sol[:3]
+    up = v[names.index("Cz")] / np.linalg.norm(v[names.index("Cz")])
+    north = np.array([0.0, 1.0, 0.0]) - up[1] * up
+    north /= np.linalg.norm(north)
+    east = np.cross(north, up)  # the head's right in RAS
+    unit = v / np.linalg.norm(v, axis=1, keepdims=True)
+    theta = np.degrees(np.arccos(np.clip(unit @ up, -1, 1)))
+    phi = np.arctan2(unit @ east, unit @ north)
+    xy = {n: (t * np.sin(f), t * np.cos(f)) for n, t, f in zip(names, theta, phi)}
+    ink, quiet = "#16191d", "#9aa1a9"
+    fig = _paper_fig(plt, 5, 5)
+    ax = fig.add_axes((0, 0, 1, 1))
+    ax.set_aspect("equal")
+    ax.set_axis_off()
+    head = theta.max() + 8
+    ring = np.linspace(0, 2 * np.pi, 361)
+    ax.plot(head * np.sin(ring), head * np.cos(ring), color=quiet, lw=0.8)
+    ax.plot([-9, 0, 9], [head - 0.6, head + 11, head - 0.6], color=quiet, lw=0.8)  # the nose
+    sites = {lab for pair in BUCKETS for b in pair for lab in b}
+    rest = [xy[n] for n in names if n not in sites]
+    ax.scatter(*zip(*rest), s=9, color=quiet, linewidths=0)
+    for k, (pair, rgb) in enumerate(zip(BUCKETS, PAIR_RGB)):
+        for sign, bucket in zip("+-", pair):
+            pts = np.array([xy[n] for n in bucket])
+            ax.scatter(*pts.T, s=170, color=rgb, edgecolors=ink, linewidths=0.7, zorder=3)
+            for n, (x, y) in zip(bucket, pts):
+                ax.annotate(n, (x, y), xytext=(0, 10), textcoords="offset points", ha="center", va="bottom",
+                            fontsize=14, color=ink)
+            mid = pts.mean(0)
+            out = np.sign(mid[0]) or 1
+            ax.annotate(f"E{k + 1}{sign}", (pts[:, 0].min() if out < 0 else pts[:, 0].max(), mid[1]),
+                        xytext=(-14 * (out < 0) + 14 * (out > 0), 0), textcoords="offset points",
+                        ha="right" if out < 0 else "left", va="center", fontsize=15, color=ink, weight="bold")
+    for side, sx in (("L", -1), ("R", 1)):
+        ax.text(sx * (head + 11), 0, side, ha="center", va="center", fontsize=15, color=quiet)
+    lim = head + 19
+    ax.set_xlim(-lim, lim)
+    ax.set_ylim(-lim, lim)
+    png = work / "render" / "ex-search_buckets.png"
+    png.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(png, facecolor="white")
+    plt.close(fig)
+    from PIL import Image
+
+    im = Image.open(png).convert("RGB")
+    im = im.resize((1280, round(1280 * im.height / im.width)), Image.LANCZOS)
+    dest = IMGS / "ex-search" / "ex-search_buckets.webp"
+    im.save(dest, "WEBP", lossless=True, method=6)
+    print(f"  -> {dest.relative_to(ROOT)} {im.size} {dest.stat().st_size // 1024} KB")
+    numbers["buckets_map"] = {"net": STUDY_NET, "electrodes": len(names), "projection": "azimuthal equidistant about Cz",
+                              "max_angle_deg": float(theta.max())}
 
 
 #: flex-search's skin region margins compared on one head (mm); positive margins add the
@@ -861,22 +1252,30 @@ def main() -> None:
     ap.add_argument("--sim", type=Path, required=True)
     ap.add_argument("--aseg", type=Path, required=True)
     ap.add_argument("--work", type=Path, required=True)
-    ap.add_argument("only", nargs="*", help="pictures or groups to build (default: all): numbers, steps, step-scan, ...")
+    ap.add_argument("--dwi", type=Path, help="the raw diffusion scan (scan-dwi only)")
+    ap.add_argument("only", nargs="*", help="pictures or groups to build (default: all): numbers, pipeline, "
+                                            "story, scan-t1, ..., story-1-scan, ...")
     args = ap.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     numbers_path = args.work / "numbers.json"
     numbers = json.loads(numbers_path.read_text()) if numbers_path.exists() else {}
-    want = set(args.only) or {"numbers", "steps", "flex", "nets", "skin", "mti"}
-    if "steps" in want:
-        want |= set(STEPS)
+    want = set(args.only) or {"numbers", "pipeline", "story", "flex", "nets", "buckets", "skin", "mti"}
+    if "pipeline" in want:
+        want |= set(PIPELINE)
+    if "story" in want:
+        want |= set(STORY)
+    if "tractogram" in want:  # DIPY only: the one step SimNIBS's Python cannot run
+        numbers["tracts"] = tractogram(args.m2m, args.work)[1]
     if "numbers" in want:
         numbers["study"] = study_numbers(args.m2m, args.sim, args.aseg)
-    if want & set(STEPS):
-        steps(args, args.work, numbers, want)
+    if want & {*PIPELINE, *STORY}:
+        pipeline(args, args.work, numbers, want)
     if "flex" in want:
         flex_fields(args, args.work, numbers)
     if "nets" in want:
         nets(args, args.work, numbers)
+    if "buckets" in want:
+        buckets_map(args, args.work, numbers)
     if "skin" in want:
         skin(args, args.work, numbers)
     if "mti" in want:

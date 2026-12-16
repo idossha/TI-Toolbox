@@ -3,14 +3,15 @@ The pipeline as a diagram that answers, for every step, what goes in and what co
 lists, lines and text are in _data/pipeline.yml; assets/js/pipeline.js draws the lines and plays a
 step. Without the script the steps are a list. One per page: the ids are fixed.
 
-Included with picture=<name>, this file writes one picture of the diagram (it calls itself for that): pipeline/<name>.webp once it exists, else its older sibling step-<old>.webp.
+Included with picture=<name>, this file writes one picture of the diagram (it calls itself for that).
+A picture with a <name>-end.webp beside it is a film: the page holds its last frame, and pipeline.js
+plays it.
 {%- endcomment -%}
 {%- if include.picture -%}
-{%- assign p = site.data.pipeline.pictures[include.picture] -%}
 {%- capture src %}/assets/imgs/home/pipeline/{{ include.picture }}.webp{% endcapture -%}
-{%- assign have = site.static_files | where: "path", src | size -%}
-{%- if have == 0 %}{% capture src %}/assets/imgs/home/step-{{ p.old }}.webp{% endcapture %}{% assign alt = site.data.pipeline.olds[p.old] %}{% else %}{% assign alt = p.alt %}{% endif -%}
-<img src="{{ src | relative_url }}" width="640" height="640" alt="{{ alt }}" loading="lazy"{% if include.show %} data-show="{{ include.show }}"{% endif %}>
+{%- capture end %}/assets/imgs/home/pipeline/{{ include.picture }}-end.webp{% endcapture -%}
+{%- assign film = site.static_files | where: "path", end | size -%}
+<img src="{% if film > 0 %}{{ end | relative_url }}" data-film="{% endif %}{{ src | relative_url }}" width="640" height="640" alt="{{ site.data.pipeline.pictures[include.picture] }}" loading="lazy"{% if include.show %} data-show="{{ include.show }}"{% endif %}>
 {%- else -%}
 {%- assign pl = site.data.pipeline -%}
 {%- assign first = "prepare" -%}
@@ -22,7 +23,7 @@ Included with picture=<name>, this file writes one picture of the diagram (it ca
 {%- for id in pl.order %}
 {%- assign step = pl.steps | where: "id", id | first %}
 {%- if step %}
-<button type="button" class="pipeline__step" data-part="{{ id }}" aria-controls="pipeline-detail" aria-pressed="{% if id == first %}true{% else %}false{% endif %}" style="left:{{ step.at[0] }}%;width:{{ step.at[1] }}%;top:{{ step.at[2] }}px;height:{{ step.at[3] }}px"><b>{{ step.name }}</b> <span>{{ step.sub }}</span></button>
+<button type="button" class="pipeline__step" data-part="{{ id }}" aria-controls="pipeline-detail" aria-pressed="{% if id == first %}true{% else %}false{% endif %}" style="left:{{ step.at[0] }}%;width:{{ step.at[1] }}%;top:{{ step.at[2] }}px;height:{{ step.at[3] }}px"><b>{{ step.name }}</b> <span>{{ step.sub }}</span><span class="pipeline__mark" aria-hidden="true"></span></button>
 {%- else %}
 {%- assign d = pl.data | where: "id", id | first %}
 <div class="pipeline__data{% if d.align %} pipeline__data--{{ d.align }}{% endif %}" data-node="{{ id }}" style="left:{{ d.at[0] }}%;width:{{ d.at[1] }}%;top:{{ d.at[2] }}px">
@@ -50,13 +51,13 @@ Included with picture=<name>, this file writes one picture of the diagram (it ca
 {%- if dir == "in" %}{% assign also = step.in_also %}{% else %}{% assign also = step.out_also %}{% endif %}
 <button type="button" class="pipeline__row" data-show="{{ dir }}" aria-pressed="false"><span>{% if dir == "in" %}In{% else %}Out{% endif %}</span> <span>
 {%- for pair in items %}{% assign d = pl.data | where: "id", pair[0] | first %}{% unless forloop.first %} · {% endunless %}{{ d.name }}
-{%- for x in pair[1] %}{% assign xid = x | remove: "?" %}{% assign form = d.forms | where: "id", xid | first %}{% if forloop.first %}: {% else %}, {% endif %}{{ form.name }}{% if x contains "?" %} ({% if step.notes[xid] %}{{ step.notes[xid] }}{% else %}optional{% endif %}){% endif %}{% endfor %}
+{%- for x in pair[1] %}{% assign xid = x | remove: "?" %}{% assign form = d.forms | where: "id", xid | first %}{% if forloop.first %}: {% else %}, {% endif %}{{ form.name }}{% if step.notes[xid] %} ({{ step.notes[xid] }}){% elsif x contains "?" %} (optional){% endif %}{% endfor %}
 {%- endfor %}{% if also %}{% if items %} · {% endif %}{{ also }}{% endif %}</span></button>
 {%- endfor %}
 <p class="pipeline__links">{% for link in step.links %}<a href="{% if link.url contains '://' %}{{ link.url }}{% else %}{{ link.url | relative_url }}{% endif %}">{{ link.title }}</a> {% endfor %}</p>
 </div>
 {%- endfor %}
-{%- comment %} The data and their forms: picture, name, sentence, From, Used by, File, links. {% endcomment %}
+{%- comment %} The data and their forms: picture, name, sentence, Out of, Into, File, links. {% endcomment %}
 {%- for d in pl.data %}
 {%- assign count = d.forms.size | default: 0 %}
 {%- for i in (0..count) %}
@@ -65,15 +66,18 @@ Included with picture=<name>, this file writes one picture of the diagram (it ca
 <div class="pipeline__detail" data-detail="{{ key }}" data-kind="data">
 {%- if f.rows %}
 <div class="pipeline__pictures"><table class="pipeline__table"><tbody>
-{%- for row in f.rows %}{% assign m = site.data.pipeline_results | where: "Metric", row[0] | first %}{% assign v = m.Value | plus: 0 %}
-<tr><th scope="row">{{ row[1] }}</th><td>{% if row[0] == "n_elements" %}{{ v }}{% else %}{% assign t = v | round: 2 | append: "" %}{% assign parts = t | split: "." %}{% if parts[1].size == 1 %}{% assign t = t | append: "0" %}{% endif %}{{ t }}{% endif %}</td><td>{{ row[2] }}</td></tr>
+{%- for row in f.rows %}{% assign m = site.data.pipeline_results | where: "Metric", row[0] | first %}{% assign v = m.Value | plus: 0 | round: row[3] %}
+{%- if row[3] > 0 %}{% assign t = v | append: "" | split: "." %}{% capture v %}{{ t[0] }}.{{ t[1] | append: "000" | slice: 0, row[3] }}{% endcapture %}
+{%- elsif v > 999 %}{% assign t = v | modulo: 1000 | prepend: "000" | slice: -3, 3 %}{% capture v %}{{ v | divided_by: 1000 }},{{ t }}{% endcapture %}{% endif %}
+<tr><th scope="row">{{ row[1] }}</th><td>{{ v }}</td><td>{{ row[2] }}</td></tr>
 {%- endfor %}
 </tbody></table></div>
 {%- else %}
 <div class="pipeline__pictures">{% include pipeline.html picture=picture %}</div>
 {%- endif %}
-<p class="pipeline__title"><b>{% if f %}{{ f.name }}</b> {{ d.name }}{% else %}{{ d.name }}</b>{% endif %}</p>
-<p class="pipeline__text">{% if text %}{{ text }}{% else %}{{ pl.routes[f.route] }}{% endif %}</p>
+<p class="pipeline__title"><b>{% if f %}{{ f.name | slice: 0 | upcase }}{{ f.name | slice: 1, 30 }}</b> {{ d.name }}{% else %}{{ d.name }}</b>{% endif %}</p>
+<p class="pipeline__text">{% if text %}{{ text }}{% else %}{{ pl.routes[f.route].text }}{% endif %}</p>
+{%- comment %} The same words as on the steps' boxes: out of its maker, into its users. {% endcomment %}
 {%- assign dirs = "out,in" | split: "," %}
 {%- for dir in dirs %}
 {%- assign names = "" %}
@@ -82,10 +86,13 @@ Included with picture=<name>, this file writes one picture of the diagram (it ca
 {%- for x in pair[1] %}{% assign xid = x | remove: "?" %}{% if xid == f.id %}{% assign hit = true %}{% endif %}{% endfor %}
 {%- if hit %}{% capture names %}{{ names }}{% if names != "" %}, {% endif %}{{ step.name }}{% endcapture %}{% endif %}
 {%- endif %}{% endfor %}{% endfor %}
-<p class="pipeline__row"><span>{% if dir == "out" %}From{% else %}Used by{% endif %}</span> <span>{% if names == "" %}you{% else %}{{ names }}{% endif %}</span></p>
+{%- if dir == "out" %}{% assign other = d.from %}{% else %}{% assign other = d.into %}{% endif %}
+{%- if other %}{% capture names %}{{ names }}{% if names != "" %}, {% endif %}{{ other }}{% endcapture %}{% endif %}
+<p class="pipeline__row"><span>{% if dir == "out" %}Out of{% else %}Into{% endif %}</span> <span>{{ names }}</span></p>
 {%- endfor %}
-{%- if file %}<p class="pipeline__row"><span>File</span> <code>{{ file }}</code></p>{% endif %}
-<p class="pipeline__links">{% for link in d.links %}<a href="{% if link.url contains '://' %}{{ link.url }}{% else %}{{ link.url | relative_url }}{% endif %}">{{ link.title }}</a> {% endfor %}</p>
+{%- if file %}<p class="pipeline__row"><span>File</span> <code>{{ file | replace: "/", "/<wbr>" }}</code></p>{% endif %}
+{%- if f.route %}{% assign links = pl.routes[f.route].links %}{% else %}{% assign links = d.links %}{% endif %}
+<p class="pipeline__links">{% for link in links %}<a href="{% if link.url contains '://' %}{{ link.url }}{% else %}{{ link.url | relative_url }}{% endif %}">{{ link.title }}</a> {% endfor %}</p>
 </div>
 {%- endfor %}
 {%- endfor %}

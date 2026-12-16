@@ -1,8 +1,8 @@
 // The pipeline diagram (_includes/pipeline.html, _data/pipeline.yml). Choosing a step plays it once:
 // what goes in lights and travels to the step, then what comes out travels away from it, and the
 // panel's picture turns from the input into the output. It ends still, with both lit and marked.
-// Choosing data lights the step that makes it and the steps that take it, in the same way; choosing
-// a form of a route (DWI, tensors, tracts) lights the whole route.
+// Choosing data plays the same way: out of the step that makes it, then into the steps that take it.
+// Choosing a form of a route (DWI, tensors, tracts) lights the whole route.
 const REST = 90; // ms that a mouse has to rest on a part: on its way to a link it chooses nothing
 const TRAVEL = 450; // ms a dot takes along a line
 const OUT = 650; // ms after the start that the outputs follow the inputs
@@ -19,13 +19,20 @@ for (const root of document.querySelectorAll('[data-pipeline]')) {
   const stepOf = new Map(steps.map((s) => [s.id, s]));
   const routeOf = new Map(data.flatMap((d) => (d.forms || []).filter((f) => f.route).map((f) => [`${d.id}.${f.id}`, f.route])));
 
-  // The items of a step, one per form (or one for data taken whole), each with the line it travels on.
+  // The items of a step, one per form (or one for data taken whole), each with the line it travels on
+  // and whether it goes into the step or comes out of it.
   const items = (step, dir) => Object.entries(step[dir] || {}).flatMap(([node, forms]) =>
     (forms.length ? forms : [null]).map((f) => {
       const form = f && f.replace('?', ''), optional = !!f && f.endsWith('?');
       const own = form && (dir === 'in' ? `${node}.${form}>${step.id}` : `${step.id}>${node}.${form}`);
-      return { node, form, optional, line: own && own in lines ? own : dir === 'in' ? `${node}>${step.id}` : `${step.id}>${node}` };
+      return { step: step.id, dir, node, form, optional, line: own && own in lines ? own : dir === 'in' ? `${node}>${step.id}` : `${step.id}>${node}` };
     }));
+
+  /** Whether an item belongs to this data, or to this form of it ("head.tensors"). */
+  const belongs = (id) => {
+    const [node, form] = id.split('.');
+    return (i) => i.node === node && (!form || !i.form || i.form === form);
+  };
 
   // What a choice lights: the lines toward the chosen part (`in`), then away from it (`out`).
   function lit(id) {
@@ -36,11 +43,9 @@ for (const root of document.querySelectorAll('[data-pipeline]')) {
     const ids = route ? [...routeOf].filter(([, r]) => r === route).map(([k]) => k) : [id];
     const found = { in: [], out: [] };
     for (const one of ids) {
-      const [node, form] = one.split('.');
       for (const s of steps) {
-        const match = (i) => i.node === node && (!form || !i.form || i.form === form);
-        found.in.push(...items(s, 'out').filter(match)); // its maker: toward the data
-        found.out.push(...items(s, 'in').filter(match)); // its users: away from it
+        found.in.push(...items(s, 'out').filter(belongs(one))); // its maker: toward the data
+        found.out.push(...items(s, 'in').filter(belongs(one))); // its users: away from it
       }
     }
     return found;
@@ -96,32 +101,57 @@ for (const root of document.querySelectorAll('[data-pipeline]')) {
   }
 
   let chosen = null, timer = 0;
-  function show(detail, dir) {
+  // A film (the two searches) is fetched when its step is chosen. The same bytes under a new address
+  // start again from the first frame; a film plays once and stops on its last, which is also what
+  // stands there with reduced motion and when it cannot be fetched (the next time it is asked for again).
+  const films = new Map();
+  const filmOf = (detail) => (calm.matches ? null : detail.querySelector('img[data-film]'));
+  async function fetched(img) {
+    if (!films.has(img)) films.set(img, fetch(img.dataset.film).then((r) => (r.ok ? r.blob() : null)).catch(() => null));
+    const film = await films.get(img);
+    if (!film) films.delete(img);
+    return film;
+  }
+  let turn = 0;
+  async function show(detail, dir) {
+    const mine = ++turn, img = dir === 'out' ? filmOf(detail) : null, film = img && (await fetched(img));
+    if (mine !== turn) return; // something else was chosen meanwhile
+    if (film) {
+      URL.revokeObjectURL(img.src);
+      img.src = URL.createObjectURL(film);
+      await img.decode().catch(() => {});
+      if (mine !== turn) return;
+    }
     detail.querySelectorAll('[data-show]').forEach((e) => {
       if (e.tagName === 'IMG') e.classList.toggle('is-shown', e.dataset.show === dir);
       else e.setAttribute('aria-pressed', String(e.dataset.show === dir));
     });
   }
-  function light(list, dir, move) {
-    const step = stepOf.get(chosen);
+  // The far end of each line wears the item's word, always seen from the step: "in" for what goes
+  // into it, "out" for what comes out. A route's other lines light without one, and with them the
+  // names of its forms: the tensors and the tracts that a DWI becomes.
+  function light(list, move) {
+    const step = stepOf.has(chosen), route = routeOf.has(chosen), mine = belongs(chosen);
     for (const i of list) {
       const g = groups.get(i.line);
       g.classList.add('is-on');
       svg.append(g); // a lit line lies above the unlit lines that share its way
       if (move) travel(g);
-      if (step) {
-        chart.querySelector(`[data-node="${i.node}"] .pipeline__mark`).textContent = dir;
-        chart.querySelector(`[data-node="${i.node}"]`).dataset.mark = dir;
-        if (i.form) chart.querySelector(`[data-part="${i.node}.${i.form}"]`).classList.add('is-lit');
+      if (step || mine(i)) {
+        const end = chart.querySelector(step ? `[data-node="${i.node}"]` : `[data-part="${i.step}"]`);
+        end.dataset.mark = end.querySelector('.pipeline__mark').textContent = i.dir;
       }
+      if ((step || route) && i.form) chart.querySelector(`[data-part="${i.node}.${i.form}"]`).classList.add('is-lit');
     }
   }
 
-  // The strip of the home page follows the step, or for data the step that makes it.
+  // The strip of the home page follows the step; for data, the last step that makes it (a montage is
+  // saved by hand or by a search), and for a scan, which no step makes, the first that takes it.
   const strips = [...document.querySelectorAll('[data-pipeline-strip] [data-strip]')];
   function follow(id) {
-    const step = stepOf.has(id) ? id : steps.find((s) => id.split('.')[0] in (s.out || {}))?.id;
-    if (step) strips.forEach((s) => s.classList.toggle('is-on', s.dataset.strip === step));
+    const node = id.split('.')[0];
+    const step = stepOf.get(id) || steps.filter((s) => node in (s.out || {})).at(-1) || steps.find((s) => node in (s.in || {}));
+    strips.forEach((s) => s.classList.toggle('is-on', s.dataset.strip === step.id));
   }
 
   function choose(part, play = true) {
@@ -140,14 +170,14 @@ for (const root of document.querySelectorAll('[data-pipeline]')) {
     if (play) said.textContent = [...detail.querySelectorAll('.pipeline__row')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()).join('. ');
     const { in: ins, out: outs } = lit(id);
     if (calm.matches || !play) {
-      light(ins, 'in', false);
-      light(outs, 'out', false);
+      light([...ins, ...outs], false);
       show(detail, 'out');
       return;
     }
-    light(ins, 'in', true);
+    light(ins, true);
     show(detail, 'in');
-    timer = setTimeout(() => { light(outs, 'out', true); show(detail, 'out'); }, OUT);
+    if (filmOf(detail)) fetched(filmOf(detail));
+    timer = setTimeout(() => { light(outs, true); show(detail, 'out'); }, OUT);
   }
 
   // The In and Out rows show their picture again, to flip between before and after.

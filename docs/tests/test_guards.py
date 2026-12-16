@@ -235,10 +235,18 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(len(check_pages.pipeline_data_faults(self.data)), 1)
 
     def test_a_step_lights_what_it_needs_and_no_more(self):
-        lit, marks = check_pages.pipeline_expect(self.data, "simulate")
+        lit, marks, forms = check_pages.pipeline_expect(self.data, "simulate")
         self.assertEqual(lit, ["head>simulate", "montage>simulate", "simulate>field"])
         self.assertEqual(marks, {"head": "in", "montage": "in", "field": "out"})
-        self.assertIn("head.tensors>simulate", check_pages.pipeline_expect(self.data, "scan.dwi")[0])
+        self.assertEqual(forms, ["field.surface", "field.volume", "head.caps", "head.mesh"])
+
+    def test_data_marks_its_maker_and_users_and_a_route_lights_whole(self):
+        lit, marks, forms = check_pages.pipeline_expect(self.data, "field")
+        self.assertEqual(lit, ["field>look", "field>measure", "simulate>field"])
+        self.assertEqual((marks, forms), ({"simulate": "out", "measure": "in", "look": "in"}, []))
+        lit, marks, forms = check_pages.pipeline_expect(self.data, "scan.dwi")
+        self.assertEqual(lit, ["head.tensors>simulate", "head.tracts>look", "prepare>head", "scan.dwi>prepare"])
+        self.assertEqual((marks, forms), ({"prepare": "in"}, ["head.tensors", "head.tracts", "scan.dwi"]))
 
 
 class Private(unittest.TestCase):

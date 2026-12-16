@@ -75,8 +75,9 @@
   button[aria-pressed="true"] { color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
 }
 
-// "in" and "out" beside a name: in a ring for what goes in, filled for what comes out, so that they
-// differ by more than colour. The panel's In and Out rows wear the same marks.
+// "in" and "out" beside the data of a chosen step, and on the boxes of the steps that make or take
+// the chosen data: in a ring for what goes in, filled for what comes out, so that they differ by more
+// than colour. The panel's In and Out rows wear the same marks.
 .pipeline__mark, .pipeline__detail .pipeline__row[aria-pressed="true"] > span:first-child {
   padding: 0 0.45em;
   border: 1px solid var(--color-primary);
@@ -93,6 +94,16 @@
   margin-right: 4px;
   transform: translateY(-50%);
   &:empty { display: none; }
+}
+// On a box the mark sits on the top edge, clear of the lines, which come in at the middle and the sides.
+.pipeline__step .pipeline__mark {
+  top: 0;
+  right: auto;
+  left: 8px;
+  margin: 0;
+  background: var(--color-bg);
+  font-size: 0.72rem;
+  color: var(--color-primary);
 }
 [data-mark="out"] .pipeline__mark, .pipeline__detail .pipeline__row[data-show="out"][aria-pressed="true"] > span:first-child {
   background: var(--color-primary);
@@ -176,32 +187,21 @@ button.pipeline__row:hover > span:last-child { color: var(--color-heading); }
     border-top: 1px solid var(--color-border);
     background: var(--color-bg);
   }
+  // The picture beside the name and the rows, the sentence under both.
   .pipeline__detail {
     display: none;
     &.is-on { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 0.9rem; }
-    > :not(.pipeline__pictures) { grid-column: 2; }
-    .pipeline__pictures { grid-row: 1 / span 6; margin: 0; }
+    &.is-on:has(table) { grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
+    > * { grid-column: 2; }
+    .pipeline__pictures { grid-area: 1 / 1 / span 4; margin: 0; }
     .pipeline__pictures img { width: 84px; height: 84px; }
-    .pipeline__pictures:has(table) { grid-column: 1 / -1; grid-row: auto; order: 9; height: auto; margin: 0.3rem 0 0; }
+    .pipeline__text, .pipeline__links { grid-column: 1 / -1; order: 1; }
+    .pipeline__pictures:has(table) { grid-area: auto / 1 / auto / -1; order: 1; height: auto; margin: 0.4rem 0 0; }
     p { margin: 0 0 0.4rem; font-size: 0.875rem; line-height: 1.4; }
-    .pipeline__text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .pipeline__text { margin-top: 0.4rem; }
     .pipeline__title b { font-size: 1.2rem; }
+    .pipeline__row { grid-template-columns: 3.6rem minmax(0, 1fr); font-size: 0.85rem; }
   }
-  .pipeline__table {
-  align-self: center;
-  width: auto;
-  margin: 0;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-  th, td { padding: 0.3rem 0.9rem 0.3rem 0; border-bottom: 1px solid var(--color-border-soft); text-align: left; }
-  th { font-weight: 400; color: var(--color-text-muted); }
-  td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; color: var(--color-heading); }
-  td:last-child { text-align: left; font-family: inherit; color: var(--color-text-muted); }
-}
-// The table stands where a picture would, at a picture's height.
-.pipeline__pictures:has(table) { height: 250px; align-content: center; }
-
-.pipeline__detail .pipeline__row { grid-template-columns: 3.6rem minmax(0, 1fr); font-size: 0.85rem; }
 }
 
 // Without the script the steps are a list, each with its input and its output.

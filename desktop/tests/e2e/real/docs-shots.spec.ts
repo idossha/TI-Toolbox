@@ -158,6 +158,8 @@ async function fillAnalysisRow(): Promise<Locator> {
   await expect(row).toBeVisible({ timeout: 20_000 });
   await setAnalysisSubject(page, row, SUBJECT);
   await setAnalysisCell(page, row, "simulation", MONTAGE);
+  // A deep target is measured in voxel space (grey matter, the default tissue); mesh is for cortex.
+  await setAnalysisCell(page, row, "space", "Voxel");
   await pickThalamus(await openAnalysisTarget(page, row));
   await closeAnalysisTarget(page);
   await expect(row).toHaveAttribute("data-target-ready", "true");
