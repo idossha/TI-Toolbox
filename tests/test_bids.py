@@ -444,3 +444,20 @@ def test_launcher_and_catalog_never_import_pybids():
         "assert 'bids' not in sys.modules, 'pybids imported'"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_a_subject_id_cannot_lead_out_of_the_project(tmp_path):
+    """The outside folder holds a T1w, so a lookup that followed the id would return it."""
+    from tit.bids import datatype_dirs, find_images
+
+    project = tmp_path / "project"
+    (project / "sub-").mkdir(parents=True)
+    anat = tmp_path / "outside" / "anat"
+    anat.mkdir(parents=True)
+    (anat / "sub-x_T1w.nii.gz").write_bytes(b"x")
+    for call in (
+        lambda sid: find_images(project, sid, "T1w"),
+        lambda sid: datatype_dirs(project, sid, "anat"),
+    ):
+        with pytest.raises(ValueError, match="escapes"):
+            call("/../../outside")

@@ -28,6 +28,8 @@ import re
 from pathlib import Path
 from typing import Any, Mapping
 
+from tit.paths import resolve_under
+
 #: Scan name -> (datatype, suffix).
 SCANS: dict[str, tuple[str, str]] = {
     "T1w": ("anat", "T1w"),
@@ -181,13 +183,18 @@ def _layout(project_dir: str | os.PathLike, subject_id: str, *, metadata: bool =
         ) from exc
 
 
+def _subject_dir(project_dir: str | os.PathLike, subject_id: str) -> str:
+    """``<project>/sub-<id>``; ``ValueError`` if the id would lead out of the project."""
+    return resolve_under(str(project_dir), f"sub-{subject_id}")
+
+
 def _files(
     project_dir, subject_id: str, scan: str, entities: Mapping[str, Any]
 ) -> list:
     """The subject's *scan* images matching *entities*, one per image (no ``.nii`` twin)."""
     from bids.layout import Query
 
-    if not (Path(project_dir) / f"sub-{subject_id}").is_dir():
+    if not os.path.isdir(_subject_dir(project_dir, subject_id)):
         return []
     layout = _layout(project_dir, subject_id)
 
@@ -383,7 +390,7 @@ def datatype_dirs(
     Stdlib only, for callers that look at many subjects (the catalog) or at a
     derivatives tree laid out like the raw one (QSIPrep output).
     """
-    base = os.path.join(str(project_dir), f"sub-{subject_id}")
+    base = _subject_dir(project_dir, subject_id)
     found = [os.path.join(base, datatype)]
     found += glob.glob(os.path.join(glob.escape(base), "ses-*", glob.escape(datatype)))
     return sorted(Path(p) for p in found if os.path.isdir(p))
