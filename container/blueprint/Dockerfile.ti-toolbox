@@ -121,11 +121,12 @@ ENV PIP_CONSTRAINT=/opt/ti-runtime-constraints.txt
 # Python deps tit/ imports. `mne>=1.5,<2` is a range on purpose (tit/source/_simnibs_compat.py
 # spans it); h5io is mne's HDF5 backend and is not pulled in by mne itself. dipy fits the DTI
 # tensor from QSIPrep output (tit/pre/qsi/dti_extractor.py); 1.12.1 installs without moving
-# numpy/scipy in the SimNIBS 4.6 env.
+# numpy/scipy in the SimNIBS 4.6 env. pybids is tit/bids.py, the raw-input resolver; pinned
+# because its entity config is patched there (0.22.0 adds 12 packages and moves none).
 RUN simnibs_python -m pip install --no-cache-dir \
         meshio nilearn trimesh seaborn scikit-image numpy-stl click psutil \
         "mne>=1.5,<2" h5io nbformat jupyter_client ipykernel \
-        fastapi "uvicorn[standard]" pyyaml "dipy>=1.12,<2"
+        fastapi "uvicorn[standard]" pyyaml "dipy>=1.12,<2" "pybids==0.22.0"
 
 # CUDA libraries ship with PyTorch; NVIDIA host drivers are supplied by the container runtime.
 ENV FASTSURFER_HOME=/opt/fastsurfer

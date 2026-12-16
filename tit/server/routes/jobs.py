@@ -166,6 +166,7 @@ def _check_freesurfer_inputs(
         freesurfer_subregions=config.get("freesurfer_subregions", []),
         convert_dicom=config.get("convert_dicom", False),
         skip_existing_outputs=config.get("skip_existing_outputs", False),
+        bids_filters=config.get("bids_filters"),
     )
     if problems:
         raise HTTPException(

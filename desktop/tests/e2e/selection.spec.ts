@@ -237,9 +237,10 @@ test("the shared existing-outputs dialog is one question with three answers", as
 
   await page.locator('[data-page-active="true"]').getByTestId("run-button").click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Some outputs already exist");
+  // Pre-processing knows what Replace deletes, so the question names it (the deletion list).
+  await expect(dialog).toContainText("Permanently delete existing outputs?");
   await expect(dialog.getByTestId("existing-outputs-skip")).toBeVisible();
-  await expect(dialog.getByTestId("existing-outputs-replace")).toHaveText("Replace and rerun");
+  await expect(dialog.getByTestId("existing-outputs-replace")).toHaveText("Delete and rerun");
   await expect(dialog.getByTestId("existing-outputs-cancel")).toHaveText("Cancel");
   await expect(dialog.getByTestId("existing-outputs-replace")).toBeEnabled();
   // Cancel queues nothing; every opening still requires a fresh confirmation.

@@ -17,6 +17,14 @@ from tit.pre.preflight import (
 )
 
 
+def _source(project: Path, *modalities: str) -> None:
+    """A file in each modality's sourcedata folder: conversion owns that modality."""
+    for modality in modalities:
+        folder = project / "sourcedata" / "sub-001" / modality / "dicom"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "IM0001.dcm").write_bytes(b"\0" * 128 + b"DICM")
+
+
 def test_selected_preprocessing_steps_preserves_pipeline_order():
     steps = selected_preprocessing_steps(
         convert_dicom=True,
@@ -108,6 +116,8 @@ def test_dicom_output_detects_sidecars_and_removes_them(tmp_path):
     sidecar = anat_dir / "sub-001_T1w.json"
     nifti.touch()
     sidecar.touch()
+    assert existing_outputs_for_step(str(tmp_path), "001", STEP_DICOM) == []
+    _source(tmp_path, "T1w")
 
     outputs = existing_outputs_for_step(str(tmp_path), "001", STEP_DICOM)
 
@@ -129,6 +139,7 @@ def test_dicom_output_detects_dwi_with_bval_bvec(tmp_path):
     bvec = dwi_dir / "sub-001_dwi.bvec"
     for path in (nifti, bval, bvec):
         path.touch()
+    _source(tmp_path, "dwi")
 
     outputs = existing_outputs_for_step(str(tmp_path), "001", STEP_DICOM)
 
@@ -148,6 +159,7 @@ def test_dicom_output_detects_dwi_fieldmap(tmp_path):
     for path in files:
         path.touch()
     (fmap_dir / "sub-001_magnitude1.nii.gz").touch()  # not ours: left alone
+    _source(tmp_path, "fmap")
 
     outputs = existing_outputs_for_step(str(tmp_path), "001", STEP_DICOM)
 
@@ -161,6 +173,7 @@ def test_dicom_output_detects_direction_named_dwi_series(tmp_path):
     files = [dwi_dir / f"sub-001_dir-{d}_dwi.nii.gz" for d in ("AP", "PA")]
     for path in files:
         path.touch()
+    _source(tmp_path, "dwi")
 
     outputs = existing_outputs_for_step(str(tmp_path), "001", STEP_DICOM)
 
@@ -191,14 +204,18 @@ def test_missing_t1_input_detected_for_charm(tmp_path):
 
 
 def test_missing_t1_input_ignored_when_dicom_conversion_selected(tmp_path):
-    problems = find_missing_preprocessing_inputs(
-        str(tmp_path),
-        ["001"],
-        convert_dicom=True,
-        create_m2m=True,
-    )
+    def problems():
+        return find_missing_preprocessing_inputs(
+            str(tmp_path),
+            ["001"],
+            convert_dicom=True,
+            create_m2m=True,
+        )
 
-    assert problems == []
+    # No T1w source: conversion cannot produce one, so the check runs now.
+    assert [p.step for p in problems()] == [STEP_CHARM]
+    _source(tmp_path, "T1w")
+    assert problems() == []
 
 
 def test_missing_t1_input_detected_when_dicom_conversion_would_be_skipped(tmp_path):
@@ -221,6 +238,7 @@ def test_missing_t1_input_detected_when_dicom_conversion_would_be_skipped(tmp_pa
 def test_missing_t1_input_ignored_when_dicom_conversion_will_run_with_skip_policy(
     tmp_path,
 ):
+    _source(tmp_path, "T1w")
     problems = find_missing_preprocessing_inputs(
         str(tmp_path),
         ["001"],
@@ -295,6 +313,7 @@ def test_present_dwi_input_allows_qsiprep(tmp_path, write_dwi):
 
 
 def test_missing_dwi_input_ignored_when_dicom_conversion_selected(tmp_path):
+    _source(tmp_path, "T1w", "dwi")
     problems = find_missing_preprocessing_inputs(
         str(tmp_path),
         ["001"],

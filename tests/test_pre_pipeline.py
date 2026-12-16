@@ -280,12 +280,16 @@ class TestRunSubjectPipeline:
         )
         pipeline_mocks["existing"].return_value = [output]
 
-        self._call(
-            pipeline_mocks,
-            create_m2m=True,
-            replace_existing_outputs=True,
-        )
+        # The re-check before deletion reads the disk; tests/test_pre_replace_safety.py
+        # covers it failing.
+        with patch(f"{STRUCTURAL}.missing_inputs_for_step", return_value=[]) as check:
+            self._call(
+                pipeline_mocks,
+                create_m2m=True,
+                replace_existing_outputs=True,
+            )
 
+        check.assert_called_once()
         assert not output_dir.exists()
         pipeline_mocks["charm"].assert_called_once()
         pipeline_mocks["atlas"].assert_called_once()

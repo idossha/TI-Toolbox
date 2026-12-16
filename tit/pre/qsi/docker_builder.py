@@ -8,6 +8,7 @@ This module constructs Docker run commands for QSIPrep and QSIRecon,
 handling volume mounts, resource allocation, and pipeline arguments.
 """
 
+import json
 import os
 import re
 import shutil
@@ -247,6 +248,18 @@ class DockerCommandBuilder:
             str(self._host_project_dir / shim_name),
         )
 
+    def _stage_bids_filter(self, config: QSIPrepConfig) -> str:
+        """Write the filter into the project root; return its path inside QSIPrep.
+
+        The project is mounted at ``/data``, so the file needs no mount of its own and
+        works whatever the host path is. pybids (QSIPrep's too) skips dotfiles.
+        """
+        name = f".qsiprep_bids_filter_sub-{config.subject_id}.json"
+        (Path(self.project_dir) / name).write_text(
+            json.dumps(config.bids_filter, indent=2) + "\n", encoding="utf-8"
+        )
+        return f"{self.paths.bids_dir}/{name}"
+
     def build_qsiprep_cmd(self, config: QSIPrepConfig) -> list[str]:
         """
         Build Docker command for QSIPrep.
@@ -361,6 +374,9 @@ class DockerCommandBuilder:
 
         if config.skip_bids_validation:
             cmd.append("--skip-bids-validation")
+
+        if config.bids_filter:
+            cmd.extend(["--bids-filter-file", self._stage_bids_filter(config)])
 
         cmd.extend(["--denoise-method", config.denoise_method])
         cmd.extend(["--unringing-method", config.unringing_method])

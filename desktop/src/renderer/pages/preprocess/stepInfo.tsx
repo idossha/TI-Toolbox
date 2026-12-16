@@ -116,7 +116,7 @@ export const STEP_INFO: Record<string, StepInfo> = {
       "for tractography, scalar maps and connectivity.",
     // Five columns at 640px leave ~100px each, so this row's labels are deliberately the short
     // forms — the long names live on the individual stage rows below.
-    inputs: [{ label: "Raw DWI", path: "sub-<id>/dwi/" }],
+    inputs: [{ label: "Raw DWI", path: "sub-<id>/[ses-<s>/]dwi/" }],
     process: [{ label: "QSIPrep" }, { label: "DIPY fit" }],
     outputs: [{ label: "DTI tensor", path: "m2m_<id>/DTI_coregT1_tensor.nii.gz" }],
     docsHref: DWI_DOCS,
@@ -154,10 +154,11 @@ export const STEP_INFO: Record<string, StepInfo> = {
       "Segments the head and meshes it: `charm` produces the tetrahedral head model every FEM solve " +
       "uses, and `subject_atlas` projects the surface atlases into this subject's anatomy. A T2w image " +
       "is used when one is present — it sharpens the skull/CSF boundary, where the field is most " +
-      "sensitive to segmentation error.",
+      "sensitive to segmentation error. Any BIDS name is found (session folders, `acq-`, `run-`); with " +
+      "several, choose one under **Input scans**.",
     inputs: [
-      { label: "T1w image", path: "sub-<id>/anat/sub-<id>_T1w.nii.gz" },
-      { label: "T2w image (optional)", path: "sub-<id>/anat/sub-<id>_T2w.nii.gz" },
+      { label: "T1w image", path: "sub-<id>/[ses-<s>/]anat/*_T1w.nii.gz" },
+      { label: "T2w image (optional)", path: "sub-<id>/[ses-<s>/]anat/*_T2w.nii.gz" },
     ],
     process: [{ label: "charm" }, { label: "subject_atlas" }],
     outputs: [
@@ -177,7 +178,7 @@ export const STEP_INFO: Record<string, StepInfo> = {
       "Optional. A FreeSurfer-style **DKT** cortical/subcortical parcellation, without the multi-hour " +
       "`recon-all` it replaces. Runs `--seg_only`: segmentation only, no surface reconstruction. It " +
       "reads the raw BIDS T1w, so it does not wait for charm — the two run in parallel.",
-    inputs: [{ label: "T1w image", path: "sub-<id>/anat/sub-<id>_T1w.nii.gz" }],
+    inputs: [{ label: "T1w image", path: "sub-<id>/[ses-<s>/]anat/*_T1w.nii.gz" }],
     process: [{ label: "FastSurfer --seg_only" }],
     outputs: [
       { label: "DKT parcellation", path: "derivatives/fastsurfer/sub-<id>/mri/aparc.DKTatlas+aseg.deep.mgz" },
@@ -192,7 +193,7 @@ export const STEP_INFO: Record<string, StepInfo> = {
     stage: "G2c",
     title: "FreeSurfer (optional)",
     text: "By default runs **full reconstruction (recon-all)**, **thalamic nuclei**, and **hippocampal/amygdala subregions**. Choose which operations to run in **Settings ▸ Pre-processing** and press **Save pre-processing preferences**. Subregions require a completed recon-all, either already in the project or selected in this run. FastSurfer remains the default segmentation tool.",
-    inputs: [{ label: "T1w image / existing reconstruction", path: "sub-<id>/anat/sub-<id>_T1w.nii.gz" }],
+    inputs: [{ label: "T1w image / existing reconstruction", path: "sub-<id>/[ses-<s>/]anat/*_T1w.nii.gz" }],
     process: [{ label: "FreeSurfer reconstruction / subregions" }],
     outputs: [{ label: "Reconstruction and subregion labels", path: "derivatives/freesurfer/sub-<id>/" }],
     docsHref: PRE_DOCS,
@@ -224,8 +225,8 @@ export const STEP_INFO: Record<string, StepInfo> = {
       "**QSIPrep container** and needs an **x86-64 (Linux/Windows) host**: it cannot run on Apple " +
       "Silicon. The longest step in pre-processing by a wide margin.",
     inputs: [
-      { label: "Raw DWI + bval/bvec", path: "sub-<id>/dwi/" },
-      { label: "T1w image", path: "sub-<id>/anat/sub-<id>_T1w.nii.gz" },
+      { label: "Raw DWI + bval/bvec", path: "sub-<id>/[ses-<s>/]dwi/" },
+      { label: "T1w image", path: "sub-<id>/[ses-<s>/]anat/*_T1w.nii.gz" },
     ],
     process: [{ label: "QSIPrep (docker)" }],
     outputs: [

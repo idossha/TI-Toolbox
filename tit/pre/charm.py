@@ -88,6 +88,7 @@ def run_charm(
     runner: CommandRunner | None = None,
     threads: int | None = None,
     options: dict | None = None,
+    bids_filters: dict | None = None,
 ) -> None:
     """Run SimNIBS ``charm`` to generate a head mesh for a subject.
 
@@ -104,11 +105,13 @@ def run_charm(
         Logger used for progress and command output.
     runner : CommandRunner or None, optional
         Subprocess runner used to stream output.
+    bids_filters : dict or None, optional
+        Which T1w/T2w to use when the subject has several (:mod:`tit.bids`).
 
     Raises
     ------
     PreprocessError
-        If no T1 image is found, a non-empty m2m directory already exists
+        If no T1 image is found, or which T1w/T2w to use is ambiguous, a non-empty m2m directory already exists
         (an empty one is removed), or ``charm`` exits with a non-zero code.
 
     See Also
@@ -126,7 +129,7 @@ def run_charm(
         simnibs_subject_dir.mkdir(parents=True, exist_ok=True)
         m2m_dir = Path(pm.m2m(subject_id))
 
-        t1_file, t2_file = _find_anat_files(subject_id)
+        t1_file, t2_file = _find_anat_files(subject_id, bids_filters)
         if not t1_file:
             bids_anat_dir = Path(pm.bids_anat(subject_id))
             raise PreprocessError(f"No T1 image found in {bids_anat_dir}")

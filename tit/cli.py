@@ -54,8 +54,10 @@ examples:
 
 The desktop app is downloaded and checksum-verified on first run; without --project it opens
 its own project page. --browser, --no-open and a failed download use the browser, which does
-need --project. --dev changes only the *source* of the server and renderer (mount + reload).
-  --dev [DIR] run a checkout   --dev --build build the image   --dev --web Vite HMR
+need --project. --dev changes only the *source* of the server and renderer (mount + reload);
+the libraries still come from the image, so a branch that changes them needs its own image.
+  --dev [DIR] run a checkout   --dev --build build image :dev   --dev --web Vite HMR
+  --dev --image dev            run a checkout on the image --build made
 """
 
 DEV_RENDERER = "/ti-toolbox/desktop/out/renderer"
@@ -283,7 +285,7 @@ def launch_arguments() -> argparse.ArgumentParser:
         "--image",
         default=None,
         metavar="IMAGE:TAG",
-        help=f"container image to run (default: {default_image()})",
+        help=f"container image to run, also with --dev; a bare TAG is ours (default: {default_image()})",
     )
     parent.add_argument(
         "--desktop",
@@ -506,7 +508,7 @@ def build_image(root: Path, image: str | None) -> int:
     script = root / "container" / "blueprint" / "build.sh"
     if not script.is_file():
         raise LaunchError(f"{script} not found; is this a full checkout?")
-    tag = image or "idossha/ti-toolbox:dev"
+    tag = normalize_image(image or "dev")
     print(f"[dev] {script} --tag {tag}")
     return subprocess.run([str(script), "--tag", tag], cwd=str(root)).returncode
 
@@ -514,7 +516,7 @@ def build_image(root: Path, image: str | None) -> int:
 def run_dev_web(root: Path, args: argparse.Namespace) -> int:
     """Hand over to ``desktop/scripts/dev.ts`` — the one dev-loop implementation."""
     desktop = root / "desktop"
-    image = args.image or default_image()
+    image = launch_image(args)
     if not image.startswith("idossha/ti-toolbox:") or "@" in image:
         raise LaunchError(
             "--web supports tagged idossha/ti-toolbox images only. Drop --web for a "

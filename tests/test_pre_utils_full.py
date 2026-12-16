@@ -47,7 +47,7 @@ class TestFindAnatFiles:
         pm = MagicMock()
         anat_dir = tmp_path / "sub-001" / "anat"
         anat_dir.mkdir(parents=True)
-        pm.bids_anat.return_value = str(anat_dir)
+        pm._root.return_value = str(tmp_path)
         mock_gpm.return_value = pm
 
         t1 = anat_dir / "sub-001_T1w.nii.gz"
@@ -64,7 +64,7 @@ class TestFindAnatFiles:
         pm = MagicMock()
         anat_dir = tmp_path / "sub-001" / "anat"
         anat_dir.mkdir(parents=True)
-        pm.bids_anat.return_value = str(anat_dir)
+        pm._root.return_value = str(tmp_path)
         mock_gpm.return_value = pm
 
         t1, t2 = _find_anat_files("001")
@@ -76,7 +76,7 @@ class TestFindAnatFiles:
         pm = MagicMock()
         anat_dir = tmp_path / "sub-001" / "anat"
         anat_dir.mkdir(parents=True)
-        pm.bids_anat.return_value = str(anat_dir)
+        pm._root.return_value = str(tmp_path)
         mock_gpm.return_value = pm
 
         t1 = anat_dir / "sub-001_T1w.nii.gz"

@@ -74,6 +74,7 @@ Choose the execution mode explicitly:
 |---|---|---|
 | Run the built image | `bash loader.sh` or `python3 loader.py` | Image contents |
 | Develop inside Docker | `bash loader.sh --dev` or `python3 loader.py --dev` | The launched checkout/worktree bind-mounted at `/ti-toolbox`, in the Electron window |
+| Test an updated image | `bash loader.sh --dev --build`, then `bash loader.sh --dev --image dev` | The same checkout, on the libraries of the image just built |
 | Desktop development | From `desktop/`: `npm run dev` | Local Electron/renderer build + mounted backend after project selection |
 | Docker + live frontend | From `desktop/`: `npm run dev:web` | Mounted backend + Vite frontend |
 | Host-only development | From `desktop/`: `npm run dev:host` | Local Python API + Vite browser; no container |
@@ -84,7 +85,9 @@ browser runs (`--browser`, `--no-open`) ask on the terminal instead and require 
 when a TI-Toolbox container is running, an Attach/Recreate decision; explicit
 `--project`, `--image`, `--port`, `--no-open`, `--status`, `--logs` and `--stop` stay scriptable.
 New sessions started with `--dev` use their own checkout, including a branch or worktree;
-Attach preserves the selected session instead. Build the checkout frontend
+Attach preserves the selected session, its image included.
+`--dev` replaces the code, not the installed libraries: when a branch adds or updates a dependency,
+test it on an image that has it. `--image` takes any tag and works with or without `--dev` and `--project`. Build the checkout frontend
 with `npm --prefix desktop run build` after edits, or use Vite for live changes. A missing local
 bundle never silently falls back to the image's UI.
 

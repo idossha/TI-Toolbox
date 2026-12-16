@@ -6426,6 +6426,28 @@ export interface components {
             output_dir: string;
             exists: boolean;
             will_overwrite: boolean;
+            /** @description kind=pre only: what Replace would permanently delete for this job, whatever the policy sent (the app asks before the policy is chosen). Project-relative POSIX paths, from the same function the runner deletes with. `contains` names user content inside a folder ("ROIs/ (3 files)"). [] when nothing would be deleted, and always [] on other kinds. */
+            removes?: components["schemas"]["PlanRemoval"][];
+            /** @description kind=pre conversion stage only: raw scans already in place whose modality has no source under sourcedata/, so no policy touches them. Project-relative POSIX paths; [] on every other stage and kind. */
+            keeps?: string[];
+        };
+        PlanRemoval: {
+            path: string;
+            contains: string[];
+        };
+        /** @description kind=pre: which raw scan a subject's run reads (tit.bids). `selected` is null with more than one candidate when the run cannot start until `PreprocessConfig.bids_filters` picks one. Paths are project-relative. */
+        PlanInput: {
+            subject: string;
+            /** @enum {string} */
+            scan: "T1w" | "T2w";
+            selected: string | null;
+            candidates: {
+                path: string;
+                /** @description pybids entity names (session, acquisition, run, ...) and their values. */
+                entities: {
+                    [key: string]: string | number;
+                };
+            }[];
         };
         /** @description The machine PlanCost.eta_minutes was computed for (tit.jobs.eta.detect_system): the container's core count, whether the image is running under CPU emulation (an amd64 image under Rosetta/QEMU, ~3x slower), and the resulting multiplier applied to every calibrated constant. Lets the UI say "on this machine" rather than quoting a universal duration. */
         PlanSystem: {
@@ -6464,6 +6486,7 @@ export interface components {
             search_space?: {
                 [key: string]: unknown;
             };
+            inputs?: components["schemas"]["PlanInput"][];
         };
         PlanResult: {
             jobs: components["schemas"]["PlanJob"][];
@@ -8197,11 +8220,21 @@ export interface components {
          *         Skip selected steps when their output already exists.
          *     replace_existing_outputs : bool
          *         Remove selected existing outputs before rerunning their steps.
+         *     bids_filters : dict or None
+         *         Which raw image to use when a subject has several (sessions, ``acq-``,
+         *         ``run-``): ``{"t1w": {"session": "01", "acquisition": "mprage"}, "t2w":
+         *         {...}, "dwi": {...}, "fmap": {...}}``, the ``--bids-filter-file`` shape of
+         *         fMRIPrep and QSIPrep, with pybids entity names; a value is a label, an
+         *         integer, a list of them, or ``None`` for "this entity must be absent".
+         *         Applies to every subject of the run. ``None`` keeps the default: the plain
+         *         ``sub-X/anat/sub-X_T1w`` when there is one, else the only candidate
+         *         (:mod:`tit.bids`).
          *
          *     Raises
          *     ------
          *     ValueError
-         *         If *subject_ids* is empty.
+         *         If *subject_ids* is empty, or *bids_filters* names an unknown scan,
+         *         entity or value.
          *
          *     Notes
          *     -----
@@ -8320,6 +8353,13 @@ export interface components {
              * @default false
              */
             replace_existing_outputs: boolean;
+            /**
+             * Bids Filters
+             * @default null
+             */
+            bids_filters: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * QSIPrepConfig
@@ -8351,6 +8391,9 @@ export interface components {
          *         which uses the MNI transform to place its fieldmap prior.
          *     use_gpu : bool
          *         Run eddy on the GPU (requires NVIDIA Docker runtime).
+         *     bids_filter : dict or None
+         *         Content of QSIPrep's ``--bids-filter-file`` (:func:`tit.bids.qsiprep_filter`),
+         *         or ``None`` to pass no filter file.
          */
         QSIPrepConfig: {
             /** Subject Id */
@@ -8396,6 +8439,13 @@ export interface components {
              * @default false
              */
             use_gpu: boolean;
+            /**
+             * Bids Filter
+             * @default null
+             */
+            bids_filter: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * QSIReconConfig

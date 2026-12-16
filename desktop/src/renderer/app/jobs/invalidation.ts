@@ -102,8 +102,8 @@ const HEAD_MODEL: readonly QueryKey[] = [
 
 /** One entry per job kind the server runs (`JOB_KINDS`), and no other kinds. */
 export const BY_KIND: Readonly<Record<string, readonly QueryKey[]>> = {
-  pre: HEAD_MODEL,
-  project_init: HEAD_MODEL,
+  pre: [...HEAD_MODEL, ["plan-pre"]],
+  project_init: [...HEAD_MODEL, ["plan-pre"]],
   sim: SIMULATIONS,
   // A flex run is also a montage source for the Simulator (`flex-runs` / `flex-mapping`).
   flex: [...SEARCH_RESULTS, ["flex-runs"], ["flex-mapping"]],

@@ -83,6 +83,53 @@ conversion copies it (and gzips a `.nii`) to `sub-{id}/anat/sub-{id}_T1w.nii.gz`
 `sub-{id}_T1w.nii[.gz]` directly in `sub-{id}/anat/` to skip conversion. If a modality folder holds
 both DICOMs and a NIfTI, the DICOMs are converted and the NIfTI is ignored.
 
+### Where your scans may live
+
+Raw NIfTIs can be placed straight in the subject folder instead of `sourcedata/`. Both the subject
+folder and a session folder are read:
+
+```
+sub-{id}/anat/sub-{id}_T1w.nii.gz
+sub-{id}/ses-01/anat/sub-{id}_ses-01_acq-mprage_run-1_T1w.nii.gz
+sub-{id}/ses-01/dwi/sub-{id}_ses-01_dwi.nii.gz      # + .bval, .bvec, .json
+sub-{id}/ses-01/fmap/sub-{id}_ses-01_dir-PA_epi.nii.gz
+```
+
+| Scan | Name ends in | Folder |
+|---|---|---|
+| T1w | `_T1w.nii` or `.nii.gz` | `anat/` |
+| T2w | `_T2w.nii` or `.nii.gz` | `anat/` |
+| CT | `_ct.nii` or `.nii.gz` | `anat/` |
+| Diffusion | `_dwi.nii` or `.nii.gz` | `dwi/` |
+| Reverse phase-encoding fieldmap | `_epi.nii` or `.nii.gz` | `fmap/` |
+
+Before the suffix, any of `ses-`, `acq-`, `run-` and the other BIDS entities may appear,
+with letters and digits as labels. FLAIR is never used as a T2w. Files under `derivatives/`
+and `sourcedata/`, hidden files and `._*` copies are not scans. A `.bval`, `.bvec` or `.json` may sit
+beside the image or higher up (session, subject or project level); the nearest one is used.
+
+**When a subject has several candidates.** The plain `sub-{id}/anat/sub-{id}_T1w.nii.gz` (or `.nii`)
+is used without asking, `.nii.gz` first. Otherwise, with more than one T1w or T2w, nothing runs and the
+error lists the candidates: in the app, **Input scans** shows one choice per scan type (for example
+`ses-01 · acq-mprage`) and **Run** waits for it; in a script, pass `bids_filters`, the shape of
+fMRIPrep's `--bids-filter-file`:
+
+```python
+PreprocessConfig(subject_ids=["101"], bids_filters={"t1w": {"session": "01", "acquisition": "mprage"}})
+```
+
+Keys are `t1w`, `t2w`, `dwi` and `fmap`; an entity takes a label, an integer, a list of them, or
+`None` for "must be absent". One filter applies to every subject of the run, and a filter that matches
+nothing for a subject stops the run with the files that subject has. QSIPrep receives the same choice.
+
+**What Skip and Replace do.** *Skip* leaves every existing output alone. *Replace* first lists every
+file and folder it will delete, then asks you to confirm; the deletion is permanent and the job log
+names each path. Files you added inside a head model folder (`ROIs/`, `masks/`) are listed too. For
+conversion, a modality's old file is replaced only after the new one has been written; if the source
+cannot be converted, the old file stays and the stage stops with an error naming it. Raw scans that
+have no `sourcedata/` files for their modality are never deleted, listed for deletion or overwritten,
+whichever you choose; the dialog shows them under **Kept**.
+
 **How a subject appears.** There is no "Add subject" button. Create `sourcedata/sub-{id}/T1w/dicom/`
 (or put a NIfTI in `T1w/`) and the subject shows up in the table as *not converted*.
 

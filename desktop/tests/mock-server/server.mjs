@@ -994,6 +994,69 @@ function preStageExists(tag, subject) {
   }
 }
 
+/**
+ * What a pre-processing Replace deletes and keeps for one existing stage output (`PlanJob.removes`/
+ * `keeps`, project-relative). ernie's T1w has a DICOM source and its T2w does not, so conversion
+ * lists one of each; ernie's head model holds user ROIs and a DTI tensor charm did not write.
+ */
+function preRemovesKeeps(tag, subject) {
+  const anat = (scan) => `sub-${subject}/anat/sub-${subject}_${scan}.nii.gz`;
+  if (tag === "G1") return subject === "ernie" ? { removes: [{ path: anat("T1w"), contains: [] }], keeps: [anat("T2w")] } : { removes: [], keeps: [anat("T1w")] };
+  if (tag === "G2a") {
+    const contains = subject === "ernie" ? ["ROIs/ (3 files)", "DTI_coregT1_tensor.nii.gz"] : [];
+    return { removes: [{ path: `derivatives/SimNIBS/sub-${subject}/m2m_${subject}`, contains }], keeps: [] };
+  }
+  if (tag === "G2b") return { removes: [{ path: `derivatives/fastsurfer/sub-${subject}`, contains: [] }], keeps: [] };
+  return { removes: [], keeps: [] };
+}
+
+/**
+ * `resolved.inputs` for kind=pre (tit.bids): one entry per subject and anatomical scan. Plain
+ * names by default; `POST /api/__mock/bids {"ambiguous": true}` gives ernie and 101 session/acq
+ * variants instead, so the page must ask (101's single T2w lets a filter exclude a subject's only
+ * candidate). `bids_filters` is honoured the way pybids queries are: `null` = the entity must be
+ * absent. As in the real `_pre_inputs`: only scans a selected step reads are listed, `candidates`
+ * ignore the filter, and a filter that selects no single image leaves `selected: null` and adds
+ * the reason to `warnings` (200, not an error).
+ */
+let mockAmbiguousScans = false;
+const AMBIGUOUS_SCANS = {
+  ernie: { T1w: [{ session: "01", acquisition: "mprage" }, { session: "02", acquisition: "mprage" }, { session: "02" }], T2w: [{ session: "01" }, { session: "02" }] },
+  101: { T1w: [{ session: "01", acquisition: "mprage" }, { session: "02" }], T2w: [{ session: "01" }] },
+};
+function bidsMatches(entities, filter) {
+  return Object.entries(filter ?? {}).every(([k, v]) =>
+    v === null ? !(k in entities) : Array.isArray(v) ? v.map(String).includes(String(entities[k])) : String(entities[k]) === String(v),
+  );
+}
+function preInputs(cfg, ids, warnings) {
+  const readsT1w = cfg.create_m2m || cfg.run_fastsurfer || (cfg.run_freesurfer && cfg.freesurfer_recon_all !== false) || cfg.run_qsiprep || cfg.extract_dti;
+  const scans = [readsT1w && "T1w", cfg.create_m2m && "T2w"].filter(Boolean);
+  const inputs = [];
+  for (const subject of ids) {
+    const row = (subjects.subjects ?? []).find((x) => x.id === subject);
+    if (!row?.has_raw) continue;
+    for (const scan of scans) {
+      const variants = (mockAmbiguousScans && AMBIGUOUS_SCANS[subject]?.[scan]) || (scan === "T1w" ? [{}] : []);
+      const candidates = variants.map((entities) => {
+        const ses = entities.session ? `ses-${entities.session}` : "";
+        const name = [`sub-${subject}`, ses, entities.acquisition ? `acq-${entities.acquisition}` : "", scan].filter(Boolean).join("_");
+        return { path: [`sub-${subject}`, ses, "anat", `${name}.nii.gz`].filter(Boolean).join("/"), entities };
+      });
+      const key = scan.toLowerCase();
+      const filter = cfg.bids_filters?.[key];
+      const matching = filter ? candidates.filter((c) => bidsMatches(c.entities, filter)) : candidates;
+      const plain = !filter && matching.find((c) => Object.keys(c.entities).length === 0);
+      const selected = plain ? plain.path : matching.length === 1 ? matching[0].path : null;
+      // tit.bids.select_anat's two sentences; a filter's failure is news, plain ambiguity the picker's.
+      if (filter && !matching.length) warnings.push(`sub-${subject}: no ${scan} image matches bids_filters.${key} ${JSON.stringify(filter)}; the subject has ${candidates.map((c) => c.path).join(", ")}.`);
+      else if (filter && !selected) warnings.push(`sub-${subject} has ${matching.length} ${scan} images and none is selected: ${matching.map((c) => c.path).join(", ")}. Choose one with bids_filters.${key}.`);
+      inputs.push({ subject, scan, selected, candidates });
+    }
+  }
+  return inputs;
+}
+
 function planFor(kind, config, subjectIds, overwrite, montageSources) {
   const cfg = config && typeof config === "object" ? config : {};
   const ids = subjectIds && subjectIds.length ? subjectIds : cfg.subject_id ? [cfg.subject_id] : [];
@@ -1009,7 +1072,7 @@ function planFor(kind, config, subjectIds, overwrite, montageSources) {
       for (const stage of stages) {
         const output_dir = preStageOutputDir(stage.tag, subject);
         const exists = preStageExists(stage.tag, subject);
-        jobsPre.push({ kind, subject, output_dir, exists, will_overwrite: exists && !!overwrite });
+        jobsPre.push({ kind, subject, output_dir, exists, will_overwrite: exists && !!overwrite, ...(exists ? preRemovesKeeps(stage.tag, subject) : { removes: [], keeps: [] }) });
         tags.push({ tags: [stage.tag], label: `sub-${subject}:${stage.tag}` });
       }
       // No report row: a report is an attachment of the job that produced it, never a plan
@@ -1028,9 +1091,9 @@ function planFor(kind, config, subjectIds, overwrite, montageSources) {
     // names the actual control (preprocess's "Existing outputs" radio, `index.tsx`'s
     // `ExistingOutputPolicy`), which is what a reader would otherwise have to guess at.
     if (jobsPre.some((j) => j.exists && !j.will_overwrite))
-      warningsPre.push("Output already exists. Choose “Replace and rerun” to overwrite it.");
+      warningsPre.push("Output already exists. Running will ask you to confirm the overwrite.");
     if (jobsPre.some((j) => j.will_overwrite)) warningsPre.push("Existing output will be replaced.");
-    return { jobs: jobsPre, lock_conflicts: conflictsPre, cost: costFor(kind, ids.length, cfg), warnings: warningsPre, resolved: { stages: tags } };
+    return { jobs: jobsPre, lock_conflicts: conflictsPre, cost: costFor(kind, ids.length, cfg), warnings: warningsPre, resolved: { stages: tags, inputs: preInputs(cfg, ids, warningsPre) } };
   }
   const planned = PROJECT_LEVEL_KINDS.has(kind) ? [""] : ids;
   const jobsPlan = planned.map((subject) => {
@@ -3096,6 +3159,11 @@ route("POST", "/api/plan/:kind", async (ctx) => {
   }
   json(ctx.res, 200, planFor(ctx.params.kind, body.config, body.subject_ids, body.overwrite, body.montage_sources));
 });
+// Mock-only: give ernie and 101 several T1w/T2w candidates (see `preInputs`).
+route("POST", "/api/__mock/bids", async (ctx) => {
+  mockAmbiguousScans = !!(await ctx.body())?.ambiguous;
+  json(ctx.res, 200, { ambiguous: mockAmbiguousScans });
+});
 
 // --- jobs (v1) ---
 // Test-only, mock-only: cancels and forgets every non-terminal job. NOT in contracts/openapi.yaml — deliberately, since this
@@ -3599,6 +3667,7 @@ route("POST", "/api/__mock/reset", (ctx) => {
   capsWarped.clear();
   capsProject.clear();
   project.host_path = FIXTURE_HOST_PATH;
+  mockAmbiguousScans = false;
   json(ctx.res, 200, { jobs_cleared: cleared });
 });
 // Mock-only: switch the project the overview routes describe (3 or 30 subjects). See

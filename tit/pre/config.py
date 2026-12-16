@@ -310,11 +310,21 @@ class PreprocessConfig:
         Skip selected steps when their output already exists.
     replace_existing_outputs : bool
         Remove selected existing outputs before rerunning their steps.
+    bids_filters : dict or None
+        Which raw image to use when a subject has several (sessions, ``acq-``,
+        ``run-``): ``{"t1w": {"session": "01", "acquisition": "mprage"}, "t2w":
+        {...}, "dwi": {...}, "fmap": {...}}``, the ``--bids-filter-file`` shape of
+        fMRIPrep and QSIPrep, with pybids entity names; a value is a label, an
+        integer, a list of them, or ``None`` for "this entity must be absent".
+        Applies to every subject of the run. ``None`` keeps the default: the plain
+        ``sub-X/anat/sub-X_T1w`` when there is one, else the only candidate
+        (:mod:`tit.bids`).
 
     Raises
     ------
     ValueError
-        If *subject_ids* is empty.
+        If *subject_ids* is empty, or *bids_filters* names an unknown scan,
+        entity or value.
 
     Notes
     -----
@@ -370,10 +380,14 @@ class PreprocessConfig:
     extract_dti: bool = False
     skip_existing_outputs: bool = False
     replace_existing_outputs: bool = False
+    bids_filters: dict | None = None
 
     def __post_init__(self) -> None:
         if not self.subject_ids:
             raise ValueError("subject_ids must be non-empty")
+        from tit.bids import validate_filters
+
+        self.bids_filters = validate_filters(self.bids_filters)
         from tit.charm_options import validate_charm_options
 
         self.charm_options = validate_charm_options(self.charm_options)
