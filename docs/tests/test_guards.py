@@ -204,6 +204,14 @@ class Navigation(unittest.TestCase):
         self.assertEqual(len(check_nav.placement_faults(self.PAGES, {"/wiki/a/": ["installation"], "/installation/": ["installation"]})), 1)
         self.assertEqual(len(check_nav.placement_faults(self.PAGES, {"/wiki/a/": ["wiki"], "/installation/": ["installation"], "/search/": ["wiki"]})), 1)
 
+    def test_a_listed_address_is_a_page_with_its_anchor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            (site / "papers").mkdir()
+            (site / "papers" / "index.html").write_text('<h2 id="cite">How to cite</h2>')
+            got = {u: check_nav.built(site, u) for u in ("/papers/", "/papers/#cite", "/papers/#gone", "/gone/", "/gone/#cite")}
+            self.assertEqual([u for u, ok in got.items() if ok], ["/papers/", "/papers/#cite"])
+
     def test_a_pager_into_the_other_audience_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             site = Path(tmp)

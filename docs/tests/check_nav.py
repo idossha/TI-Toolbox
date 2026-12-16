@@ -10,7 +10,8 @@ reads the sources and the built site:
 * every page under ``wiki/``, ``installation/`` and ``releases/`` with a permalink is listed
   exactly once, in the sidebar its layout belongs to (``wiki`` pages in ``wiki`` or
   ``developers``), or is in ``EXCEPTIONS`` with the reason;
-* every address the navigation lists (header, footer, sidebars) is a built page;
+* every address the navigation lists (header, footer, sidebars) is a built page, and has the
+  anchor the address names;
 * no user page's sidebar or pager leads to a developer page, and the reverse;
 * links inside user pages to developer pages are printed, and at most ``MAX_CROSS``.
 
@@ -105,8 +106,12 @@ def nav_urls(nav: dict) -> list[str]:
 
 
 def built(site: Path, url: str) -> bool:
-    path = site / url.lstrip("/")
-    return (path / "index.html").is_file() if url.endswith("/") else path.is_file()
+    """Whether the address is a built page, which has the anchor the address names."""
+    page, _, anchor = url.partition("#")
+    path = site / page.lstrip("/")
+    if page.endswith("/"):
+        path /= "index.html"
+    return path.is_file() and (not anchor or f'id="{anchor}"' in path.read_text(encoding="utf-8", errors="ignore"))
 
 
 def links(html: str, start: str, end: str | None = None) -> list[str]:
