@@ -65,8 +65,8 @@ regenerates it from the API sources and current `tit` code. Do not edit generate
 ## Checks
 
 The workflow runs these commands, in this order; a person runs the same ones. They need Python
-3.11; the self-tests, `optimize_images.py`, `check_nav.py`, `check_pages.py` and `check_home.py`
-also need `pip install -r docs/tests/requirements.txt` and
+3.11; the self-tests, `optimize_images.py`, `check_nav.py`, `check_pages.py`, `check_home.py` and
+`check_learn.py` also need `pip install -r docs/tests/requirements.txt` and
 `python -m playwright install chromium`. Build into a folder of your own (never `docs/_site`
 while `serve.sh` is running there), from the repository root:
 
@@ -84,6 +84,7 @@ python docs/tests/check_nav.py /tmp/site --source docs
 python docs/tests/check_private.py /tmp/site
 python docs/tests/check_pages.py /tmp/site       # every page in a browser; --only wiki/simulator/ for one
 python docs/tests/check_home.py /tmp/site        # the home page's live scenes, by their numbers and pixels
+python docs/tests/check_learn.py /tmp/site       # the same for the lessons of /learn/
 ```
 
 Each script's docstring names the faults it prevents. Exit status 0 is clean, 1 a fault, 2 could
@@ -102,7 +103,10 @@ not check (no site, a missing package); 2 is never a pass.
   model are not checked there.
 - `check_home.py` reuses `check_pages.py`'s server and checks the home page's live scenes in
   software rendering against `docs/assets/demo/expected.json` (`tests/test_site_demo.py` ties
-  that file to `tit.calc`).
+  that file to `tit.calc`). It also follows the story's film while it scrolls, and compares each
+  still with the frame the film rests on there: make the stills and the film together.
+- `check_learn.py` does the same for the lessons of `/learn/` against
+  `docs/assets/demo/learn-expected.json` (`tests/test_site_learn.py`).
 - `check_nav.py` needs every page in a sidebar of `_data/nav.yml` (or on its short list of
   exceptions) and keeps the guide and the developer pages from leading into each other.
 - `check_private.py` refuses home folders, the account running it and e-mail addresses other
@@ -116,16 +120,19 @@ layout or style is used):
 | Piece | Where |
 |-------|-------|
 | Colours, type and sizes, light and dark | `docs/_sass/_tokens.scss`, the only file that names a colour |
-| Styles | `docs/assets/css/style.scss` imports `docs/_sass/`: base, chrome (header, footer), docs (sidebar, article, on this page), prose (figures), pages, pipeline, home |
+| Styles | `docs/assets/css/style.scss` imports `docs/_sass/`: base, chrome (header, footer), docs (sidebar, article, on this page), prose (figures), pages, pipeline, home, learn |
 | Header, footer and section sidebars | `docs/_data/nav.yml`: `header`, `footer`, then one list per section (`installation`, `wiki`, `developers`, `releases`). A new page must be listed there (`check_nav.py`) |
 | Guide or developer sidebar | a `wiki` page shows the `developers` sidebar when that list names it (`_includes/nav-key.html`) |
 | Three-column docs layout | `docs/_includes/docs.html` (sidebar / article / on this page), with `sidebar.html` and `pager.html` |
 | Pictures with captions | `docs/_includes/figure.html` |
-| Pipeline diagram, on the home page and in the guide | `docs/_data/pipeline.yml` (data, steps with what goes in and comes out, lines; `check_pages.py` reads it too), `docs/_includes/pipeline.html`, `docs/assets/js/pipeline.js`; the numbers of its table: `pipeline_results.csv`; on the home page each step's app picture and Python: `pipeline_run.yml`; its pictures, `docs/assets/imgs/home/pipeline/`: `dev/build_site_pictures.py`, and the two films `dev/build_site_films.py` |
+| Pipeline diagram, on the home page and in the guide | `docs/_data/pipeline.yml` (data, steps with what goes in and comes out, lines; `check_pages.py` reads it too), `docs/_includes/pipeline.html`, `docs/assets/js/pipeline.js`; the numbers of its table: `pipeline_results.csv`; on the home page each step's app picture and Python: `pipeline_run.yml`; its pictures, `docs/assets/imgs/home/pipeline/`: `dev/build_site_pictures.py`, and the films of the two searches `dev/build_site_films.py films` |
 | Papers on the Publications page | `docs/_data/publications.yml`, newest first; the page itself is `docs/wiki/publications.md` |
 | Head before the first paint (theme, no flash) | `docs/_includes/head.html` (`check_no_flash.py`) |
 | Behaviour | `docs/assets/js/site.js` (menus, theme switch, search box), `toc.js` (on this page), `lightbox.js` (picture viewer), `downloads.js`, `search/` |
 | Home page | `docs/index.md` (the order), one file per section in `docs/_includes/home/` and `docs/_sass/home/`, its live parts in `docs/assets/js/home/` |
+| The story's film, on the home page | `docs/assets/demo/story-film.bin` and the five stills it rests on, `docs/assets/imgs/home/story-*.webp`, both from `dev/build_site_films.py story`; played by `docs/assets/js/home/film.js` as the reader scrolls |
+| The page that teaches temporal interference | `docs/learn.md`, `docs/_sass/_learn.scss`, one file per lesson in `docs/assets/js/learn/`; its data and `learn-expected.json`: `dev/build_site_learn.py` |
+| Still pictures of the live scenes, for a page without JavaScript | `docs/assets/imgs/home/{opening,search-cloud,search-slice}.webp` and `docs/assets/imgs/learn/`, taken from the served pages by `dev/build_site_stills.py` |
 
 Content pages keep `layout: wiki|installation|releases` in their front matter; those layouts are one-liners that include `docs.html` with the matching nav key.
 
