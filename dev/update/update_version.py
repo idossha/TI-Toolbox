@@ -217,55 +217,49 @@ def add_release_to_changelog(version, release_notes=""):
     """Add a new release entry to both releases page and changelog"""
     release_date = datetime.now().strftime("%B %d, %Y")
 
-    update_releases_page(version, release_notes, release_date)
+    update_releases_page(version, release_date)
     update_changelog_file(version, release_notes, release_date)
     create_individual_version_file(version, release_notes, release_date)
     update_navigation(version)
     update_previous_release_titles(version)
 
 
-def update_releases_page(version, release_notes, release_date):
-    """Update the main releases page"""
+def update_releases_page(version, release_date):
+    """Put *version* on top of the releases page and the release before it into the table.
+
+    The page opens with the latest release (its notes, its downloads from ``_data/downloads.yml``)
+    and lists the earlier ones. The one-line summary of a release is the maintainer's to write.
+    """
     releases_file = "docs/releases/releases.md"
+    content = Path(releases_file).read_text(encoding="utf-8")
+    latest = re.search(
+        r"^## (\d+\.\d+\.\d+), the latest release.*?\n\nReleased (\w+ \d+, \d{4})\..*?\n\n",
+        content,
+        flags=re.M | re.S,
+    )
+    table = "|---|---|---|\n"
+    if not latest or content.count(table) != 1:
+        sys.exit(f"{releases_file}: no latest release or no table of earlier ones")
+    old, old_date = latest.groups()
+    if old == version:
+        print(f"Preserved the latest release: {releases_file}")
+        return
+    base = "{{ site.baseurl }}/releases"
+    section = (
+        f"## {version}, the latest release {{#latest}}\n\n"
+        f"Released {release_date}. The [{version} release notes]({base}/v{version}/) "
+        "say what changed and what to re-run.\n\n"
+    )
+    rest = content[latest.end() :]
+    image = f"idossha/ti-toolbox:v{old}"
+    rest = rest.replace(image, f"idossha/ti-toolbox:v{version}")
+    rest = rest.replace(
+        table, f"{table}| [{old}]({base}/v{old}/) | {old_date} |  |\n"
+    )
+    _write(releases_file, content[: latest.start()] + section + rest)
 
-    new_release_section = f"""### v{version} (Latest Release)
-
-**Release Date**: {release_date}
-
-{release_notes}
-
-#### Download Links
-
-**Desktop App (latest):**
-[macOS Intel](https://github.com/idossha/TI-Toolbox/releases/latest/download/TI-Toolbox-{version}.dmg) ·
-[macOS Apple Silicon](https://github.com/idossha/TI-Toolbox/releases/latest/download/TI-Toolbox-{version}-arm64.dmg) ·
-[Windows](https://github.com/idossha/TI-Toolbox/releases/latest/download/TI-Toolbox-{version}.exe) ·
-[Linux AppImage](https://github.com/idossha/TI-Toolbox/releases/latest/download/TI-Toolbox-{version}.AppImage) ·
-[Linux deb](https://github.com/idossha/TI-Toolbox/releases/latest/download/ti-toolbox_{version}_amd64.deb)
-
-**Other:**
-- Docker Image: `docker pull idossha/ti-toolbox:v{version}`
-- Source Code: [GitHub Repository](https://github.com/idossha/TI-Toolbox)
-
-For installation instructions, see the [Installation Guide]({{{{ site.baseurl }}}}/installation/)."""
-
-    with open(releases_file, "r", encoding="utf-8") as f:
-        content = f.read()
-
-    # The "Latest Release" page shows ONLY the newest release, never the
-    # full history (that's what changelog.md and the individual vX.md pages
-    # are for). Keep the front matter and the trailing "## Getting Help"
-    # section; replace everything else with just the new release section.
-    front_matter_match = re.match(r"^(---\n.*?\n---\n)", content, flags=re.DOTALL)
-    front_matter = front_matter_match.group(1) if front_matter_match else ""
-
-    getting_help_match = re.search(r"(\n## Getting Help.*\Z)", content, flags=re.DOTALL)
-    getting_help = getting_help_match.group(1) if getting_help_match else ""
-
-    new_content = f"{front_matter}\n{new_release_section}\n\n---\n{getting_help}"
-
-    _write(releases_file, new_content)
-    print(f"Updated latest release in {releases_file}")
+    downloads = "docs/_data/downloads.yml"
+    update_file_content(downloads, [(re.escape(old), version)])
 
 
 def update_changelog_file(version, release_notes, release_date):
