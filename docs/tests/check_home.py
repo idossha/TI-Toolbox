@@ -253,7 +253,7 @@ def check_welcome(home: Home, interrupt: str = "") -> None:
     page.wait_for_selector("html[data-opening=rest]", timeout=120_000)
     settle(page)
     seen = page.evaluate("window.splits")
-    # 0.6 of the slider's 0.8: a slow runner draws few frames, but every one of them near the turns.
+    # 0.6 of the slider's 0.8: a slow runner draws few frames, but none skips more than a 20th of the way.
     if not seen or min(seen) > -0.6 or max(seen) < 0.6:
         home.faults.append(f"the opening's welcome does not reach both sides: {min(seen, default=None)} to {max(seen, default=None)}")
     first = next((i for i, v in enumerate(seen) if abs(v) >= 0.6), 0)

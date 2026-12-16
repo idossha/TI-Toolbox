@@ -6,6 +6,7 @@ import { startBeat } from './beat.js';
 const FIRST = 'thalamus';
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const [SWEEP, BACK] = [3200, 300]; // ms: the welcome, and its way back to the middle when cut short
+const LONGEST = 160; // ms of the welcome that one frame may cover
 const STOPS = ['input', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
 
 export async function startOpening(root, beat) {
@@ -212,12 +213,15 @@ export async function startOpening(root, beat) {
   for (const type of ['input', 'pointerdown', 'keydown']) root.addEventListener(type, announce, { once: true });
   const rest = () => (document.documentElement.dataset.opening = 'rest');
   if (still.matches || scrollY >= innerHeight / 2) return rest();
-  let began = performance.now();
+  // Where frames are slow, as the first one often is, the welcome takes longer instead of skipping a side.
+  let [gone, last] = [0, 0];
   // One cycle of a sine on an eased clock: it leaves the middle and comes back to it at rest.
   let path = (t) => -0.8 * Math.sin(Math.PI * (1 - Math.cos(Math.PI * t)));
   let length = SWEEP;
   const step = (time) => {
-    const t = Math.min(1, (time - began) / length);
+    if (last) gone += Math.min(time - last, LONGEST);
+    last = time;
+    const t = Math.min(1, gone / length);
     setSplit(t < 1 ? path(t) : 0);
     if (t < 1) sweep = requestAnimationFrame(step);
     else end();
@@ -234,7 +238,7 @@ export async function startOpening(root, beat) {
     if (e.target === canvas || e.target.closest?.('.split')) return end(); // either slider, or the head
     for (const type of STOPS) removeEventListener(type, stop, true);
     const from = state.split;
-    [began, length, path] = [performance.now(), BACK, (t) => from * (1 - t) ** 3];
+    [gone, length, path] = [0, BACK, (t) => from * (1 - t) ** 3];
   }
   for (const type of STOPS) addEventListener(type, stop, { capture: true, passive: true });
 }
