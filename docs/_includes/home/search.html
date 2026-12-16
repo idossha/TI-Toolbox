@@ -1,7 +1,7 @@
 <section class="search" id="search" data-file="{{ '/assets/demo/search.bin' | relative_url }}?v={{ site.time | date: '%s' }}" aria-labelledby="search-title">
   <div class="words">
     <h2 id="search-title">Which four electrodes? Try them all</h2>
-    <p>The head above shows one montage. 32 positions of an EEG10-10 cap make 107,880 to choose from. Your browser can score every one of them on this head, the way the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex-search</a> does.</p>
+    <p>The head above shows one montage. 32 positions of an EEG10-10 cap make 107,880 to choose from. Your browser scores every one of them on this head, the way the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex-search</a> does.</p>
   </div>
   <div class="search__bar">
     <fieldset class="choices">
@@ -25,21 +25,20 @@
       </div>
       <figcaption>
         <span class="plot__y">Focality: target over grey matter</span>
-        <span class="plot__x">Strength: mean field in the target, V/m</span>
+        <span class="plot__x">Strength: mean beat in the target, V/m</span>
       </figcaption>
     </figure>
     <div class="search__result">
       <div class="slice" data-slice>
-        <img class="slice__still" src="{{ '/assets/imgs/home/search-slice.webp' | relative_url }}" width="610" height="760" alt="The field of the best montage for the thalamus on a slice from above, with its four electrodes." loading="lazy">
-        <img class="slice__still slice__still--input" src="{{ '/assets/imgs/home/search-input.webp' | relative_url }}" width="610" height="760" alt="A slice through the thalamus from above, the target outlined, with the 32 positions of the cap as grey discs." loading="lazy">
-        <canvas role="img" aria-label="The field of the montage on a slice through the target, from above"></canvas>
+        <img class="slice__still" src="{{ '/assets/imgs/home/search-slice.webp' | relative_url }}" width="610" height="760" alt="The beat of the best montage for the thalamus on a slice from above, with its four electrodes." loading="lazy">
+        <canvas role="img" aria-label="The beat of the montage on a slice through the target, from above"></canvas>
         <span class="slice__side slice__side--l" aria-hidden="true">L</span>
         <span class="slice__side slice__side--r" aria-hidden="true">R</span>
       </div>
       <div class="scale scale--wide" role="img" aria-label="Colour scale from 0.04 to 0.30 volts per metre"><span>0.04</span><span class="scale__bar"></span><span>≥ 0.30 V/m</span></div>
       <p class="search__pairs"><span data-says="rank">Best montage, the highest strength × focality</span> <strong data-says="pairs">F3–O1 with Fz–P8</strong></p>
       <dl>
-        <div><dt>Mean field in the target</dt><dd><span data-says="strength">0.20</span> V/m</dd></div>
+        <div><dt>Mean beat in the target</dt><dd><span data-says="strength">0.20</span> V/m</dd></div>
         <div><dt>Times the grey matter's mean</dt><dd data-says="focality">1.31</dd></div>
       </dl>
     </div>

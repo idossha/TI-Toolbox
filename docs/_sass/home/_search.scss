@@ -71,20 +71,17 @@
   pointer-events: none;
 }
 .plot__empty { position: absolute; inset: 0 0 12%; display: grid; place-items: center; margin: 0; text-align: center; }
-// Before the search has run the plot is empty and the result shows what goes in, with no numbers.
+// The still pictures stand until the search runs, and where it cannot. Then, until the first montage is
+// scored, the plot says what is coming and the result shows what goes in, with no numbers.
 .search {
-  .plot__area canvas, .plot__empty, .slice canvas, .slice__still--input { display: none; }
-  &.is-ready {
-    .plot__still, .slice__still { display: none; }
-    .slice__still--input { display: block; }
-  }
-  &.is-ready:not(.is-live) {
-    .scale, dl { visibility: hidden; }
-    .plot__empty { display: grid; }
-  }
+  .plot__area canvas, .plot__empty, .slice canvas { display: none; }
   &.is-live {
+    .plot__still, .slice__still { display: none; }
     .plot__area canvas, .slice canvas { display: block; }
-    .slice__still--input { display: none; }
+    &:not(.has-dots) {
+      .plot__empty { display: grid; }
+      .scale, dl { visibility: hidden; }
+    }
   }
 }
 .search__result {

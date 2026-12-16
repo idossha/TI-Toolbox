@@ -1,5 +1,8 @@
-// The exhaustive search: a cloud of every montage's score, and the field of the one picked. Until it
-// runs, the plot is empty and the result shows what goes in: the target and the 32 positions.
+// The exhaustive search: a cloud of every montage's score, and the field of the one picked. It runs by
+// itself, once, when most of the plot is in view. Until its data has loaded the still pictures stand;
+// then the plot clears and the result shows what goes in, the target and the 32 positions, until the
+// first montages are scored. With Save-Data the stills wait for the button; they come back where the
+// search cannot run.
 import { envelope, load } from './field.js';
 import { createSlice, electrodeMark, stand } from './slice.js';
 import { montages } from './search-worker.js';
@@ -8,8 +11,10 @@ import { montages } from './search-worker.js';
 // matter. The ticks in _sass/_home.scss stand on these.
 const AXIS = { x: [0, 0.27], y: [0.3, 2.6] };
 const FIELD = { range: [0.04, 0.3], fade: [0.06, 0.11] };
-// So many montages are drawn in a frame, however fast they are scored: the cloud grows for 1.5 s.
+// The worker sends the scores in parts of so many; the cloud takes GROW ms to arrive, in the order they
+// were scored, however fast that was (0.7 s on a laptop, before the eye has found the plot).
 const PART = 1200;
+const GROW = 1800;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 export function startSearch(root) {
@@ -20,6 +25,10 @@ export function startSearch(root) {
   const status = root.querySelector('[data-status]');
   const says = (name) => root.querySelector(`[data-says="${name}"]`);
   const choice = () => root.querySelector('input[name="target"]:checked').value;
+  const empty = plot.querySelector('.plot__empty');
+  const WRITTEN = ['rank', 'pairs', 'strength', 'focality'];
+  const written = WRITTEN.map((name) => says(name).textContent);
+  const ringAt = ring.getAttribute('style');
 
   let loading = null;
   let file = null;
@@ -39,26 +48,37 @@ export function startSearch(root) {
       score(choice());
     } catch {
       loading = null;
-      status.textContent = 'The search could not load. Press the button to try again.';
-      run.disabled = false;
+      fail('The search could not load. Press the button to try again.');
     }
+  }
+  /** Back to the still pictures and what index.md says of them. */
+  function fail(why) {
+    worker?.terminate();
+    root.classList.remove('is-live', 'has-dots');
+    WRITTEN.forEach((name, i) => (says(name).textContent = written[i]));
+    root.querySelectorAll('.slice-electrode').forEach((e) => e.remove());
+    ring.setAttribute('style', ringAt);
+    ring.hidden = false;
+    status.textContent = why;
+    run.disabled = false;
   }
   function score(target) {
     worker?.terminate();
     root.classList.add('is-live');
+    root.classList.remove('has-dots');
+    says('rank').textContent = '';
+    says('pairs').textContent = '32 positions, one target';
+    empty.textContent = `Scoring ${(table.length / 4).toLocaleString('en')} montages…`;
     best = shown = -1;
     ring.hidden = true;
     scores = new Float32Array((table.length / 4) * 2);
     clear();
     const began = performance.now();
     const parts = [];
-    let [seconds, frame] = [0, 0];
+    let [seconds, frame, first] = [0, 0, 0];
     const { head, data } = file;
     worker = new Worker(new URL('./search-worker.js', import.meta.url), { type: 'module' });
-    worker.onerror = () => {
-      status.textContent = 'This browser cannot run the search.';
-      run.disabled = false;
-    };
+    worker.onerror = () => fail('This browser cannot run the search.');
     worker.onmessage = ({ data: part }) => {
       if (part.done === part.count) seconds = (performance.now() - began) / 1000;
       parts.push(part);
@@ -68,7 +88,11 @@ export function startSearch(root) {
     function draw() {
       frame = 0;
       if (mine !== worker) return; // another target was chosen
-      for (const part of parts.splice(0, still.matches ? parts.length : 1)) add(part);
+      // With reduced motion the cloud comes whole, when the last part has.
+      if (still.matches && !parts.some((p) => p.done === p.count)) return;
+      first ||= performance.now();
+      const due = still.matches ? Infinity : (parts[0].count * (performance.now() - first)) / GROW;
+      while (parts.length && parts[0].done - parts[0].which.length <= due) add(parts.shift());
       if (parts.length) frame = requestAnimationFrame(draw);
     }
     function add(part) {
@@ -80,6 +104,7 @@ export function startSearch(root) {
         if (best < 0 || x * y > merit(best)) best = m;
       }
       dots(part.scores);
+      root.classList.add('has-dots');
       status.textContent = `${part.done.toLocaleString('en')} of ${part.count.toLocaleString('en')} montages`;
       if (part.done < part.count) {
         if (!still.matches || shown < 0) show(best);
@@ -87,6 +112,7 @@ export function startSearch(root) {
       }
       status.textContent = `Scored in ${seconds.toFixed(1)} s on this computer. Point at the cloud to see another montage.`;
       run.disabled = false;
+      run.textContent = 'Watch it again';
       root.dataset.done = target;
       shown = -1;
       show(best);
@@ -132,6 +158,9 @@ export function startSearch(root) {
       ...FIELD,
     });
     canvas.style.aspectRatio = String(slices[target].aspect);
+    // The scan and the target, until the first montage is scored.
+    slices[target].paint(new Float32Array(data[target + 'Inside'].length));
+    slices[target].trace(t.outline, '#ffffff', 0.9);
     const over = canvas.parentNode;
     over.querySelectorAll('.slice-electrode').forEach((e) => e.remove());
     head.pool.forEach((name, i) => {
@@ -224,8 +253,13 @@ export function startSearch(root) {
   };
   new ResizeObserver(redraw).observe(cloud);
   document.addEventListener('themechange', redraw);
-  says('rank').textContent = '';
-  says('pairs').textContent = '32 positions, one target';
-  ring.hidden = true;
-  root.classList.add('is-ready');
+  if (navigator.connection?.saveData) return;
+  // The first search, once, when over half of the plot is in view, or of what the window can show of
+  // it: not before, it costs 1.6 MB; nor later, a laptop shows 62 % of it under the section's heading.
+  const seen = new IntersectionObserver(([entry]) => {
+    if (entry.intersectionRect.height < 0.55 * Math.min(entry.boundingClientRect.height, innerHeight)) return;
+    seen.disconnect();
+    if (!loading && !root.dataset.done) start();
+  }, { threshold: Array.from({ length: 21 }, (_, i) => i / 20) });
+  seen.observe(plot);
 }

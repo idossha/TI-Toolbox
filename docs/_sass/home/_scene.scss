@@ -240,6 +240,8 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
   }
   .choices legend { position: absolute; clip-path: inset(50%); }
   .choices span { padding: 8px 11px; font-size: 0.9rem; }
-  .split { gap: 0.3rem 0.8rem; }
+  // The slider takes the whole width; the two pairs' names go under its ends.
+  .split { grid-template-columns: 1fr 1fr; gap: 0.3rem 0.8rem; input { grid-column: 1 / -1; grid-row: 2; } }
+  .split__end { grid-row: 3; justify-items: start; &:last-of-type { justify-items: end; } }
 }
 @media (prefers-reduced-motion: reduce) { .scene canvas { transition: none; } }

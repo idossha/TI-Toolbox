@@ -5,6 +5,8 @@ import { startBeat } from './beat.js';
 
 const FIRST = 'thalamus';
 const still = matchMedia('(prefers-reduced-motion: reduce)');
+const [SWEEP, BACK] = [3200, 300]; // ms: the welcome, and its way back to the middle when cut short
+const STOPS = ['input', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
 
 export async function startOpening(root, beat) {
   const targets = {};
@@ -130,7 +132,6 @@ export async function startOpening(root, beat) {
     const slider = area.querySelector('input[type="range"]');
     const part = (name, pair) => area.querySelector(`[data-${name}="${pair}"]`);
     slider.addEventListener('input', () => {
-      cancelAnimationFrame(sweep);
       setSplit(toward * slider.valueAsNumber);
     });
     return () => {
@@ -202,20 +203,40 @@ export async function startOpening(root, beat) {
   root.classList.add('is-live');
   document.documentElement.dataset.opening = 'live';
 
-  // Once, when the page opens: the spot comes in from the side and settles in the middle.
+  // Once, when the page opens: the spot swings to one side, across to the other and back to rest in
+  // the middle, where the still picture had it. Input on a slider or the head ends it where it is;
+  // any other (a scroll, a key, a touch elsewhere) brings it back to the middle in a short ease, so
+  // that the beat below, which shares the split, is never left at an odd one.
   // The reading is announced from the first change that the visitor makes.
   const announce = () => value.parentNode.setAttribute('aria-live', 'polite');
   for (const type of ['input', 'pointerdown', 'keydown']) root.addEventListener(type, announce, { once: true });
-  if (!still.matches && scrollY < innerHeight / 2) {
-    const began = performance.now();
-    const step = (time) => {
-      const t = Math.min(1, (time - began) / 2200);
-      const split = 0.75 * (1 - t) ** 3 * Math.cos(t * 2.2);
-      setSplit(t < 1 ? split : 0);
-      if (t < 1) sweep = requestAnimationFrame(step);
-    };
-    sweep = requestAnimationFrame(step);
+  const rest = () => (document.documentElement.dataset.opening = 'rest');
+  if (still.matches || scrollY >= innerHeight / 2) return rest();
+  let began = performance.now();
+  // One cycle of a sine on an eased clock: it leaves the middle and comes back to it at rest.
+  let path = (t) => -0.8 * Math.sin(Math.PI * (1 - Math.cos(Math.PI * t)));
+  let length = SWEEP;
+  const step = (time) => {
+    const t = Math.min(1, (time - began) / length);
+    setSplit(t < 1 ? path(t) : 0);
+    if (t < 1) sweep = requestAnimationFrame(step);
+    else end();
+  };
+  sweep = requestAnimationFrame(step);
+  function end() {
+    cancelAnimationFrame(sweep);
+    sweep = 0;
+    rest();
+    for (const type of STOPS) removeEventListener(type, stop, true);
   }
+  function stop(e) {
+    if (!sweep) return;
+    if (e.target === canvas || e.target.closest?.('.split')) return end(); // either slider, or the head
+    for (const type of STOPS) removeEventListener(type, stop, true);
+    const from = state.split;
+    [began, length, path] = [performance.now(), BACK, (t) => from * (1 - t) ** 3];
+  }
+  for (const type of STOPS) addEventListener(type, stop, { capture: true, passive: true });
 }
 
 function along(aa, bb, ab) {
