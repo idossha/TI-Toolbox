@@ -114,6 +114,7 @@
   --size-title: clamp(1.85rem, 1.3rem + 1.9vw, 2.8rem);
   --size-h1: clamp(2rem, 1.6rem + 1.4vw, 2.6rem);
   --size-lead: clamp(1.08rem, 1rem + 0.35vw, 1.28rem);
+  --size-text: 1.0625rem; // an article's running text
   --size-note: 0.875rem;
 
   --radius: 6px;
@@ -124,7 +125,8 @@
   --toc-width: 200px;
   --page: 1280px;
   --page-docs: 1440px;
-  --measure: 800px;
+  --measure: 800px; // figures, tables and code
+  --text: 41rem; // lines of about 80 characters
   --gutter: clamp(1.25rem, 4vw, 3rem);
   --section: clamp(5rem, 3rem + 7vw, 9rem);
 }

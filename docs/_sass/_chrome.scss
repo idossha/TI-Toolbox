@@ -62,7 +62,7 @@
   &.is-active { color: var(--color-text); font-weight: 600; }
 }
 
-.site-nav__tools { display: flex; align-items: center; gap: 4px; }
+.site-nav__tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
 
 .icon-button {
   display: inline-grid;
@@ -89,7 +89,8 @@ html:not(.js) .theme-toggle { display: none; }
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 190px;
+  flex: 0 1 190px; // gives way where the links are wider than here
+  min-width: 120px;
   height: 36px;
   margin-right: 6px;
   padding: 0 10px;
@@ -114,7 +115,7 @@ html:not(.js) .theme-toggle { display: none; }
 
 .nav-toggle { display: none; margin-left: auto; }
 
-@media (max-width: 920px) {
+@media (max-width: 1020px) {
   .nav-toggle { display: inline-grid; }
   .site-nav {
     position: absolute;
@@ -136,7 +137,7 @@ html:not(.js) .theme-toggle { display: none; }
   html:not(.js) .site-nav { display: flex; position: static; border: 0; padding: 0; flex-basis: 100%; }
   .site-nav__links { flex-direction: column; align-items: stretch; .site-nav__apart { margin-left: 0; } }
   .site-nav__link { margin-inline: -12px; padding-block: 10px; font-size: 1.02rem; }
-  .site-search { flex: 1; width: auto; height: 42px; }
+  .site-search { flex: 1; height: 42px; }
 }
 
 // Buttons ---------------------------------------------------------------------

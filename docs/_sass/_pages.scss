@@ -1,7 +1,7 @@
 // Pages with a layout of their own.
 
 .page { max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 24px; }
-.page__inner > :not(.people) { max-width: 72ch; }
+.page__inner > :not(.people) { max-width: var(--text); font-size: var(--size-text); }
 .page__title + p { font-size: var(--size-lead); line-height: 1.6; color: var(--color-text-muted); }
 
 // Search ----------------------------------------------------------------------
@@ -49,7 +49,7 @@
   // assets/js/downloads.js marks the visitor's system; on a Mac both chips stay marked.
   tr.is-yours > * { background: var(--color-primary-soft); }
   tr.is-yours th::after { content: "Your system"; display: block; font-size: var(--size-note); font-weight: 400; color: var(--color-text-muted); }
-  [data-system="macos"] & tr.is-yours th::after { content: "One of these is your Mac"; }
+  [data-system="macos"] & tr.is-yours th::after { content: "Your system, if this is its chip"; }
 }
 .download-options-meta { font-size: var(--size-note); color: var(--color-text-muted); }
 

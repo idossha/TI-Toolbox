@@ -8,6 +8,7 @@
   }
   toggles(document.querySelector('.nav-toggle'), document.getElementById('site-nav'));
   toggles(document.querySelector('.docs__sidebar-toggle'), document.getElementById('docs-sidebar'));
+  toggles(document.querySelector('.docs__toc-toggle'), document.getElementById('docs-toc'));
   document.querySelectorAll('.sidebar-nav__toggle').forEach(function (b) { toggles(b, b.parentNode); });
 
   // The system's theme holds until the visitor picks one; the head script applies the choice

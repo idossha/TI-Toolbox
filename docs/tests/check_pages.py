@@ -456,6 +456,23 @@ def check_header(browser, server: Server, pages: list[str]) -> list[str]:
     return faults + [f"header: {x}" for x in f]
 
 
+def check_widths(browser, server: Server, pages: list[str]) -> list[str]:
+    """No page is wider than its window, between the widths of the other checks too."""
+    faults: list[str] = []
+    for route in ("", "wiki/simulator/"):
+        ctx, page, f, _, _ = open_page(browser, server, route, reduced_motion="reduce")
+        for width in (*range(320, 1480, 40), 921, 1021, 1241):
+            page.set_viewport_size({"width": width, "height": HEIGHT})
+            try:  # the live scene follows the new width with its next frame
+                page.wait_for_function("document.documentElement.scrollWidth <= innerWidth + 1", timeout=2000)
+            except PlaywrightTimeout:
+                over = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+                faults.append(f"widths: /{route} is {over} px wider than a window of {width} px")
+        ctx.close()
+        faults += [f"widths: {x}" for x in f]
+    return faults
+
+
 def check_search(browser, server: Server, pages: list[str]) -> list[str]:
     """The header's search form finds a word that is on the site; an empty search stays put."""
     faults: list[str] = []
@@ -597,10 +614,12 @@ def check_theme(browser, server: Server, pages: list[str]) -> list[str]:
 
 
 def check_phone(browser, server: Server, pages: list[str]) -> list[str]:
-    """On a phone, the menu and the sidebar open with a tap and close again."""
+    """On a phone, the menu, the sidebar and the page's sections open with a tap and close again."""
     faults: list[str] = []
     ctx, page, f, _, _ = open_page(browser, server, "wiki/simulator/", width=390, is_mobile=True, has_touch=True)
-    for button, panel in ((".nav-toggle", "#site-nav"), (".docs__sidebar-toggle", "#docs-sidebar")):
+    for button, panel in (
+        (".nav-toggle", "#site-nav"), (".docs__sidebar-toggle", "#docs-sidebar"), (".docs__toc-toggle", "#docs-toc-list")
+    ):
         if not page.is_visible(button):
             faults.append(f"phone: {button} is not shown")
             continue
@@ -802,7 +821,10 @@ def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
     return faults
 
 
-ONCE: Sequence[Callable] = (check_header, check_search, check_search_answers, check_search_order, check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_missing)
+ONCE: Sequence[Callable] = (
+    check_header, check_widths, check_search, check_search_answers, check_search_order, check_pipeline,
+    check_about, check_theme, check_phone, check_keyboard, check_missing,
+)
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
 
 

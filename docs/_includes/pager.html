@@ -13,7 +13,7 @@
 {%- endfor -%}
 {%- if found and page.layout != "releases" -%}
 <nav class="docs__pager" aria-label="Next and previous page">
-  {%- if before %}<a href="{{ before.url | relative_url }}"><small>Before this</small>{{ before.title }}</a>{% endif -%}
+  {%- if before %}<a href="{{ before.url | relative_url }}"><small>Previous</small>{{ before.title }}</a>{% endif -%}
   {%- if after %}<a class="docs__pager-next" href="{{ after.url | relative_url }}"><small>Next</small>{{ after.title }}</a>{% endif -%}
 </nav>
 {%- endif -%}
