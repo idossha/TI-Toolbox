@@ -27,6 +27,8 @@
   }
   img.is-on { opacity: 1; }
 }
+// While the scroll drives the crossing, a transition would only make it lag behind the scroll.
+.is-scrubbed .story__pictures img { transition: none; }
 .story__steps {
   margin: 0;
   padding: 0;

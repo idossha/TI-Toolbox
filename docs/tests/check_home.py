@@ -13,6 +13,8 @@ faults this prevents:
 * the opening and the beat drift apart: a target or a split chosen in one must show in the other,
   and for every target the spot must move toward the pair that gets less;
 * a target whose file failed to load once can never be chosen again;
+* the story shows another picture than the step in the middle of the window, or two at once, or a
+  step's button does nothing;
 * the search finds another best montage or other scores than the toolbox's formula does, or shows
   its answer before anyone has asked;
 * a click reads another place than the one under the pointer, or there is no way back;
@@ -349,6 +351,58 @@ def check_retry(home: Home, opening: dict) -> None:
     choose(page, "#opening", "insula", opening["insula"]["pairs"])
 
 
+STORY = """() => ({
+  opacity: [...document.querySelectorAll('.story__pictures img')].map((i) => Math.round(getComputedStyle(i).opacity * 100) / 100),
+  hidden: [...document.querySelectorAll('.story__pictures img')].map((i) => i.getAttribute('aria-hidden') === 'true'),
+  loaded: [...document.querySelectorAll('.story__pictures img')].map((i) => i.complete && i.naturalWidth > 0),
+  pressed: [...document.querySelectorAll('.story__steps button')].map((b) => b.getAttribute('aria-pressed') === 'true'),
+  texts: [...document.querySelectorAll('.story__steps p')].filter((p) => p.offsetHeight).length,
+  pinned: (() => { const r = document.querySelector('.story__pictures').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })(),
+})"""
+
+
+def check_story(home: Home, scrolls: bool) -> None:
+    """Every step shows its own picture and no other. On a wide page the scroll does it, with a
+    crossing on the way, and a button scrolls; on a phone and with reduced motion a button switches."""
+    page = home.page
+    steps = page.locator(".story__steps > li")
+    count = steps.count()
+    home.expect("the story's steps and pictures", page.locator(".story__pictures img").count(), count)
+    page.locator("#story").scroll_into_view_if_needed()
+
+    def arrive(i: int, how: str, **more) -> None:
+        one = [k == i for k in range(count)]
+        want = {"shown": i, "hidden": [not v for v in one], "pressed": one, **more}
+        for _ in range(40):  # a button's scroll and a picture's change take a moment
+            now = page.evaluate(STORY)
+            # The pictures lie on one another: the topmost one that is not clear is the one seen.
+            top = max((k for k, v in enumerate(now["opacity"]) if v), default=None)
+            now["shown"] = top if top is not None and now["opacity"][top] == 1 and now["loaded"][top] else now["opacity"]
+            got = {k: now[k] for k in want}
+            if got == want:
+                return
+            page.wait_for_timeout(100)
+        home.faults.append(f"step {i + 1} {how}: {got}, expected {want}")
+
+    middle = """(li, next) => { const c = (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+        scrollBy({ top: (next ? (c(li) + c(li.nextElementSibling)) / 2 : c(li)) - innerHeight / 2, behavior: 'instant' }); }"""
+    if scrolls:
+        for i in range(count):
+            steps.nth(i).evaluate(middle, False)
+            arrive(i, "in the middle of the window", pinned=True)
+            if i + 1 < count:
+                steps.nth(i).evaluate(middle, True)
+                settle(page)
+                under, over = page.evaluate(STORY)["opacity"][i : i + 2]
+                if under != 1 or not 0.4 < over < 0.6:
+                    home.faults.append(f"halfway from step {i + 1} to {i + 2} the pictures' opacities are {under} and {over}")
+    for i in (*range(count - 1, -1, -1), count - 1):
+        steps.nth(i).locator("button").click()
+        arrive(i, "pressed")
+    if home.page.viewport_size["width"] < 900:
+        home.expect("the texts open on a phone", page.evaluate(STORY)["texts"], 1)
+
+
 def check_rest(home: Home) -> None:
     home.page.wait_for_selector("#opening.is-live")
     home.page.wait_for_timeout(4000)  # the opening's one movement takes 2.2 s
@@ -410,6 +464,9 @@ def main(site: Path) -> int:
         run("reading a point", check_point)
         run("beat", lambda h: check_beat(h, opening))
         run("a file that fails twice", lambda h: check_retry(h, opening), script=TWO_FAIL)
+        run("story, scrolled", lambda h: check_story(h, True), reduced_motion="no-preference")
+        run("story, reduced motion", lambda h: check_story(h, False))
+        run("story, phone", lambda h: check_story(h, False), width=390, reduced_motion="no-preference")
         run("search", lambda h: check_search(h, expected, header("search.bin")), reduced_motion="no-preference")
         run("at rest", check_rest, script=COUNT_DRAWS, reduced_motion="no-preference")
         run("no JavaScript", without_script, java_script_enabled=False)
