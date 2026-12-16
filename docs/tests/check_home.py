@@ -251,7 +251,7 @@ def check_beat(home: Home, opening: dict) -> None:
             home.faults.append(f"{target}: the three points do not show what the text says: {seen}")
         # The spot moves toward the pair that gets less: in % of the slice, nearer that pair's middle.
         page.get_by_role("button", name="Where they meet").click()
-        middles = [[sum(c) / 2 for c in zip(*at(f"#beat .electrode--{k}"))] for k in "ab"]
+        middles = [[sum(c) / 2 for c in zip(*at(f"#beat .beat-electrode--{k}"))] for k in "ab"]
         far = {}
         for value in (-0.6, 0.6):  # blue gets 0.4 mA, then yellow does
             slide(page, "#split-above", value)

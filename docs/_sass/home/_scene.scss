@@ -226,6 +226,18 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
   box-shadow: 0 0 0 2px var(--color-bg);
 }
 .electrode--b { background: var(--pair-b); }
+// An electrode on the cut seen from above (beat.js draws its outline around its foot).
+.beat-electrode {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  svg { position: absolute; left: -40px; top: -40px; width: 80px; max-width: none; height: 80px; overflow: visible; }
+}
+// The housing in its pair's colour, ringed in the page colour; the back a shade darker inside it.
+.beat-electrode__housing { fill: var(--pair-a); stroke: var(--color-bg); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.beat-electrode__back { fill: #000; opacity: 0.3; }
+.beat-electrode--b .beat-electrode__housing { fill: var(--pair-b); }
 
 @media (max-width: 900px) {
   .opening { grid-template-columns: minmax(0, 1fr); min-height: 0; margin-top: 2rem; }
