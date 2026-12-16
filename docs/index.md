@@ -105,6 +105,7 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
         <canvas aria-hidden="true"></canvas>
         <span class="plot__tick" data-y="1">1</span><span class="plot__tick" data-y="2">2</span>
         <span class="plot__tick" data-x="0.1">0.1</span><span class="plot__tick" data-x="0.2">0.2</span>
+        <button type="button" class="search__above" data-montage="FT7 P7 FT8 P8" style="left: 36.1%; top: 48.8%">The montage above</button>
         <span class="search__ring" style="left: 72.6%; top: 55.9%" aria-hidden="true"></span>
       </div>
       <figcaption>
@@ -115,15 +116,16 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
     <div class="search__result">
       <div class="slice" data-slice>
         <img class="slice__still" src="{{ '/assets/imgs/home/search-slice.webp' | relative_url }}" width="610" height="760" alt="The field of the best montage for the thalamus on a slice from above, with its four electrodes." loading="lazy">
+        <img class="slice__still slice__still--before" src="{{ '/assets/imgs/home/search-before.webp' | relative_url }}" width="610" height="760" alt="The field of the thalamus montage above on the same slice, with its four electrodes." loading="lazy">
         <canvas role="img" aria-label="The field of the montage on a slice through the target, from above"></canvas>
         <span class="slice__side slice__side--l" aria-hidden="true">L</span>
         <span class="slice__side slice__side--r" aria-hidden="true">R</span>
       </div>
-      <div class="scale scale--wide" role="img" aria-label="Colour scale from 0.04 to 0.30 volts per metre"><span>0.04</span><span class="scale__bar"></span><span>0.30 V/m</span></div>
-      <p class="search__pairs"><span data-says="rank">Best montage</span> <strong data-says="pairs">F3–O1 with Fz–P8</strong></p>
+      <div class="scale scale--wide" role="img" aria-label="Colour scale from 0.04 to 0.30 volts per metre"><span>0.04</span><span class="scale__bar"></span><span>≥ 0.30 V/m</span></div>
+      <p class="search__pairs"><span data-says="rank" data-before="The thalamus montage above">Best montage, the highest strength × focality</span> <strong data-says="pairs" data-before="FT7–P7 with FT8–P8">F3–O1 with Fz–P8</strong></p>
       <dl>
-        <div><dt>Mean field in the target</dt><dd><span data-says="strength">0.20</span> V/m</dd></div>
-        <div><dt>Times the grey matter's mean</dt><dd data-says="focality">1.31</dd></div>
+        <div><dt>Mean field in the target</dt><dd><span data-says="strength" data-before="0.10">0.20</span> V/m</dd></div>
+        <div><dt>Times the grey matter's mean</dt><dd data-says="focality" data-before="1.48">1.31</dd></div>
       </dl>
     </div>
   </div>

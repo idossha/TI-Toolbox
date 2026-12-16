@@ -1,4 +1,5 @@
-// The exhaustive search: a cloud of every montage's score, and the field of the one picked.
+// The exhaustive search: a cloud of every montage's score, and the field of the one picked. Until it
+// runs, the plot holds one montage, the one shown further up the page (`data-before` in index.md).
 import { envelope, load } from './field.js';
 import { createSlice } from './slice.js';
 import { montages } from './search-worker.js';
@@ -7,18 +8,24 @@ import { montages } from './search-worker.js';
 // matter. The ticks in _sass/_home.scss stand on these.
 const AXIS = { x: [0, 0.27], y: [0.3, 2.6] };
 const FIELD = { range: [0.04, 0.3], fade: [0.06, 0.11] };
+// So many montages are drawn in a frame, however fast they are scored: the cloud grows for 1.5 s.
+const PART = 1200;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 export function startSearch(root) {
   const run = root.querySelector('[data-run]');
   const plot = root.querySelector('[data-plot]');
   const cloud = plot.querySelector('canvas');
   const ring = plot.querySelector('.search__ring');
+  const above = plot.querySelector('.search__above');
   const status = root.querySelector('[data-status]');
   const says = (name) => root.querySelector(`[data-says="${name}"]`);
   const choice = () => root.querySelector('input[name="target"]:checked').value;
 
+  let loading = null;
   let file = null;
   let table = null;
+  let before = -1; // the number of the montage further up
   let worker = null;
   let slices = {};
   let scores = null; // strength and focality of every montage, by its number
@@ -27,28 +34,35 @@ export function startSearch(root) {
 
   async function start() {
     run.disabled = true;
-    const target = choice();
     try {
-      if (!file) {
-        status.textContent = 'Loading the fields of 32 electrodes…';
-        file = await load(root.dataset.file);
-        table = montages(file.head.pool.length);
-      }
-      score(target);
+      if (!file) status.textContent = 'Loading the fields of 32 electrodes…';
+      file = await (loading ??= load(root.dataset.file));
+      table ??= montages(file.head.pool.length);
+      before = number(above.dataset.montage.split(' ').map((name) => file.head.pool.indexOf(name)));
+      score(choice());
     } catch {
-      status.textContent = 'The search could not load. Reload the page to try again.';
+      loading = null;
+      status.textContent = 'The search could not load. Press the button to try again.';
       run.disabled = false;
     }
+  }
+  /** The row of `table` that holds two pairs; its rows and pairs start with the lower number. */
+  function number([a, b, c, d]) {
+    const row = [[a, b], [c, d]].map((pair) => pair.sort((i, j) => i - j)).sort((p, q) => p[0] - q[0]).flat();
+    for (let m = 0; m < table.length; m += 4) if (row.every((e, i) => table[m + i] === e)) return m / 4;
+    return -1;
   }
 
   function score(target) {
     worker?.terminate();
     root.classList.add('is-live');
     best = shown = -1;
-    ring.hidden = true;
+    ring.hidden = above.hidden = true;
     scores = new Float32Array((table.length / 4) * 2);
     clear();
     const began = performance.now();
+    const parts = [];
+    let [seconds, frame] = [0, 0];
     const { head, data } = file;
     worker = new Worker(new URL('./search-worker.js', import.meta.url), { type: 'module' });
     worker.onerror = () => {
@@ -56,6 +70,18 @@ export function startSearch(root) {
       run.disabled = false;
     };
     worker.onmessage = ({ data: part }) => {
+      if (part.done === part.count) seconds = (performance.now() - began) / 1000;
+      parts.push(part);
+      frame ||= requestAnimationFrame(draw);
+    };
+    const mine = worker;
+    function draw() {
+      frame = 0;
+      if (mine !== worker) return; // another target was chosen
+      for (const part of parts.splice(0, still.matches ? parts.length : 1)) add(part);
+      if (parts.length) frame = requestAnimationFrame(draw);
+    }
+    function add(part) {
       for (let i = 0; i < part.which.length; i++) {
         const m = part.which[i];
         const [x, y] = [part.scores[i * 2], part.scores[i * 2 + 1]];
@@ -64,17 +90,21 @@ export function startSearch(root) {
         if (best < 0 || x * y > merit(best)) best = m;
       }
       dots(part.scores);
-      show(best);
       status.textContent = `${part.done.toLocaleString('en')} of ${part.count.toLocaleString('en')} montages`;
-      if (part.done < part.count) return;
-      const seconds = ((performance.now() - began) / 1000).toFixed(1);
-      status.textContent = `${part.count.toLocaleString('en')} montages in ${seconds} s, on this computer. Point at the cloud to look at another one.`;
+      if (part.done < part.count) {
+        if (!still.matches || shown < 0) show(best);
+        return;
+      }
+      status.textContent = `Scored in ${seconds.toFixed(1)} s on this computer. Point at the cloud to see another montage.`;
       run.disabled = false;
       root.dataset.done = target;
-    };
+      place(above, before);
+      shown = -1;
+      show(best);
+    }
     delete root.dataset.done;
     const copy = (a) => a.slice();
-    worker.postMessage({ target: copy(data[target + 'At']), gm: copy(data.gm), electrodes: head.pool.length, unit: head.unit, part: 2400 });
+    worker.postMessage({ target: copy(data[target + 'At']), gm: copy(data.gm), electrodes: head.pool.length, unit: head.unit, part: PART });
     slice(target);
   }
   const merit = (m) => scores[m * 2] * scores[m * 2 + 1];
@@ -156,16 +186,21 @@ export function startSearch(root) {
     });
     const name = (i) => head.pool[i];
     const [x, y] = [scores[m * 2], scores[m * 2 + 1]];
-    says('rank').textContent = m === best ? 'Best montage' : 'This montage';
+    says('rank').textContent = !root.dataset.done
+      ? 'Best so far'
+      : { [before]: 'The thalamus montage above', [best]: 'Best montage, the highest strength × focality' }[m] ?? 'This montage';
     says('pairs').textContent = `${name(a)}–${name(b)} with ${name(c)}–${name(d)}`;
     says('strength').textContent = x.toFixed(2);
     says('focality').textContent = y.toFixed(2);
-    ring.hidden = false;
-    [ring.style.left, ring.style.top] = share(x, y).map((p) => p * 100 + '%');
+    place(ring, m);
+  }
+  function place(mark, m) {
+    mark.hidden = false;
+    [mark.style.left, mark.style.top] = share(scores[m * 2], scores[m * 2 + 1]).map((p) => p * 100 + '%');
   }
 
-  // The montage nearest the pointer; leaving the cloud shows the best one again.
-  cloud.addEventListener('pointermove', (e) => {
+  // The montage nearest the pointer; a mouse that leaves the cloud shows the best one again.
+  const point = (e) => {
     if (!root.dataset.done) return;
     const box = cloud.getBoundingClientRect();
     const [px, py] = [e.clientX - box.left, e.clientY - box.top];
@@ -176,14 +211,17 @@ export function startSearch(root) {
       if (d < distance) [near, distance] = [m, d];
     }
     if (near >= 0) show(near);
-  });
-  cloud.addEventListener('pointerleave', () => root.dataset.done && show(best));
+  };
+  const leave = (e) => root.dataset.done && e.pointerType !== 'touch' && show(best);
+  cloud.addEventListener('pointermove', point);
+  cloud.addEventListener('pointerdown', point);
+  cloud.addEventListener('pointerleave', leave);
+  for (const on of ['pointerenter', 'focus', 'click']) above.addEventListener(on, () => root.dataset.done && show(before));
+  for (const off of ['pointerleave', 'blur']) above.addEventListener(off, leave);
 
   run.addEventListener('click', start);
   root.querySelectorAll('input[name="target"]').forEach((input) =>
-    input.addEventListener('change', () => {
-      if (file) start();
-    })
+    input.addEventListener('change', start)
   );
   const redraw = () => {
     if (!scores || !pen) return;
@@ -195,5 +233,7 @@ export function startSearch(root) {
   };
   new ResizeObserver(redraw).observe(cloud);
   document.addEventListener('themechange', redraw);
-  run.hidden = false;
+  root.querySelectorAll('[data-before]').forEach((e) => (e.textContent = e.dataset.before));
+  ring.hidden = true;
+  root.classList.add('is-ready');
 }

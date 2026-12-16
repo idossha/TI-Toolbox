@@ -30,7 +30,7 @@ NEUTRAL = """
   html, body { background: none !important; }
   .scene { width: 686px !important; height: 700px !important; color: #7d8794; }
   .scene canvas { transition: none !important; }
-  .scene .scale, .plot__tick, .search__ring, .slice__side, .site-header { visibility: hidden !important; }
+  .scene .scale, .plot__tick, .search__ring, .search__above, .slice__side, .site-header { visibility: hidden !important; }
   .plot__area { border-color: transparent !important; }
 """
 
@@ -68,11 +68,15 @@ with sync_playwright() as p:
         ("#opening .scene", "opening"),
         ("#search .plot__area", "search-cloud"),
         ("#search .slice", "search-slice"),
+        ("#search .slice", "search-before"),
     ):
         png = page.locator(selector).screenshot(omit_background=True)
         picture = Image.open(io.BytesIO(png))
         picture.save(out / f"{name}.webp", quality=88, method=6)
         print(f"{name}.webp {picture.width}x{picture.height} {(out / f'{name}.webp').stat().st_size / 1000:.0f} kB")
+        if name == "search-slice":  # and the same slice with the montage that stands there before the search
+            page.evaluate("document.querySelector('.search__above').click()")
+            page.wait_for_timeout(200)
     assets = Path(__file__).resolve().parents[1] / "docs/assets"
     card = browser.new_page(viewport={"width": 1200, "height": 630})
     card.set_content(

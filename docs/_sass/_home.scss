@@ -213,7 +213,7 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
 .scene-box .choices, .split { visibility: hidden; }
 .is-live .choices, .is-live .split { visibility: visible; }
 // What only a script can fill: gone without one, or where the scene's file did not load.
-html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar { display: none; } }
+html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar, .search__above { display: none; } }
 .is-missing .beat__split { display: none; }
 
 // The track is the 2 mA: each pair's colour as long as its share.
@@ -382,6 +382,8 @@ html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar { displa
   margin: 2.2rem 0 1.8rem;
   .btn { min-width: 12rem; }
   .btn:disabled { opacity: 0.55; cursor: default; }
+  // Room for two lines, whatever it says, so that nothing below it moves.
+  .fine { display: flex; flex: 1 1 14rem; align-items: center; min-height: 2lh; line-height: 1.45; }
 }
 .search__view {
   display: grid;
@@ -442,16 +444,44 @@ html:not(.js) { .scene-box .choices, .split, .beat__split, .search__bar { displa
   box-shadow: 0 0 0 2px var(--color-bg);
   pointer-events: none;
 }
+// The montage shown further up: alone in the plot until the search has run, then a mark to come back to.
+.search__above {
+  position: absolute;
+  margin: -0.85rem 0 0 -0.85rem;
+  padding: 0 0.5rem 0 1.7rem;
+  border: 0;
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  font: 600 0.8rem/1.7rem var(--font-ui);
+  white-space: nowrap;
+  color: var(--color-text);
+  cursor: pointer;
+  &::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0.85rem;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--color-text);
+    transform: translate(-50%, -50%);
+  }
+}
 .search {
-  .plot__area canvas, .slice canvas { display: none; }
+  .plot__area canvas, .slice canvas, .slice__still--before { display: none; }
+  &.is-ready {
+    .plot__still, .slice__still { display: none; }
+    .slice__still--before { display: block; }
+  }
   &.is-live {
     .plot__area canvas, .slice canvas { display: block; }
-    .plot__still, .slice__still { display: none; }
+    .slice__still--before { display: none; }
   }
 }
 .search__result {
   .slice { max-width: 19rem; margin: 0 auto; }
-  dl { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0 0; }
+  dl { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 1rem; margin: 1rem 0 0; }
   dt { font-size: var(--size-note); line-height: 1.4; color: var(--color-text-muted); }
   dd { margin: 0.1rem 0 0; font-family: var(--font-display); font-size: 1.6rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
 }

@@ -10,7 +10,8 @@ faults this prevents:
   must be the colour the scale gives that value;
 * the opening and the beat drift apart: a montage or a split chosen in one must show in the other,
   and in both the spot must follow the slider's handle;
-* the search finds another best montage or other scores than the toolbox's formula does;
+* the search finds another best montage or other scores than the toolbox's formula does, or shows
+  its answer before anyone has asked;
 * a click reads another place than the one under the pointer, or there is no way back;
 * text or a still picture goes stale after the data or the scene changes: the numbers written in
   ``index.md`` must be the ones the page computes, and the still must match the first live frame;
@@ -224,25 +225,48 @@ def check_beat(home: Home) -> None:
         home.faults.append("the arrow keys do not move the point")
 
 
-def check_search(home: Home, expected: dict, search: dict) -> None:
+def scores(home: Home, name: str, pairs: list, want: dict) -> None:
+    """The result beside the plot: a montage, and its strength and focality."""
+    home.expect(f"{name}: the montage", home.text("[data-says=pairs]"), " with ".join("–".join(p) for p in pairs))
+    home.expect(f"{name}: strength", home.text("[data-says=strength]"), f"{want['strength']:.2f}")
+    home.expect(f"{name}: focality", home.text("[data-says=focality]"), f"{want['focality']:.2f}")
+
+
+def check_search(home: Home, expected: dict, opening: dict, search: dict) -> None:
     page = home.page
-    pairs = lambda best: " with ".join("–".join(p) for p in best)  # noqa: E731
-    written = {n: home.text(f"[data-says={n}]") for n in ("pairs", "strength", "focality")}
-    first = expected["targets"]["thalamus"]
-    home.expect("the best montage written in index.md", written["pairs"], pairs(first["best"]))
-    for target in search["targets"]:
+    first = list(opening["montages"]["thalamus"].values())
+    above = page.locator(".search__above")
+    page.wait_for_selector("#search.is-ready")
+    scores(home, "before the search", first, expected["targets"]["thalamus"]["opening"])
+    if page.locator(".plot__still").is_visible() or page.locator("#search .plot__area canvas").is_visible():
+        home.faults.append("the plot shows the answer before the search has run")
+    before = above.evaluate("e => [parseFloat(e.style.left), parseFloat(e.style.top)]")
+    for target in sorted(search["targets"], key=lambda t: t != "thalamus"):  # the one chosen at first
         want = expected["targets"][target]
-        page.locator(f"#search input[value={target}]").evaluate("e => (e.checked = true)")
-        page.locator("[data-run]").click()
-        page.wait_for_selector(f"#search[data-done={target}]", timeout=90_000)
-        home.expect(f"{target}: best montage", home.text("[data-says=pairs]"), pairs(want["best"]))
-        home.expect(f"{target}: strength", home.text("[data-says=strength]"), f"{want['strength']:.2f}")
-        home.expect(f"{target}: focality", home.text("[data-says=focality]"), f"{want['focality']:.2f}")
-        if not home.text("[data-status]").startswith(f"{expected['montages']:,} montages in "):
-            home.faults.append(f"{target}: the status says {home.text('[data-status]')!r}")
+        # Every text the status shows on the way: the count has to be seen growing.
+        page.evaluate("""() => { const s = document.querySelector('[data-status]'); window.said = [];
+            new MutationObserver(() => said.push(s.textContent)).observe(s, { childList: true }); }""")
         if target == "thalamus":
-            home.expect("the strength written in index.md", written["strength"], home.text("[data-says=strength]"))
-            home.expect("the focality written in index.md", written["focality"], home.text("[data-says=focality]"))
+            page.locator("[data-run]").click()
+        else:  # choosing a target is asking for its search
+            page.locator(f"#search input[value={target}]").evaluate("e => e.click()")
+        page.wait_for_selector(f"#search[data-done={target}]", timeout=90_000)
+        counts = [int(t.split()[0].replace(",", "")) for t in page.evaluate("said") if t.endswith(" montages")]
+        if len(set(counts)) < 20 or counts != sorted(counts):
+            home.faults.append(f"{target}: the count does not grow in view: {counts}")
+        if not home.text("[data-status]").startswith("Scored in "):
+            home.faults.append(f"{target}: the status says {home.text('[data-status]')!r}")
+        scores(home, f"{target}, best", want["best"], want)
+        above.focus()
+        settle(page)
+        scores(home, f"{target}, the montage above", first, want["opening"])
+        if target == "thalamus":
+            now = above.evaluate("e => [parseFloat(e.style.left), parseFloat(e.style.top)]")
+            if max(abs(a - b) for a, b in zip(before, now)) > 0.2:
+                home.faults.append(f"the montage above stands at {before} % in index.md, and at {now} % after the search")
+        above.evaluate("e => e.blur()")
+        settle(page)
+        scores(home, f"{target}, best again", want["best"], want)
 
 
 def check_still(home: Home, still) -> None:
@@ -271,7 +295,7 @@ def check_rest(home: Home) -> None:
         home.faults.append(f"the page at rest drew {drawn} times in 2 s ({before} before)")
 
 
-def check_missing(home: Home, without: str) -> None:
+def check_missing(home: Home, without: str, expected: dict) -> None:
     """The page without WebGL2 or JavaScript: the picture stays, and no control is dead."""
     home.page.wait_for_timeout(800)
     shown = lambda s: home.page.locator(s).first.is_visible()  # noqa: E731
@@ -281,10 +305,15 @@ def check_missing(home: Home, without: str) -> None:
         ("#split-face", False),
         ("#opening .choices", False),
         ("#beat .beat__split", scripted),
-        ("#search .plot__still", True),
+        ("#search .plot__still", not scripted),
+        ("#search .search__bar", scripted),
+        (".search__above", scripted),
     ):
         if shown(selector) != wanted:
             home.faults.append(f"without {without}, {selector} is {'hidden' if wanted else 'shown'}")
+    if not scripted:
+        want = expected["targets"]["thalamus"]
+        scores(home, "the best montage written in index.md", want["best"], want)
 
 
 def main(site: Path) -> int:
@@ -310,17 +339,17 @@ def main(site: Path) -> int:
         stills = {}
 
         def without_script(home: Home) -> None:
-            check_missing(home, "JavaScript")
+            check_missing(home, "JavaScript", expected)
             stills["opening"] = home.picture("#opening .scene")
 
         run("opening", lambda h: check_opening(h, expected, header("opening.bin")))
         run("reading a point", check_point)
         run("beat", check_beat)
-        run("search", lambda h: check_search(h, expected, header("search.bin")))
+        run("search", lambda h: check_search(h, expected, header("opening.bin"), header("search.bin")), reduced_motion="no-preference")
         run("at rest", check_rest, script=COUNT_DRAWS, reduced_motion="no-preference")
         run("no JavaScript", without_script, java_script_enabled=False)
         run("still picture", lambda h: check_still(h, stills["opening"]))
-        run("no WebGL2", lambda h: check_missing(h, "WebGL2"), script=NO_WEBGL2)
+        run("no WebGL2", lambda h: check_missing(h, "WebGL2", expected), script=NO_WEBGL2)
         browser.close()
     server.close()
     for f in faults:
