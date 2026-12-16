@@ -437,21 +437,26 @@ def check_arrival(visit: Visit) -> None:
 
 
 def check_plays(visit: Visit) -> None:
-    """In a window that holds the whole page every lesson plays once, all at a time, and comes to rest
-    without a word read out; then the page draws no more."""
+    """Each lesson plays once as it comes into view and comes to rest without a word read out; then
+    the page draws no more."""
     page = visit.page
-    page.add_style_tag(content=".lesson--first { min-height: 0 !important }")  # it fills any window
-    page.wait_for_function(
-        "(n) => Object.keys(ways).length === n && Object.values(ways).every((w) => w.max > w.min && performance.now() - w.since > 1500)",
-        arg=len(PLAYS), timeout=120_000,
-    )
-    ways = page.evaluate("ways")
     for lesson, (low, high) in PLAYS.items():
-        way, far = ways[lesson], 0.1 * (high - low)
+        page.locator(f"#{lesson} .lesson__picture").evaluate("(e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
+        try:  # a slow computer takes longer, never more steps: no frame moves a slider more than 160 ms
+            page.wait_for_function(
+                "(id) => { const w = ways[id]; return !!w && w.max > w.min && performance.now() - w.since > 1500; }",
+                arg=lesson,
+                timeout=60_000,
+            )
+        except Exception:
+            visit.faults.append(f"{lesson}: does not play when it comes into view, or does not come to rest")
+            continue
+        way, far = page.evaluate("(id) => ways[id]", lesson), 0.1 * (high - low)
         if way["min"] > low + far or way["max"] < high - far:
             visit.faults.append(f"{lesson}: plays from {way['min']} to {way['max']}, not from {low} to {high}")
         if lesson in RESTS and abs(way["at"] - RESTS[lesson]) > 1e-9:
             visit.faults.append(f"{lesson}: rests at {way['at']}, not at {RESTS[lesson]}")
+    visit.near("search")
     if said := page.evaluate("said"):
         visit.faults.append(f"{len(said)} sentences are read out though nobody did anything: {said[0]!r}")
     try:
@@ -652,7 +657,7 @@ def main(site: Path) -> int:
         run("controls", check_controls)
         run("physics", check_physics)
         run("arrival", check_arrival, script=[SHIFTS], **moving)
-        run("plays once", check_plays, script=[WAYS, COUNT], height=9000, **moving)
+        run("plays once", check_plays, script=[WAYS, COUNT], **moving)
         run("a hand on it", check_hand, script=[WAYS], **moving)
         run("reduced motion", check_still, script=[WAYS])
         run("lazy", check_lazy, script=[COUNT])
