@@ -6,7 +6,7 @@
   gap: clamp(2rem, 5vw, 5rem);
   margin-top: 2.5rem;
 }
-// The pictures are rendered on the dark page's ground; on the light page they share one dark panel.
+// The pictures and the film are transparent: the head stands on the page in both themes.
 .story__pictures {
   position: sticky;
   // Pinned in the middle of the window below the header, where the step it shows stands;
@@ -16,9 +16,6 @@
   display: grid;
   aspect-ratio: 4 / 3;
   max-height: calc(100svh - var(--header-height) - 4rem);
-  border-radius: var(--radius);
-  background: var(--stage);
-  overflow: hidden;
   img {
     grid-area: 1 / 1;
     width: 100%;
@@ -28,7 +25,10 @@
     transition: opacity 0.5s;
   }
   img.is-on { opacity: 1; }
+  // The film between the stills (story.js): over them while it plays, clear while one rests.
+  .story__film { display: none; grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
 }
+.is-scrubbed.has-film .story__film { display: block; }
 // While the scroll drives the crossing, a transition would only make it lag behind the scroll.
 .is-scrubbed .story__pictures img { transition: none; }
 .story__steps {
@@ -37,7 +37,7 @@
   list-style: none;
   counter-reset: step;
   // One step at a time beside the picture: the last has gone before the next comes.
-  li { counter-increment: step; margin: 0 0 42svh; scroll-margin-top: var(--header-height); }
+  li { counter-increment: step; margin: 0 0 50svh; scroll-margin-top: var(--header-height); }
   // The first step starts beside the middle of the picture; each can stand at the middle of the
   // window while the picture is pinned there.
   li:first-child { margin-top: calc(var(--story-h, 50svh) / 2 - 4.5rem); }

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Build the pipeline diagram's two films: what flex-search and ex-search do, on ernie.
+"""Build the site's films: the pipeline diagram's flex-search and ex-search, and the home page's story.
 
-Both come from real runs; nothing in them is drawn by hand. Three steps, each with SimNIBS's
-Python, run from the repository root with ``PYTHONPATH=.``::
+All come from real runs; nothing in them is drawn by hand. Each step with SimNIBS's Python, run from
+the repository root with ``PYTHONPATH=.``::
 
     simnibs_python dev/build_site_films.py flex-run --project P --iterations 30
     simnibs_python dev/build_site_films.py ex-rank  --project P --leadfield LF.hdf5 --work W
     TETRAVOX_APP=... simnibs_python dev/build_site_films.py films --project P --leadfield LF.hdf5 --work W
+    TETRAVOX_APP=... simnibs_python dev/build_site_films.py story --project P --leadfield LF.hdf5 --work W
 
 ``P`` is a TI-Toolbox project holding ernie's head model (``derivatives/SimNIBS/sub-ernie/m2m_ernie``)
 and FastSurfer's segmentation (``derivatives/fastsurfer/sub-ernie/mri/aparc.DKTatlas+aseg.deep.nii.gz``);
@@ -27,12 +28,20 @@ with ``tit.calc.envelope_max``, and must agree.
 ``docs/assets/imgs/home/pipeline/{flex,flex-end,ex,ex-end}.webp``; it needs a Tetravox that draws
 the electrode shapes (``stim-electrode``, ``disc``). Every number goes to ``W/films.json``; the ones
 in the texts of docs/_data/pipeline.yml are from there (flex-search's 1,352 tries are in its own
-``summary.txt``). Not wired into CI: the films are generated offline and committed.
+``summary.txt``).
+
+``story`` films one continuous shot for the home page's story (``docs/assets/demo/story-film.bin``,
+the format in ``pack``) and writes its five resting frames as the stills
+``docs/assets/imgs/home/story-*.webp``. It needs ``ex-rank``'s ranking in ``W`` and, in ``P``, the
+Thalamus simulation of the home page's study (``derivatives/SimNIBS/sub-ernie/Simulations/Thalamus``,
+FT7-P7 and FT8-P8, 1 mA each). Its numbers, and each still's mean difference from its stop frame,
+go to ``W/story.json``. Not wired into CI: the films are generated offline and committed.
 """
 
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import subprocess
@@ -45,21 +54,41 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "dev"))
 
 from build_site_pictures import (  # noqa: E402
+    AXIAL_Z,
+    BIG,
+    BRAIN_GREY,
+    FIELD,
     GLASS,
+    GLASS_RGB,
+    GM,
+    NECK,
     NO_CHROME,
+    PAGE_BG,
     PAIR_RGB,
     SCALP,
+    SCAN_CURSOR,
     STEP_CAM,
+    STIM,
     STUDY_NET,
+    STUDY_PAIRS,
+    TARGET_RGB,
     THALAMUS_LABELS,
+    TOP_CUT,
+    WM,
     camera,
     cap_positions,
+    clip,
+    glass_style,
     label_at,
     points_geo,
     run_job,
     s,
+    scan_in_head,
+    sim_paths,
+    thalamus_surface,
     tissue_meshes,
     tissue_style,
+    window,
 )
 from build_site_demo import POOL  # noqa: E402
 
@@ -74,6 +103,8 @@ OUT = ROOT / "docs/assets/imgs/home/pipeline"
 SCALE = (0.0, 0.28)  # ends in a clear yellow, not white, on the light page
 SIZE, WINDOW, SAVED = 960, 320, 640  # rendered at 3x, saved at 640
 ALPHA_LEVELS = 6
+#: Each film's weight on the page (kB): what each weighed in its first look, plus 15 %.
+FILM_KB = {"flex": 252, "ex": 167}
 HOLD_MS = 400  # the last frame's own time; the film then stops on it (played once)
 CAP_RGB = (0.80, 0.80, 0.82)
 CAP_MM = 3.0  # the cap's sites: quiet discs
@@ -338,7 +369,7 @@ def scene(project: Path, work: Path, layers: dict[str, int]):
     files = [tissues["scalp"], thal, *geos]
     setup = [s(layout="3d-only"),
              s(layer=tissues["scalp"].name, patch={"colorMode": "tag", "showColorbar": False,
-                                                   "tagStyle": {**tissue_style(opacity={SCALP: GLASS}),
+                                                   "tagStyle": {**glass_style(GLASS),
                                                                 str(SCALP): {"visible": False}}}),
              s(layer=thal.name, patch={"colorMode": "solid", "showColorbar": False}),
              *camera(**STEP_CAM)]
@@ -440,7 +471,7 @@ def render(name: str, job: list, durations: list[int], work: Path, out: Path) ->
         for f, d in zip(frames, durations):
             cmd += ["-d", str(d), "-lossy", "-q", str(q), "-m", "4", str(f)]
         subprocess.run([*cmd, "-o", str(film)], check=True, capture_output=True)
-        if film.stat().st_size <= 300_000:
+        if film.stat().st_size <= FILM_KB[name] * 1000:
             break
     sizes = {"film_kB": round(film.stat().st_size / 1000, 1), "end_kB": round(end.stat().st_size / 1000, 1),
              "frames": len(frames), "seconds": round(sum(durations) / 1000, 2), "quality": q}
@@ -464,6 +495,286 @@ def films(project: Path, work: Path, leadfield: Path, which: set[str], out: Path
     print(json.dumps({k: v for k, v in numbers.items() if k != "ex"}, indent=1))
 
 
+# ---------------------------------------------------------------------------
+# The home page's story: one shot, five resting points
+# ---------------------------------------------------------------------------
+STORY_SIM = "derivatives/SimNIBS/sub-ernie/Simulations/Thalamus"
+STORY_FILM = ROOT / "docs/assets/demo/story-film.bin"
+STORY_STILLS = ("story-1-scan", "story-2-head", "story-3-electrodes", "story-4-field", "story-5-target")
+FILM_SIZE, STILL_SIZE = (960, 720), (1600, 1200)
+FILM_BYTES = 2_000_000
+STOP_QUALITY = 90
+STILL_QUALITY = 84  # the five stills at most 120 kB each, 350 kB together (2026-12-16)
+CLOSED = 250.0  # a clip offset above the whole head: the cut closed
+NO_FIELD = 0.3  # a threshold (V/m) above the whole field: nothing of it shows
+#: Step 5 moves in on the thalami, a little (1.03 times): the chin must stay in the picture.
+TARGET_CAM = {"distance": 440.0, "target": [11.0, 9.0, -22.0]}
+#: The montages tried at step 3: this many from the pool's ranking, evenly in TImean_ROI over this
+#: range (V/m), each followed by the study's own; the thalami take each one's colour on the field's scale.
+TRIED, TRIED_RANGE = 7, (0.035, 0.09)
+#: The brain's opacity at step 3: thinner than the diagram's montage, so the thalami keep their colour.
+STORY_GM = 0.12
+
+
+class Shot:
+    """A Tetravox job that films one continuous shot: tweens on one sequence at the stills' size, and
+    the frames to keep."""
+
+    def __init__(self, setup: list):
+        self.acts, self.n, self.keep, self.stops = list(setup), 0, [], []
+        self.cam = {"distance": float(STEP_CAM["distance"]), "target": [float(v) for v in STEP_CAM["target"]]}
+
+    def set(self, *acts):
+        self.acts += acts
+
+    def tween(self, frames: int, layers=(), ease="inOut", new=False, **to):
+        """``frames`` frames to ``to``; the first is the last one's twin and dropped, unless a ``set``
+        just changed the scene (``new``)."""
+        to = {**to, "layers": [{"layer": k, "patch": v} for k, v in layers]} if layers else to
+        self.cam.update({k: v for k, v in to.items() if k in self.cam})
+        self.acts.append({"type": "tween", "out": "film", "frames": frames, "ease": ease, "view": "view3d",
+                          "width": STILL_SIZE[0], "height": STILL_SIZE[1], "gif": False,
+                          "background": "transparent", "include": NO_CHROME, "to": to or {"distance": self.cam["distance"]},
+                          "sequence": "start" if not self.n else "continue"})
+        self.keep += list(range(self.n + (0 if new or not self.n else 1), self.n + frames))
+        self.n += frames
+
+    def hold(self, frames: int):
+        self.tween(frames, new=True, distance=self.cam["distance"])
+
+    def stop(self):
+        """The last frame is a step at rest; its full-size render is the step's still."""
+        self.stops.append(len(self.keep) - 1)
+
+
+def story_montages(project: Path, work: Path, leadfield: Path) -> list[dict]:
+    """``TRIED`` montages of the pool, rising in mean TI_max in the thalami, then the study's; every
+    score from ``tit.calc.envelope_max`` (``ex_check``). Each is the one near its score that shares no
+    electrode with the last and lies farthest from it, among those with no electrode on the far side
+    of the head from this camera."""
+    r = np.load(work / "ex-rank.npz")
+    table, roi = r["table"], r["roi_mean"].astype(float)
+    where = np.array(cap_positions(project / M2M, POOL))
+    a, e = np.radians(STEP_CAM["az"]), np.radians(STEP_CAM["el"])
+    unit = (where - where.mean(0)) / np.linalg.norm(where - where.mean(0), axis=1, keepdims=True)
+    seen = unit @ [-np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)] > -0.45
+    study = [POOL.index(lab) for pair in STUDY_PAIRS for lab in pair]
+    picks, last = [], np.array(study)  # the first try lies far from where the shot ends
+    for goal in np.linspace(*TRIED_RANGE, TRIED):
+        near = np.flatnonzero((np.abs(roi - goal) < 0.003) & seen[table].all(1))
+        near = near[~np.isin(table[near], last).any(1)]
+        far = np.linalg.norm(where[table[near]].mean(1) - where[last].mean(0), axis=1)
+        picks.append(int(near[np.argmax(far)]))
+        last = table[picks[-1]]
+    picks.append(int(np.flatnonzero((table == study).all(1))[0]))
+    checked = ex_check(leadfield, project, table, picks)
+    assert all(x["TImean_ROI"] < y["TImean_ROI"] for x, y in itertools.pairwise(checked)), checked
+    return checked
+
+
+def story_job(project: Path, work: Path, leadfield: Path):
+    """The shot: scan, head, electrodes, field, target, with its five stops."""
+    from simnibs import mesh_io
+
+    m2m, sim = project / M2M, project / STORY_SIM
+    scan, win = scan_in_head(m2m / "T1.nii.gz", m2m, work, "scan-t1-film", inset=3)
+    top_value = float(np.asanyarray(__import__("nibabel").load(str(scan)).dataobj).max()) + 1
+    head = m2m / f"{SUBJECT}.msh"
+    tissues = tissue_meshes(m2m, work)
+    scalp, brain_mesh, ti = tissues["scalp"], tissues["brain"], sim_paths(sim)["ti"]
+    thal = thalamus_surface(project / ASEG, sim, work)
+    labels = [r.split(",")[-1] for r in (m2m / "eeg_positions" / f"{STUDY_NET}.csv").read_text().splitlines()
+              if r.split(",")[0] in ("Electrode", "ReferenceElectrode")]
+    cap = points_geo(work / "story-cap.geo", cap_positions(m2m, labels))
+    four = points_geo(work / "story-montage.geo", [(0.0, 0.0, 0.0)] * 4)
+    z = mesh_io.read_msh(str(scalp)).nodes.node_coord[:, 2]
+    bottom, top = float(z.min()), float(z.max())
+    tried = story_montages(project, work, leadfield)
+
+    level = lambda d: clip(([0.0, 0.0, -1.0], d))
+
+    def cut(d, *more, on=True, caps=True):
+        """The head's top cut at ``d``. Left on above the head it speckles the glass: closed is off."""
+        shape = clip((TOP_CUT[0], d), *more, caps=caps)
+        shape["planes"][0]["enabled"] = on
+        return shape
+
+    planes = lambda d, on=True: {"clip": {"planes": [{"plane": {"offset": d}, "enabled": on}]}}
+    glass = lambda o, rgb: {"tagStyle": {str(t): {"opacity": o, "color": [*rgb, 1]} for t in (SCALP, 1000 + SCALP)}}
+    grey, white = (GM, 1000 + GM), (WM, 1000 + WM)
+    # The brain fades by its layer's opacity: the surface of a cut follows that one only, and would stay
+    # as an opaque plate if the tissues faded.
+    brain = lambda o, w=None: {"opacity": o, "tagStyle": {
+        str(t): {"visible": t in grey or w is not None, "color": BRAIN_GREY, "opacity": 1.0 if t in grey else w or 0.0}
+        for t in (*grey, *white)}}
+    off = lambda layer: s(layer=layer.name, patch={"visible": False})
+    overlay = {"overlay": {"name": "TI_max", "component": "mag"}, "colormap": FIELD["colormap"], "scale": FIELD["scale"],
+               "threshold": {"lo": 0, "hi": BIG, "symmetric": False, "mode": "hide", "softEdge": 0}}
+
+    shot = Shot([
+        s(layout="3d-only"),
+        s(layer=scan.name, patch={"showIn3D": True, "showColorbar": False, **window(win)}),
+        s(cursor=[SCAN_CURSOR[0], SCAN_CURSOR[1], AXIAL_Z + 0.4]),  # just above the head's cut
+        s(layer=head.name, patch={"colorMode": "tag", "showColorbar": False, "tagStyle": tissue_style(),
+                                  "faceMode": "both", "clip": level(bottom - 5)}),
+        s(layer=scalp.name, patch={"colorMode": "tag", "showColorbar": False, "visible": False,
+                                   "tagStyle": tissue_style(), "clip": cut(CLOSED, on=False, caps=False)}),
+        s(layer=brain_mesh.name, patch={"colorMode": "tag", "showColorbar": False, "visible": False,
+                                        "faceMode": "both", **brain(0.0), "clip": cut(CLOSED, NECK, on=False)}),
+        s(layer=ti.name, patch={"colorMode": "tag", "showColorbar": False, "visible": False, "faceMode": "both",
+                                "field": {"source": "elm", "name": "TI_max", "component": "mag"},
+                                "clip": cut(CLOSED, NECK, on=False), "tagStyle": tissue_style(visible=(WM, GM), field=(WM, GM)),
+                                **FIELD, "threshold": {**FIELD["threshold"], "lo": NO_FIELD}}),
+        s(layer=thal.name, patch={"colorMode": "solid", "solidColor": TARGET_RGB, "showColorbar": False,
+                                  "visible": False, "opacity": 0.0}),
+        s(layer=cap.name, patch={"color": [*CAP_RGB, 1], "shape": "disc", "showLabels": False,
+                                 "visible": False, "radiusMm": 0.05}),
+        s(layer=four.name, patch={**STIM, "visible": False}),
+        *camera(**STEP_CAM),
+    ])
+    # 1 -> 2: the head model grows up from the neck under the scan's planes, then the scan's voxels
+    # go, darkest first (a plane's opacity fades it to black), and the tissues' colours show on the cut.
+    shot.hold(1)
+    shot.stop()
+    shot.set(s(layer=head.name, patch={"clip": level(bottom - 1)}))
+    shot.tween(20, layers=[(head.name, planes(AXIAL_Z))])
+    shot.tween(9, layers=[(scan.name, {"clearBackground": {"value": top_value}})])
+    shot.set(off(scan))
+    shot.stop()
+    # 2 -> 3: the cut closes, the skin turns to glass over the brain, the thalami and the cap's
+    # positions appear, and montages are tried in rising order of the thalami's mean, the study's last.
+    shot.tween(6, layers=[(head.name, planes(top + 5))])
+    shot.set(s(layer=scalp.name, patch={"visible": True}), s(layer=brain_mesh.name, patch={"visible": True}), off(head))
+    shot.tween(8, layers=[(scalp.name, glass(GLASS, GLASS_RGB)), (brain_mesh.name, brain(STORY_GM))])
+    # A standing electrode is drawn opaque, so the cap's discs grow in rather than fade.
+    shot.set(s(layer=thal.name, patch={"visible": True}), s(layer=cap.name, patch={"visible": True}))
+    shot.tween(5, layers=[(thal.name, {"opacity": 1.0}), (cap.name, {"radiusMm": CAP_MM})])
+    colours = [PAIR_RGB[i // 2] for i in range(4)]
+    for m in tried:
+        sites = [lab for pair in m["montage"] for lab in pair]
+        shot.set(points(four.name, cap_positions(m2m, sites), colours, "stim-electrode", STIM_MM),
+                 s(layer=four.name, patch={"visible": True}),
+                 s(layer=thal.name, patch={"solidColor": colour(m["TImean_ROI"])}))
+        shot.hold(3)
+    shot.stop()
+    # 3 -> 4: the unused positions and the thalami fade, the head opens down to the cut, and the
+    # field spreads from its strongest places as its threshold falls.
+    shot.tween(7, layers=[(cap.name, {"radiusMm": 0.05}), (thal.name, {"opacity": 0.0})])
+    shot.set(off(cap), s(layer=thal.name, patch={"colorMode": "overlay", **overlay, "visible": False,
+                                               "clip": cut(TOP_CUT[1] - 0.2, caps=False)}),
+             s(layer=brain_mesh.name, patch=brain(STORY_GM, 0.0)), s(layer=ti.name, patch={"visible": True}))
+    shot.tween(16, layers=[(scalp.name, planes(TOP_CUT[1])), (brain_mesh.name, {**planes(TOP_CUT[1]), **brain(1.0, 1.0)}),
+                           (ti.name, planes(TOP_CUT[1] + 0.4))])
+    shot.tween(14, ease="out", layers=[(ti.name, {"threshold": {"lo": FIELD["threshold"]["lo"]}})])
+    shot.stop()
+    # 4 -> 5: the head stays open; the field draws back as it came, the brain fades, and the thalami
+    # stay whole in the field's colours; then the glass closes over them as the camera moves in.
+    shot.set(s(layer=thal.name, patch={"visible": True, "opacity": 1.0}))
+    shot.tween(14, layers=[(brain_mesh.name, brain(0.0, 1.0)), (ti.name, {"threshold": {"lo": NO_FIELD}}),
+                           (thal.name, planes(CLOSED))])
+    shot.set(off(brain_mesh), off(ti))
+    shot.tween(18, **TARGET_CAM, layers=[(scalp.name, planes(CLOSED))])
+    shot.set(s(layer=scalp.name, patch={"clip": cut(CLOSED, on=False, caps=False)}),
+             s(layer=thal.name, patch={"clip": cut(CLOSED, on=False, caps=False)}))
+    shot.hold(1)
+    shot.stop()
+    files = [scan, head, scalp, brain_mesh, ti, thal, cap, four]
+    return files, shot, {"montages": tried, "camera": STEP_CAM, "target_camera": TARGET_CAM, "head_z_mm": [bottom, top]}
+
+
+#: At step 3 the thalami lie behind the brain and the glass, which give back about VEIL_GAIN of their
+#: colour plus VEIL_ADD of grey (measured on the still: an intended (188, 55, 101) came out as
+#: (184, 118, 131) over a veil of 146). Their colour is set so that what shows is the colour bar's, as
+#: far as it can be: no colour behind the veil comes out darker than VEIL_ADD.
+VEIL_GAIN, VEIL_ADD = 0.50, 0.36
+
+
+def colour(v: float) -> list[float]:
+    """``v`` on the field's inferno scale (FIELD), the colour bar's, as seen through the veil."""
+    from matplotlib import colormaps
+
+    lo, hi = FIELD["scale"]["lo"], FIELD["scale"]["hi"]
+    want = np.array(colormaps["inferno"](float(np.clip((v - lo) / (hi - lo), 0, 1)))[:3])
+    return [*map(float, np.clip((want - VEIL_ADD) / VEIL_GAIN, 0, 1)), 1.0]
+
+
+def pack(frames: list, stops: list[int], path: Path) -> dict:
+    """story-film.bin: uint32 LE header length, the JSON header padded with spaces to a multiple of 4,
+    then each frame as WebP (transparent), in order, back to back."""
+    import io
+
+    def webp(im, q, alpha):
+        buf = io.BytesIO()
+        im.save(buf, "WEBP", quality=q, method=6, alpha_quality=alpha)
+        return buf.getvalue()
+
+    # A step at rest is looked at: its frame is kept as fine as its still (lossless alpha). The frames
+    # between give, their alpha too: lossy alpha at 10 is off by about 1 of 255 and saves a third.
+    rest = {k: webp(frames[k], STOP_QUALITY, 100) for k in stops}
+    for q in (60, 52, 45, 38, 32, 26, 20):
+        blobs = [rest.get(k) or webp(f, q, 10) for k, f in enumerate(frames)]
+        head = json.dumps({"width": FILM_SIZE[0], "height": FILM_SIZE[1], "stops": stops,
+                           "sizes": [len(b) for b in blobs]}, separators=(",", ":")).encode()
+        head += b" " * (-len(head) % 4)
+        data = len(head).to_bytes(4, "little") + head + b"".join(blobs)
+        if len(data) <= FILM_BYTES:
+            break
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    print(f"  -> {path.name} {len(frames)} frames, stops {stops}, {len(data) / 1e6:.2f} MB, q{q}")
+    return {"frames": len(frames), "stops": stops, "MB": round(len(data) / 1e6, 3), "quality": q}
+
+
+def unpack(path: Path) -> list[bytes]:
+    data = path.read_bytes()
+    n = int.from_bytes(data[:4], "little")
+    sizes, at, out = json.loads(data[4:4 + n])["sizes"], 4 + n, []
+    for size in sizes:
+        out.append(data[at:at + size])
+        at += size
+    assert at == len(data), "story-film.bin: the sizes do not add up to the file"
+    return out
+
+
+def story(project: Path, work: Path, leadfield: Path, film: Path, stills: Path) -> None:
+    import io
+
+    from PIL import Image
+
+    files, shot, numbers = story_job(project, work, leadfield)
+    pngs = run_job("story", files, shot.acts, work, (WINDOW, WINDOW))
+    seq = sorted(p for p in pngs if p.name.startswith("film-"))
+    assert len(seq) == shot.n, (len(seq), shot.n)
+    seq = [seq[i] for i in shot.keep]
+    def levels(im):  # a few levels of alpha, as the search films: smooth alpha costs ten times the bytes
+        a = np.asarray(im.convert("RGBA")).copy()
+        a[..., 3] = np.round(a[..., 3] / 255 * ALPHA_LEVELS) * (255 / ALPHA_LEVELS)
+        return Image.fromarray(a)
+
+    frames = [levels(Image.open(p).convert("RGBA").resize(FILM_SIZE, Image.LANCZOS)) for p in seq]
+    for k, f in enumerate(frames):  # the whole head in every frame: nothing touches the picture's edge
+        alpha = np.asarray(f)[..., 3]
+        edge = max(alpha[0].max(), alpha[-1].max(), alpha[:, 0].max(), alpha[:, -1].max())
+        assert edge <= 20, f"frame {k} reaches the edge of the picture (alpha {edge})"
+    numbers["film"] = pack(frames, shot.stops, film)
+    numbers["stills_vs_stops_mad"] = {}
+    blobs = unpack(film)
+    for name, k in zip(STORY_STILLS, shot.stops):
+        # The still stands on the page as the frames do, on its own alpha.
+        levels(Image.open(seq[k])).save(stills / f"{name}.webp", "WEBP", quality=STILL_QUALITY, method=6)
+        # The proof: the still as shipped, scaled, against the frame as shipped, on the dark and the light page.
+        still = Image.open(stills / f"{name}.webp").convert("RGBA").resize(FILM_SIZE, Image.LANCZOS)
+        stop = Image.open(io.BytesIO(blobs[k])).convert("RGBA")
+        subject = np.asarray(stop)[..., 3] > 0
+        mad = []
+        for page in (PAGE_BG, (255, 255, 255)):
+            on = lambda im, page=page: np.asarray(Image.alpha_composite(Image.new("RGBA", FILM_SIZE, (*page, 255)), im))[..., :3]
+            mad.append(round(float(np.abs(on(still).astype(int) - on(stop))[subject].mean()), 2))
+        numbers["stills_vs_stops_mad"][name] = mad
+        print(f"  -> {name}.webp {(stills / f'{name}.webp').stat().st_size // 1024} KB, stop {k}, MAD dark/white {mad}")
+    (work / "story.json").write_text(json.dumps(numbers, indent=1) + "\n")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -481,6 +792,12 @@ def main() -> None:
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--out", type=Path, default=OUT, help="where the films go (default: the site's)")
     p.add_argument("only", nargs="*", default=["flex", "ex"])
+    p = sub.add_parser("story")
+    p.add_argument("--project", type=Path, required=True)
+    p.add_argument("--leadfield", type=Path, required=True)
+    p.add_argument("--work", type=Path, required=True)
+    p.add_argument("--film", type=Path, default=STORY_FILM)
+    p.add_argument("--stills", type=Path, default=ROOT / "docs/assets/imgs/home")
     args = ap.parse_args()
     project = args.project.resolve()
     if args.cmd == "flex-run":
@@ -489,6 +806,8 @@ def main() -> None:
     args.work.mkdir(parents=True, exist_ok=True)
     if args.cmd == "ex-rank":
         ex_rank(args.leadfield, project, args.work, args.workers)
+    elif args.cmd == "story":
+        story(project, args.work, args.leadfield, args.film, args.stills)
     else:
         films(project, args.work, args.leadfield, set(args.only), args.out)
 
