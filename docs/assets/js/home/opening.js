@@ -9,9 +9,12 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 export async function startOpening(root, beat) {
   // Each target has its own file; the first also holds the skin. The others come when the page is
-  // idle, or when they are asked for.
+  // idle, or when they are asked for. One that fails to come is fetched again the next time.
   const files = {};
-  const bring = (id) => (files[id] ??= load(root.dataset.file.replace(FIRST, id)).then((file) => prepare(id, file)));
+  const bring = (id) => (files[id] ??= load(root.dataset.file.replace(FIRST, id)).then((file) => prepare(id, file)).catch((error) => {
+    delete files[id];
+    throw error;
+  }));
   const targets = {};
   let scene = null;
   function prepare(id, { head, data }) {

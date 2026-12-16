@@ -12,6 +12,7 @@ faults this prevents:
   itself, or for the insula, a thin ribbon, a place within 3 mm of it that is not called the insula;
 * the opening and the beat drift apart: a target or a split chosen in one must show in the other,
   and for every target the spot must move toward the pair that gets less;
+* a target whose file failed to load once can never be chosen again;
 * the search finds another best montage or other scores than the toolbox's formula does, or shows
   its answer before anyone has asked;
 * a click reads another place than the one under the pointer, or there is no way back;
@@ -104,6 +105,13 @@ def settle(page) -> None:
 
 
 TARGETS = ("thalamus", "hippocampus", "insula")
+# The first two requests for one target's file fail: the page's own, when idle, and a visitor's.
+TWO_FAIL = """
+const real = window.fetch;
+window.failed = 0;
+window.fetch = (url, ...rest) => String(url).includes('opening-insula') && window.failed < 2
+  ? (window.failed++, Promise.reject(new TypeError('planted'))) : real(url, ...rest);
+"""
 
 
 def choose(page, area: str, target: str, pairs: dict) -> None:
@@ -329,6 +337,18 @@ def check_still(home: Home, still) -> None:
         home.faults.append(f"{share:.1%} of the opening differs from its still: run dev/build_site_stills.py")
 
 
+def check_retry(home: Home, opening: dict) -> None:
+    """A target whose file did not come leaves the old one chosen, and comes when chosen again."""
+    page = home.page
+    page.wait_for_selector("#opening.is-live")
+    page.wait_for_function("window.failed === 1")
+    page.locator("#opening .choices input[value=insula]").evaluate("e => e.click()")
+    page.wait_for_function("window.failed === 2 && document.querySelector('#opening .choices input[value=thalamus]').checked")
+    blue = opening["thalamus"]["pairs"]["blue"]
+    home.expect("after a failed load, the pair", home.text("#opening [data-names=blue]"), "–".join(blue))
+    choose(page, "#opening", "insula", opening["insula"]["pairs"])
+
+
 def check_rest(home: Home) -> None:
     home.page.wait_for_selector("#opening.is-live")
     home.page.wait_for_timeout(4000)  # the opening's one movement takes 2.2 s
@@ -389,6 +409,7 @@ def main(site: Path) -> int:
         run("opening", lambda h: check_opening(h, expected, opening))
         run("reading a point", check_point)
         run("beat", lambda h: check_beat(h, opening))
+        run("a file that fails twice", lambda h: check_retry(h, opening), script=TWO_FAIL)
         run("search", lambda h: check_search(h, expected, header("search.bin")), reduced_motion="no-preference")
         run("at rest", check_rest, script=COUNT_DRAWS, reduced_motion="no-preference")
         run("no JavaScript", without_script, java_script_enabled=False)
