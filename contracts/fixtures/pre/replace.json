@@ -1,6 +1,7 @@
 {
   "available_threads": 8,
   "config": {
+    "bids_filters": null,
     "charm_options": {
       "denoise": false,
       "skin_facet_size": 2.5

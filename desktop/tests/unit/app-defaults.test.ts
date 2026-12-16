@@ -23,6 +23,8 @@ describe("run-page defaults come from the server's table unchanged", () => {
   it("Pre-processing", () => {
     expect(defaultConfig()).toStrictEqual({
       subject_ids: [],
+      // Added 2026-12-15 with the field: the schema's own default, no scan filter.
+      bids_filters: null,
       convert_dicom: true,
       run_fastsurfer: true,
       run_freesurfer: false,

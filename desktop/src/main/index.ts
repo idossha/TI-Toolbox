@@ -271,7 +271,7 @@ async function tryDevAutoConnect(win: BrowserWindow): Promise<boolean> {
   const projectDir = process.env.TIT_LAUNCH_PROJECT_DIR;
   if (containerId || projectDir) {
     try {
-      const result = containerId ? await stack.adopt(containerId) : await stack.start(projectDir!, { ...desktopStartOptions(), ...(process.env.TIT_LAUNCH_IMAGE ? { image: process.env.TIT_LAUNCH_IMAGE } : {}), ...(process.env.TIT_LAUNCH_PORT?.trim() ? { preferredPort: portFromEnv("TIT_LAUNCH_PORT", 8765) } : {}) });
+      const result = containerId ? await stack.adopt(containerId) : await stack.start(projectDir!, desktopStartOptions());
       if (!result.ok) throw new Error(result.error);
       const connected = await connect(win, { url: result.url, token: result.token });
       if (!connected.ok) throw new Error(connected.error);
@@ -281,7 +281,7 @@ async function tryDevAutoConnect(win: BrowserWindow): Promise<boolean> {
       if (mayShowSystemUi(WINDOW_MODE)) await dialog.showMessageBox(win, { type: "error", message: "Could not open TI-Toolbox", detail: String(error) });
       return false;
     } finally {
-      // CLI selection applies only to this handoff, never later project switches.
+      // The project and container selection applies only to this handoff, never later project switches.
       for (const key of ["TIT_LAUNCH_CONTAINER_ID", "TIT_LAUNCH_PROJECT_DIR", "TIT_LAUNCH_EXISTING", "TIT_LAUNCH_CONTAINER"]) delete process.env[key];
     }
   }
@@ -502,9 +502,18 @@ async function handleQuitRequest(triggerWindow: BrowserWindow | null, proceed: (
   proceed();
 }
 
+/**
+ * What every container this app starts is made from, however the project was chosen: the loaders'
+ * `--project`, the project page or a project switch. `--image` and `--port` (`TIT_LAUNCH_*`) and
+ * `--dev` (`TIT_DEV_REPO_DIR`) are independent and hold until the app closes.
+ */
 function desktopStartOptions() {
-  if (process.env.TIT_DEV_REPO_DIR) return { repoDir: process.env.TIT_DEV_REPO_DIR, staticDir: "/ti-toolbox/desktop/out/renderer", serverReload: true };
-  if (app.isPackaged || process.env.TIT_DEV_LAUNCHER !== "1") return {};
+  const launch = {
+    ...(process.env.TIT_LAUNCH_IMAGE ? { image: process.env.TIT_LAUNCH_IMAGE } : {}),
+    ...(process.env.TIT_LAUNCH_PORT?.trim() ? { preferredPort: portFromEnv("TIT_LAUNCH_PORT", 8765) } : {}),
+  };
+  if (process.env.TIT_DEV_REPO_DIR) return { ...launch, repoDir: process.env.TIT_DEV_REPO_DIR, staticDir: "/ti-toolbox/desktop/out/renderer", serverReload: true };
+  if (app.isPackaged || process.env.TIT_DEV_LAUNCHER !== "1") return launch;
   const port = portFromEnv("TIT_DEV_PORT", 8765);
   return {
     ...(process.env.TIT_DEV_IMAGE_TAG ? { imageTag: process.env.TIT_DEV_IMAGE_TAG } : {}),

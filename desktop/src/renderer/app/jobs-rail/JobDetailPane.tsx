@@ -15,6 +15,7 @@ import { Button, IconButton } from "../../ui/Button";
 import { Callout, DefinitionList, EmptyState, InlineError, Skeleton } from "../../ui/Feedback";
 import { Cluster, Stack, Tabs } from "../../ui/Layout";
 import { ExistingOutputsDialog } from "../../pages/_shared/run/ExistingOutputsDialog";
+import { preRemovals } from "../../pages/preprocess/removals";
 import { AlertDialog } from "../../ui/Overlay";
 import { Chip, JobStateChip, LivenessBadge } from "../../ui/Status";
 import { notify } from "../../ui/Toast";
@@ -27,6 +28,7 @@ import {
   rerunJob,
   prepareJobRerun,
   type RerunSpec,
+  type PlanResult,
   TERMINAL_STATES,
   type JobStatus,
 } from "./api";
@@ -75,7 +77,7 @@ export interface JobDetailPaneProps {
 
 export function JobDetailPane({ job, onOpenJob, density = "page", headerControls }: JobDetailPaneProps) {
   const queryClient = useQueryClient();
-  const [rerunDecision, setRerunDecision] = useState<{ id: string; spec: RerunSpec; existing: number } | null>(null);
+  const [rerunDecision, setRerunDecision] = useState<{ id: string; spec: RerunSpec; existing: number; plan: PlanResult } | null>(null);
   const [checkingRerun, setCheckingRerun] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmKind | null>(null);
   const [tab, setTab] = useState("summary");
@@ -364,6 +366,8 @@ export function JobDetailPane({ job, onOpenJob, density = "page", headerControls
         total={rerunDecision?.existing ?? 0}
         noun="output for this rerun"
         busy={rerun.isPending}
+        // Fetched by this Rerun press, so the list is the current one.
+        {...(rerunDecision?.spec.kind === "pre" ? preRemovals(rerunDecision.plan) : {})}
         onDecide={(decision) => {
           const selected = rerunDecision;
           setRerunDecision(null);

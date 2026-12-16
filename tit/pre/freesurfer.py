@@ -42,6 +42,34 @@ def validate_reconstruction(subject_id: str) -> None:
         )
 
 
+def check_environment() -> tuple[str, Path]:
+    """Raise unless a FreeSurfer worker can start here; return (host project, license).
+
+    The host path of the project (the worker bind-mounts it), the bundled license and the
+    worker's 16 GiB of container memory. :func:`run_freesurfer` calls this first, and a
+    replace calls it before deleting the output it would rerun.
+    """
+    project = Path(get_path_manager().project_dir).resolve()
+    # Outside Docker with no LOCAL_PROJECT_DIR the host *is* this machine.
+    host_root = str(project)
+    if os.environ.get(const.ENV_LOCAL_PROJECT_DIR) or Path("/.dockerenv").exists():
+        try:
+            host_root = get_host_project_dir()
+        except ValueError as exc:
+            raise PreprocessError(f"Cannot launch FreeSurfer: {exc}") from exc
+    license_path = resolve_fs_license_path()
+    if license_path is None:
+        raise PreprocessError(
+            "FreeSurfer cannot find the license supplied by TI-Toolbox. "
+            "Repair or update the TI-Toolbox installation; no personal license is required."
+        )
+    if get_inherited_dood_resources()[1] < _MIN_VISIBLE_MEMORY_GIB:
+        raise PreprocessError(
+            "FreeSurfer requires at least 16 GiB of available container memory."
+        )
+    return host_root, license_path
+
+
 def _remove_container(name: str, logger: logging.Logger) -> None:
     try:
         result = subprocess.run(
@@ -67,6 +95,7 @@ def run_freesurfer(
     threads: int | None = None,
     runner: CommandRunner,
     logger: logging.Logger,
+    bids_filters: dict | None = None,
 ) -> None:
     """Run recon-all and/or subregions, retaining outputs but removing workers.
 
@@ -83,23 +112,10 @@ def run_freesurfer(
         raise PreprocessError("Select recon-all or at least one FreeSurfer subregion.")
     pm = get_path_manager()
     project = Path(pm.project_dir).resolve()
-    # Outside Docker with no LOCAL_PROJECT_DIR the host *is* this machine.
-    host_root = str(project)
-    if os.environ.get(const.ENV_LOCAL_PROJECT_DIR) or Path("/.dockerenv").exists():
-        try:
-            host_root = get_host_project_dir()
-        except ValueError as exc:
-            raise PreprocessError(f"Cannot launch FreeSurfer: {exc}") from exc
+    host_root, license_path = check_environment()
     host_project = flavour(host_root)
     if not recon_all:
         validate_reconstruction(subject_id)
-    license_path = resolve_fs_license_path()
-    if license_path is None:
-        stage = "recon-all" if recon_all else "subregion segmentation"
-        raise PreprocessError(
-            f"FreeSurfer {stage} cannot find the license supplied by TI-Toolbox. "
-            "Repair or update the TI-Toolbox installation; no personal license is required."
-        )
     subjects_dir = Path(pm.freesurfer())
     subject = Path(pm.freesurfer_subject(subject_id))
     commands = []
@@ -107,7 +123,7 @@ def run_freesurfer(
         args = ["recon-all", "-s", f"sub-{subject_id}", "-sd", str(subjects_dir)]
         # Resume existing reconstruction without importing T1 a second time.
         if not (subject / "mri/orig/001.mgz").is_file():
-            t1, _ = _find_anat_files(subject_id)
+            t1, _ = _find_anat_files(subject_id, bids_filters)
             if not t1:
                 raise PreprocessError(f"No T1 file found in {pm.bids_anat(subject_id)}")
             if not Path(t1).resolve().is_relative_to(project):
@@ -121,10 +137,6 @@ def run_freesurfer(
     from tit.surfer_settings import effective_threads
 
     cpus = min(cpus, effective_threads("freesurfer", threads))
-    if memory < _MIN_VISIBLE_MEMORY_GIB:
-        raise PreprocessError(
-            "FreeSurfer requires at least 16 GiB of available container memory."
-        )
     memory = 16
     if commands:
         commands[0].extend(["-all", "-parallel", "-openmp", str(cpus)])

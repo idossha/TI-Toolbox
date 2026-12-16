@@ -5084,6 +5084,57 @@ components:
         output_dir: { type: string }
         exists: { type: boolean }
         will_overwrite: { type: boolean }
+        removes:
+          description: >-
+            kind=pre only: what Replace would permanently delete for this job, whatever the policy
+            sent (the app asks before the policy is chosen). Project-relative POSIX paths, from the
+            same function the runner deletes with. `contains` names user content inside a folder
+            ("ROIs/ (3 files)"). [] when nothing would be deleted, and always [] on other kinds.
+          type: array
+          items: { $ref: "#/components/schemas/PlanRemoval" }
+        keeps:
+          description: >-
+            kind=pre conversion stage only: raw scans already in place whose modality has no
+            source under sourcedata/, so no policy touches them. Project-relative POSIX paths;
+            [] on every other stage and kind.
+          type: array
+          items: { type: string }
+    PlanRemoval:
+      type: object
+      required: [path, contains]
+      properties:
+        path: { type: string }
+        contains:
+          type: array
+          items: { type: string }
+    PlanInput:
+      type: object
+      description: >-
+        kind=pre: which raw scan a subject's run reads (tit.bids). `selected` is null with more
+        than one candidate when the run cannot start until `PreprocessConfig.bids_filters` picks
+        one. Paths are project-relative.
+      required: [subject, scan, selected, candidates]
+      properties:
+        subject: { type: string }
+        scan: { type: string, enum: [T1w, T2w] }
+        selected:
+          oneOf:
+            - type: string
+            - type: "null"
+        candidates:
+          type: array
+          items:
+            type: object
+            required: [path, entities]
+            properties:
+              path: { type: string }
+              entities:
+                description: pybids entity names (session, acquisition, run, ...) and their values.
+                type: object
+                additionalProperties:
+                  oneOf:
+                    - type: string
+                    - type: integer
     PlanSystem:
       type: object
       description: >-
@@ -5157,6 +5208,9 @@ components:
         search_space:
           type: object
           additionalProperties: true
+        inputs:
+          type: array
+          items: { $ref: "#/components/schemas/PlanInput" }
     PlanResult:
       type: object
       required: [jobs, lock_conflicts, cost, warnings]

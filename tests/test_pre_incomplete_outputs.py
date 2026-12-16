@@ -160,7 +160,11 @@ def test_replace_reruns_an_interrupted_fastsurfer(tmp_path, quiet_pipeline):
     project = _project(tmp_path)
     subject = _interrupted_fastsurfer(project)
 
-    with patch("tit.pre.structural.run_fastsurfer") as run_fastsurfer:
+    with (
+        patch("tit.pre.structural.run_fastsurfer") as run_fastsurfer,
+        # Replace checks FastSurfer is installed before deleting; the host has none.
+        patch("tit.pre.structural.check_fastsurfer_installed"),
+    ):
         run_pipeline(
             [SID],
             run_fastsurfer=True,

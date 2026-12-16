@@ -14,9 +14,11 @@ What this pins (2026-10-22):
   (docs/wiki/pre-processing.md "Run and monitor": skip what exists, run the rest).
 - The pre-flight input check (``find_missing_preprocessing_inputs``, behind the job
   sweep's "Missing inputs" 422) defers a stage's T1w/DWI check only while conversion can
-  still produce that input: under "skip", a modality is still to come only when its source
-  folder holds files and its BIDS NIfTI is absent (the converter's own rule). The empty
+  still produce that input: a modality is still to come only when its source folder holds
+  files, and under "skip" also its BIDS NIfTI is absent (the converter's own rule). The empty
   ``dicom/`` folders the app scaffolds for every modality are not a source.
+- (2026-12-15) A scan in ``sub-<id>/`` whose modality has no source files was placed by hand:
+  conversion neither stops on it ("already exists") nor touches it.
 
 Where the expectations come from: the DICOM standard's preamble layout above; the BIDS
 names the stage documents (``sub-<id>_<suffix>.nii.gz``); bytes written by the test itself;
@@ -270,6 +272,7 @@ def test_without_a_policy_an_existing_modality_still_stops_the_stage(
     anat = project / f"sub-{SID}" / "anat"
     anat.mkdir(parents=True)
     (anat / f"sub-{SID}_T1w.nii.gz").write_bytes(b"t1")
+    (_source(project, "T1w") / "IM0001").write_bytes(_dicom_bytes())
     (_source(project, "T2w") / "IM0001").write_bytes(_dicom_bytes())
     runner = _fake_dcm2niix()
 
@@ -277,6 +280,27 @@ def test_without_a_policy_an_existing_modality_still_stops_the_stage(
         run_pipeline([SID], convert_dicom=True, runner=runner)
 
     runner.run.assert_not_called()
+
+
+def test_a_hand_placed_scan_without_a_source_is_not_a_conversion_output(
+    tmp_path, quiet_pipeline
+):
+    """The T1w has no T1w source files, so conversion neither stops on it nor touches it."""
+    from tit.pre.structural import run_pipeline
+
+    project = _project(tmp_path)
+    anat = project / f"sub-{SID}" / "anat"
+    anat.mkdir(parents=True)
+    (anat / f"sub-{SID}_T1w.nii.gz").write_bytes(b"t1")
+    (_source(project, "T2w") / "IM0001").write_bytes(_dicom_bytes())
+    runner = _fake_dcm2niix()
+
+    run_pipeline([SID], convert_dicom=True, runner=runner)
+
+    [call] = runner.run.call_args_list
+    assert call.args[0][call.args[0].index("-f") + 1] == f"sub-{SID}_T2w"
+    assert (anat / f"sub-{SID}_T1w.nii.gz").read_bytes() == b"t1"
+    assert (anat / f"sub-{SID}_T2w.nii.gz").is_file()
 
 
 # --------------------------------------------------------------------------- input checks
@@ -430,15 +454,22 @@ def test_a_dwi_source_already_converted_is_not_waiting(tmp_path):
     assert "requires BIDS DWI data" in problems[0].message
 
 
-def test_without_skip_the_whole_conversion_runs_so_the_checks_wait(tmp_path):
-    """No skip (no policy, or replace): conversion owns every input, as before."""
-    from tit.pre.preflight import find_missing_preprocessing_inputs
+def test_without_skip_only_a_waiting_source_defers_the_check(tmp_path):
+    """No skip (no policy, or replace): conversion produces a modality only from its source.
+
+    Without T1w source files the conversion writes no T1w, so charm's check runs now;
+    with them it waits for the conversion.
+    """
+    from tit.pre.preflight import STEP_CHARM, find_missing_preprocessing_inputs
 
     project = _project(tmp_path)
     _converted(project, "anat", f"sub-{SID}_T2w")
 
-    problems = find_missing_preprocessing_inputs(
-        str(project), [SID], convert_dicom=True, create_m2m=True
-    )
+    def problems():
+        return find_missing_preprocessing_inputs(
+            str(project), [SID], convert_dicom=True, create_m2m=True
+        )
 
-    assert problems == []
+    assert [p.step for p in problems()] == [STEP_CHARM]
+    (_source(project, "T1w") / "IM0001").write_bytes(_dicom_bytes())
+    assert problems() == []

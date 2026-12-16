@@ -246,6 +246,21 @@ describe("CLI project handoff", () => {
     for (const name of LAUNCH_SELECTION) expect(process.env[name], name).toBeUndefined();
   });
 
+  it("--image, --port and --dev hold for a project opened from the project page, and after a switch", async () => {
+    vi.stubEnv("TIT_LAUNCH_IMAGE", "idossha/ti-toolbox:dev");
+    vi.stubEnv("TIT_LAUNCH_PORT", "9123");
+    vi.stubEnv("TIT_DEV_REPO_DIR", "/src/TI-toolbox");
+    const expected = { image: "idossha/ti-toolbox:dev", preferredPort: 9123, repoDir: "/src/TI-toolbox", staticDir: "/ti-toolbox/desktop/out/renderer", serverReload: true };
+    const win = await bootMain();
+    expect(state.stack.start).not.toHaveBeenCalled();
+    const [first, second] = [projectDir("first"), projectDir("second")];
+    expect(await startProject(win, first)).toMatchObject({ ok: true });
+    expect(state.stack.start).toHaveBeenLastCalledWith(first, expected);
+    state.dialog.showMessageBox.mockResolvedValue({ response: 1 });
+    expect(await invoke("tit:stack:switchProject", eventFrom(win), second)).toEqual({ ok: true });
+    expect(state.stack.start).toHaveBeenLastCalledWith(second, expected);
+  });
+
   it("forgets the selection when the handed-over project fails to open", async () => {
     vi.stubEnv("TIT_LAUNCH_PROJECT_DIR", projectDir());
     vi.stubEnv("TIT_LAUNCH_EXISTING", "recreate");

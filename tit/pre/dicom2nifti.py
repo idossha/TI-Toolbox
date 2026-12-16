@@ -29,6 +29,7 @@ import shutil
 import struct
 import subprocess
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Iterator
@@ -336,6 +337,15 @@ def _extract_archives(modality_dir: Path, logger) -> None:
         )
 
 
+def has_source(sourcedata_dir: Path, modality: str) -> bool:
+    """``True`` when *modality*'s source folder holds a file: conversion owns its output.
+
+    The one test of whether a raw scan in ``sub-<id>/<datatype>/`` is a conversion output.
+    Without a source, a scan there was placed by hand and no policy may delete it.
+    """
+    return any(_iter_files(_modality_source_dir(sourcedata_dir, modality)))
+
+
 def _modality_source_dir(sourcedata_dir: Path, modality: str) -> Path:
     """Return the source folder for *modality*, matching its name case-insensitively.
 
@@ -574,11 +584,17 @@ def _ingest_modality(
     modality: str,
     logger,
     runner: CommandRunner | None,
-) -> bool:
+    name_fieldmap: bool = True,
+) -> bool | None:
     """Ingest one modality folder into its BIDS destination.
+
+    ``True`` when ingested, ``False`` when a DICOM or NIfTI was found and could not be
+    ingested, ``None`` when the folder holds neither (nothing to convert).
 
     DICOMs win when both are present: they carry the metadata dcm2niix needs
     to write a full sidecar, so a stray NIfTI never shadows the real series.
+    A converted fieldmap is named (:func:`_name_fieldmap`) unless *name_fieldmap*
+    is false.
     """
     name = _bids_name(subject_id, modality)
 
@@ -605,16 +621,18 @@ def _ingest_modality(
             f"No DICOM (.dcm/.dicom) or NIfTI (.nii/.nii.gz) files found under "
             f"{modality_dir}; skipping {modality}"
         )
-        return False
+        return None
 
-    if converted and modality == "fmap":
+    if converted and modality == "fmap" and name_fieldmap:
         return _name_fieldmap(output_dir, subject_id, logger)
     if converted and modality == "dwi":
         _name_dwi_series(output_dir, subject_id, logger)
     return converted
 
 
-def _name_fieldmap(output_dir: Path, subject_id: str, logger) -> bool:
+def _name_fieldmap(
+    output_dir: Path, subject_id: str, logger, dwi_dir: Path | None = None
+) -> bool:
     """Give the converted fieldmap series their BIDS names and point them at the DWI.
 
     BIDS: ``fmap/sub-{id}_dir-{label}_epi`` with ``dir-`` REQUIRED and
@@ -641,7 +659,7 @@ def _name_fieldmap(output_dir: Path, subject_id: str, logger) -> bool:
 
     dwi_names = sorted(
         path.name
-        for path in (output_dir.parent / "dwi").glob("*_dwi.nii*")
+        for path in (dwi_dir or output_dir.parent / "dwi").glob("*_dwi.nii*")
         if not path.name.startswith(".")
     )
     for stem, label in zip(stems, labels):
@@ -698,6 +716,41 @@ def _name_dwi_series(output_dir: Path, subject_id: str, logger) -> None:
     )
 
 
+def _swap_in(staged: Path, output_dir: Path, old: list[Path], logger) -> None:
+    """Move every file in *staged* into *output_dir*, then delete the *old* ones not overwritten.
+
+    The new files land first (a rename on one filesystem, a copy where ``anat/`` is a
+    link to another), so the modality is never left without an image. Every path
+    deleted or overwritten is logged.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    moved = set()
+    for path in sorted(staged.iterdir()) if staged.is_dir() else []:
+        target = output_dir / path.name
+        if target.exists():
+            logger.warning(f"Permanently replaced {target}")
+        shutil.move(path, target)
+        moved.add(target)
+    for path in old:
+        if path not in moved and path.exists():
+            path.unlink()
+            logger.warning(f"Permanently deleted {path}")
+
+
+def _make_staging(subject_dir: Path) -> Path:
+    """A hidden staging folder in *subject_dir* (BIDS and :func:`_iter_files` skip
+    dotfiles), on the destination's filesystem so the swap is a rename."""
+    try:
+        subject_dir.mkdir(parents=True, exist_ok=True)
+        return Path(tempfile.mkdtemp(prefix=".tit-convert-", dir=subject_dir))
+    except OSError as exc:
+        raise PreprocessError(
+            f"DICOM conversion cannot write into {subject_dir}: {exc.strerror or exc}. "
+            "Make the subject folder writable, or turn conversion off to use the scans "
+            "already there."
+        ) from exc
+
+
 def run_dicom_to_nifti(
     project_dir: str,
     subject_id: str,
@@ -705,6 +758,7 @@ def run_dicom_to_nifti(
     logger,
     runner: CommandRunner | None = None,
     skip_existing: bool = False,
+    replace_existing: bool = False,
 ) -> None:
     """Ingest a subject's source images into BIDS-named NIfTI files.
 
@@ -727,6 +781,12 @@ def run_dicom_to_nifti(
     instead (compressing a bare ``.nii`` on the way). Dotfiles are ignored
     throughout.
 
+    Each modality is converted into a hidden staging folder beside the subject's
+    BIDS folders and moved into place once it succeeded, so a failed or cancelled
+    conversion never touches the files already there. The staging folder is
+    always removed. A modality whose source folder holds no file is never touched:
+    a scan placed in ``sub-{id}/`` by hand is not a conversion output.
+
     CT is written as ``anat/sub-{id}_ct.nii.gz``. This is a local convention,
     not BIDS -- see :data:`MODALITIES`.
 
@@ -743,13 +803,17 @@ def run_dicom_to_nifti(
     skip_existing : bool, optional
         Leave a modality whose NIfTI already exists as it is and ingest the
         others, instead of raising.
+    replace_existing : bool, optional
+        Convert a modality whose NIfTI already exists again; its old files are
+        deleted only once the new NIfTI is in place.
 
     Raises
     ------
     PreprocessError
-        If an output NIfTI already exists for a modality (unless
-        *skip_existing*), or if modality folders hold files and nothing at all
-        could be ingested from them.
+        If an output NIfTI already exists for a modality with source files
+        (unless *skip_existing* or *replace_existing*), or if any modality
+        folder holding files could not be ingested (raised after the others
+        were converted; that modality's existing files are kept).
 
     See Also
     --------
@@ -763,36 +827,95 @@ def run_dicom_to_nifti(
         pm = get_path_manager(project_dir)
         sourcedata_dir = Path(pm.sourcedata_subject(subject_id))
 
-        converted = skipped = False
-        unconverted: list[str] = []
-        for modality, datatype in MODALITIES:
-            modality_dir = _modality_source_dir(sourcedata_dir, modality)
-            if not modality_dir.exists():
-                continue
-            output_dir = Path(pm.bids_datatype(subject_id, datatype))
-            existing = converted_nifti(output_dir, subject_id, modality)
-            if skip_existing and existing is not None:
-                logger.info(f"{modality}: skipping because {existing} already exists")
-                skipped = True
-                continue
-            if _ingest_modality(
-                modality_dir, output_dir, subject_id, modality, logger, runner
-            ):
-                converted = True
-                continue
-            count = sum(1 for _ in _iter_files(modality_dir))
-            if count:
-                unconverted.append(f"{modality_dir} holds {count} file(s)")
+        if not skip_existing and not replace_existing:
+            for modality, datatype in MODALITIES:
+                existing = converted_nifti(
+                    Path(pm.bids_datatype(subject_id, datatype)), subject_id, modality
+                )
+                if existing is not None and has_source(sourcedata_dir, modality):
+                    raise PreprocessError(
+                        f"Output already exists for {existing.name}. Choose skip or "
+                        "replace existing outputs, or remove the files manually."
+                    )
 
-        if not converted and not skipped and unconverted:
-            # Returning here would hand the next stage nothing, and it would fail
-            # telling the user to run the conversion they just ran.
+        converted = skipped = False
+        failed: list[str] = []  # held a DICOM/NIfTI that could not be ingested
+        unconverted: list[str] = []  # held files, none of them an image
+        subject_dir = Path(pm.bids_datatype(subject_id, "anat")).parent
+        # A kill -9 skips the cleanup below. Two conversions of one subject never run at
+        # once (the job's write lock on subject:<id>:bids), so any staging left is stale.
+        for stale in subject_dir.glob(".tit-convert-*"):
+            shutil.rmtree(stale, ignore_errors=True)
+        staging: Path | None = None
+        try:
+            for modality, datatype in MODALITIES:
+                modality_dir = _modality_source_dir(sourcedata_dir, modality)
+                count = sum(1 for _ in _iter_files(modality_dir))
+                if not count:
+                    continue
+                output_dir = Path(pm.bids_datatype(subject_id, datatype))
+                existing = converted_nifti(output_dir, subject_id, modality)
+                if skip_existing and existing is not None:
+                    logger.info(
+                        f"{modality}: skipping because {existing} already exists"
+                    )
+                    skipped = True
+                    continue
+                if staging is None:
+                    staging = _make_staging(subject_dir)
+                staged = staging / modality
+                result = _ingest_modality(
+                    modality_dir,
+                    staged,
+                    subject_id,
+                    modality,
+                    logger,
+                    runner,
+                    name_fieldmap=False,
+                )
+                # dwi converts before fmap, so the DWI is in place for IntendedFor.
+                if result and modality == "fmap":
+                    dwi_dir = Path(pm.bids_datatype(subject_id, "dwi"))
+                    if not _name_fieldmap(staged, subject_id, logger, dwi_dir):
+                        if existing is None:
+                            # Converted, only unnamed: kept where the warning above
+                            # tells the user to rename it.
+                            _swap_in(staged, output_dir, [], logger)
+                        result = False
+                if result:
+                    _swap_in(
+                        staged,
+                        output_dir,
+                        bids_outputs(output_dir, subject_id, modality),
+                        logger,
+                    )
+                    converted = True
+                    continue
+                # A failed conversion's partial output stays in staging and goes with it.
+                kept = f"; {existing.name} is kept" if existing is not None else ""
+                (failed if result is False else unconverted).append(
+                    f"{modality} ({modality_dir} holds {count} file(s){kept})"
+                )
+        finally:
+            if staging is not None:
+                shutil.rmtree(staging, ignore_errors=True)
+
+        # A folder of notes beside a converted series is logged above, not fatal; a
+        # series that failed, or a run that converted nothing at all, is.
+        if failed or (not converted and not skipped and unconverted):
+            # Returning here would hand the next stage nothing (or an old scan), and it
+            # would fail telling the user to run the conversion they just ran.
             raise PreprocessError(
-                f"DICOM conversion produced nothing for sub-{subject_id}: "
-                f"{'; '.join(unconverted)}, but none could be converted. A DICOM "
+                f"DICOM conversion failed for sub-{subject_id}: "
+                f"{'; '.join(failed + unconverted)}. A DICOM "
                 "needs a .dcm/.dicom extension or the DICM prefix of a DICOM file, "
                 "a NIfTI a .nii/.nii.gz extension, and dcm2niix must succeed "
-                "(see the warnings above)."
+                "(see the warnings above). Fix or remove those source files, or turn "
+                "conversion off to continue with the scans already in "
+                f"sub-{subject_id}/."
             )
         if not converted and not skipped:
-            logger.warning("No DICOM or NIfTI files found or converted")
+            logger.warning(
+                f"Nothing to convert for sub-{subject_id}: no DICOM or NIfTI files "
+                f"under {sourcedata_dir}"
+            )
