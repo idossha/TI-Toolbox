@@ -422,13 +422,15 @@ _INCLUDE = re.compile(r"\{%-?\s*include\s+([\w./-]+)[^%]*%\}")
 _LIQUID_COMMENT = re.compile(r"\{%-?\s*comment.*?endcomment\s*-?%\}", re.S)
 
 
-def with_includes(body: str, docs: Path) -> str:
+def with_includes(body: str, docs: Path, inside: tuple[str, ...] = ()) -> str:
     """A page with its includes put in: the home page keeps its sections in them."""
 
     def put_in(match: re.Match[str]) -> str:
-        return with_includes(
-            (docs / "_includes" / match[1]).read_text(encoding="utf-8"), docs
-        )
+        name = match[1]
+        if name in inside:  # pipeline.html calls itself to write one picture
+            return ""
+        text = (docs / "_includes" / name).read_text(encoding="utf-8")
+        return with_includes(text, docs, (*inside, name))
 
     # An include shows its own use in a comment.
     return _INCLUDE.sub(put_in, _LIQUID_COMMENT.sub("", body))

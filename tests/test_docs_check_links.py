@@ -267,6 +267,7 @@ def test_headings_in_an_include_are_read(site, repo, capsys):
             "docs/_includes/flow.html": (
                 "{% comment %} {% include flow.html at=1 %} {% endcomment %}"
                 '<h2 id="workflow">Workflow</h2>\n'
+                "{% if include.row %}{% include flow.html %}{% endif %}"  # calls itself
             )
         },
     )
