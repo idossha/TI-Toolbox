@@ -42,7 +42,7 @@ INPUT = r"""async () => {
   const root = document.getElementById('search');
   const base = document.querySelector("script[src*='home/home.js']").src.replace(/home\.js.*/, '');
   const { load } = await import(base + 'field.js');
-  const { createSlice } = await import(base + 'slice.js');
+  const { createSlice, electrodeMark, stand } = await import(base + 'slice.js');
   const { head, data } = await load(root.dataset.file);
   const t = 'thalamus';
   const box = root.querySelector('.slice');
@@ -56,10 +56,9 @@ INPUT = r"""async () => {
   slice.paint(new Float32Array(data[t + 'Inside'].length));
   slice.trace(head.targets[t].outline, '#ffffff', 0.9);
   head.pool.forEach((name, i) => {
-    const dot = document.createElement('span');
-    dot.className = 'electrode';
-    [dot.style.left, dot.style.top] = slice.percent(head.positions[i]).map((p) => p + '%');
-    box.append(dot);
+    const mark = electrodeMark('');
+    box.append(mark);
+    stand(mark, slice, head.stands[i].slice(0, 3), head.stands[i].slice(3));
   });
 }"""
 
@@ -70,12 +69,12 @@ SOCIAL = """<!doctype html><meta charset="utf-8"><style>
   div {{ padding-left: 64px; }}
   b {{ display: flex; align-items: center; gap: 14px; font: 500 34px/1 Jost; }}
   b img {{ width: 44px; border-radius: 50%; }}
-  h1 {{ margin: 44px 0 0; font: 500 50px/1.12 Jost; letter-spacing: -0.01em; }}
+  h1 {{ margin: 44px 0 0; }} .nowrap {{ white-space: nowrap; }} h1 {{ font: 500 50px/1.12 Jost; letter-spacing: -0.01em; }}
   p {{ margin: 28px 0 0; font: 400 23px/1.45 -apple-system, "Segoe UI", sans-serif; color: #99a1ae; }}
   .still {{ height: 606px; }}
 </style><div><b><img src="{icon}">TI-Toolbox</b>
-<h1>See where two fields meet, before anyone wears an electrode</h1>
-<p>Free software for temporal interference stimulation</p></div><img class="still" src="{still}">"""
+<h1>An integrated, <span class="nowrap">open-source</span> platform for temporal interference research</h1>
+<p>Plan, simulate and analyze stimulation on a real head. Free for macOS, Windows and Linux.</p></div><img class="still" src="{still}">"""
 
 
 def data(path: Path, kind: str) -> str:

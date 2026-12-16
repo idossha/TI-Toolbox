@@ -92,6 +92,8 @@ blockquote {
 }
 
 img, video, canvas, svg { max-width: 100%; }
+// Words that must not break at their hyphen ("open-source" in a heading).
+.nowrap { white-space: nowrap; }
 img, video { height: auto; }
 
 strong { font-weight: 600; }
