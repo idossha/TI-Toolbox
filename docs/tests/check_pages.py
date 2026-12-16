@@ -78,10 +78,12 @@ EXPECTED_ABSENT = {
 # Bytes the first view (1440 px, light, nothing cached) may download, by page type, with every lazy
 # picture, which MEASURE makes load. Measured 2026-12-15 after optimize_images.py: guide pages
 # 0.10-1.3 MB except Brain atlases (4.5 MB of volumes, a fault), installation 0.10-0.13 MB, releases
-# 0.10-0.24 MB, About 0.61 MB; 2026-12-16: the home page 2.5 MB (1.0 MB before anyone scrolls; the
-# story's film, 1.9 MB, is not in it). Each limit leaves room for about one more picture.
+# 0.10-0.24 MB, About 0.61 MB; 2026-12-16: the home page 2.4 MB (1.0 MB before anyone scrolls; the
+# story's film, 1.9 MB, is not in it), Learn TI 0.83 MB, 0.39 MB of it the data of its first two
+# lessons. A picture for the other theme is not counted. Each limit leaves room for about one more picture.
 BYTE_LIMITS = {
     "home": 3_000_000,
+    "learn": 950_000,
     "guide": 1_500_000,
     "install": 600_000,
     "releases": 400_000,
@@ -311,8 +313,10 @@ MEASURE = """async () => {
     const size = parseFloat(getComputedStyle(e).fontSize);
     if (shown(e) && size < times * text) out.faults.push(`<${tag}> "${e.textContent.trim().slice(0, 40)}" is only ${size} px high`);
   }
-  // pictures: space before they load, then load, alt, shape
-  const imgs = [...document.images].filter(i => i.getAttribute('src') || i.getAttribute('srcset'));
+  // pictures: space before they load, then load, alt, shape. A picture for the other theme is never
+  // downloaded (lazy and display: none): the view in that theme checks it.
+  const imgs = [...document.images].filter(i => (i.getAttribute('src') || i.getAttribute('srcset'))
+    && !(i.matches('.only-light, .only-dark') && getComputedStyle(i).display === 'none'));
   const space = imgs.filter(i => i.getClientRects().length && getComputedStyle(i).aspectRatio === 'auto' && !i.closest('dialog'));
   for (const i of space) out.faults.push(`picture without reserved space (width/height): ${i.getAttribute('src')}`);
   for (const i of imgs) i.loading = 'eager';
@@ -341,6 +345,8 @@ def page_type(route: str) -> str:
     """The byte budget a route falls under."""
     if route == "":
         return "home"
+    if route == "learn/":
+        return "learn"
     if route.startswith("wiki/"):
         return "guide"
     if route.startswith("installation/"):

@@ -111,6 +111,7 @@ class PagesRules(unittest.TestCase):
         self.assertEqual(check_pages.byte_faults({"wiki/x/": limit}), [])
         self.assertEqual(len(check_pages.byte_faults({"wiki/x/": limit + 1})), 1)
         self.assertEqual(check_pages.page_type(""), "home")
+        self.assertEqual(check_pages.page_type("learn/"), "learn")
 
     def test_only_listed_third_parties_may_fail(self):
         self.assertEqual(check_pages.absent_host("https://cdn.jsdelivr.net/npm/katex"), "cdn.jsdelivr.net")
