@@ -5,7 +5,7 @@ permalink: /about/
 description: Who builds TI-Toolbox, how to take part, and the open-source work it stands on.
 ---
 
-TI-Toolbox is an open-source platform for temporal interference (TI) research. It started as a side project in 2024 and brings study planning, simulation and analysis into one workflow, for researchers new to TI modeling and for teams with larger studies.
+TI-Toolbox is open-source software for temporal interference (TI) stimulation research. It takes a study from planning through simulation to analysis in one workflow, whether you are new to TI modeling or run a large study. It began as a side project in 2024.
 
 <h2 class="sr-only" id="contributors">Contributors</h2>
 <div class="people">
