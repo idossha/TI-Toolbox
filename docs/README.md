@@ -121,7 +121,7 @@ layout or style is used):
 | Guide or developer sidebar | a `wiki` page shows the `developers` sidebar when that list names it (`_includes/nav-key.html`) |
 | Three-column docs layout | `docs/_includes/docs.html` (sidebar / article / on this page), with `sidebar.html` and `pager.html` |
 | Pictures with captions | `docs/_includes/figure.html` |
-| Pipeline diagram, on the home page and in the guide | `docs/_data/pipeline.yml` (data, steps with what goes in and comes out, lines; `check_pages.py` reads it too), `docs/_includes/pipeline.html`, `docs/assets/js/pipeline.js`; the numbers of its table: `pipeline_results.csv`; on the home page each step's app picture and Python: `pipeline_run.yml` |
+| Pipeline diagram, on the home page and in the guide | `docs/_data/pipeline.yml` (data, steps with what goes in and comes out, lines; `check_pages.py` reads it too), `docs/_includes/pipeline.html`, `docs/assets/js/pipeline.js`; the numbers of its table: `pipeline_results.csv`; on the home page each step's app picture and Python: `pipeline_run.yml`; its pictures, `docs/assets/imgs/home/pipeline/`: `dev/build_site_pictures.py`, and the two films `dev/build_site_films.py` |
 | Papers on the Publications page | `docs/_data/publications.yml`, newest first; the page itself is `docs/wiki/publications.md` |
 | Head before the first paint (theme, no flash) | `docs/_includes/head.html` (`check_no_flash.py`) |
 | Behaviour | `docs/assets/js/site.js` (menus, theme switch, search box), `toc.js` (on this page), `lightbox.js` (picture viewer), `downloads.js`, `search/` |

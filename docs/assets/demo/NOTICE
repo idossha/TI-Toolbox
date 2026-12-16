@@ -2,8 +2,11 @@ The data behind the live scenes on the TI-Toolbox home page.
 
 Written by dev/build_site_demo.py: regenerate, never edit.
 
-Everything here is derived from ernie, the example head of SimNIBS (SimNIBS project, GPL-3.0), and
-is GPL-3.0:
+Everything here is derived from ernie, the example head of SimNIBS (© SimNIBS developers,
+https://github.com/simnibs/example-dataset, release v4.1). The readme inside that release shares the
+head under CC BY-NC 4.0; the repository that publishes it carries GPL-3.0. Cite: Thielscher, A.,
+Antunes, A., Saturnino, G. B. (2015), Field modeling for transcranial magnetic stimulation: a useful
+tool to understand the physiological effects of TMS?, IEEE EMBC 2015.
 
   opening-*.bin  for three targets (the thalami, the left hippocampus, the left insula), ernie's head
                  cut open through the target: the cut face, ernie's T1 and FastSurfer labels on it,
