@@ -244,43 +244,46 @@ def ex_check(leadfield: Path, project: Path, table: np.ndarray, picks: list[int]
 # Geometry for the films
 # ---------------------------------------------------------------------------
 class Skin:
-    """ernie's skin surface, and points moved along it."""
+    """ernie's outer skin, and points moved along it.
+
+    SimNIBS's skin surface also lines the nose, the sinuses and the ear canals, so a ray from the
+    head's centre may cross it several times. Only the last crossing is where an electrode can be.
+    """
 
     def __init__(self, m2m: Path):
-        from scipy.spatial import cKDTree
         from simnibs import mesh_io
 
         skin = mesh_io.read_msh(str(m2m / f"{SUBJECT}.msh")).crop_mesh(tags=[1005])
-        self.nodes = skin.nodes.node_coord
-        self.normals = skin.nodes_normals().value
-        self.centre = self.nodes.mean(0)
-        rel = self.nodes - self.centre
-        self.radius = np.linalg.norm(rel, axis=1)
-        self.tree = cKDTree(rel / self.radius[:, None])
+        nodes = skin.nodes.node_coord
+        self.centre = nodes.mean(0)
+        self.a, b, c = (nodes[skin.elm.node_number_list[:, k] - 1] for k in range(3))
+        self.ab, self.ac = b - self.a, c - self.a
 
-    def at(self, directions: np.ndarray):
-        """Where rays from the head's centre meet the skin, and the skin's normal there."""
-        d = directions / np.linalg.norm(directions, axis=-1, keepdims=True)
-        dist, idx = self.tree.query(d, k=6)
-        wt = 1 / np.maximum(dist, 1e-9)
-        wt /= wt.sum(-1, keepdims=True)
-        r = (self.radius[idx] * wt).sum(-1)
-        n = (self.normals[idx] * wt[..., None]).sum(-2)
-        return self.centre + d * r[..., None], n / np.linalg.norm(n, axis=-1, keepdims=True)
+    def at(self, directions: np.ndarray) -> np.ndarray:
+        """Where rays from the head's centre leave the skin for the last time."""
+        out = []
+        for d in directions / np.linalg.norm(directions, axis=-1, keepdims=True):
+            h, r = np.cross(d, self.ac), self.centre - self.a
+            q = np.cross(r, self.ab)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                inv = 1 / (self.ab * h).sum(1)
+                u, v, t = (r * h).sum(1) * inv, (q @ d) * inv, (self.ac * q).sum(1) * inv
+            out.append(self.centre + d * t[(u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9)].max())
+        return np.array(out)
 
-    def path(self, a: np.ndarray, b: np.ndarray, steps: int):
-        """``steps`` positions from ``a`` to ``b`` (both included), along great circles about the
-        head's centre, put on the skin."""
+    def path(self, a: np.ndarray, b: np.ndarray, steps: int) -> list[np.ndarray]:
+        """``steps`` positions from ``a`` to ``b``: those two as they are, and between them the great
+        circle about the head's centre, put on the skin."""
         ua, ub = a - self.centre, b - self.centre
         ua /= np.linalg.norm(ua, axis=-1, keepdims=True)
         ub /= np.linalg.norm(ub, axis=-1, keepdims=True)
         om = np.arccos(np.clip((ua * ub).sum(-1), -1, 1))[:, None]
-        out = []
-        for t in np.linspace(0, 1, steps):
+        out = [a]
+        for t in np.linspace(0, 1, steps)[1:-1]:
             with np.errstate(invalid="ignore", divide="ignore"):
                 d = np.where(om > 1e-6, (np.sin((1 - t) * om) * ua + np.sin(t * om) * ub) / np.sin(om), ua)
             out.append(self.at(d))
-        return out
+        return [*out, b]
 
 
 #: The montage is the same when a pair's two electrodes swap, or the two pairs do.
@@ -363,9 +366,12 @@ def flex_frames(project: Path, work: Path, n: int, between: int) -> tuple[list, 
     prev, k, durations = None, 0, []
     for i, t in enumerate(chain):
         here = t["centres"] if prev is None else closest_labelling(prev, t["centres"])
-        path = [skin.at(here - skin.centre)] if prev is None else skin.path(prev, here, between + 2)[1:]
+        # SimNIBS's own positions, so the surface above and the run agree on where the skin is.
+        off = np.linalg.norm(here - skin.at(here - skin.centre), axis=1).max()
+        assert off < 2, f"try {t['evaluation']}: an electrode is {off:.1f} mm off the outer skin"
+        path = [here] if prev is None else skin.path(prev, here, between + 2)[1:]
         # The thalami take the new goal value when the electrodes arrive.
-        for j, (p, _) in enumerate(path):
+        for j, p in enumerate(path):
             value = t["goal"] if j == len(path) - 1 else chain[i - 1]["goal"]
             acts += frame(f"flex-{k:03d}", thal, value, points(geo, p, colours, "stim-electrode", STIM_MM))
             durations.append(45 if j < len(path) - 1 else 85)
