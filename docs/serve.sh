@@ -57,7 +57,6 @@ cd "$script_dir"
 if ! bundle check; then
     bundle install
 fi
-export ENABLE_ANALYTICS="${ENABLE_ANALYTICS:-false}"
 # The search index is written from the built pages, the same way for the published site
 # (GitHub Pages never runs Jekyll plugins). _config.yml keeps it across rebuilds, so
 # search reflects the pages as they were when this script started.

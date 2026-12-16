@@ -1,0 +1,816 @@
+#!/usr/bin/env python3
+"""Open every built page in headless Chromium, served the way GitHub Pages serves it.
+
+Every other guard reads HTML. These faults passed all of them, on this site or on one built
+the same way, because only a browser sees them:
+
+* one wrong style rule blanks a page while its text is still in the HTML: every page needs
+  exactly one visible ``<h1>`` that nothing covers;
+* pictures that work at ``/`` and break under ``/TI-Toolbox/``: the server answers only under
+  the published path, with a 404 (and the site's ``404.html``) everywhere else;
+* text that jumps on a first visit because the heading font or a picture came late: the
+  server delays fonts and pictures, and the layout shift must stay under 0.1;
+* a picture with no reserved space, no alt text, or that never loads, or that is drawn out of
+  shape (``data-stretch`` marks a plot, whose axes may stretch);
+* a page wider than a phone, a script error, a request that fails;
+* a multi-megabyte file on the first view: bytes are counted at the server, per page;
+* a theme that flashes white on the next page, a menu a phone cannot open, a skip link or a
+  focus ring that is not there, sidebar groups that stay shut without JavaScript, motion that
+  ignores prefers-reduced-motion.
+
+Each page runs in a fresh browser context (a first visit) in both themes at 390, 768 and
+1440 px. Third-party hosts never answer: the browser resolves no name except the local server
+(``--host-resolver-rules``), so the check never depends on the network. A failed request to a
+host in ``EXPECTED_ABSENT`` is allowed; to any other host it is a fault. What that leaves
+unchecked is written beside each host.
+
+The harness (``serve``, ``launch``, ``canvas_pixels``) is meant for ``check_home.py`` too.
+
+Run against a built site (after ``optimize_images.py``)::
+
+    python docs/tests/check_pages.py _site [--workers N] [--only wiki/simulator/]
+
+Needs ``pip install -r docs/tests/requirements.txt`` and ``playwright install chromium``.
+Exit status: 0 clean, 1 faults, 2 cannot check (no site, no browser).
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import io
+import mimetypes
+import os
+import queue
+import re
+import sys
+import threading
+import time
+import uuid
+from email.utils import formatdate
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Callable, Sequence
+from urllib.parse import unquote, urljoin, urlsplit
+
+BASE = "/TI-Toolbox/"
+WIDTHS = (390, 768, 1440)
+THEMES = ("light", "dark")
+HEIGHT = 900
+MAX_SHIFT = 0.1
+
+# Hosts that never answer during the check, and what that leaves unchecked.
+EXPECTED_ABSENT = {
+    "cdn.jsdelivr.net": "KaTeX and Mermaid: typeset maths and drawn diagrams (pages show the source, as offline)",
+    "www.googletagmanager.com": "Google Analytics",
+    "www.google-analytics.com": "Google Analytics",
+    "www.youtube.com": "the embedded tutorial videos",
+    "www.youtube-nocookie.com": "the embedded tutorial videos",
+    "i.ytimg.com": "video thumbnails",
+    "unpkg.com": "model-viewer, the 3D model on the 3D visual exporter page",
+}
+
+# Bytes the first view (1440 px, light, nothing cached) may download, by page type. Measured
+# 2026-12-15 after optimize_images.py: guide pages 0.10-1.3 MB except Brain atlases (4.5 MB of
+# volumes, a fault), installation 0.10-0.13 MB, releases 0.10-0.24 MB, About 0.61 MB, the home page
+# 0.72 MB while it is being built. Each limit leaves room for about one more picture.
+BYTE_LIMITS = {
+    "home": 3_000_000,
+    "guide": 1_500_000,
+    "install": 600_000,
+    "releases": 400_000,
+    "other": 800_000,
+}
+
+# Server-side delays that make a first visit honest: a heading font or a picture that arrives
+# after the first layout moves the text, as it does on a real connection.
+SLOW = {"font": 0.3, "image": 0.15}
+
+TYPES = {  # what GitHub Pages sends where Python's table differs or is missing
+    ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".xml": "application/xml",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
+    ".webp": "image/webp",
+    ".wasm": "application/wasm",
+    ".glb": "model/gltf-binary",
+    ".gz": "application/gzip",
+    ".ipynb": "application/octet-stream",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+}
+COMPRESSED = re.compile(r"^(text/|application/(javascript|json|xml)|image/svg)")
+
+
+# ---------------------------------------------------------------- the server
+
+
+class Server:
+    """A local GitHub Pages: ``url`` is the site's address, ``bytes(tag)`` what a context fetched."""
+
+    def __init__(self, site: Path, base: str = BASE, slow: dict | None = None):
+        self.site, self.base, self.slow = site.resolve(), base, SLOW if slow is None else slow
+        self._bytes: dict[str, int] = {}
+        self._lock = threading.Lock()
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_):  # quiet
+                pass
+
+            def do_HEAD(self):
+                server._answer(self, head=True)
+
+            def do_GET(self):
+                server._answer(self, head=False)
+
+        class Quiet(ThreadingHTTPServer):
+            daemon_threads = True
+
+            def handle_error(self, request, client_address):
+                if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):  # a browser that hung up
+                    super().handle_error(request, client_address)
+
+        self.httpd = Quiet(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.httpd.server_port}{base}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def close(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+    def bytes(self, tag: str) -> int:
+        with self._lock:
+            return self._bytes.get(tag, 0)
+
+    def resolve(self, path: str) -> tuple[int, Path | None, str | None]:
+        """(status, file, redirect) for a URL path, as GitHub Pages answers it."""
+        path = unquote(urlsplit(path).path)
+        if path + "/" == self.base:
+            return 301, None, self.base
+        if not path.startswith(self.base):
+            return 404, None, None
+        rel = path[len(self.base):]
+        target = (self.site / rel).resolve()
+        if not target.is_relative_to(self.site):
+            return 404, None, None
+        if target.is_dir():
+            if rel and not path.endswith("/"):
+                return 301, None, path + "/"
+            target = target / "index.html"
+        elif not target.exists() and target.with_name(target.name + ".html").is_file():
+            target = target.with_name(target.name + ".html")
+        if target.is_file():
+            return 200, target, None
+        missing = self.site / "404.html"
+        return 404, missing if missing.is_file() else None, None
+
+    def _answer(self, h: BaseHTTPRequestHandler, head: bool) -> None:
+        status, file, redirect = self.resolve(h.path)
+        headers: dict[str, str] = {}
+        body = b"Not Found"
+        ctype = "text/plain; charset=utf-8"
+        if redirect:
+            headers["Location"] = redirect
+            body = b""
+        elif file:
+            ctype = TYPES.get(file.suffix.lower()) or mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+            body = file.read_bytes()
+            etag = '"%s"' % hashlib.md5(body).hexdigest()[:16]
+            headers |= {"ETag": etag, "Cache-Control": "max-age=600", "Last-Modified": formatdate(file.stat().st_mtime, usegmt=True)}
+            if status == 200:
+                headers["Accept-Ranges"] = "bytes"
+                if h.headers.get("If-None-Match") == etag:
+                    status, body = 304, b""
+                elif m := re.fullmatch(r"bytes=(\d*)-(\d*)", h.headers.get("Range", "")):
+                    start, end = m.groups()
+                    size = len(body)
+                    first = int(start) if start else max(0, size - int(end or 0))
+                    last = min(int(end), size - 1) if start and end else size - 1
+                    if first >= size or first > last:
+                        status, body = 416, b""
+                        headers["Content-Range"] = f"bytes */{size}"
+                    else:
+                        status, body = 206, body[first:last + 1]
+                        headers["Content-Range"] = f"bytes {first}-{last}/{size}"
+            kind = "font" if ctype.startswith("font/") else "image" if ctype.startswith("image/") else ""
+            if kind and status in (200, 206):
+                time.sleep(self.slow.get(kind, 0))
+        if body and status in (200, 404) and COMPRESSED.match(ctype) and "gzip" in h.headers.get("Accept-Encoding", ""):
+            body = gzip.compress(body, mtime=0)
+            headers["Content-Encoding"] = "gzip"
+            headers["Vary"] = "Accept-Encoding"
+        h.send_response(status)
+        h.send_header("Content-Type", ctype)
+        h.send_header("Content-Length", str(len(body)))
+        for k, v in headers.items():
+            h.send_header(k, v)
+        h.end_headers()
+        if head or status == 304:
+            return
+        sent = 0
+        try:
+            for i in range(0, len(body), 65536):  # count what the browser read, not what it was offered
+                h.wfile.write(body[i:i + 65536])
+                sent += len(body[i:i + 65536])
+        except ConnectionError:
+            pass  # the browser stopped reading: a video needs only its first bytes to show
+        if tag := h.headers.get("x-check"):
+            with self._lock:
+                self._bytes[tag] = self._bytes.get(tag, 0) + sent
+
+
+def serve(site: Path, base: str = BASE, slow: dict | None = None) -> Server:
+    """Serve a built site as GitHub Pages does; ``slow={}`` turns the delays off."""
+    return Server(site, base, slow)
+
+
+# ---------------------------------------------------------------- the browser
+
+
+def launch(playwright):
+    """Headless Chromium that resolves no host name: nothing reaches the network."""
+    return playwright.chromium.launch(args=["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"])
+
+
+def canvas_pixels(locator, settle: float = 0.25, tries: int = 20):
+    """The pixels a canvas shows, as a Pillow RGBA image, once two readings agree.
+
+    Read from the composited element, so it works for WebGL without preserveDrawingBuffer.
+    Raises TimeoutError when the picture keeps changing.
+    """
+    from PIL import Image  # only check_home.py needs Pillow here
+
+    last = None
+    for _ in range(tries):
+        png = locator.screenshot(animations="disabled")
+        if png == last:
+            return Image.open(io.BytesIO(png)).convert("RGBA")
+        last = png
+        time.sleep(settle)
+    raise TimeoutError("the canvas did not settle")
+
+
+INIT = """
+window.__shift = 0;
+new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__shift += e.value; })
+  .observe({ type: 'layout-shift', buffered: true });
+requestAnimationFrame(() => {
+  const r = document.documentElement;
+  window.__first = { theme: r.dataset.theme || '', bg: getComputedStyle(r).backgroundColor };
+});
+"""
+
+MEASURE = """async () => {
+  const name = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.classList[0] ? '.' + e.classList[0] : '');
+  const shown = e => {
+    const r = e.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || getComputedStyle(e).visibility !== 'visible') return false;
+    for (let a = e; a; a = a.parentElement) if (+getComputedStyle(a).opacity === 0) return false;
+    return true;
+  };
+  const out = { shift: window.__shift, faults: [] };
+  // sideways scroll, and what sticks out
+  const root = document.documentElement;
+  if (root.scrollWidth > root.clientWidth + 1) {
+    const clipped = e => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') return true; return false; };
+    const wide = [...document.body.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > root.clientWidth + 1 && !clipped(e));
+    const outer = wide.filter(e => !wide.includes(e.parentElement)).slice(0, 3).map(name);
+    out.faults.push(`scrolls sideways by ${root.scrollWidth - root.clientWidth} px (${outer.join(', ')})`);
+  }
+  // one visible h1, not covered
+  const h1 = [...document.querySelectorAll('h1')].filter(shown);
+  if (h1.length !== 1) out.faults.push(`${h1.length} visible <h1>`);
+  else {
+    const h = h1[0];
+    h.scrollIntoView({ block: 'center', behavior: 'instant' });  // the site scrolls smoothly otherwise
+    const range = document.createRange(); range.selectNodeContents(h);
+    const r = range.getClientRects()[0] || h.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!hit || !(h === hit || h.contains(hit))) out.faults.push(`the <h1> is covered by ${hit ? name(hit) : 'nothing on screen'}`);
+    const c = getComputedStyle(h).color.match(/[\\d.]+/g).map(Number);
+    if (c.length > 3 && c[3] === 0) out.faults.push('the <h1> text is transparent');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+  // pictures: space before they load, then load, alt, shape
+  const imgs = [...document.images].filter(i => i.getAttribute('src') || i.getAttribute('srcset'));
+  const space = imgs.filter(i => i.getClientRects().length && getComputedStyle(i).aspectRatio === 'auto' && !i.closest('dialog'));
+  for (const i of space) out.faults.push(`picture without reserved space (width/height): ${i.getAttribute('src')}`);
+  for (const i of imgs) i.loading = 'eager';
+  await Promise.race([Promise.allSettled(imgs.map(i => i.decode())), new Promise(r => setTimeout(r, 15000))]);
+  for (const i of imgs) {
+    const src = i.currentSrc || i.src;
+    if (!i.complete || !i.naturalWidth) out.faults.push(`picture does not load: ${src}`);
+    const alt = i.getAttribute('alt');
+    const labelled = (i.closest('a, button')?.textContent.trim() || '') !== '' || i.getAttribute('aria-hidden') === 'true';
+    if (alt === null || (alt.trim() === '' && !labelled && !i.closest('dialog'))) out.faults.push(`picture without alt text: ${i.getAttribute('src')}`);
+    const s = getComputedStyle(i), px = k => parseFloat(s[k]) || 0;
+    const r = i.getBoundingClientRect();
+    const cw = r.width - px('borderLeftWidth') - px('borderRightWidth') - px('paddingLeft') - px('paddingRight');
+    const ch = r.height - px('borderTopWidth') - px('borderBottomWidth') - px('paddingTop') - px('paddingBottom');
+    if (i.naturalWidth && cw > 4 && ch > 4) {
+      const drawn = cw / ch, own = i.naturalWidth / i.naturalHeight;
+      const fit = s.objectFit;
+      if (Math.abs(drawn / own - 1) > 0.03 && (fit === 'fill' || fit === '') && !('stretch' in i.dataset)) out.faults.push(`picture drawn out of shape (${drawn.toFixed(2)} for ${own.toFixed(2)}): ${src}`);
+    }
+  }
+  return out;
+}"""
+
+
+def page_type(route: str) -> str:
+    """The byte budget a route falls under."""
+    if route == "":
+        return "home"
+    if route.startswith("wiki/"):
+        return "guide"
+    if route.startswith("installation/"):
+        return "install"
+    if route.startswith("releases/"):
+        return "releases"
+    return "other"
+
+
+def site_pages(site: Path) -> tuple[list[str], list[str]]:
+    """(routes of the site's own pages, other HTML files) from the build. ``api/`` is MkDocs."""
+    pages, other = [], []
+    for f in sorted(site.rglob("*.html")):
+        rel = f.relative_to(site).as_posix()
+        if rel.startswith("api/") or rel == "404.html":
+            continue
+        route = re.sub(r"(^|/)index\.html$", r"\1", rel)
+        (pages if 'class="site-header"' in f.read_text(errors="ignore") else other).append(route)
+    return pages, other
+
+
+def absent_host(url: str) -> str | None:
+    """The EXPECTED_ABSENT host a URL (or message text) names, if any."""
+    for host in EXPECTED_ABSENT:
+        if f"//{host}/" in url:
+            return host
+    return None
+
+
+def byte_faults(first_view: dict[str, int], limits: dict[str, int] = BYTE_LIMITS) -> list[str]:
+    """Pages whose first view is over their type's limit."""
+    return [
+        f"/{route}: first view {n:,} bytes, over the {page_type(route)} limit of {limits[page_type(route)]:,}"
+        for route, n in sorted(first_view.items())
+        if n > limits[page_type(route)]
+    ]
+
+
+def watch(page, faults: list[str]) -> None:
+    """Record console errors, uncaught errors and failed requests, except EXPECTED_ABSENT hosts."""
+
+    def console(m):
+        if m.type == "error" and not absent_host(m.location.get("url", "")) and not absent_host(m.text) \
+                and not m.text.startswith("Failed to load resource: net::ERR_NAME_NOT_RESOLVED"):  # reported as its request
+            faults.append(f"console: {m.text[:200]}")
+
+    def failed(r):
+        if absent_host(r.url) or "ERR_ABORTED" in (r.failure or ""):
+            return  # the browser cancelled it: a video has what it shows, or the check moved on
+        if r.url.startswith("http://127.0.0.1"):
+            faults.append(f"request failed: {r.url} ({r.failure})")
+        elif "//idossha.github.io/TI-Toolbox/" in r.url:
+            faults.append(f"names the published site by its full address, so it shows only what is already public: {r.url}")
+        else:
+            faults.append(f"request to an unexpected host, which never answers here: {r.url}")
+
+    def response(r):
+        if r.status >= 400 and not absent_host(r.url):
+            faults.append(f"{r.status} {r.url}")
+
+    page.on("console", console)
+    page.on("pageerror", lambda e: faults.append(f"uncaught: {str(e)[:200]}"))
+    page.on("requestfailed", failed)
+    page.on("response", response)
+
+
+def open_page(browser, server: Server, route: str, **context):
+    """A fresh context (a first visit) on one route: (context, page, faults, tag, response)."""
+    tag = uuid.uuid4().hex
+    ctx = browser.new_context(viewport={"width": context.pop("width", 1440), "height": HEIGHT}, **context)
+    ctx.set_extra_http_headers({"x-check": tag})
+    ctx.add_init_script(INIT)
+    page = ctx.new_page()
+    faults: list[str] = []
+    watch(page, faults)
+    response = page.goto(server.url + route, wait_until="load", timeout=30_000)
+    return ctx, page, faults, tag, response
+
+
+def settle(page) -> None:
+    """Fonts in, two frames drawn, late scripts done."""
+    if page.evaluate("typeof document.fonts !== 'undefined'"):
+        page.evaluate("document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))")
+    page.wait_for_timeout(150)
+
+
+def check_view(browser, server: Server, route: str, theme: str, width: int) -> tuple[list[str], int]:
+    """The faults of one page in one theme at one width, and the bytes its first view fetched."""
+    ctx, page, faults, tag, response = open_page(browser, server, route, width=width, color_scheme=theme)
+    try:
+        if not response or response.status != 200:
+            return [f"answered {response.status if response else 'nothing'}"], 0
+        settle(page)
+        m = page.evaluate(MEASURE)
+        faults += m["faults"]
+        if m["shift"] >= MAX_SHIFT:
+            faults.append(f"layout shift {m['shift']:.3f} on a first visit (limit {MAX_SHIFT})")
+        page.wait_for_timeout(50)  # a request the measurement started has reported by now
+        return faults, server.bytes(tag)
+    finally:
+        ctx.close()
+
+
+# ---------------------------------------------------------------- once-per-site checks
+
+
+def check_header(browser, server: Server, pages: list[str]) -> list[str]:
+    """Every header link opens a page, and the page marks its own section."""
+    faults: list[str] = []
+    ctx, page, f, _, _ = open_page(browser, server, "wiki/")
+    links = page.eval_on_selector_all(".site-nav__link", "a => a.map(x => [x.textContent.trim(), x.getAttribute('href')])")
+    if not links:
+        faults.append("header: no links")
+    for text, href in links:
+        r = page.goto(urljoin(server.url, href))
+        if not r or r.status != 200:
+            faults.append(f"header link {text!r} ({href}) answered {r.status if r else 'nothing'}")
+            continue
+        active = page.eval_on_selector_all(".site-nav__link.is-active", "a => a.map(x => x.textContent.trim())")
+        if text not in active:
+            faults.append(f"header link {text!r}: its page does not mark it as the current section (marked: {active})")
+    ctx.close()
+    return faults + [f"header: {x}" for x in f]
+
+
+def check_search(browser, server: Server, pages: list[str]) -> list[str]:
+    """The header's search form finds a word that is on the site; an empty search stays put."""
+    faults: list[str] = []
+    ctx, page, f, _, _ = open_page(browser, server, "wiki/simulator/")
+    page.press("#search-input", "Enter")
+    page.wait_for_timeout(150)
+    if not page.url.endswith("/wiki/simulator/"):
+        faults.append(f"search: an empty search left the page for {page.url}")
+    page.fill("#search-input", "montage")
+    with page.expect_navigation():
+        page.press("#search-input", "Enter")
+    if "/search/" not in page.url or "q=montage" not in page.url:
+        faults.append(f"search: the form went to {page.url}")
+    try:
+        page.wait_for_selector("#search-results-list a", timeout=5000)
+    except Exception:
+        faults.append("search: no result for 'montage'")
+    ctx.close()
+    return faults + [f"search: {x}" for x in f]
+
+
+# A fixed index, in this order, so the expected order follows from the rules alone: guide pages,
+# then developer pages, then release notes; title matches first inside a group; index order after.
+SEARCH_INDEX = [
+    {"title": "v9.9.9", "content": "a montage in a release", "url": "/releases/v9.9.9/"},
+    {"title": "Development", "content": "a montage for developers", "url": "/wiki/development/"},
+    {"title": "Simulator", "content": "run a montage", "url": "/wiki/simulator/"},
+    {"title": "Montage visualizer", "content": "draws electrodes", "url": "/wiki/montage_visualizer/"},
+]
+
+
+def check_search_order(browser, server: Server, pages: list[str]) -> list[str]:
+    """Search results: guide, then developers, then release notes, title matches first, headed by group.
+
+    search-results.test.mjs covers escaping, snippets and counts, not the order or the groups.
+    """
+    faults: list[str] = []
+    cases = (
+        ("with the developer list", True, ["/wiki/montage_visualizer/", "/wiki/simulator/", "/wiki/development/", "/releases/v9.9.9/"],
+         ["Guide", "For developers", "Release notes"]),
+        ("without #search-developer-pages", False, ["/wiki/montage_visualizer/", "/wiki/development/", "/wiki/simulator/", "/releases/v9.9.9/"],
+         ["Guide", "Release notes"]),
+    )
+    for label, keep, order, groups in cases:
+        ctx = browser.new_context()
+        page = ctx.new_page()
+        page.route("**/search/search.json", lambda r: r.fulfill(json=SEARCH_INDEX))
+        if not keep:
+            def strip(route):
+                body = route.fetch().text()
+                route.fulfill(body=re.sub(r'<script[^>]*id="search-developer-pages"[^>]*>.*?</script>', "", body, flags=re.S),
+                              content_type="text/html; charset=utf-8")
+            page.route("**/search/?q=*", strip)
+        page.goto(server.url + "search/?q=montage")
+        try:
+            page.wait_for_selector(".search-result-link", timeout=5000)
+        except Exception:
+            faults.append(f"search order ({label}): no results")
+            ctx.close()
+            continue
+        got = [urlsplit(h).path.removeprefix(BASE.rstrip("/")) for h in page.eval_on_selector_all(".search-result-link", "a => a.map(x => x.href)")]
+        heads = page.eval_on_selector_all(".search-results-group", "h => h.map(x => x.textContent.trim())")
+        if got != order:
+            faults.append(f"search order ({label}): {got}, expected {order}")
+        if heads != groups:
+            faults.append(f"search groups ({label}): {heads}, expected {groups}")
+        ctx.close()
+    return faults
+
+
+def check_theme(browser, server: Server, pages: list[str]) -> list[str]:
+    """The switch changes the theme, the next page has it before its first paint, and stays."""
+    faults: list[str] = []
+    dark_bg = None
+    for system, want in (("light", "dark"), ("dark", "light")):
+        ctx, page, f, _, _ = open_page(browser, server, "wiki/", color_scheme=system)
+        before = page.evaluate("getComputedStyle(document.body).backgroundColor")
+        page.click("#theme-toggle")
+        page.wait_for_timeout(400)
+        theme = page.evaluate("document.documentElement.dataset.theme")
+        after = page.evaluate("getComputedStyle(document.body).backgroundColor")
+        if theme != want or after == before:
+            faults.append(f"theme: on a {system} system the switch gave theme {theme!r}, background {before} -> {after}")
+        page.goto(server.url + "installation/", wait_until="load")
+        first = page.evaluate("window.__first")
+        now = page.evaluate("getComputedStyle(document.body).backgroundColor")
+        if first["theme"] != want:
+            faults.append(f"theme: the next page started in {first['theme'] or 'the system theme'}, not the chosen {want}")
+        page_bg = page.evaluate("getComputedStyle(document.documentElement).backgroundColor")
+        if first["bg"] != page_bg:
+            faults.append(f"theme: the next page's first frame was {first['bg']}, then {page_bg} (a flash)")
+        if now != after:
+            faults.append(f"theme: the next page's background is {now}, the chosen theme's is {after}")
+        if want == "dark":
+            dark_bg = page_bg
+        ctx.close()
+        faults += [f"theme: {x}" for x in f]
+    # system dark, nothing chosen: dark from the first frame
+    ctx, page, f, _, _ = open_page(browser, server, "wiki/", color_scheme="dark")
+    first = page.evaluate("window.__first")
+    if dark_bg and first["bg"] != dark_bg:
+        faults.append(f"theme: on a dark system the first frame was {first['bg']}, not {dark_bg}")
+    ctx.close()
+    return faults
+
+
+def check_phone(browser, server: Server, pages: list[str]) -> list[str]:
+    """On a phone, the menu and the sidebar open with a tap and close again."""
+    faults: list[str] = []
+    ctx, page, f, _, _ = open_page(browser, server, "wiki/simulator/", width=390, is_mobile=True, has_touch=True)
+    for button, panel in ((".nav-toggle", "#site-nav"), (".docs__sidebar-toggle", "#docs-sidebar")):
+        if not page.is_visible(button):
+            faults.append(f"phone: {button} is not shown")
+            continue
+        if page.is_visible(f"{panel} a"):
+            faults.append(f"phone: {panel} is open before the tap")
+        page.tap(button)
+        page.wait_for_timeout(400)
+        first = page.locator(f"{panel} a").first
+        if page.get_attribute(button, "aria-expanded") != "true" or not first.is_visible():
+            faults.append(f"phone: tapping {button} does not open {panel}")
+        elif page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 1"):
+            faults.append(f"phone: with {panel} open the page scrolls sideways")
+        page.tap(button)
+        page.wait_for_timeout(400)
+        if page.get_attribute(button, "aria-expanded") != "false":
+            faults.append(f"phone: a second tap on {button} does not close it")
+    ctx.close()
+    return faults + [f"phone: {x}" for x in f]
+
+
+FOCUS_RING = r"""() => { const e = document.activeElement, s = getComputedStyle(e);
+  return { name: e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : ''),
+           ring: (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none' || (() => {
+             const p = e.parentElement, ps = p && getComputedStyle(p);  // a box that marks :focus-within, as the search field does
+             return !!p && p.matches(':focus-within') && parseFloat(ps.borderTopWidth) > 0 && !/rgba\(.*, 0\)$|transparent/.test(ps.borderTopColor); })(),
+           shown: (() => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight; })() }; }"""
+
+
+def check_keyboard(browser, server: Server, pages: list[str]) -> list[str]:
+    """Skip link first, a visible focus ring on every stop, sidebar groups and the picture viewer by key."""
+    faults: list[str] = []
+    ctx, page, f, _, _ = open_page(browser, server, "wiki/analyzer/")
+    page.keyboard.press("Tab")
+    first = page.evaluate(FOCUS_RING)
+    if "skip-link" not in first["name"] or not first["shown"]:
+        faults.append(f"keyboard: the first Tab reaches {first['name']} (shown: {first['shown']}), not a visible skip link")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    if not page.url.endswith("#content"):
+        faults.append("keyboard: the skip link does not move to the content")
+    page.goto(server.url + "wiki/analyzer/")
+    unringed = set()
+    for _ in range(25):
+        page.keyboard.press("Tab")
+        stop = page.evaluate(FOCUS_RING)
+        if stop["name"] != "body" and not stop["ring"]:
+            unringed.add(stop["name"])
+    if unringed:
+        faults.append(f"keyboard: no visible focus on {sorted(unringed)}")
+    toggle = page.locator(".sidebar-nav__toggle").first
+    if toggle.count():
+        before = toggle.get_attribute("aria-expanded")
+        toggle.focus()
+        page.keyboard.press("Enter")
+        if toggle.get_attribute("aria-expanded") == before:
+            faults.append("keyboard: Enter on a sidebar group does not open or close it")
+    picture = page.locator("[role=button][aria-label^='See in full']").first
+    if not picture.count():
+        faults.append("keyboard: no picture to open in the viewer on wiki/analyzer/")
+    else:
+        picture.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(200)
+        if not page.is_visible("dialog.wiki-lightbox[open] img"):
+            faults.append("keyboard: Enter on a picture does not open the viewer")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        if page.locator("dialog.wiki-lightbox[open]").count():
+            faults.append("keyboard: Escape does not close the viewer")
+        elif page.evaluate("document.activeElement.getAttribute('role')") != "button":
+            faults.append("keyboard: closing the viewer does not return focus to the picture")
+    ctx.close()
+    return faults + [f"keyboard: {x}" for x in f]
+
+
+def check_no_script(browser, server: Server, route: str) -> list[str]:
+    """Without JavaScript the page has its heading, all sidebar groups are open, downloads show."""
+    faults: list[str] = []
+    ctx = browser.new_context(java_script_enabled=False, viewport={"width": 1440, "height": HEIGHT})
+    page = ctx.new_page()
+    page.goto(server.url + route)
+    if page.locator("h1:visible").count() != 1:
+        faults.append("does not show one heading")
+    shut = page.locator(".sidebar-nav__children").evaluate_all("l => l.filter(e => !e.offsetHeight).length")
+    if shut:
+        faults.append(f"{shut} sidebar group(s) shut")
+    if route == "installation/" and page.locator(".download-options a:visible").count() < 3:
+        faults.append(f"shows {page.locator('.download-options a:visible').count()} download links")
+    ctx.close()
+    return faults
+
+
+def check_motion(browser, server: Server, route: str) -> list[str]:
+    """With reduced motion asked for, nothing moves on its own and scrolling is not smooth."""
+    faults: list[str] = []
+    ctx, page, f, _, _ = open_page(browser, server, route, reduced_motion="reduce")
+    settle(page)
+    moving = page.evaluate("""() => document.getAnimations().filter(a => a.playState === 'running'
+        && (a.effect?.getTiming().duration || 0) > 10).map(a => a.effect.target?.tagName + ' ' + (a.animationName || a.transitionProperty || ''))""")
+    if moving:
+        faults.append(f"still animates {moving[:3]}")
+    if page.evaluate("getComputedStyle(document.documentElement).scrollBehavior") == "smooth":
+        faults.append("scrolls smoothly")
+    ctx.close()
+    return faults
+
+
+def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
+    """A missing address answers 404 with the site's 404 page, which works at any depth."""
+    faults: list[str] = []
+    ctx, page, f, _, r = open_page(browser, server, "wiki/no-such-page/deeper/")
+    if not r or r.status != 404:
+        faults.append(f"404: a missing page answered {r.status if r else 'nothing'}")
+    elif page.locator("h1:visible").count() != 1:
+        faults.append("404: the missing-page answer shows no heading")
+    settle(page)
+    faults += [f"404: {x}" for x in f if "no-such-page" not in x and "status of 404" not in x]  # the 404 itself
+    ctx.close()
+    return faults
+
+
+ONCE: Sequence[Callable] = (check_header, check_search, check_search_order, check_theme, check_phone, check_keyboard, check_missing)
+PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
+
+
+# ---------------------------------------------------------------- running it
+
+
+def run(site: Path, routes: list[str], workers: int, log=print) -> tuple[dict[str, list[str]], dict[str, int]]:
+    """Every check, spread over ``workers`` threads, each with its own browser."""
+    from playwright.sync_api import sync_playwright
+
+    server = serve(site)
+    jobs: queue.Queue = queue.Queue()
+    for fn in ONCE:  # the long ones first, so they do not trail
+        jobs.put((fn, None, None, None))
+    for route in routes:
+        for theme in THEMES:
+            for width in WIDTHS:
+                jobs.put((check_view, route, theme, width))
+        for fn in PER_PAGE:
+            jobs.put((fn, route, None, None))
+    faults: dict[str, list[str]] = {}
+    first_view: dict[str, int] = {}
+    lock = threading.Lock()
+    errors: list[BaseException] = []
+
+    def one(browser, fn, route, theme, width) -> tuple[str, list[str]]:
+        if fn is check_view:
+            found, n = check_view(browser, server, route, theme, width)
+            if theme == "light" and width == 1440:
+                with lock:
+                    first_view[route] = n
+            return f"/{route} ({theme}, {width} px)", found
+        if fn in PER_PAGE:
+            return f"/{route} ({PER_PAGE[fn]})", fn(browser, server, route)
+        return fn.__name__, fn(browser, server, routes)
+
+    def worker():
+        try:
+            with sync_playwright() as p:
+                browser = launch(p)
+                while True:
+                    try:
+                        job = jobs.get_nowait()
+                    except queue.Empty:
+                        break
+                    try:
+                        key, found = one(browser, *job)
+                    except Exception as e:  # a page that hangs or crashes is a fault of that page
+                        key, found = f"{job[0].__name__} {job[1:]}", [f"could not check: {str(e).splitlines()[0][:200]}"]
+                    if found:
+                        with lock:
+                            faults.setdefault(key, []).extend(found)
+                browser.close()
+        except BaseException as e:
+            errors.append(e)
+
+    threads = [threading.Thread(target=worker) for _ in range(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    server.close()
+    if errors:
+        raise errors[0]
+    return faults, first_view
+
+
+def main(argv: Sequence[str] | None = None, log=print) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    workers = os.cpu_count() or 4
+    only: list[str] = []
+    while len(args) > 1 and args[-2] in ("--workers", "--only"):
+        flag, value = args[-2:]
+        del args[-2:]
+        if flag == "--workers":
+            workers = int(value)
+        else:
+            only.append(value.strip("/") + ("/" if value.strip("/") else ""))
+    if len(args) != 1:
+        print("usage: python docs/tests/check_pages.py SITE [--workers N] [--only ROUTE]", file=sys.stderr)
+        return 2
+    site = Path(args[0])
+    if not (site / "index.html").is_file():
+        print(f"error: no built site at {site}", file=sys.stderr)
+        return 2
+    try:
+        import playwright  # noqa: F401
+    except ImportError:
+        print("error: Playwright is not installed (pip install -r docs/tests/requirements.txt)", file=sys.stderr)
+        return 2
+    pages, other = site_pages(site)
+    if only:
+        pages = [p for p in pages if p in only]
+    if not pages:
+        print("error: no pages to check", file=sys.stderr)
+        return 2
+    started = time.monotonic()
+    try:
+        faults, first_view = run(site, pages, workers)
+    except Exception as e:  # no browser, typically
+        print(f"error: cannot run the browser: {str(e).splitlines()[0]}", file=sys.stderr)
+        return 2
+    seconds = time.monotonic() - started
+    heavy = sorted(first_view.items(), key=lambda kv: -kv[1])[:8]
+    log(f"Heaviest first views (1440 px, nothing cached, third-party hosts not counted):")
+    for route, n in heavy:
+        log(f"  {n:>10,}  /{route}  ({page_type(route)}, limit {BYTE_LIMITS[page_type(route)]:,})")
+    over = byte_faults(first_view)
+    if over:
+        faults.setdefault("bytes", []).extend(over)
+    views = len(pages) * len(THEMES) * len(WIDTHS)
+    log(f"{len(pages)} pages, {views} views, {len(pages) * len(PER_PAGE)} without script or motion and {len(ONCE)} site checks in {seconds:.0f} s on {workers} workers.")
+    if faults:
+        n = sum(len(v) for v in faults.values())
+        print(f"{n} fault(s) in {len(faults)} view(s) or check(s):", file=sys.stderr)
+        for key in sorted(faults):
+            for fault in dict.fromkeys(faults[key]):
+                print(f"  {key}: {fault}", file=sys.stderr)
+        return 1
+    log(
+        f"All pass ({len(other)} other HTML files not checked: {', '.join(other) or 'none'}).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

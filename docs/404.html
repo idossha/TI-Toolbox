@@ -1,0 +1,22 @@
+---
+layout: page
+title: Page not found
+permalink: /404.html
+search: false
+sitemap: false
+---
+{%- comment -%}
+  GitHub Pages answers every missing address with this page, at that address, so links must
+  work from any depth: absolute, through relative_url.
+{%- endcomment -%}
+<p>There is no page at this address. Pages sometimes move when the guide changes; one of these may have what you were looking for.</p>
+<ul>
+  <li><a href="{{ '/' | relative_url }}">TI-Toolbox home</a></li>
+  <li><a href="{{ '/wiki/' | relative_url }}">The guide</a></li>
+  <li><a href="{{ '/installation/' | relative_url }}">Install</a></li>
+  <li><a href="{{ '/releases/' | relative_url }}">Releases</a></li>
+</ul>
+<form class="site-search" role="search" action="{{ '/search/' | relative_url }}" method="get">
+  <input type="search" name="q" placeholder="Search the docs" aria-label="Search the documentation">
+</form>
+<p>If a link on this site brought you here, please <a href="https://github.com/idossha/TI-Toolbox/issues">report it</a>.</p>

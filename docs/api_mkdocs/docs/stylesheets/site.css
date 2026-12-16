@@ -1,0 +1,97 @@
+/* The website's look for the API reference: colours, type and the plain header of the
+   TI-Toolbox site. The values are docs/_sass/_tokens.scss's (MkDocs cannot read Sass); change
+   both together. Material follows the system's theme (mkdocs.yml, palette). */
+
+@font-face {
+  font-family: "Jost";
+  /* the site's own copy: /TI-Toolbox/api/stylesheets/ -> /TI-Toolbox/assets/fonts/ */
+  src: url("../../assets/fonts/jost-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --md-text-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --md-code-font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --site-display: "Jost", Arial, sans-serif;
+}
+
+[data-md-color-scheme="default"] {
+  --site-bg: #ffffff;
+  --site-surface: #eef1f5;
+  --site-text: #15181d;
+  --site-muted: #5a6473;
+  --site-primary: #3b5ba9;
+  --site-primary-soft: rgba(59, 91, 169, 0.12);
+  --site-border: #ccd2db;
+  --site-border-soft: #e2e6ec;
+  --site-code-bg: #f3f5f8;
+  --site-mark: #ffe9a8;
+}
+
+[data-md-color-scheme="slate"] {
+  --site-bg: #16181c;
+  --site-surface: #1e2126;
+  --site-text: #dfe3ea;
+  --site-muted: #99a1ae;
+  --site-primary: #93aae2;
+  --site-primary-soft: rgba(147, 170, 226, 0.14);
+  --site-border: #333941;
+  --site-border-soft: #282d34;
+  --site-code-bg: #1b1e23;
+  --site-mark: #5c4a12;
+  --md-hue: 216;
+}
+
+[data-md-color-scheme] {
+  --md-default-bg-color: var(--site-bg);
+  --md-default-fg-color: var(--site-text);
+  --md-default-fg-color--light: var(--site-muted);
+  --md-default-fg-color--lighter: var(--site-border);
+  --md-default-fg-color--lightest: var(--site-border-soft);
+  --md-typeset-color: var(--site-text);
+  --md-typeset-a-color: var(--site-primary);
+  --md-typeset-mark-color: var(--site-mark);
+  --md-primary-fg-color: var(--site-bg);
+  --md-primary-fg-color--light: var(--site-surface);
+  --md-primary-fg-color--dark: var(--site-bg);
+  --md-primary-bg-color: var(--site-text);
+  --md-primary-bg-color--light: var(--site-muted);
+  --md-accent-fg-color: var(--site-primary);
+  --md-accent-fg-color--transparent: var(--site-primary-soft);
+  --md-code-bg-color: var(--site-code-bg);
+  --md-footer-bg-color: var(--site-bg);
+  --md-footer-bg-color--dark: var(--site-bg);
+  --md-footer-fg-color: var(--site-text);
+  --md-footer-fg-color--light: var(--site-muted);
+  --md-footer-fg-color--lighter: var(--site-muted);
+}
+
+/* A plain header, as on the site: the page's ground with a line under it. */
+.md-header,
+.md-header--shadow,
+.md-tabs {
+  box-shadow: none;
+  border-bottom: 1px solid var(--site-border-soft);
+}
+.md-header__topic:first-child,
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-nav__title {
+  font-family: var(--site-display);
+  font-weight: 500;
+}
+.md-typeset h1 {
+  color: var(--site-text);
+}
+.md-search__form {
+  background: var(--site-surface);
+}
+.md-search__form:hover {
+  background: var(--site-surface);
+}
+.md-footer,
+.md-footer-meta {
+  border-top: 1px solid var(--site-border-soft);
+}

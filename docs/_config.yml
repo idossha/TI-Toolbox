@@ -22,7 +22,7 @@ kramdown:
 
 # Basic Jekyll configuration for GitHub Pages compatibility
 
-# Google Analytics (enabled by default, disabled only when ENABLE_ANALYTICS=false is set)
+# Google Analytics, on the published site only (_includes/head.html)
 google_analytics: G-YMJPLLDT3Q
 
 # Jekyll otherwise drops these underscore-prefixed MkDocs outputs, breaking API styling

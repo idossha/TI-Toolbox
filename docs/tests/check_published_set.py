@@ -34,8 +34,8 @@ ALLOWED_PREFIXES = (
     "notes/",
     "assets/",
 )
-# Root files: the home page and what jekyll-feed and jekyll-sitemap generate.
-ALLOWED_FILES = ("index.html", "feed.xml", "sitemap.xml", "robots.txt")
+# Root files: the home page, the missing-page answer and what jekyll-feed and jekyll-sitemap generate.
+ALLOWED_FILES = ("index.html", "404.html", "feed.xml", "sitemap.xml", "robots.txt")
 
 
 def unexpected_files(paths: Sequence[str]) -> list[str]:

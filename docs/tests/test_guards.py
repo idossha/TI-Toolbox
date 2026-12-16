@@ -1,0 +1,216 @@
+"""Self-tests for the docs guards that are not plain file readers: each rule driven red once.
+
+What: the local GitHub Pages server (check_pages.py), the picture step (optimize_images.py),
+the navigation rules (check_nav.py) and the private-data rules (check_private.py). The browser
+checks themselves are proved by planting faults in a built site (docs/README.md, "Checks").
+Expected values are written from GitHub Pages' documented behaviour and from the HTML standard,
+never read back from the code under test. Run (2026-12-15)::
+
+    python -m unittest discover -s docs/tests -p 'test_*.py'
+
+The canvas read-back runs only where Playwright has a browser; it says so when it skips.
+"""
+
+from __future__ import annotations
+
+import gzip
+import sys
+import tempfile
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+import check_nav  # noqa: E402
+import check_pages  # noqa: E402
+import check_private  # noqa: E402
+import optimize_images  # noqa: E402
+
+
+def fetch(url: str, **headers) -> tuple[int, dict, bytes]:
+    """Status, headers and body, without following redirects."""
+
+    class Stay(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.build_opener(Stay).open(req) as r:
+            return r.status, dict(r.headers), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read()
+
+
+class PagesServer(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        site = Path(cls.tmp.name)
+        (site / "wiki" / "a").mkdir(parents=True)
+        (site / "index.html").write_text("<h1>home</h1>")
+        (site / "404.html").write_text("<h1>missing</h1>")
+        (site / "wiki" / "a" / "index.html").write_text("<h1>a</h1>" + "x" * 2000)
+        (site / "feed.xml").write_text("<feed/>")
+        (site / "clip.mp4").write_bytes(bytes(range(256)) * 4)
+        cls.server = check_pages.serve(site, slow={})
+        cls.url = cls.server.url
+        cls.origin = cls.url[: -len(check_pages.BASE)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.close()
+        cls.tmp.cleanup()
+
+    def test_answers_only_under_the_published_path(self):
+        self.assertEqual(fetch(self.origin + "/wiki/a/")[0], 404)
+        self.assertEqual(fetch(self.url + "wiki/a/")[0], 200)
+
+    def test_a_folder_without_its_slash_is_redirected(self):
+        status, headers, _ = fetch(self.url + "wiki/a")
+        self.assertEqual((status, headers["Location"]), (301, check_pages.BASE + "wiki/a/"))
+        self.assertEqual(fetch(self.origin + "/TI-Toolbox")[0], 301)
+
+    def test_a_missing_page_gets_the_sites_404_page(self):
+        status, _, body = fetch(self.url + "no/such/page/")
+        self.assertEqual((status, body), (404, b"<h1>missing</h1>"))
+
+    def test_text_is_gzipped_when_asked(self):
+        _, headers, body = fetch(self.url + "wiki/a/", **{"Accept-Encoding": "gzip"})
+        self.assertEqual(headers["Content-Encoding"], "gzip")
+        self.assertTrue(gzip.decompress(body).startswith(b"<h1>a</h1>"))
+        self.assertTrue(headers["Content-Type"].startswith("text/html"))
+
+    def test_byte_ranges(self):
+        status, headers, body = fetch(self.url + "clip.mp4", Range="bytes=10-19")
+        self.assertEqual((status, headers["Content-Range"], body), (206, "bytes 10-19/1024", bytes(range(10, 20))))
+        self.assertEqual(fetch(self.url + "clip.mp4", Range="bytes=5000-")[0], 416)
+
+    def test_host_file_types(self):
+        self.assertEqual(fetch(self.url + "feed.xml")[1]["Content-Type"], "application/xml")
+        self.assertEqual(fetch(self.url + "clip.mp4")[1]["Content-Type"], "video/mp4")
+
+    def test_a_cached_file_is_not_sent_again(self):
+        etag = fetch(self.url + "feed.xml")[1]["ETag"]
+        self.assertEqual(fetch(self.url + "feed.xml", **{"If-None-Match": etag})[0], 304)
+
+    def test_bytes_are_counted_per_visit(self):
+        fetch(self.url + "wiki/a/", **{"x-check": "t1"})
+        self.assertEqual(self.server.bytes("t1"), len("<h1>a</h1>") + 2000)
+        self.assertEqual(self.server.bytes("t2"), 0)
+
+
+class PagesRules(unittest.TestCase):
+    def test_byte_limits_by_page_type(self):
+        limit = check_pages.BYTE_LIMITS["guide"]
+        self.assertEqual(check_pages.byte_faults({"wiki/x/": limit}), [])
+        self.assertEqual(len(check_pages.byte_faults({"wiki/x/": limit + 1})), 1)
+        self.assertEqual(check_pages.page_type(""), "home")
+
+    def test_only_listed_third_parties_may_fail(self):
+        self.assertEqual(check_pages.absent_host("https://cdn.jsdelivr.net/npm/katex"), "cdn.jsdelivr.net")
+        self.assertIsNone(check_pages.absent_host("https://example.org/x.js"))
+
+    def test_canvas_pixels_are_read_back(self):
+        try:
+            from playwright.sync_api import sync_playwright
+
+            with sync_playwright() as p:
+                browser = check_pages.launch(p)
+                page = browser.new_page()
+                page.set_content("<canvas width=40 height=20></canvas><script>const c=document.querySelector('canvas').getContext('2d');"
+                                 "c.fillStyle='#ff0000';c.fillRect(0,0,20,20);c.fillStyle='#0000ff';c.fillRect(20,0,20,20)</script>")
+                img = check_pages.canvas_pixels(page.locator("canvas"))
+                browser.close()
+        except Exception as e:  # no Playwright or no browser here
+            self.skipTest(f"skipping: no browser ({str(e).splitlines()[0][:80]})")
+        self.assertEqual(img.getpixel((5, 10))[:3], (255, 0, 0))
+        self.assertEqual(img.getpixel((35, 10))[:3], (0, 0, 255))
+
+
+class Pictures(unittest.TestCase):
+    def test_tag_round_trip_keeps_every_attribute(self):
+        tag = '<img src="/TI-Toolbox/a.png" alt="A &quot;b&quot;" style="width: 100%;" loading="lazy">'
+        self.assertEqual(optimize_images.build_img(optimize_images.parse_img(tag)), tag)
+
+    def test_widths_never_exceed_the_original(self):
+        self.assertEqual(optimize_images.plan(3000), [800, 1600, 3000])
+        self.assertEqual(optimize_images.plan(1200), [800, 1200])
+        self.assertEqual(optimize_images.plan(926, 84), [252, 926])  # an 84 px portrait: one copy at 3x
+        self.assertEqual(optimize_images.plan(200, 84), [200])
+
+    def test_a_large_picture_is_served_small_and_twice_gives_the_same_bytes(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            (site / "assets").mkdir()
+            Image.effect_noise((2400, 1200), 60).convert("RGB").save(site / "assets" / "big.png")
+            Image.new("RGB", (300, 200), "white").save(site / "assets" / "small.png")
+            (site / "index.html").write_text(
+                '<p><img src="/TI-Toolbox/assets/big.png" alt="big"><img src="/TI-Toolbox/assets/small.png" alt="small"></p>')
+            self.assertEqual(optimize_images.optimize(site, log=lambda *_: None)[0], 0)
+            html = (site / "index.html").read_text()
+            files = {p.name: p.read_bytes() for p in (site / "assets").iterdir()}
+            self.assertIn('src="/TI-Toolbox/assets/big-800.webp"', html)
+            self.assertIn('srcset="/TI-Toolbox/assets/big-800.webp 800w, /TI-Toolbox/assets/big-1600.webp 1600w"', html)
+            self.assertIn('width="2400" height="1200"', html)
+            self.assertIn('data-full="/TI-Toolbox/assets/big-2400.webp"', html)
+            self.assertIn('<img src="/TI-Toolbox/assets/small.png" alt="small" width="300" height="200">', html)
+            with Image.open(site / "assets" / "big-800.webp") as small:
+                self.assertEqual(small.size, (800, 400))
+            self.assertIn("big.png", files)  # the original stays
+            optimize_images.optimize(site, log=lambda *_: None)
+            self.assertEqual((site / "index.html").read_text(), html)
+            self.assertEqual({p.name: p.read_bytes() for p in (site / "assets").iterdir()}, files)
+
+    def test_a_missing_picture_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            (site / "index.html").write_text('<img src="/TI-Toolbox/assets/gone.png" alt="x">')
+            self.assertEqual(optimize_images.optimize(site, log=lambda *_: None)[0], 1)
+
+
+class Navigation(unittest.TestCase):
+    PAGES = {"/wiki/a/": ("wiki/a.md", "wiki"), "/installation/": ("wiki/installation.md", "installation"),
+             "/search/": ("wiki/search.md", "default"), "/releases/v1.0.0/": ("releases/v1.0.0.md", "releases")}
+
+    def test_placed_pages_pass(self):
+        where = {"/wiki/a/": ["wiki"], "/installation/": ["installation"]}
+        self.assertEqual(check_nav.placement_faults(self.PAGES, where), [])
+
+    def test_unlisted_twice_listed_and_misplaced_pages_fail(self):
+        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {"/installation/": ["installation"]})), 1)
+        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {"/wiki/a/": ["wiki", "developers"], "/installation/": ["installation"]})), 1)
+        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {"/wiki/a/": ["installation"], "/installation/": ["installation"]})), 1)
+        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {"/wiki/a/": ["wiki"], "/installation/": ["installation"], "/search/": ["wiki"]})), 1)
+
+    def test_a_pager_into_the_other_audience_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            (site / "wiki" / "a").mkdir(parents=True)
+            (site / "wiki" / "a" / "index.html").write_text(
+                '<div class="wiki-content-inner"><a href="/TI-Toolbox/wiki/dev/">dev</a></div>'
+                '<nav class="docs__pager"><a href="/TI-Toolbox/wiki/dev/">next</a></nav>')
+            faults, cross = check_nav.audience_faults(site, {"/wiki/a/"}, {"/wiki/dev/"})
+            self.assertEqual((len(faults), cross), (1, ["/wiki/a/ -> /wiki/dev/"]))
+
+
+class Private(unittest.TestCase):
+    def test_home_folders_accounts_and_addresses_are_found(self):
+        name = check_private.word({"someone"})
+        self.assertEqual(check_private.findings("x.html", b"see /Users/someone/data", name),
+                         ["home folder /Users/someone", "account name someone"])
+        self.assertEqual(check_private.findings("x.png", b"File\x00C:\\Users\\Aksel\\a.blend", None), ["home folder C:\\Users\\Aksel"])
+        self.assertEqual(check_private.findings("x.jpg", b"by a.person@example.org", None), ["e-mail address a.person@example.org"])
+
+    def test_placeholders_and_published_contacts_pass(self):
+        self.assertEqual(check_private.findings("x.html", b"cd /Users/you/project; ~/x; ihaber@wisc.edu; git@github.com:o/r", None), [])
+        self.assertEqual(check_private.findings("api/assets/x.js", b"martin.donath@squidfunk.com", None), [])
+        self.assertEqual(len(check_private.findings("x.html", b"martin.donath@squidfunk.com", None)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

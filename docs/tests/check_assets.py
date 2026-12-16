@@ -62,6 +62,10 @@ def check(site: Path) -> list[str]:
                     continue
                 if url.startswith(BASEURL + "/") or url == BASEURL:
                     url = url[len(BASEURL):] or "/"
+                elif url.startswith("/"):
+                    # resolves in development, where the site lives at /, and 404s once published
+                    problems.append(f"{rel}: {url} leaves out {BASEURL}, so it is missing once published")
+                    continue
                 target = (
                     site / url.lstrip("/") if url.startswith("/") else page.parent / url
                 )

@@ -15,7 +15,8 @@ Leave the terminal running. Saved documentation changes rebuild automatically; r
 browser to see them. Press **Ctrl+C** in that terminal to stop.
 
 The script finds its own directory, selects Homebrew Ruby 3.3 when installed, and installs
-missing bundled gems. It serves only on your machine and disables analytics by default.
+missing bundled gems. It serves only on your machine. Analytics load only in a production build
+(`JEKYLL_ENV=production`, which GitHub's Pages build sets).
 You can also run `bash serve.sh` from inside `docs/`.
 
 ### First-time setup
@@ -47,30 +48,86 @@ For usage, run `bash docs/serve.sh --help`.
 | **Jekyll** (project site) | `docs/wiki/` (user guides), `docs/releases/` (release notes), plus the site shell in `docs/` | `idossha.github.io/TI-Toolbox/` |
 | **MkDocs** (API reference) | `docs/api_mkdocs/` | `idossha.github.io/TI-Toolbox/api/` |
 
-## How Deployment Works
+## How deployment works
 
-GitHub Actions (`.github/workflows/deploy-docs.yml`) runs on every push to `main` that touches `tit/` or `docs/`:
+GitHub Actions (`.github/workflows/deploy-docs.yml`) builds and checks the site on every pull
+request and every push to `main` that touches `docs/`, `tit/` or another file that links to the
+docs; only `main` deploys it:
 
-1. **Build MkDocs** API docs → outputs to `docs/api/`
-2. **Build Jekyll** site from `docs/` (which now includes the fresh API docs)
-3. **Deploy** the combined artifact to GitHub Pages via `actions/deploy-pages`
+1. **Build MkDocs** API docs into `docs/api/`
+2. **Build Jekyll** from `docs/` (which now includes the fresh API docs)
+3. **Write the search index**, **serve the pictures small**, then run the checks below
+4. **Deploy** the checked artifact to GitHub Pages via `actions/deploy-pages` (`main` only)
 
 The repository currently includes a generated `docs/api/` snapshot for local preview; deployment
 regenerates it from the API sources and current `tit` code. Do not edit generated API HTML by hand. GitHub Pages source is set to **GitHub Actions** (not legacy branch-based).
 
-## Site Theme
+## Checks
 
-The Jekyll site uses its own theme (no minima layouts/CSS):
+The workflow runs these commands, in this order; a person runs the same ones. They need Python
+3.11; the self-tests, `optimize_images.py`, `check_nav.py`, `check_pages.py` and `check_home.py`
+also need `pip install -r docs/tests/requirements.txt` and
+`python -m playwright install chromium`. Build into a folder of your own (never `docs/_site`
+while `serve.sh` is running there), from the repository root:
+
+```bash
+cd docs && bundle exec jekyll build --destination /tmp/site && cd ..
+python -m unittest discover -s docs/tests -p 'test_*.py'   # the guards' own self-tests
+python docs/tests/check_no_flash.py docs
+python docs/tests/build_search_index.py /tmp/site --source docs
+python docs/tests/check_search_index.py /tmp/site --source docs
+python docs/tests/optimize_images.py /tmp/site    # WebP at 800/1600 px, width and height on every picture
+python docs/tests/check_assets.py /tmp/site
+python docs/tests/check_published_set.py /tmp/site
+python docs/tests/check_links.py /tmp/site --repo .
+python docs/tests/check_nav.py /tmp/site --source docs
+python docs/tests/check_private.py /tmp/site
+python docs/tests/check_pages.py /tmp/site       # every page in a browser; --only wiki/simulator/ for one
+python docs/tests/check_home.py /tmp/site        # the home page's live scenes, by their numbers and pixels
+```
+
+Each script's docstring names the faults it prevents. Exit status 0 is clean, 1 a fault, 2 could
+not check (no site, a missing package); 2 is never a pass.
+
+- `optimize_images.py` changes only the built site: it writes WebP copies beside each large
+  picture and rewrites the `<img>` tags. Commit pictures at full size; the originals stay
+  published because other places link to them.
+- `check_pages.py` serves the site the way GitHub Pages does (under `/TI-Toolbox/`, 404 page,
+  gzip, byte ranges) and opens every page in headless Chromium, in both themes at 390, 768 and
+  1440 px. It also checks the header, search (and the order and groups of its results), theme
+  switch, phone menus, keyboard, the page without JavaScript and with reduced motion, and prints
+  the heaviest first views against the limits in `BYTE_LIMITS`. No request leaves the machine:
+  KaTeX, Mermaid, YouTube, Google Analytics and model-viewer never load during the check, so
+  typeset maths, diagrams, videos and the 3D model are not checked there.
+- `check_home.py` reuses `check_pages.py`'s server and checks the home page's live scenes in
+  software rendering against `docs/assets/demo/expected.json` (`tests/test_site_demo.py` ties
+  that file to `tit.calc`).
+- `check_nav.py` needs every page in a sidebar of `_data/nav.yml` (or on its short list of
+  exceptions) and keeps the guide and the developer pages from leading into each other.
+- `check_private.py` refuses home folders, the account running it and e-mail addresses other
+  than the published contact, in pages, scripts, notebooks and picture metadata.
+
+## Site theme
+
+The Jekyll site uses its own theme (`theme: minima` in `_config.yml` is a leftover; no minima
+layout or style is used):
 
 | Piece | Where |
 |-------|-------|
-| Section sidebars (Installation / Wiki / Releases) | `docs/_data/nav.yml` — add a page there and it appears in the sidebar |
-| Top navbar links | `header_pages` in `docs/_config.yml` |
-| Three-column docs layout | `docs/_includes/docs.html` (sidebar / article / "On this page") |
-| All styling | `docs/assets/css/style.scss` — colours and widths are CSS variables at the top |
-| Behaviour | `docs/assets/js/site.js` (mobile menus), `toc.js` (on-this-page) |
+| Colours, type and sizes, light and dark | `docs/_sass/_tokens.scss`, the only file that names a colour |
+| Styles | `docs/assets/css/style.scss` imports `docs/_sass/`: base, chrome (header, footer), docs (sidebar, article, on this page), prose (figures), pages, home |
+| Header, footer and section sidebars | `docs/_data/nav.yml`: `header`, `footer`, then one list per section (`installation`, `wiki`, `developers`, `releases`). A new page must be listed there (`check_nav.py`) |
+| Guide or developer sidebar | a `wiki` page shows the `developers` sidebar when that list names it (`_includes/nav-key.html`) |
+| Three-column docs layout | `docs/_includes/docs.html` (sidebar / article / on this page), with `sidebar.html` and `pager.html` |
+| Pictures with captions | `docs/_includes/figure.html` |
+| Head before the first paint (theme, no flash) | `docs/_includes/head.html` (`check_no_flash.py`) |
+| Behaviour | `docs/assets/js/site.js` (menus, theme switch, search box), `toc.js` (on this page), `lightbox.js` (picture viewer), `downloads.js`, `search/` |
+| Home page | `docs/index.md`, `docs/_layouts/home.html`, `docs/assets/js/home/` |
 
 Content pages keep `layout: wiki|installation|releases` in their front matter; those layouts are one-liners that include `docs.html` with the matching nav key.
+
+The API reference (MkDocs Material) takes the same colours and type from
+`docs/api_mkdocs/docs/stylesheets/site.css`; its logo and its last tab lead back to the site.
 
 ## API reference preview (optional)
 
