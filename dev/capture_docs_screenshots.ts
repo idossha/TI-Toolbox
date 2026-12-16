@@ -1,17 +1,41 @@
 /**
- * Re-take the documentation website's app screenshots from the real app on a real project.
+ * Re-take the documentation website's app pictures from the real app on a demo project.
  *
- *   cd desktop && TIT_DEV_IMAGE_TAG=v3.0.1 npx tsx ../dev/capture_docs_screenshots.ts [--project DIR] [-g TITLE]
+ *   cd desktop && npx tsx ../dev/capture_docs_screenshots.ts --project DIR [--fill] [-g TITLE]
  *
- * 1. Starts (or attaches to) the dev container for the project, exactly as `npm run dev` does
- *    (desktop/.env.dev and TIT_DEV_* apply), and keeps its token in this process only.
- * 2. Builds the app with scene hooks, runs `tests/e2e/real/docs-shots.spec.ts` offscreen under
- *    /tmp/tit-e2e.lock, then restores the plain build (the dev container serves desktop/out).
- * 3. Stops the container only if this run started it.
+ * The pictures may show only the public SimNIBS example heads, so DIR is a demo project made of
+ * ernie and MNI152, never a maintainer dataset. Making one (APFS clones cost no disk; any project
+ * that holds the example data works as the source, e.g. one where Overview ▸ Add example data ran):
  *
- * The spec writes PNGs into docs/assets/imgs/v3/ at the window's own scale; downscale anything
- * wider than 1600 px with `sips --resampleWidth 1600` before committing. Extra arguments (e.g.
- * `-g "Settings"`) are passed to Playwright to re-take a subset.
+ *   SRC=/path/to/project-with-examples; DIR=~/ti-study
+ *   mkdir -p $DIR/derivatives/SimNIBS/sub-ernie $DIR/derivatives/fastsurfer $DIR/code/ti-toolbox/config
+ *   cp -cR $SRC/sub-ernie $SRC/sub-MNI152 $DIR/
+ *   cp -cR $SRC/derivatives/SimNIBS/sub-ernie/m2m_ernie $DIR/derivatives/SimNIBS/sub-ernie/
+ *   cp -cR $SRC/derivatives/SimNIBS/sub-MNI152 $DIR/derivatives/SimNIBS/
+ *   cp -cR $SRC/derivatives/fastsurfer/sub-ernie $DIR/derivatives/fastsurfer/   # the thalamus atlas
+ *   # ernie's EEG10-10_UI_Jurak_2007 leadfield (Optimizer ▸ Generate leadfield, ~20 min) in
+ *   # $DIR/derivatives/SimNIBS/sub-ernie/leadfields/, and the study's montage:
+ *   echo '{"nets":{"EEG10-10_UI_Jurak_2007.csv":{"uni_polar_montages":{"Thalamus":[["FT7","P7"],["FT8","P8"]]},"multi_polar_montages":{}}}}' \
+ *     > $DIR/code/ti-toolbox/config/montage_list.json
+ *   grep -rIl -e /Users/ -e /home/ $DIR   # logs and FreeSurfer stats can carry a home folder
+ *
+ * Then, once, `--fill`: through the pages it runs the Thalamus simulation, one analysis and one
+ * small ex-search, one job at a time (~30 min under emulation); answer Overview's example-data
+ * question first (Not now) so it does not cover the window. Then run again without `--fill` for
+ * the pictures: that run is read-only against the project.
+ *
+ * Which server:
+ * - by default the dev container for DIR, exactly as `npm run dev` does (desktop/.env.dev and
+ *   TIT_DEV_* apply), started if needed and stopped afterwards only if this run started it;
+ * - or a container you started yourself, when TIT_E2E_SERVER_URL and TIT_E2E_TOKEN are set (DIR
+ *   is then the host folder it mounts). Its LOCAL_PROJECT_DIR is the path Overview prints, so give
+ *   it one a reader may see, e.g. `-e LOCAL_PROJECT_DIR=/data/ti-study`; TIT_NO_TELEMETRY=1 keeps
+ *   the runs out of the usage counts.
+ *
+ * The run builds the app with scene hooks, runs `tests/e2e/real/docs-shots.spec.ts` offscreen
+ * under /tmp/tit-e2e.lock (it exits at once if another lane holds the lock: wait and retry), then
+ * restores the plain build. Output: docs/assets/imgs/v3/*.png (2000 px wide for a full window) and
+ * docs/assets/imgs/home/app-simulator.webp. Read every picture before committing it.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -26,10 +50,14 @@ function run(cmd: string[], env: NodeJS.ProcessEnv = process.env): number {
 
 async function main(argv: string[]): Promise<number> {
   const i = argv.indexOf("--project");
+  const fill = argv.includes("--fill");
   const shell = i >= 0 ? { ...process.env, TIT_DEV_PROJECT_DIR: argv[i + 1] } : process.env;
-  const extra = i >= 0 ? [...argv.slice(0, i), ...argv.slice(i + 2)] : argv;
+  const extra = (i >= 0 ? [...argv.slice(0, i), ...argv.slice(i + 2)] : argv).filter((a) => a !== "--fill");
   const config = loadDevConfig(DESKTOP_DIR, shell);
-  const stack = await ensureDevStack(config);
+  const own = process.env.TIT_E2E_SERVER_URL && process.env.TIT_E2E_TOKEN;
+  const stack = own
+    ? { origin: process.env.TIT_E2E_SERVER_URL as string, token: process.env.TIT_E2E_TOKEN as string, attached: true }
+    : await ensureDevStack(config);
   const bin = (name: string) => join(DESKTOP_DIR, "node_modules", ".bin", name);
   // Nonblocking, like dev/verify_release.py: a held lock means another lane is mid-run.
   const lock = existsSync("/usr/bin/flock") ? ["flock", "-n"] : ["lockf", "-t", "0"];
@@ -45,6 +73,7 @@ async function main(argv: string[]): Promise<number> {
           TIT_E2E_TOKEN: stack.token,
           TIT_E2E_PROJECT_HOST: config.projectDir,
           TIT_E2E_OFFSCREEN: "1",
+          ...(fill ? { TIT_DOCS_FILL: "1" } : {}),
         },
       );
     }
