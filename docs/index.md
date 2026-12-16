@@ -40,6 +40,12 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
   </div>
 </section>
 
+<section class="steps" aria-labelledby="steps-title">
+  <h2 id="steps-title">One head, from the scan to the answer</h2>
+  <p class="steps__hint">Point at a part, or tap it, to see what goes in and what comes out.</p>
+  {% include pipeline.html %}
+</section>
+
 <section class="beat" id="beat" aria-labelledby="beat-title">
   <div class="beat__words">
     <h2 id="beat-title">Two fast fields, one slow beat</h2>
@@ -125,41 +131,6 @@ description: TI-Toolbox plans temporal interference stimulation on a participant
     </div>
   </div>
   <p class="fine">Best means the highest strength times focality, the order in which Ex search lists its results. To fit a web page, this model has 160 points in the target and 640 in the grey matter, with 1 mA in each pair; the app searches the whole head model of your participant. <a href="{{ '/wiki/flex-search/' | relative_url }}">Flex search</a> is not tied to a cap: it places electrodes anywhere on the scalp.</p>
-</section>
-
-<section class="story" id="story" aria-labelledby="story-title">
-  <h2 id="story-title">One head, from the scan to the answer</h2>
-  <div class="story__split">
-    <div class="story__pictures">
-      <img class="is-on" src="{{ '/assets/imgs/home/story-1-scan.webp' | relative_url }}" width="1600" height="1200" alt="An MRI scan of a head as two crossing slices in 3D, one level through the middle of the brain and one standing behind it." loading="lazy">
-      <img src="{{ '/assets/imgs/home/story-2-head.webp' | relative_url }}" width="1600" height="1200" alt="The head model with its top cut off: rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face." loading="lazy" aria-hidden="true">
-      <img src="{{ '/assets/imgs/home/story-3-electrodes.webp' | relative_url }}" width="1600" height="1200" alt="A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right." loading="lazy" aria-hidden="true">
-      <img src="{{ '/assets/imgs/home/story-4-field.webp' | relative_url }}" width="1600" height="1200" alt="The brain cut level through the thalami, with the interference field in purple to orange, strongest in the middle between the two thalami." loading="lazy" aria-hidden="true">
-      <img src="{{ '/assets/imgs/home/story-5-target.webp' | relative_url }}" width="1600" height="1200" alt="The two thalami as solid objects in a faint brain, coloured by the field, brightest where they face each other." loading="lazy" aria-hidden="true">
-    </div>
-    <ol class="steps">
-      <li class="is-on">
-        <h3><button type="button" aria-pressed="true">Start from a scan</button></h3>
-        <p>Give it a T1, and a T2 if you have one, as DICOM or NIfTI. The study stays in one BIDS folder on your own computer. <a href="{{ '/wiki/pre-processing/' | relative_url }}">Prepare a head</a></p>
-      </li>
-      <li>
-        <h3><button type="button" aria-pressed="false">Build the head</button></h3>
-        <p>SimNIBS turns the scan into a model of this one head: its scalp, skull, fluid, grey and white matter, in 4.5 million tetrahedra. <a href="{{ '/wiki/tissue-analyzer/' | relative_url }}">Check the tissues</a></p>
-      </li>
-      <li>
-        <h3><button type="button" aria-pressed="false">Place the electrodes</button></h3>
-        <p>Pick them on an EEG cap, click them onto the scalp, or let a search find them for your target. <a href="{{ '/wiki/flex-search/' | relative_url }}">Search for a montage</a></p>
-      </li>
-      <li>
-        <h3><button type="button" aria-pressed="false">Simulate the field</button></h3>
-        <p>The finite element method solves the field of each pair, and the toolbox turns the two into a map of their beat. Queue as many montages and participants as you need. <a href="{{ '/wiki/simulator/' | relative_url }}">Run a simulation</a></p>
-      </li>
-      <li>
-        <h3><button type="button" aria-pressed="false">Measure the target</button></h3>
-        <p>Name a region and get its numbers: the mean, the peak and the focality, for one head or for a group. Here both thalami get 0.10 V/m on average, 1.6 times the mean of the grey matter. <a href="{{ '/wiki/analyzer/' | relative_url }}">Analyze a field</a></p>
-      </li>
-    </ol>
-  </div>
 </section>
 
 <section class="both" aria-labelledby="both-title">

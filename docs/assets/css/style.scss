@@ -9,6 +9,7 @@
 //   docs    sidebar / article / on this page
 //   prose   figures and blocks inside an article
 //   pages   search, downloads, quick start, publications, about
+//   pipeline  the diagram of the toolbox's steps
 //   home    the home page
 // =============================================================================
 
@@ -31,4 +32,5 @@ html {
 @import "docs";
 @import "prose";
 @import "pages";
+@import "pipeline";
 @import "home";

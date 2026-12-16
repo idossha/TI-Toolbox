@@ -1,0 +1,162 @@
+# The pipeline diagram (_includes/pipeline.html), on the home page and at the top of the guide.
+#   kind      tool: a step of the toolbox, a box; file: what travels between two steps, a label
+#   at        left and width in percent of the diagram, top and height in px; the lines between the
+#             parts are drawn in the include, at the same places
+#   lines     the lines that light up with this part, by their names in the include
+#   picture   assets/imgs/home/step-<picture>.webp (dev/build_site_pictures.py steps)
+#   text, in, out, file, links
+#             what the part shows when it is chosen: `in` and `out` for a step, `file` for a file
+parts:
+  - id: scan
+    kind: file
+    name: Your scan
+    sub: an MRI
+    at: [0, 26, 8, 44]
+    lines: scan
+    picture: scan
+    alt: An MRI scan of a head, cut down the middle and seen from its left side.
+    text: A T1 scan as DICOM or NIfTI. A T2 is recommended, a diffusion scan is optional. No scan yet? The app can download a public example head.
+    file: sourcedata/sub-ernie/T1w/
+    links:
+      - { title: Put the scans in place, url: "/wiki/pre-processing/#required-input-data-structure" }
+      - { title: Example data, url: /wiki/example-data/ }
+
+  - id: prepare
+    kind: tool
+    name: Pre-processing
+    sub: SimNIBS charm
+    at: [32, 36, 0, 60]
+    lines: scan model
+    picture: head
+    alt: The head model with its top cut off. Rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face.
+    text: Turns the scan into a model of this one head, once per person. FastSurfer or FreeSurfer can add finer brain regions, and QSIPrep the direction in which tissue conducts.
+    in: T1, and T2 and diffusion if you have them
+    out: Head model, brain regions, caps fitted to the head
+    links:
+      - { title: Prepare a head, url: /wiki/pre-processing/ }
+
+  - id: model
+    kind: file
+    name: Head model
+    sub: a mesh
+    at: [37, 26, 76, 38]
+    lines: model bypass
+    picture: head
+    alt: The head model with its top cut off. Rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face.
+    text: Scalp, skull, fluid, grey and white matter in 4.5 million tetrahedra, each tissue with its own conductivity. Every search and every simulation runs on it.
+    file: m2m_ernie/ernie.msh
+    links:
+      - { title: Check the tissues, url: /wiki/tissue-analyzer/ }
+      - { title: EEG caps, url: /wiki/eeg-caps/ }
+
+  - id: flex
+    kind: tool
+    name: Flex search
+    sub: anywhere on the scalp
+    at: [7, 27, 155, 64]
+    lines: model montage
+    picture: flex
+    alt: The head with the part of its skin in green where Flex search may place electrodes, from the forehead up and down to the temples.
+    text: Moves the electrodes freely over the allowed skin, here in green, and solves the field for every try. It keeps the placement that reaches your target best.
+    in: Head model, a target, a goal
+    out: The best placement it found
+    links:
+      - { title: Search the scalp, url: /wiki/flex-search/ }
+
+  - id: ex
+    kind: tool
+    name: Ex search
+    sub: the sites of a cap
+    at: [36.5, 27, 155, 64]
+    lines: model montage
+    picture: ex
+    alt: The same head with every position of an EEG cap as a white dot, two of them in blue.
+    text: Scores every combination of the cap positions you allow, in milliseconds each, and ranks them. For when the electrodes have to sit on a real cap.
+    in: Head model, a cap, a target
+    out: A ranked list of montages
+    links:
+      - { title: Search a cap, url: /wiki/ex-search/ }
+
+  - id: hand
+    kind: tool
+    name: By hand
+    sub: pick or click
+    at: [66, 27, 155, 64]
+    lines: model montage
+    picture: electrodes
+    alt: A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right.
+    text: For a montage you already know. Pick the pairs on an EEG cap, or click them onto the scalp in 3D.
+    in: Head model
+    out: A montage
+    links:
+      - { title: Make a montage, url: "/wiki/simulator/#montage-sources" }
+      - { title: Click on the scalp, url: /wiki/electrode-placement/ }
+
+  - id: montage
+    kind: file
+    name: Montage
+    sub: pairs and currents
+    at: [34, 32, 248, 38]
+    lines: montage
+    picture: electrodes
+    alt: A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right.
+    text: Which electrodes form each pair, and the current each pair gets. Two pairs make temporal interference, four or more make the multipolar kind (mTI).
+    links:
+      - { title: Where montages come from, url: "/wiki/simulator/#montage-sources" }
+
+  - id: simulate
+    kind: tool
+    name: Simulator
+    sub: finite elements
+    at: [32, 36, 314, 60]
+    lines: montage bypass field
+    picture: field
+    alt: The brain cut level through the thalami, with the interference field in purple to orange, strongest in the middle between the two pairs of electrodes.
+    text: Solves the electric field of each pair in the whole head, then works out how strongly the two beat together at every point. Queue as many montages and people as you need.
+    in: Head model, montage
+    out: The field
+    links:
+      - { title: Run a simulation, url: /wiki/simulator/ }
+
+  - id: field
+    kind: file
+    name: Field
+    sub: in V/m
+    at: [39, 22, 390, 38]
+    lines: field
+    picture: field
+    alt: The brain cut level through the thalami, with the interference field in purple to orange, strongest in the middle between the two pairs of electrodes.
+    text: The size of the beat at every point of the brain, called TI_max, and the carrier fields beside it. It is stored on the head's mesh, and as NIfTI images if you ask for them.
+    file: Simulations/Thalamus/TI/mesh/Thalamus_TI.msh
+    links:
+      - { title: How each field is defined, url: /wiki/field-definitions/ }
+
+  - id: measure
+    kind: tool
+    name: Analyzer
+    sub: your region
+    at: [7, 36, 468, 60]
+    lines: field
+    picture: target
+    alt: The two thalami as solid objects in a faint brain, coloured by the field, brightest where they face each other.
+    text: The mean, the peak and the focality of the field in a region, for one person or a group. Here both thalami get 0.10 V/m on average, 1.6 times the mean of the grey matter.
+    in: The field, a region
+    out: Numbers as CSV, figures, a report
+    links:
+      - { title: Analyze a field, url: /wiki/analyzer/ }
+      - { title: Compare groups, url: /wiki/cluster-permutation-testing/ }
+
+  - id: look
+    kind: tool
+    name: TetraVox
+    sub: 3D viewer
+    at: [57, 36, 468, 60]
+    lines: field
+    picture: cortex
+    alt: A glass head with its four electrodes and the whole cortex inside, coloured by the field.
+    text: Opens the head, the electrodes and the field in one scene, with one click from Results. For figures there are also Nilearn plots and an export to Blender.
+    in: The field, the head, the scan
+    out: Pictures
+    links:
+      - { title: Open a result, url: /wiki/visualizers/ }
+      - { title: TetraVox, url: "https://idossha.github.io/tetravox/" }

@@ -2,7 +2,6 @@
 // its text remain.
 import { startOpening } from './opening.js';
 import { startSearch } from './search.js';
-import { startStory } from './story.js';
 
 const part = (id) => document.getElementById(id);
 
@@ -11,4 +10,3 @@ startOpening(part('opening'), part('beat')).catch((error) => {
   part('beat').classList.add('is-missing');
 });
 startSearch(part('search'));
-startStory(part('story'));

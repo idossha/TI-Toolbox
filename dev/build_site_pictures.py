@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the website's rendered pictures: the home page's story and the guide pages' field figures.
+"""Build the website's rendered pictures: the pipeline's steps and the guide pages' field figures.
 
 Every picture is drawn by Tetravox from a JSON job, without a window (``--job``), on ernie, so the
 set has one look: one T1 window, one colour per tissue, blue and yellow for the two pairs, fields
@@ -13,8 +13,8 @@ takes every envelope from ``tit.calc``)::
         --aseg <project>/derivatives/fastsurfer/sub-ernie/mri/aparc.DKTatlas+aseg.deep.nii.gz \\
         --work /tmp/site-pictures  [group or picture ...]
 
-Groups: ``numbers`` (the study numbers, no pictures), ``story`` (or one of ``story-1`` ...
-``story-5``), ``flex`` (the three flex-search field pictures), ``nets`` (the two net pictures and
+Groups: ``numbers`` (the study numbers, no pictures), ``steps`` (or one of ``step-scan`` ...
+``step-cortex``), ``flex`` (the three flex-search field pictures), ``nets`` (the two net pictures and
 the buckets), ``skin`` (the skin-region margins), ``mti`` (the two drawn mTI figures, plain
 numbers only). No argument builds them all. The site's set was built from the app study
 ``ti-study`` with the Thalamus simulation, ``TETRAVOX_APP`` set as above, and SimNIBS 4.6::
@@ -178,13 +178,14 @@ def run_job(name, files, actions, work, window=(400, 300)):
     return [out / f for f in files if not Path(f).name.startswith("_")]
 
 
-def to_webp(png, dest, size=None, quality=90):
-    """Lay a transparent capture on the page colour and save it as WebP under ``docs/assets/imgs``."""
+def to_webp(png, dest, size=None, quality=90, ground=PAGE_BG):
+    """Save a transparent capture as WebP under ``docs/assets/imgs``, on ``ground``; ``None`` keeps it
+    transparent, for a picture that stands on the light and the dark page alike."""
     from PIL import Image
 
     im = Image.open(png).convert("RGBA")
-    bg = Image.new("RGBA", im.size, (*PAGE_BG, 255))
-    im = Image.alpha_composite(bg, im).convert("RGB")
+    if ground:
+        im = Image.alpha_composite(Image.new("RGBA", im.size, (*ground, 255)), im).convert("RGB")
     if size and im.size != tuple(size):
         im = im.resize(size, Image.LANCZOS)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -395,16 +396,18 @@ def brain_field_stats(sim: Path) -> dict[str, float]:
 
 
 # ---------------------------------------------------------------------------
-# A. The home page's story: one head, one camera, one study
+# A. The pipeline (docs/_data/pipeline.yml): one head, one study, a picture for each part
 # ---------------------------------------------------------------------------
-STORY = ("story-1-scan", "story-2-head", "story-3-electrodes", "story-4-field", "story-5-target")
-STORY_SIZE = (1600, 1200)
-STORY_WINDOW = (400, 300)  # rendered at 4x
-#: Face toward the viewer from the front left, 15 degrees up: the face says which way is front and
-#: the left pair (blue) faces the camera; the right pair is seen through the head.
-#: The home page's live scene's camera, so the story continues it: in front of the face, 25 degrees
-#: towards the head's left, 46 degrees above the horizon.
-STORY_CAM = {"az": 25, "el": 46, "distance": 470, "target": (0, 0, -30)}
+STEPS = ("step-scan", "step-head", "step-flex", "step-ex", "step-electrodes", "step-field", "step-target",
+         "step-cortex")
+STEP_SIZE = (1200, 1200)
+STEP_WINDOW = (300, 300)  # rendered at 4x
+STEP_SAVED = (640, 640)  # shown at 290 px or less
+#: The home page's live scene's camera, so that the pictures continue it: in front of the face, 25
+#: degrees towards the head's left, 46 degrees above the horizon. The left pair (blue) faces it.
+STEP_CAM = {"az": 25, "el": 46, "distance": 455, "target": (4, 0, -26)}
+#: The scan from the left, level: a side view is what everyone knows an MRI by.
+SCAN_CAM = {"az": 90, "el": 0, "distance": 430, "target": (2, 19, 4)}
 THAL_CENTRE = (2.0, 9.0, 18.0)  # mean of FastSurfer labels 10 and 49 on ernie (RAS mm)
 #: The live scene's opening: z = 18 + 0.10 (y - 10), through both thalami and 10 mm above the
 #: electrodes; everything above it is removed. Kept side: normal . x + offset >= 0.
@@ -413,68 +416,105 @@ TOP_CUT = ((_N / np.linalg.norm(_N)).tolist(), 17.0 / float(np.linalg.norm(_N)))
 #: The brain stops near the foramen magnum: the brain stem below is a stick under the picture.
 NECK = ([0.0, 0.0, 1.0], 70.0)
 BRAIN_GREY = [0.50, 0.49, 0.48, 1]
-#: In 3D the scan's planes drop voxels below this: above the set window's 1,500 so the noise in the
-#: air around the face and neck goes too (ernie's CSF is far brighter).
-T1_CLEAR = 3000
+#: In 3D the scan's plane drops voxels below this, which is how the air around the head goes.
+T1_CLEAR = 1500
 #: The field's colours: inferno over 0.03..0.17 V/m, hidden below 0.07 with a soft edge (the
 #: thalamus simulation's grey-matter mean is 0.065 V/m and its p99.9 0.164 V/m).
 FIELD = {"colormap": "inferno", "scale": {"kind": "linear", "lo": 0.03, "hi": 0.17},
          "threshold": {"lo": 0.07, "hi": BIG, "symmetric": False, "mode": "hide", "softEdge": 0.1}}
+#: On the cortex this deep montage is weaker than in the brain's core (TI_max on the central surface:
+#: p50 0.062, p90 0.086, p99 0.123 V/m), so cortex pictures have their own scale, shared by all.
+CORTEX_FIELD = {**FIELD, "scale": {"kind": "linear", "lo": 0.02, "hi": 0.13},
+                "threshold": {**FIELD["threshold"], "lo": 0.055}}
 
 
-def view_dir(az, el):
-    """Unit vector from the target towards the camera of :func:`camera`."""
-    a, e = np.radians(az), np.radians(el)
-    return np.array([-np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)])
+def scan_without_air(m2m: Path, work: Path) -> Path:
+    """The T1 with nothing outside the head, and what is dark inside it (bone, airways) kept dark.
+
+    The head is SimNIBS's own segmentation, closed over the nose and mouth and filled, so that the
+    picture has an outline and no holes on a white page. Voxels inside are never made brighter than
+    the window's black.
+    """
+    import nibabel as nib
+    from scipy import ndimage
+
+    out = work / "scan-without-air.nii.gz"
+    if out.exists():
+        return out
+    t1 = nib.load(str(m2m / "T1.nii.gz"))
+    tissues = np.asanyarray(nib.load(str(m2m / "final_tissues.nii.gz")).dataobj).squeeze() > 0
+    pad = 14
+    closed = ndimage.binary_closing(np.pad(tissues, pad), ndimage.generate_binary_structure(3, 1), iterations=12)
+    head = closed[pad:-pad, pad:-pad, pad:-pad]
+    head = np.stack([ndimage.binary_fill_holes(plane) for plane in head])
+    data = np.asanyarray(t1.dataobj).astype(np.float32)
+    data = np.where(head, np.maximum(data, T1_CLEAR + 1), 0)
+    nib.save(nib.Nifti1Image(data, t1.affine), str(out))
+    return out
 
 
-def story(args, work: Path, numbers: dict, want: set[str]):
+def steps(args, work: Path, numbers: dict, want: set[str]):
     paths = sim_paths(args.sim)
     tissues = tissue_meshes(args.m2m, work)
     head = args.m2m / f"{args.m2m.name.removeprefix('m2m_')}.msh"
     balls = [points_geo(work / f"pair{i + 1}.geo", cap_positions(args.m2m, pair))
              for i, pair in enumerate(STUDY_PAIRS)]
-    cam = STORY_CAM
+    cam = STEP_CAM
     tag = lambda **kw: {"colorMode": "tag", "showColorbar": False, **kw}
     ball_patches = [s(layer=b.name, patch={"color": [*rgb, 1], "radiusMm": 7.0, "showLabels": False})
                     for b, rgb in zip(balls, PAIR_RGB)]
+    glass = lambda opacity, **kw: s(layer=tissues["scalp"].name, patch=tag(
+        tagStyle=tissue_style(opacity={SCALP: opacity}), **kw))
     grey = {str(t): {"visible": True, "opacity": 1, "color": BRAIN_GREY} for t in (1, 2, 1001, 1002)}
-    close = {**cam, "distance": 290, "target": [2.0, 4.0, 5.0]}
-    numbers["story"] = {
-        "camera": cam, "camera_story5": close, "t1_window": T1_WINDOW["scale"], "t1_clear": T1_CLEAR,
-        "cut": TOP_CUT, "neck_clip": NECK, "field": FIELD,
+    close = {**cam, "distance": 330, "target": [-3.0, 2.0, 2.0]}
+    numbers["steps"] = {
+        "camera": cam, "camera_scan": SCAN_CAM, "camera_target": close, "t1_window": T1_WINDOW["scale"],
+        "t1_clear": T1_CLEAR, "cut": TOP_CUT, "neck_clip": NECK, "field": FIELD, "cortex_field": CORTEX_FIELD,
         "field_percentiles_brain_V_per_m": brain_field_stats(args.sim),
     }
     jobs = {}
 
-    # 1. The scan: the T1's axial plane at the cut's height and its coronal plane standing through
-    #    the thalami; the cursor's x is outside the head, so the sagittal plane shows nothing.
-    t1 = args.m2m / "T1.nii.gz"
-    jobs["story-1-scan"] = ([t1], [
-        s(layer=t1.name, patch={"showIn3D": True, "showColorbar": False, **T1_WINDOW,
-                                "clearBackground": {"enabled": True, "value": T1_CLEAR}}),
-        s(cursor=[-110.0, THAL_CENTRE[1], THAL_CENTRE[2]])], cam)
+    # The scan: the T1's sagittal plane beside the midline; the cursor's y and z are outside the
+    # head, so the other two planes show nothing.
+    if "step-scan" in want:
+        scan = scan_without_air(args.m2m, work)
+        jobs["step-scan"] = ([scan], [
+            s(layer=scan.name, patch={"showIn3D": True, "showColorbar": False, **T1_WINDOW}),
+            s(cursor=[THAL_CENTRE[0], 118.0, 118.0])], SCAN_CAM)
 
-    # 2. The head model: the head mesh opened by the same cut, every tissue in section.
-    jobs["story-2-head"] = ([head], [
+    # The head model: the head mesh opened by the live scene's cut, every tissue in section.
+    jobs["step-head"] = ([head], [
         s(layer=head.name, patch=tag(tagStyle=tissue_style(), faceMode="both", clip=clip(TOP_CUT)))],
         cam)
 
-    # 3. The electrodes: four balls on the scalp in their pair's colour; the cortex under a
-    #    translucent scalp is itself translucent, because P8 sits behind it from any view that
-    #    shows the face (a ray test against the grey-matter surface).
-    jobs["story-3-electrodes"] = ([tissues["scalp"], tissues["gm"], *balls], [
-        s(layer=tissues["scalp"].name, patch=tag(tagStyle=tissue_style(opacity={SCALP: 0.25}))),
-        s(layer=tissues["gm"].name, patch=tag(tagStyle=tissue_style(opacity={GM: 0.55}))),
+    # Flex search: where it may place an electrode on this head, with no margin.
+    if "step-flex" in want:
+        skin_mesh = skin_regions(args.m2m, work)
+        jobs["step-flex"] = ([skin_mesh, skin_mesh], [
+            s(layer=0, patch={"colorMode": "solid", "solidColor": [*TISSUE_RGB[SCALP], 1], "showColorbar": False}),
+            s(layer=1, patch={"colorMode": "overlay", "showColorbar": False,
+                              "overlay": {"name": "valid_+0mm", "component": "mag"}, **SKIN_REGION})], cam)
+
+    # Ex search: every position of the study's cap, the two pairs among them.
+    cap = points_geo(work / "net-study.geo", cap_positions(args.m2m, None))
+    jobs["step-ex"] = ([tissues["scalp"], cap, *balls], [
+        s(layer=tissues["scalp"].name, patch=tag(tagStyle=tissue_style())),
+        s(layer=cap.name, patch={"color": [*NET_RGB, 1], "radiusMm": 5.0, "showLabels": False}),
         *ball_patches], cam)
 
-    # 4. The field: the brain under the same cut, muted grey; TI_max on grey and white matter only,
-    #    over FIELD's threshold. The field's cut sits 0.4 mm above the grey one's, so the two caps
-    #    never fight.
+    # The electrodes: four balls on the scalp in their pair's colour; the cortex under a
+    # translucent scalp is itself translucent, because P8 sits behind it from any view that
+    # shows the face (a ray test against the grey-matter surface).
+    jobs["step-electrodes"] = ([tissues["scalp"], tissues["gm"], *balls], [
+        glass(0.25), s(layer=tissues["gm"].name, patch=tag(tagStyle=tissue_style(opacity={GM: 0.55}))),
+        *ball_patches], cam)
+
+    # The field: the brain under the same cut, muted grey; TI_max on grey and white matter only,
+    # over FIELD's threshold. The field's cut sits 0.4 mm above the grey one's, so the two caps
+    # never fight.
     field_tags = tissue_style(visible=(WM, GM), field=(WM, GM))
-    jobs["story-4-field"] = ([tissues["scalp"], tissues["brain"], paths["ti"], *balls], [
-        s(layer=tissues["scalp"].name, patch=tag(tagStyle=tissue_style(opacity={SCALP: 0.08}),
-                                                 clip=clip(TOP_CUT, caps=False))),
+    jobs["step-field"] = ([tissues["scalp"], tissues["brain"], paths["ti"], *balls], [
+        glass(0.14, clip=clip(TOP_CUT, caps=False)),
         s(layer=tissues["brain"].name, patch=tag(faceMode="both", clip=clip(TOP_CUT, NECK),
                                                  tagStyle={**tissue_style(), **grey})),
         s(layer=paths["ti"].name, patch=tag(
@@ -482,12 +522,12 @@ def story(args, work: Path, numbers: dict, want: set[str]):
             clip=clip((TOP_CUT[0], TOP_CUT[1] + 0.4), NECK), tagStyle=field_tags, **FIELD)),
         *ball_patches], cam)
 
-    # 5. The target: both thalami as objects coloured by TI_max on the same scale, standing out of
-    #    the faint cut brain; the same direction, closer.
-    if "story-5-target" in want:
+    # The target: both thalami as objects coloured by TI_max on the same scale, standing out of
+    # the faint cut brain; the same direction, closer.
+    if "step-target" in want:
         thal = thalamus_surface(args.aseg, args.sim, work)
         faint = {str(t): {"visible": True, "opacity": 0.15, "color": BRAIN_GREY} for t in (1, 2, 1001, 1002)}
-        jobs["story-5-target"] = ([tissues["brain"], thal], [
+        jobs["step-target"] = ([tissues["brain"], thal], [
             s(layer=tissues["brain"].name, patch=tag(faceMode="both", clip=clip(TOP_CUT, NECK, caps=False),
                                                      tagStyle={**tissue_style(), **faint})),
             s(layer=thal.name, patch={"colorMode": "overlay", "showColorbar": False,
@@ -495,11 +535,20 @@ def story(args, work: Path, numbers: dict, want: set[str]):
                                       **FIELD, "threshold": {**FIELD["threshold"], "lo": 0}})],
             close)
 
+    # The viewer: head, electrodes and the field on the whole cortex in one scene.
+    if "step-cortex" in want:
+        surf = three_fields(args.sim, args.m2m, work)
+        jobs["step-cortex"] = ([surf, surf, tissues["scalp"], *balls], [
+            s(layer=0, patch={"colorMode": "solid", "solidColor": CORTEX_GREY, "showColorbar": False}),
+            s(layer=1, patch={"colorMode": "overlay", "showColorbar": False,
+                              "overlay": {"name": "TI_max", "component": "mag"}, **CORTEX_FIELD}),
+            glass(0.16), *ball_patches], cam)
+
     for name, (files, acts, view) in jobs.items():
         if name in want:
-            png = run_job(name, files, [s(layout="3d-only"), *acts,
-                                        *shot3d(name, STORY_SIZE, view)], work, STORY_WINDOW)
-            to_webp(png[0], IMGS / "home" / f"{name}.webp")
+            png = run_job(name, files, [s(layout="3d-only"), *acts, *shot3d(name, STEP_SIZE, view)], work,
+                          STEP_WINDOW)
+            to_webp(png[0], IMGS / "home" / f"{name}.webp", size=STEP_SAVED, quality=86, ground=None)
 
 
 # ---------------------------------------------------------------------------
@@ -510,10 +559,6 @@ GUIDE_WINDOW = (400, 300)  # rendered at 3x
 #: The left hemisphere from the left and a little in front, 15 degrees up: the study's fields lie
 #: under the temporal electrodes.
 CORTEX_CAM = {"az": 75, "el": 15, "distance": 300, "target": (0, -5, 10)}
-#: On the cortex this deep montage is weaker than in the brain's core (TI_max on the central surface:
-#: p50 0.062, p90 0.086, p99 0.123 V/m), so the cortex pictures have their own scale, shared by all three.
-CORTEX_FIELD = {**FIELD, "scale": {"kind": "linear", "lo": 0.02, "hi": 0.13},
-                "threshold": {**FIELD["threshold"], "lo": 0.055}}
 FLEX_FIELDS = {"TI_max": "flex-search_max_TI_field", "TI_normal": "flex-search_Normal_field",
                "TI_tangential": "flex-search_tangent_field"}
 
@@ -556,7 +601,7 @@ BUCKETS = ((("F3", "F7"), ("P3", "P7")), (("F4", "F8"), ("P4", "P8")))
 
 
 def nets(args, work: Path, numbers: dict):
-    """Two nets on ernie's scalp, and the search's candidate sites, from the story's camera."""
+    """Two nets on ernie's scalp, and the search's candidate sites, from the steps' camera."""
     scalp = tissue_meshes(args.m2m, work)["scalp"]
     files = [scalp]
     for net in NETS:
@@ -593,6 +638,9 @@ def nets(args, work: Path, numbers: dict):
 #: eye/ear guard, as ``FlexConfig.avoid_landmark_regions`` does by default.
 MARGINS = (-20, 0, 20, 40)
 SKIN_CAM = {"az": 40, "el": 20, "distance": 460, "target": (0, 10, -12)}
+#: viridis over -2..2 puts the region's 1 at 0.75 of the map: a mid green, not a pair colour.
+SKIN_REGION = {"colormap": "viridis", "scale": {"kind": "linear", "lo": -2, "hi": 2},
+               "threshold": {"lo": 0.5, "hi": BIG, "symmetric": False, "mode": "hide", "softEdge": 0}}
 
 
 def skin_regions(m2m: Path, work: Path) -> Path:
@@ -645,9 +693,6 @@ def skin(args, work: Path, numbers: dict):
     from PIL import Image
 
     surf = skin_regions(args.m2m, work)
-    # viridis over -2..2 puts the region's 1 at 0.75 of the map: a mid green, not a pair colour.
-    region = {"colormap": "viridis", "scale": {"kind": "linear", "lo": -2, "hi": 2},
-              "threshold": {"lo": 0.5, "hi": BIG, "symmetric": False, "mode": "hide", "softEdge": 0}}
     acts = [s(layout="3d-only"),
             s(layer=0, patch={"colorMode": "solid", "solidColor": [*TISSUE_RGB[SCALP], 1],
                               "showColorbar": False}),
@@ -655,7 +700,7 @@ def skin(args, work: Path, numbers: dict):
     for mm in MARGINS:
         name = f"valid_{mm:+d}mm"
         acts += [s(layer=1, patch={"colorMode": "overlay", "overlay": {"name": name, "component": "mag"},
-                                   **region}),
+                                   **SKIN_REGION}),
                  *shot3d(f"skin{mm:+d}", (800, 600), SKIN_CAM)]
     pngs = run_job("skin", [surf, surf], acts, work, (400, 300))
     fig, axes = plt.subplots(2, 2, figsize=(12, 9.6), dpi=200, facecolor=[c / 255 for c in PAGE_BG])
@@ -816,18 +861,18 @@ def main() -> None:
     ap.add_argument("--sim", type=Path, required=True)
     ap.add_argument("--aseg", type=Path, required=True)
     ap.add_argument("--work", type=Path, required=True)
-    ap.add_argument("only", nargs="*", help="pictures or groups to build (default: all): numbers, story, story-1-scan, ...")
+    ap.add_argument("only", nargs="*", help="pictures or groups to build (default: all): numbers, steps, step-scan, ...")
     args = ap.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     numbers_path = args.work / "numbers.json"
     numbers = json.loads(numbers_path.read_text()) if numbers_path.exists() else {}
-    want = set(args.only) or {"numbers", "story", "flex", "nets", "skin", "mti"}
-    if "story" in want:
-        want |= set(STORY)
+    want = set(args.only) or {"numbers", "steps", "flex", "nets", "skin", "mti"}
+    if "steps" in want:
+        want |= set(STEPS)
     if "numbers" in want:
         numbers["study"] = study_numbers(args.m2m, args.sim, args.aseg)
-    if want & set(STORY):
-        story(args, args.work, numbers, want)
+    if want & set(STEPS):
+        steps(args, args.work, numbers, want)
     if "flex" in want:
         flex_fields(args, args.work, numbers)
     if "nets" in want:

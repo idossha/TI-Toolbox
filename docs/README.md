@@ -94,11 +94,12 @@ not check (no site, a missing package); 2 is never a pass.
   published because other places link to them.
 - `check_pages.py` serves the site the way GitHub Pages does (under `/TI-Toolbox/`, 404 page,
   gzip, byte ranges) and opens every page in headless Chromium, in both themes at 390, 768 and
-  1440 px. It also checks the header, search (and the order and groups of its results), theme
-  switch, phone menus, keyboard, the page without JavaScript and with reduced motion, and prints
-  the heaviest first views against the limits in `BYTE_LIMITS`. No request leaves the machine:
-  KaTeX, Mermaid, YouTube, Google Analytics and model-viewer never load during the check, so
-  typeset maths, diagrams, videos and the 3D model are not checked there.
+  1440 px. It also checks the header, search (real questions, and the order and groups of the
+  results), the pipeline diagram, theme switch, phone menus, keyboard, the page without
+  JavaScript and with reduced motion, and prints the heaviest first views against the limits in
+  `BYTE_LIMITS`. No request leaves the machine: KaTeX, Mermaid, YouTube, Google Analytics and
+  model-viewer never load during the check, so typeset maths, Mermaid diagrams, videos and the 3D
+  model are not checked there.
 - `check_home.py` reuses `check_pages.py`'s server and checks the home page's live scenes in
   software rendering against `docs/assets/demo/expected.json` (`tests/test_site_demo.py` ties
   that file to `tit.calc`).
@@ -115,11 +116,12 @@ layout or style is used):
 | Piece | Where |
 |-------|-------|
 | Colours, type and sizes, light and dark | `docs/_sass/_tokens.scss`, the only file that names a colour |
-| Styles | `docs/assets/css/style.scss` imports `docs/_sass/`: base, chrome (header, footer), docs (sidebar, article, on this page), prose (figures), pages, home |
+| Styles | `docs/assets/css/style.scss` imports `docs/_sass/`: base, chrome (header, footer), docs (sidebar, article, on this page), prose (figures), pages, pipeline, home |
 | Header, footer and section sidebars | `docs/_data/nav.yml`: `header`, `footer`, then one list per section (`installation`, `wiki`, `developers`, `releases`). A new page must be listed there (`check_nav.py`) |
 | Guide or developer sidebar | a `wiki` page shows the `developers` sidebar when that list names it (`_includes/nav-key.html`) |
 | Three-column docs layout | `docs/_includes/docs.html` (sidebar / article / on this page), with `sidebar.html` and `pager.html` |
 | Pictures with captions | `docs/_includes/figure.html` |
+| Pipeline diagram, on the home page and in the guide | `docs/_data/pipeline.yml` (parts, text, links), `docs/_includes/pipeline.html`, `docs/assets/js/pipeline.js`; its pictures: `dev/build_site_pictures.py steps` |
 | Head before the first paint (theme, no flash) | `docs/_includes/head.html` (`check_no_flash.py`) |
 | Behaviour | `docs/assets/js/site.js` (menus, theme switch, search box), `toc.js` (on this page), `lightbox.js` (picture viewer), `downloads.js`, `search/` |
 | Home page | `docs/index.md`, `docs/_layouts/home.html`, `docs/assets/js/home/` |

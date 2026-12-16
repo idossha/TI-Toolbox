@@ -256,6 +256,10 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
 }
 .electrode--b { background: var(--pair-b); }
 
+// Steps: the pipeline diagram (_pipeline.scss) ------------------------------------
+
+.steps__hint { margin: 0.8rem 0 1.8rem; color: var(--color-text-muted); }
+
 // Beat --------------------------------------------------------------------------
 
 .beat__words, .search__words, .both__words {
@@ -448,63 +452,6 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
 }
 .search > .fine { max-width: 62em; }
 
-// Story -------------------------------------------------------------------------
-
-.story__split {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
-  gap: clamp(2rem, 5vw, 5rem);
-  margin-top: 2.5rem;
-}
-// The pictures are rendered on the dark page's ground; on the light page they share one dark panel.
-.story__pictures {
-  position: sticky;
-  top: calc(var(--header-height) + 2rem);
-  align-self: start;
-  display: grid;
-  aspect-ratio: 4 / 3;
-  max-height: calc(100svh - var(--header-height) - 4rem);
-  border-radius: var(--radius);
-  background: var(--stage);
-  overflow: hidden;
-  img {
-    grid-area: 1 / 1;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    opacity: 0;
-    transition: opacity 0.5s;
-  }
-  img.is-on { opacity: 1; }
-}
-.steps {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-  li { counter-increment: step; margin: 0 0 24svh; }
-  // Each step's text can stand at the middle of the window while the picture is pinned.
-  li:first-child { margin-top: calc(50svh - var(--header-height) - 5rem); }
-  li:last-child { margin-bottom: calc(50svh - 5rem); }
-  button {
-    display: flex;
-    gap: 0.75rem;
-    align-items: baseline;
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    text-align: left;
-    color: var(--color-text-muted);
-    cursor: pointer;
-    &::before { content: counter(step); font-family: var(--font-ui); font-size: 0.95rem; }
-    &:hover { color: var(--color-text); }
-  }
-  .is-on button { color: var(--color-text); }
-  .is-on button::before { color: var(--color-primary); }
-  p { max-width: 28em; margin: 0.6rem 0 0; color: var(--color-text-muted); }
-}
-
 // The app beside a script ---------------------------------------------------------
 
 .both__split {
@@ -561,7 +508,7 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
 // Narrow ------------------------------------------------------------------------
 
 @media (max-width: 900px) {
-  .opening, .beat__split, .search__view, .story__split, .both__split, .cite, .get__split, .doors {
+  .opening, .beat__split, .search__view, .both__split, .cite, .get__split, .doors {
     grid-template-columns: minmax(0, 1fr);
   }
   .opening { min-height: 0; margin-top: 2rem; }
@@ -569,20 +516,6 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
   .scene-box { --scene: auto; }
   .scene { aspect-ratio: 1 / 0.9; min-height: 0; }
   .cite { align-items: start; }
-
-  // A picture above five rows that open: a pinned one would cover half a phone.
-  .story__pictures { position: static; max-height: none; }
-  .steps {
-    li, li:first-child, li:last-child { margin: 0; border-top: 1px solid var(--color-border); }
-    li:last-child { border-bottom: 1px solid var(--color-border); }
-    button { width: 100%; padding: 0.85rem 0; color: var(--color-text); }
-    p { margin: 0 0 1.1rem; }
-  }
-  .is-live .steps {
-    button::after { content: "+"; margin-left: auto; font-family: var(--font-ui); color: var(--color-primary); }
-    .is-on button::after { content: "\2212"; }
-    li:not(.is-on) p { display: none; }
-  }
 }
 @media (max-width: 560px) {
   .scene .scale { height: 64px; }
@@ -592,7 +525,5 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scene canvas, .story__pictures img { transition: none; }
-  .story__pictures { position: static; }
-  .steps { li, li:first-child, li:last-child { margin: 0 0 1.5rem; } }
+  .scene canvas { transition: none; }
 }

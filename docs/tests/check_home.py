@@ -114,7 +114,7 @@ def check_opening(home: Home, expected: dict, opening: dict) -> None:
             """async ([url, v]) => { const f = await import(url);
                  const i = Math.round(255 * Math.min(1, Math.max(0, (v - f.RANGE[0]) / (f.RANGE[1] - f.RANGE[0]))));
                  return [...f.INFERNO.slice(i * 3, i * 3 + 3)]; }""",
-            [re.sub(r"home\.js.*", "field.js", page.get_attribute("script[type=module]", "src")), case["strongest"]],
+            [re.sub(r"home\.js.*", "field.js", page.get_attribute("script[src*='home/home.js']", "src")), case["strongest"]],
         )
         scene = home.picture("#opening .scene")
         around = [scene.getpixel((round(at[0]) + i, round(at[1]) + j)) for i in (-1, 0, 1) for j in (-1, 0, 1)]

@@ -14,6 +14,7 @@ the same way, because only a browser sees them:
   shape (``data-stretch`` marks a plot, whose axes may stretch);
 * a page wider than a phone, a script error, a request that fails;
 * a multi-megabyte file on the first view: bytes are counted at the server, per page;
+* a diagram whose part shows nothing, another part's text, or text outside a phone's window;
 * a theme that flashes white on the next page, a menu a phone cannot open, a skip link or a
   focus ring that is not there, sidebar groups that stay shut without JavaScript, motion that
   ignores prefers-reduced-motion.
@@ -620,6 +621,76 @@ def check_phone(browser, server: Server, pages: list[str]) -> list[str]:
     return faults + [f"phone: {x}" for x in f]
 
 
+PIPELINE = """async (root) => {
+  await new Promise((done) => setTimeout(done, 60));
+  const on = (selector, test) => [...root.querySelectorAll(selector)].filter(test);
+  const details = on('[data-detail]', (d) => getComputedStyle(d).visibility === 'visible' && d.offsetHeight);
+  const box = details[0]?.getBoundingClientRect(), picture = details[0]?.querySelector('img');
+  await picture?.decode().catch(() => {});
+  return {
+    details: details.map((d) => d.dataset.detail),
+    pressed: on('[data-part]', (p) => p.getAttribute('aria-pressed') === 'true').map((p) => p.dataset.part),
+    lit: on('[data-line]', (l) => l.classList.contains('is-on')).map((l) => l.dataset.line).sort(),
+    picture: picture?.naturalWidth > 0, height: root.offsetHeight,
+    seen: !!box && box.top >= 0 && box.bottom <= innerHeight + 1,
+    cut: on('[data-part] b', (b) => { const o = b.getBoundingClientRect(), p = b.parentNode.getBoundingClientRect(),
+      r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect();
+      return t.left < p.left || t.right > p.right || o.top < p.top || p.bottom < p.top + p.height; }).map((b) => b.textContent),
+  };
+}"""
+
+
+def check_pipeline(browser, server: Server, pages: list[str]) -> list[str]:
+    """The pipeline diagram: each part shows its own details and lights its own lines, and nothing jumps."""
+    faults: list[str] = []
+    for route, width in (("", 1440), ("wiki/", 1190), ("", 390), ("wiki/", 390)):
+        phone = width < 600
+        ctx, page, f, _, _ = open_page(
+            browser, server, route, width=width, has_touch=phone, is_mobile=phone, reduced_motion="reduce"
+        )
+        where = f"the pipeline on /{route} at {width} px"
+        root = page.locator("[data-pipeline]")
+        parts = root.locator("[data-part]")
+        heights = set()
+        for i in range(parts.count()):
+            part = parts.nth(i)
+            name, lines = part.get_attribute("data-part"), part.get_attribute("data-lines").split()
+            part.evaluate("e => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
+            part.tap() if phone else part.click()
+            now = root.evaluate(PIPELINE)
+            if now["details"] != [name] or now["pressed"] != [name]:
+                faults.append(f"{where}: {name} shows {now['details']}, pressed {now['pressed']}")
+            if now["lit"] != sorted(lines):
+                faults.append(f"{where}: {name} lights {now['lit']}, not {lines}")
+            if not now["picture"]:
+                faults.append(f"{where}: {name} has no picture")
+            if now["cut"]:
+                faults.append(f"{where}: the names of {now['cut']} do not fit their parts")
+            if phone and not now["seen"]:
+                faults.append(f"{where}: after a tap on {name} its details are outside the window")
+            heights.add(now["height"])
+        if not phone:
+            if len(heights) > 1:
+                faults.append(f"{where}: choosing a part changes the height, {sorted(heights)}")
+            # A mouse on its way to a link chooses nothing; one that rests on a part does.
+            pressed = lambda: root.evaluate(PIPELINE)["pressed"]  # noqa: E731
+            before = pressed()
+            parts.nth(1).evaluate("e => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
+            box = parts.nth(1).bounding_box()
+            x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+            page.mouse.move(x, y - 60)
+            page.mouse.move(x, y + 60, steps=6)
+            if pressed() != before:
+                faults.append(f"{where}: a mouse passing over {parts.nth(1).get_attribute('data-part')} chooses it")
+            page.mouse.move(x, y)
+            page.wait_for_timeout(200)
+            if pressed() == before:
+                faults.append(f"{where}: a mouse resting on a part does not choose it")
+        ctx.close()
+        faults += [f"{where}: {x}" for x in f]
+    return faults
+
+
 FOCUS_RING = r"""() => { const e = document.activeElement, s = getComputedStyle(e);
   return { name: e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : ''),
            ring: (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none' || (() => {
@@ -721,7 +792,7 @@ def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
     return faults
 
 
-ONCE: Sequence[Callable] = (check_header, check_search, check_search_answers, check_search_order, check_theme, check_phone, check_keyboard, check_missing)
+ONCE: Sequence[Callable] = (check_header, check_search, check_search_answers, check_search_order, check_pipeline, check_theme, check_phone, check_keyboard, check_missing)
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
 
 

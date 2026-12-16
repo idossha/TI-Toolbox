@@ -1,0 +1,46 @@
+{%- comment -%}
+The pipeline as a diagram: what the toolbox does, what goes in and what comes out. Its parts and
+their text are in _data/pipeline.yml; assets/js/pipeline.js chooses a part. Without the script the
+parts are a list. One per page: the ids are fixed.
+
+The lines are drawn here, x in percent and y in px, to the places the parts have in the data. Each
+group carries the name that the parts use in `lines`.
+{%- endcomment -%}
+{%- assign first = "prepare" -%}
+<div class="pipeline" data-pipeline>
+<div class="pipeline__split">
+<div class="pipeline__chart">
+<svg aria-hidden="true" focusable="false">
+<g data-line="scan"><line x1="26.5%" y1="30" x2="31.4%" y2="30"/><svg x="31.4%" y="30"><path d="M0 0L-8 -4.5V4.5z"/></svg></g>
+<g data-line="model"><line x1="50%" y1="61" x2="50%" y2="74"/><line x1="50%" y1="116" x2="50%" y2="140"/><svg x="50%" y="140"><path d="M0 0L-4.5 -8H4.5z"/></svg></g>
+<g data-line="bypass"><line x1="50%" y1="95" x2="98%" y2="95"/><line x1="98%" y1="95" x2="98%" y2="344"/><line x1="98%" y1="344" x2="68.8%" y2="344"/><svg x="68.8%" y="344"><path d="M0 0L8 -4.5V4.5z"/></svg></g>
+<g data-line="montage"><line x1="50%" y1="233" x2="50%" y2="246"/><line x1="50%" y1="288" x2="50%" y2="312"/><svg x="50%" y="312"><path d="M0 0L-4.5 -8H4.5z"/></svg></g>
+<g data-line="field"><line x1="50%" y1="375" x2="50%" y2="388"/><line x1="50%" y1="430" x2="50%" y2="444"/><line x1="25%" y1="444" x2="75%" y2="444"/><line x1="25%" y1="444" x2="25%" y2="466"/><svg x="25%" y="466"><path d="M0 0L-4.5 -8H4.5z"/></svg><line x1="75%" y1="444" x2="75%" y2="466"/><svg x="75%" y="466"><path d="M0 0L-4.5 -8H4.5z"/></svg></g>
+</svg>
+<p class="pipeline__group"><span>Choose the electrodes</span></p>
+{%- for part in site.data.pipeline.parts %}
+<button type="button" class="pipeline__part pipeline__part--{{ part.kind }}" data-part="{{ part.id }}" data-lines="{{ part.lines }}" aria-controls="pipeline-detail" aria-pressed="{% if part.id == first %}true{% else %}false{% endif %}" style="left:{{ part.at[0] }}%;width:{{ part.at[1] }}%;top:{{ part.at[2] }}px;height:{{ part.at[3] }}px"><b>{{ part.name }}</b> <span>{{ part.sub }}</span></button>
+{%- endfor %}
+</div>
+<div class="pipeline__details" id="pipeline-detail" aria-live="polite">
+{%- for part in site.data.pipeline.parts %}
+<div class="pipeline__detail{% if part.id == first %} is-on{% endif %}" data-detail="{{ part.id }}">
+<img src="{{ '/assets/imgs/home/step-' | append: part.picture | append: '.webp' | relative_url }}" width="640" height="640" alt="{{ part.alt }}" loading="lazy">
+<div>
+<p class="pipeline__name"><b>{{ part.name }}</b> {{ part.sub }}</p>
+<p>{{ part.text }}</p>
+{%- if part.in or part.file %}
+<dl>
+{%- if part.in %}<div><dt>In</dt><dd>{{ part.in }}</dd></div>{% endif -%}
+{%- if part.out %}<div><dt>Out</dt><dd>{{ part.out }}</dd></div>{% endif -%}
+{%- if part.file %}<div><dt>File</dt><dd><code>{{ part.file }}</code></dd></div>{% endif -%}
+</dl>
+{%- endif %}
+<p class="pipeline__links">{% for link in part.links %}<a href="{% if link.url contains '://' %}{{ link.url }}{% else %}{{ link.url | relative_url }}{% endif %}">{{ link.title }}</a> {% endfor %}</p>
+</div>
+</div>
+{%- endfor %}
+</div>
+</div>
+</div>
+<script type="module" src="{{ '/assets/js/pipeline.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>

@@ -4,7 +4,9 @@ title: Guide
 permalink: /wiki/
 ---
 
-How to use the TI-Toolbox desktop app, in the order a study runs: prepare a head, find the electrodes, simulate, measure, then look at the results and share them.
+How to use the TI-Toolbox desktop app, in the order a study runs. Point at a part of the diagram, or tap it, to see what goes in, what comes out and where to read more.
+
+{% include pipeline.html %}
 
 New to the app? The [Overview]({{ site.baseurl }}/wiki/overview/) shows how to open a project, and the [example data]({{ site.baseurl }}/wiki/example-data/) gives you a public head to try every page on. When something fails, [Troubleshooting]({{ site.baseurl }}/wiki/troubleshooting/) lists the known problems and their fixes. The [video tutorials]({{ site.baseurl }}/wiki/video-tutorials/) were recorded with v2, so the window they show differs from v3.
 
