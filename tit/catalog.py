@@ -421,12 +421,15 @@ def output_files(root: str, *, project_root: str | None = None) -> list[dict]:
     return out
 
 
-def _has_ct(pm: PathManager, sid: str) -> bool:
-    """CT as a local BIDS extension: ``[ses-*/]anat/sub-<id>[_...]_ct.nii(.gz)``."""
+def _has_image(pm: PathManager, sid: str, datatype: str, suffix: str) -> bool:
+    """Whether ``[ses-*/]<datatype>/`` holds a ``*_<suffix>.nii(.gz)``; an empty folder does not.
+
+    ``ct`` in ``anat/`` is a local BIDS extension.
+    """
     return any(
-        name.endswith(("_ct.nii.gz", "_ct.nii"))
-        for anat_dir in _datatype_dirs(pm, sid, "anat")
-        for name in _metadata_names(str(anat_dir), pm.project_dir)
+        name.endswith((f"_{suffix}.nii.gz", f"_{suffix}.nii"))
+        for folder in _datatype_dirs(pm, sid, datatype)
+        for name in _metadata_names(str(folder), pm.project_dir)
     )
 
 
@@ -672,8 +675,8 @@ def subject_detail(pm: PathManager, sid: str) -> dict | None:
         "m2m_path": pm.m2m(sid) if has_m2m else None,
         "eeg_nets": eeg_nets_list,
         "has_leadfields": has_leadfields,
-        "has_dwi": bool(_datatype_dirs(pm, sid, "dwi")),
-        "has_ct": _has_ct(pm, sid),
+        "has_dwi": _has_image(pm, sid, "dwi", "dwi"),
+        "has_ct": _has_image(pm, sid, "anat", "ct"),
         "has_sourcedata": _has_sourcedata_raw(pm, sid),
     }
 

@@ -430,11 +430,27 @@ def test_subjects_with_only_session_anatomy_are_discovered(tmp_path):
 
 
 def test_catalog_sees_dwi_and_ct_in_sessions(project):
-    from tit.catalog import _datatype_dirs, _has_ct
+    from tit.catalog import _has_image
 
     pm = get_path_manager(str(project))
     make(project, "sub-01/ses-1/dwi/sub-01_ses-1_dwi.nii.gz")
     make(project, "sub-01/ses-1/anat/sub-01_ses-1_ct.nii.gz")
-    assert _datatype_dirs(pm, "01", "dwi")
-    assert _has_ct(pm, "01")
-    assert not _has_ct(pm, "02") and not _datatype_dirs(pm, "02", "dwi")
+    assert _has_image(pm, "01", "dwi", "dwi")
+    assert _has_image(pm, "01", "anat", "ct")
+    assert not _has_image(pm, "02", "anat", "ct")
+    assert not _has_image(pm, "02", "dwi", "dwi")
+
+
+def test_the_dwi_tag_needs_a_scan_not_just_the_folder(tmp_path):
+    """An empty ``dwi/`` showed the tag while QSIPrep said there is no DWI."""
+    from tit.catalog import subject_detail
+    from tit.paths import PathManager
+
+    folder = tmp_path / "sub-01" / "dwi"
+    folder.mkdir(parents=True)
+    pm = PathManager(str(tmp_path))
+    assert subject_detail(pm, "01")["has_dwi"] is False
+    (folder / "sub-01_dwi.bval").write_text("0")
+    assert subject_detail(pm, "01")["has_dwi"] is False
+    (folder / "sub-01_dir-AP_dwi.nii.gz").write_bytes(b"x")
+    assert subject_detail(pm, "01")["has_dwi"] is True
