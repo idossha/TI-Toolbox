@@ -1,0 +1,63 @@
+// The home page: wide sections with air between them, and the live scenes.
+
+.layout-home .site-main {
+  display: grid;
+  gap: var(--section);
+  padding-bottom: var(--section);
+  > section {
+    width: 100%;
+    max-width: calc(var(--page) + 2 * var(--gutter));
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+    min-width: 0;
+  }
+  h2 {
+    max-width: 22em;
+    margin: 0;
+    font-size: var(--size-title);
+    line-height: 1.12;
+  }
+  h3 { margin: 0; font-family: var(--font-display); font-size: 1.5rem; font-weight: 500; line-height: 1.2; }
+  figure { margin: 0; }
+}
+
+.lead {
+  max-width: 31em;
+  margin: 1.5rem 0 2rem;
+  font-size: var(--size-lead);
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+.fine { margin: 0; font-size: var(--size-note); color: var(--color-text-muted); }
+.more { padding: 0.65rem 0; font-weight: 600; }
+
+// A section's heading and what it says.
+.words {
+  max-width: 44rem;
+  p { margin: 1.2rem 0 0; max-width: 40em; color: var(--color-text-muted); }
+}
+
+// A pair's name carries its colour as a disc, the shape of its electrodes; the text stays text.
+.pair::before {
+  content: "";
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.45em;
+  border-radius: 50%;
+  background: var(--pair-a);
+}
+.pair--b::before { background: var(--pair-b); }
+
+.text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) { .lead { margin: 1rem 0 1.5rem; } }

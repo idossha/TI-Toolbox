@@ -1,0 +1,28 @@
+// The pipeline, and each step in the app and in Python ------------------------------
+
+// The same job twice, one above the other, each beside a line about it.
+.run__rows {
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(0, 24rem);
+  align-items: center;
+  gap: 1.2rem clamp(1.5rem, 4vw, 4rem);
+  margin-top: 2.2rem;
+  > p { margin: 0; color: var(--color-text-muted); }
+}
+.run__app {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  img { width: 100%; height: auto; }
+}
+.run__code {
+  min-width: 0;
+  pre { margin: 0; font-size: 0.82rem; }
+}
+
+@media (max-width: 900px) { .run__rows { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) {
+  // The start of the row at its own size, not all of it too small to read.
+  .run__app img { height: 168px; object-fit: cover; object-position: left; }
+  .run__rows > p { margin-bottom: 1.2rem; }
+}

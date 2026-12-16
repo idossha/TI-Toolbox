@@ -1,0 +1,40 @@
+<section class="run" id="pipeline" aria-labelledby="run-title">
+  <div class="words">
+    <h2 id="run-title">One pipeline. Click through it, or script it</h2>
+    <p>These are the steps of every study, and each is a page in the app and a function in Python. Choose one to see what goes in, what comes out, and how to run it both ways.</p>
+  </div>
+  {% include pipeline.html %}
+  <div class="run__rows">
+    <div class="run__app">
+      {%- assign themes = "light,dark" | split: "," %}
+      {%- for theme in themes %}
+      <img class="only-{{ theme }}" src="{{ '/assets/imgs/home/app-simulator-' | append: theme | append: '.webp' | relative_url }}" width="1280" height="348" alt="A job in the Simulator: the head ernie, the cap EEG10-10, the montage Thalamus with its pairs FT7–P7 and FT8–P8, and 1 mA for each." loading="lazy">
+      {%- endfor %}
+    </div>
+    <p>In the Simulator a row is a job: a head, a montage and its currents. <a href="{{ '/wiki/overview/' | relative_url }}">Tour the app</a></p>
+    <div class="run__code">
+{% highlight python %}
+from tit import get_path_manager
+from tit.sim import SimulationConfig, run_simulation
+from tit.sim import load_montages, upsert_montage
+
+get_path_manager("/path/to/your/project")
+cap = "EEG10-10_UI_Jurak_2007.csv"
+upsert_montage(
+    eeg_net=cap,
+    montage_name="Thalamus",
+    electrode_pairs=[["FT7", "P7"], ["FT8", "P8"]],
+    mode="U",
+)
+
+for subject in ["ernie"]:
+    run_simulation(SimulationConfig(
+        subject_id=subject,
+        montages=load_montages(["Thalamus"], cap),
+        intensities=[1.0, 1.0],
+    ))
+{% endhighlight %}
+    </div>
+    <p>The same job in Python, where a loop can run it for everyone in the study. <a href="{{ '/wiki/notebooks/' | relative_url }}">Notebooks and scripts</a></p>
+  </div>
+</section>

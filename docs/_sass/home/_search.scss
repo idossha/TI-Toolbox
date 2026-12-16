@@ -1,0 +1,122 @@
+// Search ------------------------------------------------------------------------
+
+.search__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin: 2.2rem 0 1.8rem;
+  .btn { min-width: 12rem; }
+  .btn:disabled { opacity: 0.55; cursor: default; }
+  // Room for two lines, whatever it says, so that nothing below it moves.
+  .fine { display: flex; flex: 1 1 14rem; align-items: center; min-height: 2lh; line-height: 1.45; }
+}
+.search__view {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  margin-bottom: 1.8rem;
+}
+.plot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 2rem 0 0 1.4rem;
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+  figcaption { margin-top: 1.7rem; text-align: right; }
+}
+.plot__y { position: absolute; top: 0; left: 0; text-align: left; }
+.plot__tick {
+  position: absolute;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  &[data-x] { top: calc(100% + 0.5rem); transform: translateX(-50%); }
+  &[data-y] { right: calc(100% + 0.5rem); transform: translateY(50%); }
+  // In percent of search.js's AXIS: 0 to 0.27 V/m, and 0.3 to 2.6.
+  &[data-x="0.1"] { left: 37.04%; }
+  &[data-x="0.2"] { left: 74.07%; }
+  &[data-y="1"] { bottom: 30.43%; }
+  &[data-y="2"] { bottom: 73.91%; }
+  // Focality 1 is the line a montage has to beat: no stronger in the target than elsewhere.
+  &[data-y="1"]::after {
+    content: "";
+    position: absolute;
+    left: calc(100% + 0.5rem);
+    bottom: 50%;
+    width: 100cqw;
+    border-top: 1px dashed var(--color-border-strong);
+  }
+}
+.plot__area {
+  container-type: inline-size;
+  position: relative;
+  flex: 1;
+  min-height: 320px;
+  border-left: 1px solid var(--color-border-strong);
+  border-bottom: 1px solid var(--color-border-strong);
+  img, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  canvas { color: var(--cloud); cursor: crosshair; }
+}
+.search__ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 2.5px solid var(--color-text);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-bg);
+  pointer-events: none;
+}
+// The montage shown further up: alone in the plot until the search has run, then a mark to come back to.
+.search__above {
+  position: absolute;
+  margin: -0.85rem 0 0 -0.85rem;
+  padding: 0 0.5rem 0 1.7rem;
+  border: 0;
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  font: 600 0.8rem/1.7rem var(--font-ui);
+  white-space: nowrap;
+  color: var(--color-text);
+  cursor: pointer;
+  &::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0.85rem;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--color-text);
+    transform: translate(-50%, -50%);
+  }
+}
+.search {
+  .plot__area canvas, .slice canvas, .slice__still--before { display: none; }
+  &.is-ready {
+    .plot__still, .slice__still { display: none; }
+    .slice__still--before { display: block; }
+  }
+  &.is-live {
+    .plot__area canvas, .slice canvas { display: block; }
+    .slice__still--before { display: none; }
+  }
+}
+.search__result {
+  .slice { max-width: 19rem; margin: 0 auto; }
+  dl { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 1rem; margin: 1rem 0 0; }
+  dt { font-size: var(--size-note); line-height: 1.4; color: var(--color-text-muted); }
+  dd { margin: 0.1rem 0 0; font-family: var(--font-display); font-size: 1.6rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+}
+.search__pairs {
+  margin: 1.2rem 0 0;
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+  strong { display: block; font-size: 1.1rem; color: var(--color-text); }
+}
+.search > .fine { max-width: 62em; }
+
+@media (max-width: 900px) { .search__view { grid-template-columns: minmax(0, 1fr); } }
