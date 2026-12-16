@@ -691,6 +691,16 @@ def check_pipeline(browser, server: Server, pages: list[str]) -> list[str]:
     return faults
 
 
+def check_about(browser, server: Server, pages: list[str]) -> list[str]:
+    """About shows its people without scrolling, in a laptop's window of 1190 x 775 px."""
+    ctx, page, f, _, _ = open_page(browser, server, "about/", width=1190)
+    settle(page)
+    ends = page.eval_on_selector_all(".person", "all => all.map((p) => Math.round(p.getBoundingClientRect().bottom))")
+    ctx.close()
+    faults = [] if ends and max(ends) <= 775 else [f"about: the people end at {ends} px, not in the first 775"]
+    return faults + [f"about: {x}" for x in f]
+
+
 FOCUS_RING = r"""() => { const e = document.activeElement, s = getComputedStyle(e);
   return { name: e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : ''),
            ring: (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none' || (() => {
@@ -792,7 +802,7 @@ def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
     return faults
 
 
-ONCE: Sequence[Callable] = (check_header, check_search, check_search_answers, check_search_order, check_pipeline, check_theme, check_phone, check_keyboard, check_missing)
+ONCE: Sequence[Callable] = (check_header, check_search, check_search_answers, check_search_order, check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_missing)
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
 
 
