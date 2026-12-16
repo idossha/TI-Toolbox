@@ -25,7 +25,7 @@
 
 .docs__sidebar-toggle { display: none; }
 
-.docs__article { min-width: 0; padding: 40px 0 24px; }
+.docs__article { min-width: 0; padding: 40px 0 24px; container-type: inline-size; }
 .wiki-content-inner { max-width: var(--measure); }
 
 // The first paragraph under the title says what the page is for.

@@ -1,14 +1,13 @@
 ---
 layout: wiki
-title: Optional Tools
+title: Optional tools
 permalink: /wiki/extension/
 ---
 
 Optional tools are **panels** you switch on per project in **Settings &#9656; Extensions**.
 An enabled panel gets its own row under Extensions in the nav rail. Quick notes is not a panel: it is always available, as a global drawer opened from the command palette or its shortcut.
 
-<img src="{{ site.baseurl }}/assets/imgs/v3/settings-extensions.png" alt="Settings, Extensions tab: a checkbox per feature panel, with every panel listed under Extensions in the sidebar" style="width: 100%; max-width: 1000px;">
-<em>Settings (&#8984;,) &#9656; Extensions. One checkbox per panel; enabled panels appear under Extensions in the sidebar.</em>
+{% include figure.html src="/assets/imgs/v3/settings-extensions.png" alt="Settings, Extensions tab: a checkbox for each of the six feature panels, all ticked" caption="Settings (&#8984;,) &#9656; Extensions. One checkbox per panel; enabled panels appear under Extensions in the sidebar." class="figure--wide" %}
 
 The panels are [Source](#source-eeg-forward-model), [Cluster
 permutation]({{ site.baseurl }}/wiki/cluster-permutation-testing/), [NIfTI group
@@ -23,21 +22,12 @@ after completion and when you return to the page. [Quick notes]({{ site.baseurl 
 The 3D visual exporter adds **Scene / Terminal** tabs. Its scene follows the selected export
 type; see the [export preview guide]({{ site.baseurl }}/wiki/blender/#preview-and-export).
 
-<div class="image-row">
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/v3/extension-visual-exporter.png" alt="The 3D visual exporter panel: subject and simulation, the four export modes, and the cortical-regions options">
-    <em>The 3D visual exporter covers cortical regions, field vectors, montages and sub-cortical structures.</em>
-  </div>
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/v3/extension-cluster-permutation.png" alt="The Cluster permutation panel: classification or correlation, a subject table with responses, and the test and cluster settings">
-    <em>Cluster permutation provides non-parametric group-level statistics.</em>
-  </div>
+<div class="figures">
+  {% include figure.html src="/assets/imgs/v3/extension-visual-exporter.png" alt="The 3D visual exporter panel: ernie's Thalamus simulation, the four export modes, and the DK40 regions drawn on ernie's cortex" caption="The 3D visual exporter covers cortical regions, field vectors, montages and sub-cortical structures." %}
+  {% include figure.html src="/assets/imgs/v3/extension-cluster-permutation.png" alt="The Cluster permutation panel: classification or correlation, a subject table with responses, and the test and cluster settings" caption="Cluster permutation provides non-parametric group-level statistics." %}
 </div>
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/v3/extension-source.png" alt="The Source panel: a subject table showing which subjects have a head model, and the forward-solution settings" style="width: 100%; max-width: 1000px;">
-  <em>Source builds EEG forward models for the selected subjects.</em>
-</div>
+{% include figure.html src="/assets/imgs/v3/extension-source.png" alt="The Source panel: a subject table showing which subjects have a head model, and the forward-solution settings" caption="Source builds EEG forward models for the selected subjects." class="figure--wide" %}
 
 ## Source (EEG forward model)
 

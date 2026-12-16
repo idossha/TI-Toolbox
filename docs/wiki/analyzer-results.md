@@ -1,19 +1,12 @@
 ---
 layout: wiki
-title: Reading the Results
+title: Reading the results
 permalink: /wiki/analyzer-results/
 ---
 
-What one [Analyzer]({{ site.baseurl }}/wiki/analyzer/) run reports and writes. The maths behind each field and ratio is on [Field definitions]({{ site.baseurl }}/wiki/field-definitions/).
+What one [Analyzer]({{ site.baseurl }}/wiki/analyzer/) run reports and writes, and how to read it. Come here when you have a finished analysis in front of you; the maths behind each field and ratio is on [Field definitions]({{ site.baseurl }}/wiki/field-definitions/).
 
 ## Metrics {#statistics}
-
-<div class="split split--wide">
-<div style="flex: 45 1 260px;">
-<img src="{{ site.baseurl }}/assets/imgs/analyzer/analyzer_lh.insula_whole_head_roi_histogram.png" alt="Analyzer field-distribution histogram" style="display: block; margin: 0 auto; width: 85%; height: auto;">
-<em>The field over the whole grey matter, each bar coloured by how much of it lies in the target, with the target mean and hot-spot cutoffs marked.</em>
-</div>
-<div markdown="1" style="flex: 55 1 320px;">
 
 | Metric | In words | Units |
 | --- | --- | --- |
@@ -26,12 +19,10 @@ What one [Analyzer]({{ site.baseurl }}/wiki/analyzer/) run reports and writes. T
 | Carrier focality | The same focality on [`hf_peak`]({{ site.baseurl }}/wiki/field-definitions/#safety-metrics) (zero-to-peak carrier) and `hf_rms` (RMS carrier over time) | ratio |
 | TI selectivity | Focality ÷ `hf_peak` focality; above 1 the modulation is more focal than its carriers ([details]({{ site.baseurl }}/wiki/field-definitions/#carrier-focality)) | ratio |
 
-</div>
-</div>
+{% include figure.html src="/assets/imgs/analyzer/analyzer_lh.insula_whole_head_roi_histogram.png" alt="Histogram of the field over the whole grey matter for a left-insula analysis, bars coloured by the share of each that lies in the target, with the target mean and hot-spot cutoffs drawn as vertical lines" caption="The field over the whole grey matter, each bar coloured by how much of it lies in the target. The green line is the target mean, the red dashed lines the hot-spot cutoffs; the target's share grows toward the strong end." class="figure--paper" width="620" %}
 
 Units follow the analysed field: `hf_power_density` gives W/m³.
 
----
 
 ## Output files {#outputs}
 
@@ -46,7 +37,6 @@ Each analysis writes one folder, `Analyses/<Mesh|Voxel>/<name>/`:
 
 Open a finished analysis from [Results]({{ site.baseurl }}/wiki/results/) or the job's **Open in TetraVox**.
 
----
 
 ## Viewing the output {#viewing}
 
@@ -56,43 +46,25 @@ Three targets on Ernie, each simulated with its own montage (two channels, 1 mA 
 
 Montage `LH2` (F8–P8 and T7–TP7, `EEG10-10_Cutini_2011`). Voxel analysis, Harvard-Oxford subcortical atlas (MNI, warped to the subject).
 
-<div class="image-row">
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/v3/analyzer/analyzer_hippo_mesh.webp" alt="Left hippocampus: TI_max on the volume mesh" loading="lazy">
-    <em>Volume mesh: filled cross-sections of <code>&lt;montage&gt;_TI.msh</code>, grey matter in 3-D.</em>
-  </div>
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/v3/analyzer/analyzer_hippo_nifti.webp" alt="Left hippocampus: TI_max on the NIfTI" loading="lazy">
-    <em>NIfTI: grey-matter <code>TI_max</code> over the T1, and the analysis's <code>roi_overlay.nii.gz</code> close up.</em>
-  </div>
+<div class="figures figures--wide">
+{% include figure.html src="/assets/imgs/v3/analyzer/analyzer_hippo_mesh.webp" alt="Left hippocampus: TI_max on the volume mesh in three slices and on the grey-matter surface in 3D" caption="Volume mesh: filled cross-sections of `<montage>_TI.msh`, and grey matter in 3D." %}
+{% include figure.html src="/assets/imgs/v3/analyzer/analyzer_hippo_nifti.webp" alt="Left hippocampus: grey-matter TI_max over the T1 in three slices, and a close-up of the analysis overlay" caption="NIfTI: grey-matter `TI_max` over the T1, and the analysis's `roi_overlay.nii.gz` close up." %}
 </div>
 
 ### Bilateral thalamus
 
 Montage `thalamus` (F7–P7 and F8–P8, `EEG10-10_Cutini_2011`). Voxel analysis, Left- and Right-Thalamus combined into one ROI; the sagittal slice passes through the left thalamus.
 
-<div class="image-row">
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/v3/analyzer/analyzer_thal_mesh.webp" alt="Bilateral thalamus: TI_max on the volume mesh" loading="lazy">
-    <em>Volume mesh: filled cross-sections of <code>&lt;montage&gt;_TI.msh</code>, grey matter in 3-D.</em>
-  </div>
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/v3/analyzer/analyzer_thal_nifti.webp" alt="Bilateral thalamus: TI_max on the NIfTI" loading="lazy">
-    <em>NIfTI: grey-matter <code>TI_max</code> over the T1, and the analysis's <code>roi_overlay.nii.gz</code> close up.</em>
-  </div>
+<div class="figures figures--wide">
+{% include figure.html src="/assets/imgs/v3/analyzer/analyzer_thal_mesh.webp" alt="Bilateral thalamus: TI_max on the volume mesh in three slices and on the grey-matter surface in 3D" caption="Volume mesh: filled cross-sections of `<montage>_TI.msh`, and grey matter in 3D." %}
+{% include figure.html src="/assets/imgs/v3/analyzer/analyzer_thal_nifti.webp" alt="Bilateral thalamus: grey-matter TI_max over the T1 in three slices, and a close-up of the analysis overlay" caption="NIfTI: grey-matter `TI_max` over the T1, and the analysis's `roi_overlay.nii.gz` close up." %}
 </div>
 
 ### Left insula
 
-Montage <code>L_Insula</code> (F7–TP7 and FT7–P7, <code>EEG10-10_UI_Jurak_2007</code>). Mesh analysis on DK40 <code>lh.insula</code>; the outline drawn is the Harvard-Oxford left insular cortex, analysed in voxel space.
+Montage `L_Insula` (F7–TP7 and FT7–P7, `EEG10-10_UI_Jurak_2007`). Mesh analysis on DK40 `lh.insula`; the outline drawn is the Harvard-Oxford left insular cortex, analysed in voxel space.
 
-<div class="image-row">
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/v3/analyzer/analyzer_insula_mesh.webp" alt="Left insula: TI_max on the volume mesh" loading="lazy">
-    <em>Volume mesh: filled cross-sections of <code>&lt;montage&gt;_TI.msh</code>, grey matter in 3-D.</em>
-  </div>
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/v3/analyzer/analyzer_insula_nifti.webp" alt="Left insula: TI_max on the NIfTI" loading="lazy">
-    <em>NIfTI: grey-matter <code>TI_max</code> over the T1, and the analysis's <code>roi_overlay.nii.gz</code> close up.</em>
-  </div>
+<div class="figures figures--wide">
+{% include figure.html src="/assets/imgs/v3/analyzer/analyzer_insula_mesh.webp" alt="Left insula: TI_max on the volume mesh in three slices and on the grey-matter surface in 3D" caption="Volume mesh: filled cross-sections of `<montage>_TI.msh`, and grey matter in 3D." %}
+{% include figure.html src="/assets/imgs/v3/analyzer/analyzer_insula_nifti.webp" alt="Left insula: grey-matter TI_max over the T1 in three slices, and a close-up of the analysis overlay" caption="NIfTI: grey-matter `TI_max` over the T1, and the analysis's `roi_overlay.nii.gz` close up." %}
 </div>

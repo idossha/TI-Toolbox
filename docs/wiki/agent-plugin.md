@@ -1,10 +1,10 @@
 ---
 layout: wiki
-title: Agent Plugin Internals
+title: Agent plugin
 permalink: /wiki/agent-plugin/
 ---
 
-Developer reference for the AI-assistant integration. For end-user installation see [AI Assistant]({{ site.baseurl }}/wiki/ai-assistant/).
+How the AI-assistant integration is built: its files, its two MCP servers and how they are tested. To install and use it, see [AI Assistant]({{ site.baseurl }}/wiki/ai-assistant/).
 
 ## Layout
 

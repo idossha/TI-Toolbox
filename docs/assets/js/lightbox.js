@@ -1,6 +1,6 @@
 // Click a picture in an article to see it in full, with its caption.
 (function () {
-  var pictures = document.querySelectorAll('.wiki-content-inner figure img, .wiki-content-inner .image-container img, .wiki-content-inner .split img');
+  var pictures = document.querySelectorAll('.wiki-content-inner figure img');
   if (!pictures.length || typeof HTMLDialogElement !== 'function') return;
 
   var dialog = document.createElement('dialog');
@@ -11,14 +11,14 @@
   dialog.addEventListener('click', function () { dialog.close(); });
 
   function open(img) {
-    var caption = (img.closest('figure, .image-container, .split > div') || img).querySelector('figcaption, em');
+    var caption = img.closest('figure').querySelector('figcaption');
     shown.src = img.dataset.full || img.currentSrc || img.src;
     shown.alt = img.alt;
     dialog.querySelector('p').textContent = caption ? caption.textContent : '';
     dialog.showModal();
   }
   pictures.forEach(function (img) {
-    if (img.closest('a, .flow')) return;
+    if (img.closest('a')) return;
     img.tabIndex = 0;
     img.setAttribute('role', 'button');
     img.setAttribute('aria-label', 'See in full: ' + img.alt);

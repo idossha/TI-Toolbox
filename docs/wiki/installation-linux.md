@@ -1,11 +1,11 @@
 ---
 layout: installation
-title: Linux Installation
+title: Linux
 permalink: /installation/linux/
 ---
 
-Start with the [quick start]({{ site.baseurl }}/installation/) to choose the desktop app or
-command-line launcher. This page covers Linux setup.
+This page sets up Docker and TI-Toolbox on Linux, beyond the three steps of the
+[quick start]({{ site.baseurl }}/installation/).
 
 ## Docker Engine
 

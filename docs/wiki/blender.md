@@ -1,10 +1,10 @@
 ---
 layout: wiki
-title: Blender Integration
+title: 3D visual exporter
 permalink: /wiki/blender/
 ---
 
-The Blender extension was built to enable publication level visualization and presentation of simulation results using other 3D modeling software in general, and specifically Blender. It provides a convenient interface for exporting cortical surfaces, field vectors, electrode placements, skin surfaces, and sub-cortical structures in formats compatible with Blender, CAD software, and other 3D visualization tools. Use it when you want a guided workflow from the desktop application, or call the underlying Python scripts directly for batch jobs and automation.
+The 3D visual exporter writes a simulation's cortical surfaces, field vectors, electrodes, scalp and sub-cortical structures as 3D files for Blender, CAD software and other 3D tools. Use it to make figures and animations for papers and talks; run it from the app, or call its Python functions for batch jobs.
 
 Enable **3D visual exporter** in **Settings ▸ Extensions** to add it to the navigation rail.
 
@@ -31,36 +31,16 @@ Exports are written under `derivatives/ti-toolbox/visual_exports/sub-<id>/`.
 
 Missing inputs produce a preview message; the preview does not substitute another subject.
 
-## Supported Modes
+## Modes {#supported-modes}
 
-### Cortical Regions
+### Cortical regions {#cortical-regions}
 
 This mode exports cortical surface regions defined by anatomical atlases as 3D mesh files. The exporter uses the central cortical surface mesh generated from your simulation and segments it according to the selected atlas labels.
 
-<div class="carousel-container">
-  <div class="carousel-wrapper">
-    <div class="carousel-images">
-      <div class="carousel-slide active">
-        <img src="{{ site.baseurl }}/assets/imgs/blender/visual_exporter_stl_sample.png" alt="STL Export Sample">
-        <p>STL format export showing cortical surface geometry</p>
-      </div>
-      <div class="carousel-slide">
-        <img src="{{ site.baseurl }}/assets/imgs/blender/visual_exporter_ply_sample.png" alt="PLY Export Sample">
-        <p>PLY format export with color-mapped field data</p>
-      </div>
-      <div class="carousel-slide">
-        <img src="{{ site.baseurl }}/assets/imgs/blender/visual_exporter_ply_sample_2.png" alt="PLY Export Sample 2">
-        <p>PLY format export showing detailed cortical regions</p>
-      </div>
-    <button class="carousel-btn prev" onclick="changeSlide(this, -1)">&#10094;</button>
-    <button class="carousel-btn next" onclick="changeSlide(this, 1)">&#10095;</button>
-    </div>
-    <div class="carousel-dots">
-      <span class="dot active" onclick="currentSlide(this, 0)"></span>
-      <span class="dot" onclick="currentSlide(this, 1)"></span>
-      <span class="dot" onclick="currentSlide(this, 2)"></span>
-    </div>
-  </div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/blender/visual_exporter_stl_sample.png" alt="A white cortical surface on black, geometry only" caption="STL: geometry only, no colour." %}
+{% include figure.html src="/assets/imgs/blender/visual_exporter_ply_sample.png" alt="A cortical surface on black, coloured by the simulated field" caption="PLY: the same surface, coloured by the field." %}
+{% include figure.html src="/assets/imgs/blender/visual_exporter_ply_sample_2.png" alt="One region of cortex on its own, beside the whole cortex with every region in its own colour" caption="Every region is its own file, so one can stand apart from the rest." %}
 </div>
 
 **What is produced:**
@@ -74,37 +54,21 @@ This mode exports cortical surface regions defined by anatomical atlases as 3D m
 - PLY: `ply/cortical_plys/regions/<region>.ply` and `ply/cortical_plys/whole_gm.ply`.
 - The app always keeps the intermediate `.msh` files of the PLY export for audit trails and debugging: `ply/meshes/<region>_region.msh` and `ply/whole_gm.msh`.
 
-### Field Vectors
+### Field vectors {#field-vectors}
 
 This mode exports electric field vectors from each channel's simulation as arrow clouds in PLY format. The vectors represent the electric field direction and magnitude at sampled points in the brain.
 
-<div class="carousel-container">
-  <div class="carousel-wrapper">
-    <div class="carousel-images">
-      <div class="carousel-slide active">
-        <img src="{{ site.baseurl }}/assets/imgs/blender/visual_exporter_vectors.png" alt="Vector Field Visualization">
-        <p>TI vector field visualization showing electric field directions and magnitudes</p>
-      </div>
-      <div class="carousel-slide">
-        <img src="{{ site.baseurl }}/assets/imgs/blender/visual_exporter_vectors_close.png" alt="Close-up Vector Field Visualization">
-        <p>Close-up view of the vector field, highlighting individual arrow placement and detail</p>
-      </div>
-    <button class="carousel-btn prev" onclick="changeSlide(this, -1)">&#10094;</button>
-    <button class="carousel-btn next" onclick="changeSlide(this, 1)">&#10095;</button>
-    </div>
-    <div class="carousel-dots">
-      <span class="dot active" onclick="currentSlide(this, 0)"></span>
-      <span class="dot" onclick="currentSlide(this, 1)"></span>
-    </div>
-  </div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/blender/visual_exporter_vectors.png" alt="A cortical surface on black covered with field arrows" caption="The arrow cloud over the whole cortex." %}
+{% include figure.html src="/assets/imgs/blender/visual_exporter_vectors_close.png" alt="A close-up of field arrows between the lines of a mesh" caption="Close up: each arrow points along the field and is as long as it is strong." %}
 </div>
 
 **What is produced:**
 
-- **CH1, CH2** — the first two channels' electric fields in V/m (red, blue), optional.
-- **TI** (`mTI` for four channels) — the TI_max vector: its length is TI_max over all channels and it points along the direction of maximum modulation (green).
-- **TI_sum** — the vector sum of all channel fields (E1 + E2 for two channels) (yellow), optional.
-- **TI_normal** — the TI envelope along the cortical normal, drawn outward (cyan), optional.
+- **CH1, CH2**: the first two channels' electric fields in V/m (red, blue), optional.
+- **TI** (`mTI` for four channels): the TI_max vector: its length is TI_max over all channels and it points along the direction of maximum modulation (green).
+- **TI_sum**: the vector sum of all channel fields (E1 + E2 for two channels) (yellow), optional.
+- **TI_normal**: the TI envelope along the cortical normal, drawn outward (cyan), optional.
 
 For what each field means, see [Field definitions]({{ site.baseurl }}/wiki/field-definitions/#quantities-of-interest).
 
@@ -127,39 +91,16 @@ For what each field means, see [Field definitions]({{ site.baseurl }}/wiki/field
 - Random seed controls reproducibility of sampling patterns.
 - From the Python API, `top_percent` keeps only the strongest vectors by magnitude (for example `top_percent=10`).
 
-### Montage Visualizer
+### Montage visualizer {#montage-visualizer}
 
 This mode creates 3D electrode placements on the scalp surface using Blender for visualization. It extracts the scalp and grey-matter surfaces from the subject's head model and places labelled electrode objects at the positions of the EEG net recorded in the simulation's `documentation/config.json`.
 
-<div class="carousel-container">
-  <div class="carousel-wrapper">
-    <div class="carousel-images">
-      <div class="carousel-slide active">
-        <img src="{{ site.baseurl }}/assets/imgs/blender/visual_exporter_electrodes_subcortical.png" alt="Electrode Placement with Sub-cortical Structures">
-        <p>Electrode placement on scalp surface with sub-cortical thalamus ROI visualization</p>
-      </div>
-    </div>
-  </div>
-</div>
+{% include figure.html src="/assets/imgs/blender/visual_exporter_electrodes_subcortical.png" alt="A translucent head seen from above with the brain in blue, the thalamus in pink and small electrodes around the scalp" caption="Electrodes on the scalp, with the thalamus as a sub-cortical target." width="560" %}
 
-<div class="glb-viewer-section">
-  <h4>Interactive 3D Electrode Model</h4>
-  <div class="glb-viewer">
-    <model-viewer
-      src="{{ site.baseurl }}/assets/imgs/blender/electrodes_GSN-HydroCel-185.glb"
-      poster="{{ site.baseurl }}/assets/imgs/blender/electrodes_GSN-HydroCel-185_poster.webp"
-      loading="lazy"
-      alt="GSN-HydroCel-185 electrode placement example"
-      camera-controls
-      auto-rotate
-      ar
-      shadow-intensity="1"
-      exposure="1"
-      style="width: 100%; height: 450px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
-    </model-viewer>
-  </div>
-  <p class="glb-caption">Interactive 3D view of GSN-HydroCel-185 electrode placement on scalp surface (GLB format)</p>
-</div>
+<span id="interactive-3d-electrode-model"></span>
+<div class="frame"><model-viewer src="{{ site.baseurl }}/assets/imgs/blender/electrodes_GSN-HydroCel-185.glb" loading="lazy" reveal="auto" camera-controls alt="GSN-HydroCel-185 electrode placement on the scalp, a 3D model you can turn"><img slot="poster" src="{{ site.baseurl }}/assets/imgs/blender/electrodes_GSN-HydroCel-185_poster.webp" alt="GSN-HydroCel-185 electrode placement on the scalp, a 3D model you can turn"></model-viewer></div>
+
+The GLB of a GSN-HydroCel-185 placement on the scalp: drag to turn it, scroll to zoom.
 
 **What is produced** (under `derivatives/ti-toolbox/visual_exports/sub-<id>/montage_publication/`):
 
@@ -173,7 +114,7 @@ This mode creates 3D electrode placements on the scalp surface using Blender for
 - **Show only montage electrodes** places only the montage's electrodes; otherwise the whole net is placed.
 - **Electrode diameter** and **Electrode height** size the electrode cylinders (defaults 10 mm and 6 mm).
 
-### Sub-cortical Extraction
+### Sub-cortical extraction {#sub-cortical-extraction}
 
 This mode extracts sub-cortical structures from NIfTI segmentation files and converts them to 3D mesh formats. It can extract specific anatomical regions by label or export the entire segmentation volume.
 
@@ -195,60 +136,25 @@ This mode extracts sub-cortical structures from NIfTI segmentation files and con
 - Default: `m2m_<subject>/segmentation/labeling.nii.gz` (the charm segmentation)
 - Custom: Any NIfTI file containing labeled anatomical regions
 
-This can be incoporated into other visualization to produce images and animations such as:
+The same files combine with other exports into renders and animations, such as electrodes with sub-cortical structures:
 
-<div class="glb-viewer-section">
-  <div class="glb-viewer">
-    <model-viewer
-      src="{{ site.baseurl }}/assets/imgs/blender/ernie_electrodes_GSN-HydroCel-256_subcor.glb"
-      poster="{{ site.baseurl }}/assets/imgs/blender/ernie_electrodes_GSN-HydroCel-256_subcor_poster.webp"
-      loading="lazy"
-      alt="GSN-HydroCel-185 electrode placement example"
-      camera-controls
-      auto-rotate
-      ar
-      shadow-intensity="1"
-      exposure="1"
-      style="width: 100%; height: 450px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
-    </model-viewer>
-  </div>
-</div>
-
-<br>
+<div class="frame"><model-viewer src="{{ site.baseurl }}/assets/imgs/blender/ernie_electrodes_GSN-HydroCel-256_subcor.glb" loading="lazy" reveal="auto" camera-controls alt="GSN-HydroCel-256 electrodes on ernie's scalp with sub-cortical structures, a 3D model you can turn"><img slot="poster" src="{{ site.baseurl }}/assets/imgs/blender/ernie_electrodes_GSN-HydroCel-256_subcor_poster.webp" alt="GSN-HydroCel-256 electrodes on ernie's scalp with sub-cortical structures, a 3D model you can turn"></model-viewer></div>
 
 ## Rendered examples
 
-<div class="image-row">
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/blender/blender_overview.png" alt="Overview of a Blender montage rendering">
-    <em>Overview of montage creation and visualization capabilities.</em>
-  </div>
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/blender/blender_closeup.png" alt="Close-up Blender montage rendering">
-    <em>Close-up view of the rendered montage and anatomical surfaces.</em>
-  </div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/blender/blender_overview.png" alt="A cap diagram and six renders of a head with its montage, from three sides, with and without the whole net" caption="A montage from the cap diagram to the rendered head, with only its electrodes or the whole net." %}
+{% include figure.html src="/assets/imgs/blender/blender_closeup.png" alt="Close-up render of net electrodes on a translucent scalp, the montage's electrodes ringed in red and blue" caption="Close up: the montage's electrodes stand out from the rest of the net." %}
 </div>
 
-<div class="image-row">
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/blender/blender_HF_side.png" alt="Side view of a high-frequency field rendering">
-    <em>Side view of a high-frequency field rendering.</em>
-  </div>
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/blender/blender_HF_top.png" alt="Top view of a high-frequency field rendering">
-    <em>Top view of the same high-frequency field rendering.</em>
-  </div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/blender/blender_HF_side.png" alt="Side view of a translucent head with the high-frequency field vectors drawn inside the brain" caption="A high-frequency field, from the side." %}
+{% include figure.html src="/assets/imgs/blender/blender_HF_top.png" alt="Top view of the same head and field" caption="The same field from above." %}
 </div>
 
-<div class="image-row">
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/blender/4_channel_HF_high_vector_density.png" alt="Four-channel high-frequency vector field">
-    <em>Dense individual high-frequency vectors for a four-channel simulation.</em>
-  </div>
-  <div class="image-container">
-    <img src="{{ site.baseurl }}/assets/imgs/blender/4_channel_mTI_field.png" alt="Four-channel mTI vector field">
-    <em>Multi-channel TI vectors derived from a four-channel simulation.</em>
-  </div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/blender/4_channel_HF_high_vector_density.png" alt="Top view of a translucent head with dense field arrows in four colours, one per channel" caption="A four-channel simulation: each channel's field in its own colour." %}
+{% include figure.html src="/assets/imgs/blender/4_channel_mTI_field.png" alt="Top view of the same head with the mTI vectors, coloured from red to green by strength" caption="The mTI vectors the four channels produce together." %}
 </div>
 
 ## Python API
@@ -278,33 +184,30 @@ config = RegionConfig(
 run_regions(config)
 ```
 
-## Tips and troubleshooting
+## Good to know {#tips-and-troubleshooting}
 
 - **Environment**: Run Python API scripts with `simnibs_python` inside the TI-Toolbox container. A saved JSON config runs with `simnibs_python -m tit.blender config.json`.
 - **Large vector clouds**: Start with a smaller **Sample count** (`count` in the Python API), or set `top_percent` from the Python API, to reduce file sizes before ramping up density.
 - **Label extraction**: When extracting specific labels, use comma-separated values (e.g., "10,49" for left/right thalamus). Check FreeSurfer's label lookup table for anatomical region codes.
 - **Error logs**: The job's **Terminal** shows the export's output; see [Where are the logs]({{ site.baseurl }}/wiki/troubleshooting/#where-are-the-logs) for the saved log files.
 
----
 
-<br>
-
-## Blender Tutorial: Visualizing PLY Files
+## Blender tutorial: visualizing PLY files {#blender-tutorial-visualizing-ply-files}
 
 This tutorial walks you through importing and visualizing PLY files exported from TI-Toolbox in Blender, including how to display the embedded color attributes.
 
-### Step 1: Importing PLY Files
+### Step 1: import the PLY file {#step-1-importing-ply-files}
 
 1. Open Blender and start with the default scene (or create a new project).
-2. Go to **File** → **Import** → **Stanford (.ply)**.
+2. Go to **File ▸ Import ▸ Stanford (.ply)**.
 3. Navigate to your exported PLY file location: cortical regions are in `derivatives/ti-toolbox/visual_exports/sub-<id>/<simulation>/ply/cortical_plys/` (`whole_gm.ply` and `regions/`), field vectors in `<simulation>/vectors/`, and sub-cortical meshes in `sub-<id>/sub-cortical/`.
 4. Select your PLY file and click **Import Stanford (.ply)**.
 
 The mesh will appear in your viewport. If the mesh appears very small or very large, you may need to adjust the view or scale the object.
 
-![Import PLY file]({{ site.baseurl }}/assets/imgs/blender/visual_exporter_blender_1.png)
+{% include figure.html src="/assets/imgs/blender/visual_exporter_blender_1.png" alt="Blender: import ply file" caption="The imported PLY mesh in the viewport." class="figure--wide" %}
 
-### Step 2: Switching to Material Preview
+### Step 2: switch to Material Preview {#step-2-switching-to-material-preview}
 
 To see materials and colors properly, switch the viewport shading mode:
 
@@ -313,9 +216,9 @@ To see materials and colors properly, switch the viewport shading mode:
 
 Material Preview mode provides a quick preview of how materials will look with basic lighting, making it ideal for checking color attributes.
 
-![Material Preview mode]({{ site.baseurl }}/assets/imgs/blender/visual_exporter_blender_2.png)
+{% include figure.html src="/assets/imgs/blender/visual_exporter_blender_2.png" alt="Blender: material preview mode" caption="**Material Preview**: materials and colours with basic lighting." class="figure--wide" %}
 
-### Step 3: Adding a Material
+### Step 3: add a material {#step-3-adding-a-material}
 
 To display the color attributes from your PLY file, you need to create and assign a material:
 
@@ -323,9 +226,9 @@ To display the color attributes from your PLY file, you need to create and assig
 2. In the **Material Properties** panel (right sidebar, indicated by a sphere icon), click **New** to create a new material.
 3. The material will be automatically assigned to your selected object.
 
-![Adding a material]({{ site.baseurl }}/assets/imgs/blender/visual_exporter_blender_3.png)
+{% include figure.html src="/assets/imgs/blender/visual_exporter_blender_3.png" alt="Blender: adding a material" caption="A new material on the selected mesh." class="figure--wide" %}
 
-### Step 4: Setting Color to the 'Col' Attribute
+### Step 4: set the colour to the Col attribute {#step-4-setting-color-to-the-col-attribute}
 
 To use the color data embedded in your PLY file, set it as the material's base color. Blender 4.4 imports the PLY's vertex colors as a color attribute named **`Col`** (case-sensitive), which is also the mesh's active color attribute:
 
@@ -336,27 +239,25 @@ To use the color data embedded in your PLY file, set it as the material's base c
 
 Your mesh should now display the color-mapped field data from your simulation. The colors represent the field values (e.g., `TI_max`) that were exported with the mesh.
 
-<div class="carousel-container">
-  <div class="carousel-wrapper">
-    <div class="carousel-images">
-      <div class="carousel-slide active">
-        <img src="{{ site.baseurl }}/assets/imgs/blender/visual_exporter_blender_4.png" alt="Setting color attribute - Attribute node">
-        <p>Adding the Attribute node and setting it to 'Col'</p>
-      </div>
-      <div class="carousel-slide">
-        <img src="{{ site.baseurl }}/assets/imgs/blender/visual_exporter_blender_5.png" alt="Setting color attribute - Connected shader">
-        <p>Final result with color attribute connected to the material</p>
-      </div>
-    <button class="carousel-btn prev" onclick="changeSlide(this, -1)">&#10094;</button>
-    <button class="carousel-btn next" onclick="changeSlide(this, 1)">&#10095;</button>
-    </div>
-    <div class="carousel-dots">
-      <span class="dot active" onclick="currentSlide(this, 0)"></span>
-      <span class="dot" onclick="currentSlide(this, 1)"></span>
-    </div>
-  </div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/blender/visual_exporter_blender_4.png" alt="Blender: the Base Color set to a Color Attribute named Col" caption="The Base Color set to the `Col` attribute." %}
+{% include figure.html src="/assets/imgs/blender/visual_exporter_blender_5.png" alt="Blender: the mesh coloured by its field values" caption="The mesh in the colours of its field." %}
 </div>
 
 **Note**: If your PLY file uses a different attribute name for colors, replace `Col` in step 4 with the appropriate attribute name. You can check available attributes by selecting the mesh and viewing the **Geometry Nodes** or **Mesh Data** properties.
 
-<script type="module" src="https://unpkg.com/@google/model-viewer@4.3.1/dist/model-viewer.min.js" integrity="sha384-cprcVQt7wbUl0xngF3PGP6yBB7n4/t+4AoAMG9biiMCGFiWOdzUH10Ie2COTqFNW" crossorigin="anonymous"></script>
+<script>
+// Fetch the 3D viewer only when a model comes near the view.
+(function () {
+  var models = document.querySelectorAll('.frame model-viewer');
+  if (!models.length || !('IntersectionObserver' in window)) return;
+  var io = new IntersectionObserver(function (entries) {
+    if (!entries.some(function (e) { return e.isIntersecting; })) return;
+    io.disconnect();
+    var s = document.createElement('script');
+    s.type = 'module'; s.src = 'https://unpkg.com/@google/model-viewer@4.3.1/dist/model-viewer.min.js'; s.integrity = 'sha384-cprcVQt7wbUl0xngF3PGP6yBB7n4/t+4AoAMG9biiMCGFiWOdzUH10Ie2COTqFNW'; s.crossOrigin = 'anonymous';
+    document.head.appendChild(s);
+  }, { rootMargin: '600px' });
+  models.forEach(function (m) { io.observe(m); });
+})();
+</script>

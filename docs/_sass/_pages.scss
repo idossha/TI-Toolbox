@@ -1,7 +1,7 @@
 // Pages with a layout of their own.
 
 .page { max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 24px; }
-.page__inner > p, .page__inner > ul, .page__inner > ol { max-width: 72ch; }
+.page__inner > :not(.people) { max-width: 72ch; }
 .page__title + p { font-size: var(--size-lead); line-height: 1.6; color: var(--color-text-muted); }
 
 // Search ----------------------------------------------------------------------
@@ -20,13 +20,13 @@
   font: inherit;
   &:focus { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 }
-.search-stats { color: var(--color-text-muted); p { margin: 0; } em { font-style: normal; font-weight: 600; color: var(--color-text); } }
+.search-stats { margin-bottom: 0.6rem; color: var(--color-text-muted); p { margin: 0; } em { font-style: normal; font-weight: 600; color: var(--color-text); } }
 .search-result-item {
   padding: 1.3rem 0;
   border-bottom: 1px solid var(--color-border-soft);
   h3 { margin: 0 0 4px; }
   p { margin: 0; color: var(--color-text-muted); }
-  mark { padding: 0 2px; border-radius: 2px; background: var(--color-mark); color: inherit; }
+  mark { padding: 0; border-radius: 2px; background: var(--color-mark); color: inherit; }
 }
 .search-results-group { margin: 2.4rem 0 0; font-size: 1.18rem; }
 .no-results { padding: 2rem 0; color: var(--color-text-muted); p { margin: 0 0 6px; } }
@@ -36,31 +36,26 @@
 .download-options {
   table { display: table; width: 100%; }
   caption { margin-bottom: 8px; text-align: left; font-size: var(--size-note); color: var(--color-text-muted); }
+  th:first-child { padding-left: 12px; }
   tbody th { font-weight: 600; }
-  tr.is-yours { background: var(--color-primary-soft); }
+  td a { font-weight: 600; }
+  // assets/js/downloads.js marks the visitor's system; on a Mac both chips stay marked.
+  tr.is-yours > * { background: var(--color-primary-soft); }
+  tr.is-yours th::after { content: "Your system"; display: block; font-size: var(--size-note); font-weight: 400; color: var(--color-text-muted); }
+  [data-system="macos"] & tr.is-yours th::after { content: "One of these is your Mac"; }
 }
 .download-options-meta { font-size: var(--size-note); color: var(--color-text-muted); }
 
-.install-flow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 32px;
-  margin: 1.8rem 0;
-  padding: 0;
-  font-weight: 600;
-  span { margin-right: 6px; color: var(--color-text-muted); font-weight: 400; }
-}
-.install-requirements { font-size: 0.95rem; color: var(--color-text-muted); }
-.install-step { margin: 0; > h2 { margin-top: 2.1em; } }
-.install-project li { padding-left: 6px; margin: 0.8em 0; }
+.page-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 1.8rem; }
 
 @media (max-width: 640px) {
   // Every installer stays visible on a phone instead of hiding behind a sideways scroll.
   .download-options {
-    table, tbody, tr, th, td { display: block; width: auto; }
+    table, caption, tbody, tr, th, td { display: block; width: auto; }
     thead { display: none; }
-    tr { padding: 14px 0; border-bottom: 1px solid var(--color-border-soft); }
-    th, td { padding: 0; border: 0; }
+    tr { padding: 12px; border-bottom: 1px solid var(--color-border-soft); }
+    th, td, th:first-child { padding: 0; border: 0; }
+    tr.is-yours { background: var(--color-primary-soft); > * { background: none; } }
     td:nth-child(2) { margin: 2px 0 8px; color: var(--color-text-muted); }
   }
 }
@@ -84,19 +79,24 @@
 
 // Publications ------------------------------------------------------------------------
 
-.pub-cite { margin: 1.8rem 0 3rem; }
-.pub-list { display: grid; gap: 2rem; margin: 1.6rem 0 3rem; }
-.pub-card {
+.cite-block { position: relative; margin-bottom: 1.1em; }
+blockquote.cite-block { padding-right: 96px; }
+.cite-block pre { padding-right: 96px; }
+.cite-copy { position: absolute; top: 10px; right: 10px; background: var(--color-raised); min-height: 34px; padding: 4px 14px; font-size: var(--size-note); }
+
+// Scanned, not read: the title, then who and where in quieter type.
+.pub-list {
+  padding: 0;
+  list-style: none;
   overflow-wrap: anywhere;
-  h3 { margin: 0.3rem 0 0.35rem; line-height: 1.35; }
-  p { margin: 0.15rem 0; }
+  > li { margin: 0; padding: 1.2rem 0; border-bottom: 1px solid var(--color-border-soft); }
+  > li > p { margin: 0.2rem 0 0; font-size: 0.95rem; color: var(--color-text-muted); }
+  > li > p:first-child { margin: 0 0 0.3rem; font-size: 1.06rem; font-weight: 600; line-height: 1.4; }
 }
-.pub-badge { font-size: var(--size-note); color: var(--color-text-muted); }
-.pub-authors, .pub-venue, .pub-note { font-size: 0.95rem; color: var(--color-text-muted); }
 
 // About -------------------------------------------------------------------------------
 
-.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 320px)"}, 1fr)); gap: 2.4rem 3rem; margin: 1.6rem 0 3rem; }
+.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(#{"min(100%, 440px)"}, 1fr)); gap: 2.4rem 3rem; margin: 1.6rem 0 3rem; }
 .person {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
@@ -108,3 +108,75 @@
 }
 .person__role { color: var(--color-text-muted); }
 .person__links { display: flex; gap: 18px; }
+
+// Brain atlases (wiki/atlases.md, assets/js/atlas-browser.js) ---------------------------
+
+// Without JavaScript the viewer would be an empty box: the tables and descriptions stay instead.
+html:not(.js) .atlas-viewer { display: none; }
+.atlas-viewer, .atlas-no-webgl, .atlas-start, .atlas-desc, .atlas-note, #atlas-table tr { &[hidden] { display: none; } }
+
+// One column: the slices, then the selected atlas's description and its region table.
+.atlas-viewer { margin: 1.8rem 0 2.4rem; }
+#atlas-desc { margin-top: 1.4rem; font-size: 0.925rem; }
+.atlas-controls, .atlas-table-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 0 0 12px; }
+.atlas-controls label { font-weight: 600; }
+.atlas-select, .atlas-filter {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.925rem;
+}
+.atlas-select { flex: 1 1 14rem; }
+.atlas-filter { flex: 1 1 12rem; }
+.atlas-count { font-size: var(--size-note); color: var(--color-text-muted); white-space: nowrap; }
+
+.atlas-canvas-wrap {
+  position: relative;
+  aspect-ratio: 5 / 4;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--stage); // the dark page's colour in both themes, as atlas-browser.js draws it
+  canvas { display: block; width: 100%; height: 100%; }
+}
+.atlas-start {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--stage-text); // the dark theme's text: the panel is dark in both themes
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  span { font-size: var(--size-note); font-weight: 400; opacity: 0.75; }
+  &:disabled { cursor: progress; }
+}
+.atlas-hint { margin: 8px 0 0; font-size: var(--size-note); color: var(--color-text-muted); }
+.atlas-no-webgl { padding: 0.9em 1.2em; border-radius: var(--radius); background: var(--color-surface); }
+
+// About seven rows, then the box scrolls; its header stays.
+.atlas-table-scroll {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  table { display: table; width: 100%; max-width: none; margin: 0; overflow: visible; }
+  th, td { padding: 8px 10px; }
+  td:not(.atlas-name) { white-space: nowrap; }
+  thead th { position: sticky; top: 0; z-index: 1; background: var(--color-surface); }
+  tbody tr { cursor: pointer; &:hover { background: var(--color-hover); } }
+  mark { padding: 0; border-radius: 2px; background: var(--color-mark); color: inherit; }
+}
+.atlas-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; }
+
+@media (max-width: 640px) { .atlas-canvas-wrap { aspect-ratio: 1 / 1; } }

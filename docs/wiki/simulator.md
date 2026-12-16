@@ -4,27 +4,34 @@ title: Simulator
 permalink: /wiki/simulator/
 ---
 
-The Simulator computes the full FEM temporal interference field. It sits between the optimizers and the analyzer: take a montage from the montage list or from a [flex-search]({{ site.baseurl }}/wiki/flex-search/) or [ex-search]({{ site.baseurl }}/wiki/ex-search/) result, or placed by hand and simulate it here. Then, quantify the resulting field with the [Analyzer]({{ site.baseurl }}/wiki/analyzer/).
+The Simulator computes the temporal interference field of a montage on a subject's head, with the finite element method. Use it on a montage from your list, a [flex search]({{ site.baseurl }}/wiki/flex-search/) or [ex search]({{ site.baseurl }}/wiki/ex-search/) result, or electrodes you placed by hand; then measure the field with the [Analyzer]({{ site.baseurl }}/wiki/analyzer/).
+
+## Run a simulation
+
+1. Open the **Simulator** (⌘3). In a job row, choose the **Subject** and the **Source** (see [Montage sources](#montage-sources)).
+2. For a saved montage, pick the **EEG net**, then the **Montage**; or press **New montage** to make one.
+3. Set each channel's current on the row's second line. The electrodes, conductivity and output fields come from your defaults; change them for this job under its settings (see [Job settings](#job-settings)).
+4. Press **Run simulation** (**Run N simulations** for several rows, one job each), and follow the job on [Jobs]({{ site.baseurl }}/wiki/jobs/).
 
 ## In the application
 
-<img src="{{ site.baseurl }}/assets/imgs/v3/simulator-run-page.png" alt="The Simulator page: one job row on subject ernie, with net GSN-HydroCel-185 and montage F3_F4, beside the Scene pane, which draws the job's electrodes on ernie's head under two channel chips (E1+ E24 · E1- E124 and E2+ E36 · E2- E104) and the Electrode names and Actual size switches" style="width: 100%; max-width: 1000px;">
-<em>The Simulator (⌘3). One row is one job; here subject ernie on GSN-HydroCel-185 with montage F3_F4, a TI montage of two channels. The pane draws the active row's montage, or its free-hand or optimised (XYZ) placement, on that job's subject's own head; the channel chips above it name each channel's electrodes (E1+ E24 · E1- E124) and the Electrode names and Actual size switches sit side by side under the head.</em>
+{% include figure.html src="/assets/imgs/v3/simulator-run-page.png" alt="The Simulator page: a job row on subject ernie with the net EEG10-10_UI_Jurak_2007 and the montage Thalamus, beside the Scene pane, which shows ernie's scalp from the left with the net's electrodes and the first pair in blue" caption="One row is one job, here ernie with a two-channel TI montage. The Scene pane draws the active row's electrodes on that subject's own head. The chips above it (E1+ FT7 · E1- P7) pick a channel; **Electrode names** and **Actual size** switch how the electrodes are drawn. The second pair is on the far side of the head." class="figure--wide" %}
 
 - **Jobs**: one row per simulation, each with its own **Subject** and **Source**: `Montage`, `Flex result` or `Free-hand` (see [Montage Sources](#montage-sources)). Line 2 of a row lists its channels, each named by its two electrodes (`E1+ F3 · E1- F4`: channel k runs from electrode Ek+ to Ek-) with its own current field in mA. **Add job** adds a row; the copy button duplicates one.
 - **TI or mTI**: not a control. It is read off the number of channels: 2 channels run standard TI, 4, 6, 8 … run mTI (see [How the Toolbox Detects mTI](#how-the-toolbox-detects-mti)).
 - **Montages**: **New montage**, the pencil **Edit** on a Montage row, and **Manage montages**, which deletes saved montages and free-hand placements (see [Montage Sources](#montage-sources)). **New placement** opens the [free-hand placement editor]({{ site.baseurl }}/wiki/electrode-placement/).
 - **Job settings**: electrodes, conductivity, output fields, the carrier-only control and output files, per job (see [Job settings](#job-settings)).
 - **Scene pane**: shows what you last touched, marked by an accent tint and bar, on that job's own subject's head: a job (its row or any control in it, not its action buttons) with the electrodes its cells name and its channels, the **New montage** form with its net and channels, or the **New placement** form with its subject's head and positions. The pane draws the scalp and the electrodes, with no cortex, and the head hides electrodes round the back. Until the subject's head is ready the reference head stands in, and the line under the pane says so. Clicking a job while a form is open shows the job and keeps the form; clicking the form, or an electrode on the head, shows the form again; **Cancel** or **Save** returns to the job. **New montage**, **New placement** and **Edit** never discard an open draft.
-- **Real-time Logging**: Simulation progress and status updates
+- **Progress**: each job's progress and log are on [Jobs]({{ site.baseurl }}/wiki/jobs/).
 
----
 
-## Montage Sources
+## Montage sources {#montage-sources}
 
 A job row's **Source** says where its electrodes come from:
 
-### 1. Montage List
+<span id="1-montage-list"></span>
+
+### Montage list
 
 Named montages saved per EEG net. Pick the row's **EEG net**, then a **Montage**; the list shows only that net's montages.
 
@@ -34,7 +41,9 @@ Named montages saved per EEG net. Pick the row's **EEG net**, then a **Montage**
 - **Edit**: the pencil on a Montage row opens that montage in the same editor, which can also delete it.
 - **Manage montages**: delete saved montages (per net) and [free-hand placements]({{ site.baseurl }}/wiki/electrode-placement/) (per subject), one at a time or several at once. Existing simulation results are kept.
 
-### 2. Flex Mode
+<span id="2-flex-mode"></span>
+
+### Flex result
 
 A finished [flex-search]({{ site.baseurl }}/wiki/flex-search/) run of the row's subject. Pick the **Flex run**, then its **Placement**:
 
@@ -43,7 +52,9 @@ A finished [flex-search]({{ site.baseurl }}/wiki/flex-search/) run of the row's 
 
 The row starts with the run's own currents (its optimised current split when the ratio search ran), which you can edit. Flex-derived simulations keep a unique run ID in their folder name, while the table shows a short display name.
 
-### 3. Free-Hand
+<span id="3-free-hand"></span>
+
+### Free-hand
 
 A placement you clicked onto the subject's scalp or typed in, saved per subject: pick the **Free-hand set**. **New placement** opens the [placement editor]({{ site.baseurl }}/wiki/electrode-placement/).
 
@@ -53,7 +64,7 @@ A free-hand placement belongs to the head model it was placed on: its coordinate
 
 To simulate an [ex-search]({{ site.baseurl }}/wiki/ex-search/) result, open the run in **Results ▸ Evaluated candidates**, select a candidate and press **Use in Simulator**. This works for Ex and mEx runs as well as Flex runs. An Ex or mEx candidate arrives as a Montage row on its net with the candidate's currents; a Flex candidate arrives as a Flex row whose **Placement** can snap it to a net. Nothing runs until you press **Run simulation**.
 
-### Available EEG Nets
+### Available EEG nets {#available-eeg-nets}
 
 Pre-processing places every EEG net in the image on the head model, so no manual registration step is needed; the same nets serve montages, flex-search electrode mapping and leadfield generation. A row lists the nets in the subject's `m2m_<id>/eeg_positions/`.
 
@@ -64,7 +75,6 @@ Pre-processing places every EEG net in the image on the head model, so no manual
 
 To add a net to a head model that already exists, such as your own MNI cap, use the [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/) panel instead of re-running pre-processing.
 
----
 
 ## Job settings
 
@@ -79,34 +89,24 @@ Open a job's settings with the row's settings button, or double-click the row. A
 
 **Settings ▸ Simulator** holds the settings a new job starts with: the same controls as **Job settings**, with the same rules (carrier-only keeps only the carrier fields; **Also in MNI space** ticks **Write NIfTI volumes**). Changes apply at once (there is nothing to save) and are kept on this computer across restarts. A job without settings of its own follows them; a job you changed in its **Job settings** keeps its own values, as do jobs already queued or run. **Restore factory defaults** returns to the app's defaults listed above (ellipse, 8 × 8 mm, 1 mm gel, isotropic, `TI_max`, `hf_peak` and `hf_rms`, no NIfTIs, no fsaverage mapping). Agents that leave a field out get the app's defaults, not these; scripts get the config class's own defaults (see [Scripting]({{ site.baseurl }}/wiki/notebooks/#example-workflow)).
 
----
 
-## Simulation Modes
+## TI and mTI {#simulation-modes}
 
-### Unipolar Mode
+### Unipolar mode {#unipolar-mode}
 
-- **Configuration**: Two channels (four electrodes: E1+ and E1-, E2+ and E2-) whose slightly different frequencies produce the TI envelope
-- **Current Settings**: One current magnitude per channel; each channel has an active and return electrode
-- **Applications**: Standard two-channel temporal interference stimulation
-- **Montage Compatibility**: Works with unipolar montage collections
+Standard two-channel TI: four electrodes (E1+ and E1-, E2+ and E2-), whose two channels run at slightly different frequencies to produce the envelope. You set one current per channel; each channel has an active and a return electrode. It uses the unipolar (TI) montages.
 
-### Multipolar Mode (mTI)
+### Multipolar mode (mTI) {#multipolar-mode-mti}
 
 Multipolar temporal interference (mTI) uses 8 or more electrodes: 4 or more channels (electrode pairs), beating in pairs at a common difference frequency, and the pairs' phase-aligned beats combine into one modulation envelope (Botzanowski et al. 2025). Channels and beating pairs are explained under [Quantities of Interest on the Field definitions page]({{ site.baseurl }}/wiki/field-definitions/#quantities-of-interest).
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/mti/uti_mti_albantakis2026.png" alt="Unipolar vs multipolar TI: montage, peak HF field, and AM field" style="width: 100%; max-width: 750px;">
-  <em>Unipolar (top, A–C) vs. multipolar (bottom, D–F) TI targeting the same deep ROI. Left: electrode montage — two channels at 8 mA each vs. four channels at 5 mA each. Middle: peak high-frequency field. Right: the amplitude-modulated (AM) envelope field that actually drives neurons. The multipolar montage trades some ROI intensity (mean 1.00 vs. 1.45 V/m) for a more focal envelope (focality 1.40 vs. 1.17) and a lower per-channel current. Adapted from <a href="https://doi.org/10.1176/appi.ajp.20250873">Albantakis &amp; Tononi 2026</a>, <i>American Journal of Psychiatry</i>.</em>
-</div>
+{% include figure.html src="/assets/imgs/mti/uti_mti_albantakis2026.png" alt="Unipolar vs multipolar TI: montage, peak HF field, and AM field" caption="Two channels at 8 mA each (top) against four channels at 5 mA each (bottom), aimed at the same deep target; left to right, the montage, the peak carrier field and the envelope. The multipolar montage gives up some intensity in the target (mean 1.00 against 1.45 V/m) for a more focal envelope (focality 1.40 against 1.17) at a lower current per channel. Adapted from [Albantakis and Tononi 2026](https://doi.org/10.1176/appi.ajp.20250873)." class="figure--paper" width="700" %}
 
-- **Configuration**: Any even number of channels, 4 or more — i.e. 8+ electrodes (at most 12 channels, 24 electrodes)
-- **Current Settings**: One current input per channel
-- **Applications**: Distributed stimulation, field steering, and complex targeting
-- **Montage Compatibility**: Works with multipolar montage collections
+An mTI montage has any even number of channels from 4 to 12 (8 to 24 electrodes), with one current per channel. It is for distributed stimulation, field steering and more complex targets, and uses the multipolar (mTI) montages.
 
 For the envelope field math behind these quantities see [Envelope Math and Critical Values]({{ site.baseurl }}/wiki/field-definitions/#envelope-math-and-critical-values) on the Field definitions page.
 
-#### How the Toolbox Detects mTI
+#### How the toolbox detects mTI {#how-the-toolbox-detects-mti}
 
 TI vs. mTI is not a setting: it is read off how many channels (electrode pairs) a montage has.
 
@@ -116,10 +116,7 @@ TI vs. mTI is not a setting: it is read off how many channels (electrode pairs) 
 
 Saved montages are kept per EEG net, with TI and mTI montages listed separately.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/simulator/multipolar.png" alt="Multipolar Montage Example">
-  <em>A multipolar montage: 8 electrodes forming 4 channels in 2 beating pairs.</em>
-</div>
+{% include figure.html src="/assets/imgs/simulator/multipolar.png" alt="An EEG cap diagram with eight ringed electrodes in four colours, one per channel" caption="A multipolar montage: 8 electrodes forming 4 channels in 2 beating pairs." class="figure--paper" width="480" %}
 
 #### Channels and beating pairs
 
@@ -127,11 +124,9 @@ The assignment is always positional: each two consecutive electrodes in the mont
 
 The carrier fields `hf_peak`/`hf_rms`/`hf_power_density` include every channel field, each on its own (no two channels share a frequency). Their math lives under [Carrier fields on the Field definitions page]({{ site.baseurl }}/wiki/field-definitions/#safety-metrics).
 
-**References:** Albantakis, L. & Tononi, G. (2026). Precision neuromodulation in psychiatry: focus on temporal interference stimulation. _American Journal of Psychiatry_. doi:10.1176/appi.ajp.20250873. Botzanowski, B. et al. (2025). Focal control of non-invasive deep brain stimulation using multipolar temporal interference. _Bioelectronic Medicine_ 11(1):7.
 
----
 
-## Output Fields
+## Output fields {#output-fields}
 
 The **Output fields** in a job's settings choose which volume-mesh fields are computed and written into the simulation's field mesh, for TI and mTI alike: `TI_max`, `hf_peak` and `hf_rms` (ticked by default), `TI_avg` and `hf_power_density`. At least one must be ticked ("Select at least one output field."). From Python the same choice is `SimulationConfig.output_fields`; left out (`None`), it is `["TI_max", "hf_peak", "hf_rms"]`, or `["hf_peak", "hf_rms"]` for a [carrier-only control](#carrier-only-control). `hf_peak` and `hf_rms` are what an analysis's carrier metrics read.
 
@@ -169,22 +164,23 @@ run_simulation(cfg)
 
 `SimulationConfig` rejects `carrier_only=True` with any envelope output field or with an mTI montage, and `POST /api/validate/sim` reports the same errors. The run records `carrier_only` and `output_fields` in `documentation/config.json`, so a result says how it was computed.
 
----
 
-## Conductivity and Anisotropy
+## Conductivity and anisotropy {#conductivity-and-anisotropy}
 
 **Conductivity ▸ Model** in a job's settings (`conductivity` on `SimulationConfig`) selects one of four tissue conductivity models:
 
-| Type              | Code     | Description                                             | Requirements                              |
-| ----------------- | -------- | ------------------------------------------------------- | ----------------------------------------- |
-| Scalar            | `scalar` | Isotropic, piecewise-constant (default)                 | None — used when no DTI data is available |
-| Volume Normalized | `vn`     | Normalized tensors scaled by tissue conductivity        | DTI tensor                                |
-| Direct            | `dir`    | Direct linear rescaling of diffusion tensor eigenvalues | DTI tensor                                |
-| Mean Conductivity | `mc`     | Isotropic but spatially varying, from tensor volumes    | DTI tensor                                |
+| Model             | Code     | What it is                                              |
+| ----------------- | -------- | ------------------------------------------------------- |
+| Scalar            | `scalar` | Isotropic, piecewise-constant (default)                 |
+| Volume normalized | `vn`     | Normalized tensors scaled by tissue conductivity        |
+| Direct            | `dir`    | Direct linear rescaling of diffusion tensor eigenvalues |
+| Mean conductivity | `mc`     | Isotropic but spatially varying, from tensor volumes    |
+
+`scalar` needs nothing and is what runs without DTI data; the other three need the subject's DTI tensor.
 
 The anisotropic models account for fiber orientation, giving more realistic modeling of white matter tracts. Two bounds apply to them, shown in the job's settings once an anisotropic model is chosen: **Max ratio** (`aniso_maxratio`, default 10, maximum ratio between eigenvalues) and **Max conductivity** (`aniso_maxcond`, default 2 S/m).
 
-### DTI Data Preparation
+### DTI data preparation {#dti-data-preparation}
 
 The TI-Toolbox provides integrated DTI processing: QSIPrep preprocesses the diffusion data and the DTI step fits the tensor with DIPY and writes it in the format SimNIBS reads. For anisotropic simulation, the following file must exist in the m2m directory:
 
@@ -195,18 +191,9 @@ derivatives/SimNIBS/sub-{id}/m2m_{id}/
 
 For complete DTI processing instructions, see the [Diffusion Processing]({{ site.baseurl }}/wiki/diffusion-processing/) documentation; for the underlying theory, see the [SimNIBS dwi2cond documentation](https://simnibs.github.io/simnibs/build/html/documentation/command_line/dwi2cond.html).
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/simulator/dti_CC.png" alt="DTI Eigen Vectors - Corpus Callosum" style="width: 80%; max-width: 500px;">
-</div>
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/simulator/dti_spinal.png" alt="DTI Eigen Vectors - Spinal Cord" style="width: 80%; max-width: 500px;">
-</div>
+{% include figure.html src="/assets/imgs/simulator/dti_CC.png" alt="The brain cut in the midline with conductivity eigenvectors drawn as short lines, and a close-up of the corpus callosum" caption="Corpus callosum: the eigenvectors that scale conductivity follow its fibres across the midline." %}
 
-<em>White and gray matter with overlaid eigen vectors that scale conductivity in anisotropic simulations. Top: Corpus callosum region showing organized fiber directions. Bottom: Spinal cord region with longitudinal fiber orientation.</em>
-
----
-
-## Output Layout and CLI
+## Output layout and CLI {#output-layout-and-cli}
 
 ```
 derivatives/SimNIBS/sub-{ID}/Simulations/{montage}/
@@ -236,3 +223,9 @@ The app runs each job as `simnibs_python -m tit.sim config.json` in the containe
 ## Report generation
 
 Every simulated montage writes a simulation report, from the app, `run_simulation()` or a JSON config alike: the grey-matter envelope (voxelised from the field mesh when the run wrote no NIfTI; nothing extra is kept) and where its hot spot is, the montage on the EEG cap with its dose (on nets with a cap diagram; see [Montage Visualizer]({{ site.baseurl }}/wiki/montage_visualizer/)), and the envelope in three planes. Rebuild one without re-simulating with `simnibs_python -m tit.reporting.generators.simulation <project> <subject> <simulation>`. See [Reports]({{ site.baseurl }}/wiki/reports/).
+
+## References
+
+- Albantakis, L. and Tononi, G. (2026). Precision neuromodulation in psychiatry: focus on temporal interference stimulation. _American Journal of Psychiatry_. [doi:10.1176/appi.ajp.20250873](https://doi.org/10.1176/appi.ajp.20250873)
+- Botzanowski, B. et al. (2025). Focal control of non-invasive deep brain stimulation using multipolar temporal interference. _Bioelectronic Medicine_ 11(1):7.
+- Cassarà, A. M. et al. (2025). _Bioelectromagnetics_: Part I 46(2), e22542; Part II 46(1), e22536.

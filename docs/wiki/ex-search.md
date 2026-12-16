@@ -1,24 +1,28 @@
 ---
 layout: wiki
-title: Ex-Search TI Optimization Pipeline
+title: Ex search
 permalink: /wiki/ex-search/
 ---
 
-Ex-Search is the toolbox's **exhaustive** montage optimizer: it evaluates every electrode combination (× every current split) you allow, on a precomputed leadfield, and ranks the results. Unlike [Flex-Search]({{ site.baseurl }}/wiki/flex-search/), which freely positions electrodes on the scalp with a stochastic optimizer, ex-search is restricted to the electrodes of an EEG net — but within that space it is guaranteed to find the global optimum, and each candidate costs milliseconds.
+Ex search tries every combination of EEG-net electrodes you allow, and every current split, and ranks them for a target region. Use it when the montage has to sit on the sites of a real cap; [Flex search]({{ site.baseurl }}/wiki/flex-search/) places electrodes freely instead.
 
-## Prerequisites: Leadfield and EEG Net
+Unlike flex search, which is stochastic, ex search is guaranteed to find the best montage within the space you give it, and each candidate costs milliseconds, because it scores them on a precomputed leadfield.
+
+## Run a search
+
+1. Open the **Optimizer** page (⌘2), set a job row's method to **Ex**, and choose the subject and its EEG net.
+2. If the net has no leadfield yet, press **Generate leadfield** and choose the electrode. This runs one field solve per electrode of the net, once per subject and net (see [Leadfield and EEG net](#prerequisites-leadfield-and-eeg-net)).
+3. Open the row's settings and choose the **Target**, the electrodes to try under **Electrodes**, and the **Current**.
+4. Press **Run search** (**Run N searches** for several rows), and follow the job on [Jobs]({{ site.baseurl }}/wiki/jobs/).
+5. Open the finished run in **Results ▸ Evaluated candidates**, and send the montage you want to the Simulator (see [Results](#results)).
+
+## Leadfield and EEG net {#prerequisites-leadfield-and-eeg-net}
 
 Every ex-search runs against a leadfield matrix for one subject and one EEG net. An Ex job's settings dialog opens with a **Leadfield** strip: choose an **EEG net**, and the strip shows the leadfield's size and the electrode it was computed with if it exists, or "No leadfield for this net yet" and **Generate (≈ N min)** (the estimate is for that net on this machine, one FEM solve per electrode). **Generate**, here or as **Generate leadfield** in the job's row, first asks for the electrode — **Shape**, **Dimensions** (width × height, mm) and **Gel thickness**, starting at the Simulator's defaults (ellipse, 8 × 8 mm, 1 mm gel, 2 mm rubber); the **?** beside **Electrodes** explains each — and queues the leadfield job when you click **Generate**. A row with no net yet takes the subject's first computed leadfield, or the first net when none is computed. Leadfields are 2–20 GB depending on the number of electrodes. The nets are the ones pre-processing placed on the head model (see [Available EEG Nets]({{ site.baseurl }}/wiki/simulator/#available-eeg-nets)).
 
-<div class="image-row">
-  <div class="image-container" style="max-width: min(440px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/ex-search/ex-search_EEG10-20_Okamoto_2004_net.png" alt="EEG 10-20 Network">
-    <em>EEG 10-20 Okamoto 2004 electrode configuration - widely used standard with 32 electrodes</em>
-  </div>
-  <div class="image-container" style="max-width: min(440px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/ex-search/ex-search_GSN256_net.png" alt="GSN 256 Network">
-    <em>GSN-HydroCel 256 electrode configuration - high-density net for precise targeting</em>
-  </div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/ex-search/ex-search_EEG10-20_Okamoto_2004_net.png" alt="A head seen from the front left and above, with the 19 electrode positions of the EEG 10-20 Okamoto 2004 net" caption="EEG10-20 Okamoto 2004: 19 electrodes, a sparse standard layout." %}
+{% include figure.html src="/assets/imgs/ex-search/ex-search_GSN256_net.png" alt="The same head covered with the 256 positions of the GSN-HydroCel 256 net" caption="GSN-HydroCel 256: a high-density net, with many more sites to search." %}
 </div>
 
 Leadfields are generated with `tissues=[1, 2]` (white + grey matter).
@@ -27,10 +31,7 @@ A leadfield is the field of one electrode placed at every position of the net, s
 
 ## In the application
 
-<div class="image-container" style="max-width: min(800px, 100%)">
-  <img src="{{ site.baseurl }}/assets/imgs/v3/ex-search-row.png" alt="An Optimizer job row for subject 101 with Method Ex and the EEG10-10_UI_Jurak_2007 leadfield; its second line reads Left-Hippocampus, 2 channels (TI), 2 mA, 16 montages" style="width: 100%;">
-  <em>Ex-search is the <strong>Ex</strong> method of an Optimizer job row (⌘2): pick the subject, the net/leadfield, then open the row's settings.</em>
-</div>
+{% include figure.html src="/assets/imgs/v3/ex-search-row.png" alt="An Optimizer job row with Method Ex and the EEG10-10_UI_Jurak_2007 leadfield; its second line reads both thalami, 2 channels (TI), 2 mA, 16 montages" caption="An Ex job row: the subject, the net and its leadfield. The second line sums up the target, the channels, the current and the number of montages." class="figure--wide" %}
 
 Open an Ex job's settings from its row (the settings button, or double-click the row). The dialog has:
 
@@ -39,12 +40,9 @@ Open an Ex job's settings from its row (the settings button, or double-click the
 - **Electrodes**: **Count** (**2 channels (TI)**, four electrodes, or **4 channels (mTI)**, eight), **Search space** (**Bucketed** or **All combinations**) and the electrode buckets or pool (see [Defining the Search Space](#defining-the-search-space)). The line under the section counts the electrodes, montages, current splits and iterations.
 - **Current**: **Total current**, **Step** and **Channel limit** (see [Current ratios](#current-ratios)). With 8 electrodes this section is **Carriers** instead.
 
-<div class="image-container" style="max-width: min(600px, 100%)">
-  <img src="{{ site.baseurl }}/assets/imgs/v3/ex-search-settings.png" alt="The Ex search dialog: Leadfield, Target (Subcortical, labeling.nii.gz, Left-Hippocampus), Electrodes (2 channels, Bucketed, two electrodes per bucket) and Current (2 mA total, 0.2 mA step, 1 mA channel limit)" style="width: 100%;">
-  <em>The Ex job settings with 2 channels (TI) and bucketed electrodes.</em>
-</div>
+{% include figure.html src="/assets/imgs/v3/ex-search-settings.png" alt="The Ex search dialog: Leadfield, Target (Subcortical, aparc.DKTatlas+aseg.deep.nii.gz, both thalami), Electrodes (2 channels, Bucketed, two electrodes per bucket) and Current (2 mA total, 0.2 mA step, 1 mA channel limit)" caption="The row's settings with 2 channels (TI) and two electrodes in each bucket: the line under Electrodes counts 16 montages." width="640" %}
 
-## Defining the Target (ROI)
+## Defining the target {#defining-the-target-roi}
 
 The **Target** section offers three choices:
 
@@ -56,7 +54,7 @@ The **Target** section offers three choices:
 
 Under the hood, ROI resolution OR-folds a mixed list of CSV centers, whole NIfTI/MGZ masks (voxel value > 0), and `(path, label)` atlas-region selections (voxel value == label) into a single region.
 
-## Defining the Search Space
+## Defining the search space {#defining-the-search-space}
 
 ### Bucketed
 
@@ -75,9 +73,9 @@ Under the hood, ROI resolution OR-folds a mixed list of CSV centers, whole NIfTI
 
 **Combinations**: $$\binom{N}{4} \times 3$$, where $$N$$ is the total number of electrodes — every 4-electrode subset split into two pairs in its three ways (a pair's polarity and the channel order do not change the envelope); ×2 when the current splits are not mirror-symmetric, because the channel order then matters.
 
-**Trade-off**: Larger search space and longer compute time but with absolute certainty to find optimal solution with given electrode space.
+**Trade-off**: a larger search space and a longer run, in exchange for the best montage over every combination of the electrodes you give it.
 
-### Symmetric (Bilateral) Constraint
+### Symmetric (bilateral) constraint {#symmetric-bilateral-constraint}
 
 Two-channel bucketed searches can be restricted to left/right-mirrored montages with `symmetric_bucket: true`, from Python or a JSON config only: the app has no control for it and always sends `false`. In the app, symmetry is offered for mEx only. The mirror map is read from the EEG-position CSV (`symmetry_eeg_csv`; inferred from the leadfield name `{subject}_leadfield_{net}.hdf5` when omitted). Two pairings:
 
@@ -100,10 +98,7 @@ The balanced default is there because an exhaustive search over every 10-10 mont
 
 **Total evaluations** = electrode combinations × current ratios. Each montage's two unit-current channel fields are computed once and rescaled per split — the FEM is linear, so a split costs almost nothing extra.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/ex-search/ex-search_ex-search_combos.png" alt="Example exhaustive-search electrode combinations" style="width: 100%; max-width: 450px;">
-  <em>Example candidate electrode combinations. The final search size is determined by the selected pools or buckets, symmetry constraints, and current splits.</em>
-</div>
+{% include figure.html src="/assets/imgs/ex-search/ex-search_buckets.webp" alt="A head seen from above, the face at the bottom: the 76 positions of a cap in white, two pairs of blue candidate sites on one side and two pairs of yellow ones on the other" caption="Buckets: each electrode has a few candidate sites, blue for pair 1 and yellow for pair 2, and every pairing is tried. Two sites in each of the four buckets make 2 × 2 × 2 × 2 = 16 montages, times the current splits." width="640" %}
 
 ## Outputs
 
@@ -134,18 +129,15 @@ Each run writes to `derivatives/SimNIBS/sub-{id}/ex-search/{run_name}/`:
 - `final_output.csv` — one row per evaluation. The `Montage` column carries the current split as a suffix (e.g. `F7_CP5 <> AF7_P3_I1-1.0mA_I2-1.0mA`); currents are written with as many decimals as they need (up to 10), so a 0.25 mA step appears as 0.25/0.75/1.25/1.75.
 - Five PNG figures: `montage_distributions.png` (histograms of TImax, TImean, focality), `intensity_vs_focality_scatter.png`, and three EEG-map figures — `electrode_score_heatmap.png` (electrode participation across the top-50 montages: colour = summed Composite Index, size = frequency), `montage_strength_map.png` and `montage_focality_map.png` (the top-150 montages drawn as arcs on the cap, coloured by `TImean_ROI` / `Focality`, best montage highlighted). The maps need the net's EEG-position CSV (resolved like `symmetry_eeg_csv`) and are skipped with a log line otherwise; regenerate them for an existing run with `simnibs_python -m tit.opt.ex.results <run_dir> [--eeg-csv CSV]`.
 
-<div class="image-row">
-  <div class="image-container" style="max-width: min(440px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/ex-search/electrode_score_heatmap.png" alt="Electrode contribution heatmap">
-    <em><code>electrode_score_heatmap.png</code> — which electrodes recur in the best montages (16,807-evaluation run)</em>
-  </div>
-  <div class="image-container" style="max-width: min(440px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/ex-search/montage_strength_map.png" alt="Montage strength map">
-    <em><code>montage_strength_map.png</code> — top-150 montages by ROI strength</em>
-  </div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/ex-search/electrode_score_heatmap.png" alt="An EEG cap diagram with the electrodes that recur in the best montages drawn larger and brighter" caption="`electrode_score_heatmap.png`: which electrodes recur in the 50 best montages, here F3, F7 and TP9 (a 16,807-evaluation run)." class="figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/montage_strength_map.png" alt="An EEG cap diagram with the 150 best montages drawn as arcs between their electrodes, coloured by ROI strength" caption="`montage_strength_map.png`: the 150 strongest montages as arcs, the best one ringed." class="figure--paper" %}
 </div>
 
-## Example Results
+## Example results {#example-results}
+
+<details markdown="1">
+<summary>The five best of 16,807 evaluations, on ernie</summary>
 
 _(example output from v2.4.0)_ Top 5 of 16,807 evaluations by `Composite_Index` (sub-ernie, EEG10-10 Jurak leadfield, 5 mm spherical ROI at MNI (−38, 5, 0)). Bucket search with 7 candidate electrodes per position (7⁴ = 2,401 electrode combinations) × 7 current splits (2 mA total, 0.25 mA step) — 13.6 min on 12 cores (0.05 s each):
 
@@ -157,17 +149,16 @@ _(example output from v2.4.0)_ Top 5 of 16,807 evaluations by `Composite_Index` 
 | F7_TP7 <> F3_P3   | 1.0            | 1.0            | 0.3451    | 0.2109     | 0.1050    | 2.0091   | 0.4237          |
 | F7_TP9 <> F3_O1   | 1.0            | 1.0            | 0.3766    | 0.2103     | 0.1047    | 2.0092   | 0.4225          |
 
-<div class="image-container" style="max-width: min(850px, 100%)">
-  <img src="{{ site.baseurl }}/assets/imgs/ex-search/ex-search_distribution.png" alt="Ex-Search Distribution Analysis">
-  <em>`montage_distributions.png` from the same run: TImax, TImean and focality across all 16,807 evaluations.</em>
-</div>
+</details>
 
-<div class="image-container" style="max-width: min(560px, 100%)">
-  <img src="{{ site.baseurl }}/assets/imgs/ex-search/intensity_vs_focality_scatter.png" alt="Ex-Search Intensity vs Focality">
-  <em>`intensity_vs_focality_scatter.png`: every evaluation plotted as ROI mean intensity against focality, coloured by `Composite_Index`. With ~17k candidates the Pareto front emerges along the upper-right edge — no montage improves intensity without giving up focality beyond it. Equal 1.0/1.0 mA splits populate the high-intensity end; strongly unequal splits (0.2/1.8) collapse to the low-intensity cluster on the left.</em>
-</div>
+{% include figure.html src="/assets/imgs/ex-search/ex-search_distribution.png" alt="Three histograms: TImax, TImean and focality across all evaluations" caption="`montage_distributions.png` from the same run: TImax, TImean and focality across all 16,807 evaluations." class="figure--wide figure--paper" %}
+
+{% include figure.html src="/assets/imgs/ex-search/intensity_vs_focality_scatter.png" alt="A scatter plot of focality against mean ROI intensity for every evaluation, coloured by composite index" caption="`intensity_vs_focality_scatter.png`: every evaluation, coloured by `Composite_Index`. The best trade-offs lie along the upper-right edge: beyond it no montage gains intensity without losing focality. Equal 1.0/1.0 mA splits fill the high-intensity end; strongly unequal splits (0.2/1.8) fall to the low-intensity cluster on the left." class="figure--paper" width="520" %}
 
 ### Symmetric example
+
+<details markdown="1">
+<summary>The three best of 343 bilateral evaluations, on ernie</summary>
 
 _(example output from v2.4.0)_ `within_pairs`, 7 bilateral candidates per channel × 7 current splits = 343 evaluations on sub-ernie (18 s):
 
@@ -177,18 +168,12 @@ _(example output from v2.4.0)_ `within_pairs`, 7 bilateral candidates per channe
 | FT7_FT8 <> CP5_CP6 | 0.8    | 1.2    | 0.4404    | 0.2285     | 0.1145    | 1.9949   | 0.4558          |
 | F7_F8 <> TP7_TP8   | 0.8    | 1.2    | 0.3964    | 0.2021     | 0.0938    | 2.1540   | 0.4353          |
 
-<div class="image-row">
-  <div class="image-container" style="max-width: min(440px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/ex-search/symmetric_montage_strength_map.png" alt="Symmetric ex-search montage strength map">
-    <em>Top bilateral montages by ROI strength</em>
-  </div>
-  <div class="image-container" style="max-width: min(440px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/ex-search/symmetric_scatter.png" alt="Symmetric ex-search intensity vs focality">
-    <em>Intensity vs focality, 343 evaluations</em>
-  </div>
-</div>
+</details>
 
----
+<div class="figures">
+{% include figure.html src="/assets/imgs/ex-search/symmetric_montage_strength_map.png" alt="An EEG cap diagram with the best bilateral montages drawn as arcs across the head" caption="The best bilateral montages by ROI strength: every arc joins mirrored sites." class="figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/symmetric_scatter.png" alt="A scatter plot of focality against mean ROI intensity for 343 evaluations" caption="Intensity against focality, 343 evaluations." class="figure--paper" %}
+</div>
 
 ## Scene pane
 

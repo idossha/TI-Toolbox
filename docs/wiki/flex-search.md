@@ -1,16 +1,17 @@
 ---
 layout: wiki
-title: Flex Search Electrode Optimization
+title: Flex search
 permalink: /wiki/flex-search/
 ---
 
-**References:**
+Flex search finds where to put the four electrodes of a TI montage anywhere on the subject's scalp, to best reach a target region. Use it when you are not tied to the positions of an EEG net; [Ex search]({{ site.baseurl }}/wiki/ex-search/) is the alternative when you are.
 
-- [Original Paper: Weise K, Madsen KH, Worbs T, Knösche TR, Korshøj A, Thielscher A. A Leadfield-Free Optimization Framework for Transcranially Applied Electric Currents](https://www.sciencedirect.com/science/article/pii/S0010482525009990)
+## Run a search
 
-- [SimNIBS Implementation: Leadfield-free TES Optimization Tutorial](https://simnibs.github.io/simnibs/build/html/tutorial/tes_flex_opt.html#tes-flex-opt)
-
-- [Haber, I., Jackson, A., Thielscher, A., Hai, A., & Tononi, G. TI-Toolbox: An Open-Source Software for Temporal Interference Stimulation Research. Brain Stimulation](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)
+1. Open the **Optimizer** page (⌘2) and set a job row's method to **Flex**, with the subject.
+2. Open the row's settings and choose the **Target** (see [Choosing the target](#choosing-the-target)), then the goal under **Objective**. The other sections have defaults you can keep for a first run.
+3. Press **Run search** (**Run N searches** for several rows), and follow the job on [Jobs]({{ site.baseurl }}/wiki/jobs/). A run solves the field once per candidate, so it takes a while; the **Solver** section shows how many solves it will need.
+4. Open the finished run in **Results ▸ Evaluated candidates**, and send the one you want to the Simulator (see [Results](#results)).
 
 ## What flex-search does
 
@@ -25,12 +26,7 @@ For scripting, the same form is `FlexConfig`; see [Scripting]({{ site.baseurl }}
 
 ## In the application
 
-Flex-search is the **Flex** method on the **Optimizer** page (⌘2).
-
-<div class="image-container" style="max-width: min(800px, 100%)">
-  <img src="{{ site.baseurl }}/assets/imgs/v3/flex-search-row.png" alt="An Optimizer job row for subject 101 with Method Flex, Optimised positions and the Threshold-based focality goal; its second line reads lh.rostralmiddlefrontal · DK40, goal focality (adaptive), 2 channels, 1 mA, ratio 1:1" style="width: 100%;">
-  <em>A Flex job row: subject, method, net (or optimised positions) and goal; the second line summarises the target and search.</em>
-</div>
+{% include figure.html src="/assets/imgs/v3/flex-search-row.png" alt="An Optimizer job row with Method Flex, the EEG10-10_UI_Jurak_2007 net and the Threshold-based focality goal; its second line names both thalami and the adaptive goal" caption="A Flex job row: subject, method, net (or optimised positions) and goal. The second line sums up the target and the search." class="figure--wide" %}
 
 A Flex job row has a **Target** and four form sections:
 
@@ -39,14 +35,10 @@ A Flex job row has a **Target** and four form sections:
 - **Solver**: differential-evolution settings, conductivity model and the valid skin region.
 - **After the search**: which simulations run on the winning placement.
 
-<div class="image-container" style="max-width: min(600px, 100%)">
-  <img src="{{ site.baseurl }}/assets/imgs/v3/flex-search-settings-target.png" alt="The Flex search dialog, top half: Target (Cortical, DK40, L rostralmiddlefrontal) and Objective (Threshold-based focality, max_TI, Non-ROI everything else, Adaptive thresholds with 20 % non-ROI and 80 % ROI share)" style="width: 100%;">
-  <em>The Flex job settings: Target and Objective, with a focality goal.</em>
-</div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/v3/flex-search-settings-target.png" alt="The Flex search dialog, top half: Target (Subcortical, aparc.DKTatlas+aseg.deep.nii.gz, both thalami, grey matter) and Objective (Threshold-based focality, max_TI, Non-ROI everything else, Adaptive thresholds with 20 % non-ROI and 80 % ROI share)" caption="The row's settings, top: both thalami as the target, and a focality goal." %}
 
-<div class="image-container" style="max-width: min(600px, 100%)">
-  <img src="{{ site.baseurl }}/assets/imgs/v3/flex-search-settings-solver.png" alt="The Flex search dialog, bottom half: Electrodes (current, shape, diameter, gel thickness, min distance, current ratio), Solver (differential-evolution and anisotropy settings, skin region) and After the search" style="width: 100%;">
-  <em>The same dialog, continued: Electrodes, Solver and After the search.</em>
+{% include figure.html src="/assets/imgs/v3/flex-search-settings-solver.png" alt="The Flex search dialog, bottom half: Electrodes (current, shape, diameter, gel thickness, min distance, current ratio), Solver (differential-evolution and anisotropy settings, skin region) and After the search" caption="The same dialog, continued: Electrodes, Solver and After the search. The line under Solver counts the solves." %}
 </div>
 
 ## Choosing the target
@@ -86,9 +78,7 @@ Under **Threshold mode**:
 - **Adaptive thresholds** (default): a first Mean TImax run finds the achievable ROI intensity, then a focality run uses thresholds at a share of it. Defaults: ROI 80 %, non-ROI 20 %.
 - **Multi-threshold**: one Mean TImax calibration run, then one focality run per ROI × non-ROI pair of percentages. Defaults: ROI 80, non-ROI 20, 30, 40 (three runs). The form shows the number of combinations and the total cost.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/flex-search/focality_thresholds.png" alt="Focality Threshold Analysis" style="width: 100%; max-width: 620px;">
-</div>
+{% include figure.html src="/assets/imgs/flex-search/focality_thresholds.png" alt="Focality of the best placement under three threshold choices: 50 % relative, 80 % relative and fixed, one line per case, with the mean and spread of each" caption="Each line is one case. Focality is highest with thresholds at 50 % of the peak, and lowest at 80 %." class="figure--paper" width="420" %}
 
 **Threshold choice changes the result.** Relative thresholds (50 % of the peak from a first Mean TImax pass) gave 75 % higher focality than fixed 0.1/0.3 V/m thresholds, while 80 % thresholds reduced it by 37 %. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
 
@@ -132,6 +122,11 @@ By default both channels carry the same current. With **Current ratio ▸ Optimi
 
 The split is searched **jointly with placement**: every candidate is scored at its own best split, which costs a rescale of already-solved fields, not a new FEM solve. It works with every goal. The winning split is used in the final simulation and recorded as `current_split` in `flex_meta.json`.
 
+**When to use it:** when placement is constrained (few or fixed electrodes), or to confirm 1:1. Otherwise leave it off (the default).
+
+<details markdown="1">
+<summary>What the current-ratio search buys, and what it costs</summary>
+
 **What it buys: usually little.** In an exhaustive leadfield search of every EEG 10-10 montage at every split (2 heads, 4 targets, 4 mA total), the best 1:1 montage was already optimal or within 0.8 % for **Mean TImax**, and within 4 % for **Threshold-free focality** at **Intensity preference** 1. Winning splits were always near 1:1 (1.9:2.1 to 2.2:1.8). With each channel capped at a fixed current, 1:1 at the cap always won.
 
 **Why.** The envelope is capped by the weaker channel, so the best split is the one that balances the two channels at the target. Placement already does that: the best montages are balanced at 1:1, so a split only rescues montages that start out unbalanced, and those rank lower to begin with.
@@ -140,7 +135,7 @@ The split is searched **jointly with placement**: every candidate is scored at i
 
 **Cost.** It adds no FEM solves. Run time rises under 1 % with **Mean TImax** and about 20 % with **Threshold-free focality**, where every split is scored against the non-ROI. A matched-seed benchmark (ernie, left insula, 4-5 seeds) showed no worse placements, and the search is unchanged when the option is off.
 
-**When to use it:** when placement is constrained (few or fixed electrodes), or to confirm 1:1. Otherwise leave it off (the default).
+</details>
 
 ## Solver
 
@@ -148,9 +143,7 @@ The cost line under the section reads `population × generations [× runs] [× s
 
 Several runs explore different starting populations; each run's best value is listed in `flex_meta.json` (`result.all_values`, with `result.best_run_index` for the winner) and gets its own row in the report.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/flex-search/multi-start.png" alt="Multi-Start Optimization Strategy" style="width: 100%; max-width: 620px;">
-</div>
+{% include figure.html src="/assets/imgs/flex-search/multi-start.png" alt="Mean field in the ROI after one run and after the best of three runs, one line per case, with the mean and spread of each" caption="Each line is one case: the best of three runs is a little stronger than one run." class="figure--paper" width="420" %}
 
 **Multiple runs help modestly**: the best of several independent runs improved mean TImax by 4.18 % over a single run, at a proportional cost. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
 
@@ -158,15 +151,11 @@ Several runs explore different starting populations; each run's best value is li
 
 Electrodes are only placed on the valid skin region. In the figure, green is valid skin and red "x" marks are EEG-net electrodes outside it; turn on **Solver ▸ Skin visualization ▸ Plot EEG net electrodes** and choose a net to draw them.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/flex-search/valid_skin.png" alt="Valid Skin Region" style="width: 80%; max-width: 600px;">
-</div>
+{% include figure.html src="/assets/imgs/flex-search/valid_skin.png" alt="The scalp mesh from four sides: valid skin in green, EEG-net electrodes inside it in blue and outside it in red" caption="Green is the valid skin; red marks are EEG-net electrodes outside it, low on the head and around the face and ears." class="figure--paper" width="480" %}
 
 **Solver ▸ Skin region margin** (mm, default 0) grows (positive) or shrinks (negative) the SimNIBS valid region. With a positive margin, **Landmark exclusion ▸ Avoid eye/ear landmarks** (on by default) keeps zones around the fiducials (`Nz`, `LPA`, `RPA`) invalid. If the target needs positions outside the region, adjust the margin or use ex-search, which is not limited by it.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/flex-search/valid_skin_region_margin_landmark_guarded.png" alt="Valid skin region margin comparison" style="width: 100%; max-width: 1200px;">
-</div>
+{% include figure.html src="/assets/imgs/flex-search/valid_skin_region_margins.webp" alt="The same head at margins of −20, 0, +20 and +40 mm. The valid skin, in green, grows from the top of the head down to the cheeks, while the skin round the eyes and ears stays out" caption="The valid region at four margins. It grows with the margin; above 0 mm the eye and ear zones are kept out." width="640" %}
 
 ## Anisotropy
 
@@ -189,28 +178,19 @@ Open a finished run in **Results ▸ Evaluated candidates**. Expand the preview 
 
 ## Example outputs
 
-<div class="image-row">
-  <div class="image-container" style="max-width: min(400px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/flex-search/flex-search_flex-search.png" alt="Flex-search optimized electrode placement">
-    <em>Free placement: electrodes anywhere on the valid scalp.</em>
-  </div>
-  <div class="image-container" style="max-width: min(400px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/flex-search/flex-search_mapping.png" alt="Optimized electrodes mapped to an EEG net">
-    <em>The same placement mapped to the nearest distinct EEG-net sites.</em>
-  </div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/flex-search/flex-search_flex-search.png" alt="Flex-search optimized electrode placement on a head seen from above, with the cortex coloured by region" caption="Free placement: electrodes anywhere on the valid scalp." %}
+{% include figure.html src="/assets/imgs/flex-search/flex-search_mapping.png" alt="The same placement mapped to an EEG net, each free position linked to the net site it moved to" caption="The same placement mapped to the nearest distinct EEG-net sites." %}
 </div>
 
-<div class="image-row">
-  <div class="image-container" style="max-width: min(400px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/flex-search/flex-search_max_TI_field.png" alt="Maximum TI field over the brain surface">
-    <em><code>max_TI</code>: the maximum TI envelope.</em>
-  </div>
-  <div class="image-container" style="max-width: min(400px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/flex-search/flex-search_Normal_field.png" alt="Normal field component over the brain surface">
-    <em><code>dir_TI_normal</code>: the envelope along the cortical normal.</em>
-  </div>
-  <div class="image-container" style="max-width: min(400px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/flex-search/flex-search_tangent_field.png" alt="Tangential field component over the brain surface">
-    <em><code>dir_TI_tangential</code>: the strongest envelope within the cortical surface plane.</em>
-  </div>
+<div class="figures figures--thumbs">
+{% include figure.html src="/assets/imgs/flex-search/flex-search_max_TI_field.png" alt="The left side of a brain, mostly coloured purple to orange by the TI field, on the crowns and walls of the folds alike" caption="`max_TI`: the largest envelope over all directions, so the largest of the three everywhere." %}
+{% include figure.html src="/assets/imgs/flex-search/flex-search_Normal_field.png" alt="The same brain almost entirely grey, with small coloured patches in the walls of the folds" caption="`dir_TI_normal`: only the part along the cortical normal. Here it is far weaker, and strongest in the walls of the folds." %}
+{% include figure.html src="/assets/imgs/flex-search/flex-search_tangent_field.png" alt="The same brain, coloured mainly on the crowns of the folds" caption="`dir_TI_tangential`: the strongest envelope within the surface plane. Here it carries most of `max_TI`." %}
 </div>
+
+## References
+
+- [Original Paper: Weise K, Madsen KH, Worbs T, Knösche TR, Korshøj A, Thielscher A. A Leadfield-Free Optimization Framework for Transcranially Applied Electric Currents](https://www.sciencedirect.com/science/article/pii/S0010482525009990)
+- [SimNIBS Implementation: Leadfield-free TES Optimization Tutorial](https://simnibs.github.io/simnibs/build/html/tutorial/tes_flex_opt.html#tes-flex-opt)
+- [Haber, I., Jackson, A., Thielscher, A., Hai, A., & Tononi, G. TI-Toolbox: An Open-Source Software for Temporal Interference Stimulation Research. Brain Stimulation](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)

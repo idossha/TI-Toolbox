@@ -1,10 +1,12 @@
 ---
 layout: wiki
-title: Cluster-Based Permutation Testing
+title: Permutation testing
 permalink: /wiki/cluster-permutation-testing/
 ---
 
-The Cluster-Based Permutation Testing extension performs non-parametric statistical analysis to identify brain regions with significant relationships between temporal interference (TI) stimulation fields and behavioral/clinical outcomes. This method provides robust control of family-wise error rates for both **group comparison** (binary outcomes) and **correlation analysis** (continuous outcomes).
+Cluster-based permutation testing finds the brain regions where the simulated TI field differs between responders and non-responders, or follows a continuous outcome across subjects. Use it when you have simulated the same stimulation in a group of subjects and recorded how each responded.
+
+It is non-parametric and controls the family-wise error rate at the cluster level, for both **group comparison** (binary outcomes) and **correlation** (continuous outcomes).
 
 ## Before you start
 
@@ -39,65 +41,11 @@ with exactly these names. Subject IDs omit `sub-`; simulation names match the pr
 An import replaces the table only after every row validates. A malformed file leaves existing
 rows unchanged. Import checks table structure and values; dataset files are checked by the job workflow.
 
-## Key Features
+## Run an analysis {#workflow-examples}
 
-- **Dual Analysis Modes**: Group comparison (responders vs non-responders) and correlation analysis (continuous outcomes)
-- **Non-parametric Statistics**: No assumptions about data distribution
-- **Family-wise Error Control**: Cluster-level correction for multiple comparisons
-- **BIDS Integration**: Automatic data discovery and organization
-- **Flexible Study Designs**: Binary classification or dose-response relationships
-- **Parallel Processing**: Multi-core support for fast computation
-- **Comprehensive Output**: Statistical maps, cluster analysis, and detailed reports
+Open **Extensions ▸ Cluster permutation**, choose the **Analysis type**, fill the subject table (or import it, below), set the parameters and press **Run analysis**. The two examples below show typical settings; processing time depends on the dataset size, the number of permutations and the CPU cores.
 
-## Theoretical Background
-
-### Why Cluster-Based Permutation Testing?
-
-Traditional voxelwise statistical tests performed at each brain voxel create a massive multiple comparisons problem. With ~1,000,000 voxels in a typical brain analysis, even a 5% false positive rate would yield 50,000 false discoveries.
-
-Cluster-based permutation testing addresses this by:
-
-1. Performing voxelwise statistics (t-values or correlations)
-2. Forming clusters of adjacent significant voxels **of the same sign**
-3. Using cluster statistics (mass or size) instead of individual voxels
-4. Building null distributions through data permutations
-5. Controlling family-wise error at the cluster level
-
-### Analysis Methods
-
-#### Group Comparison (Binary Outcomes)
-
-**Traditional Approach**: Compare electric field distributions between responders and non-responders.
-
-- **Statistical Test**: Welch's two-sample t at each voxel (paired t for a paired design); small or very unbalanced groups remain approximate
-- **Permutation Strategy**: Randomly reassign subjects to responder/non-responder groups (a paired run flips signs within pairs instead)
-- **Null Hypothesis**: No difference in electric field strength between groups
-- **Use Case**: Clinical trials with binary outcomes (response vs non-response)
-
-#### Correlation Analysis (Continuous Outcomes)
-
-**ACES Approach**: Identify brain regions where electric field strength correlates with continuous outcome measures.
-
-- **Statistical Test**: Pearson/Spearman correlation at each voxel
-- **Permutation Strategy**: Randomly shuffle outcome measures across subjects
-- **Null Hypothesis**: No association between electric field strength and outcome
-- **Use Case**: Dose-response studies with continuous measures (effect sizes, behavioral scores)
-
-### Method Implementation
-
-Both methods follow the Maris & Oostenveld (2007) framework and differ only in the voxelwise test
-and in what a permutation shuffles:
-
-1. **Voxelwise Testing**: t-statistics comparing the group means (group comparison), or the correlation between E-field and outcome (correlation)
-2. **Cluster Formation**: Threshold at p < cluster_threshold to form clusters
-3. **Cluster Statistics**: Calculate mass (signed sum of t-values within a sign-homogeneous cluster) or size (voxel count)
-4. **Permutation Testing**: Randomly reassign subjects to groups (group comparison), or shuffle the outcome measures across subjects (correlation), 1,000+ times
-5. **Null Distribution**: Build distribution of maximum cluster statistics under null
-6. **Significance Testing**: Compare observed clusters to null distribution
-
-## Workflow Examples
-
-### Classification Analysis: Responder vs Non-Responder
+### Classification: responders and non-responders {#classification-analysis-responder-vs-non-responder}
 
 1. **Open tool**: **Extensions ▸ Cluster permutation** in the navigation rail (see [Before you start](#before-you-start))
 2. **Select Mode**: **Analysis type ▸ Classification**
@@ -111,7 +59,7 @@ and in what a permutation shuffles:
    - Cluster statistic: Mass
 5. **Run Analysis**: Processing time depends on dataset size, permutations, and CPU cores
 
-### Correlation Analysis: Dose-Response Relationship
+### Correlation: dose and response {#correlation-analysis-dose-response-relationship}
 
 1. **Open tool**: **Extensions ▸ Cluster permutation** in the navigation rail (see [Before you start](#before-you-start))
 2. **Select Mode**: **Analysis type ▸ Correlation**
@@ -126,11 +74,11 @@ and in what a permutation shuffles:
    - Cluster statistic: Mass
 5. **Run Analysis**: Processing time depends on dataset size, permutations, and CPU cores
 
-### Output Structure
+## Output structure {#output-structure}
 
 Results are saved to `derivatives/ti-toolbox/stats/{analysis_type}/{analysis_name}/`:
 
-#### Classification Output
+### Classification output {#classification-output}
 
 ```
 group_comparison/hippocampus_responders_vs_nonresponders/
@@ -146,7 +94,7 @@ group_comparison/hippocampus_responders_vs_nonresponders/
 └── group_comparison_analysis_TIMESTAMP.log # Processing log
 ```
 
-#### Correlation Output
+### Correlation output {#correlation-output}
 
 ```
 correlation/hippocampus_effect_size_correlation/
@@ -163,7 +111,7 @@ correlation/hippocampus_effect_size_correlation/
 └── correlation_analysis_TIMESTAMP.log      # Processing log
 ```
 
-#### fsaverage surface output
+### fsaverage surface output {#fsaverage-surface-output}
 
 With `analysis_space = "fsaverage"` the run writes a surface map and tables instead of NIfTIs:
 
@@ -187,42 +135,97 @@ To paint the effect map and the significant clusters on the inflated cortex as P
 `tit.plotting.nilearn.render_surface_stats_result("…/surface_stats.msh", out_dir)` under
 `simnibs_python`; it returns the paths it wrote.
 
-**Example classification findings (illustrative):**
+<details markdown="1">
+<summary>What findings look like (illustrative numbers)</summary>
+
+**Classification:**
 
 - Significant cluster in left hippocampus (p = 0.008, 1,245 voxels)
 - Significant cluster in right hippocampus (p = 0.012, 987 voxels)
 - Trend-level cluster in left entorhinal cortex (p = 0.067, 615 voxels)
 
-**Example correlation findings (illustrative):**
+**Correlation:**
 
 - Significant cluster in left hippocampus (r = 0.72, p = 0.003, 1,156 voxels)
 - Significant cluster in right hippocampus (r = 0.68, p = 0.007, 892 voxels)
 - Dose-response relationship between E-field strength and clinical improvement
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/stats/stats_permutation_null_dist.png" alt="Permutation Null Distribution" style="width: 80%; max-width: 700px;">
-</div>
+</details>
+
+{% include figure.html src="/assets/imgs/stats/stats_permutation_null_dist.png" alt="Histogram of the maximum cluster mass over all permutations, with the 5 % threshold as a red dashed line, two observed clusters as green lines beyond it and one as an orange line before it" caption="The largest cluster mass in each permutation (grey). The red dashed line is the 5 % threshold (92.84). The solid lines are the observed clusters: the two green ones lie beyond it and are significant, the orange one does not reach it." class="figure--paper" width="620" %}
 
 ### Example MNI-space output
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/stats/stats_efield_avg_with_cluster_MNI.png" alt="Cohort-average TI field with a significant cluster in MNI space" style="width: 100%; max-width: 850px;">
-  <em>MNI T1 template with a cohort-level <code>TI_max</code> field average and a significant cluster from cluster-based permutation testing.</em>
-</div>
+{% include figure.html src="/assets/imgs/stats/stats_efield_avg_with_cluster_MNI.png" alt="MNI T1 template in three slices and a 3D view, with a cohort-average TI_max field in red and yellow and a significant cluster in cyan" caption="The cohort's average `TI_max` on the MNI template, with a significant cluster in cyan in the medial temporal lobe." class="figure--wide" %}
+
+## How it works {#theoretical-background}
+
+Traditional voxelwise tests at every brain voxel create a massive multiple-comparisons problem: with about 1,000,000 voxels in a typical analysis, even a 5 % false-positive rate would yield 50,000 false discoveries. Cluster-based permutation testing tests clusters of voxels instead, and builds its null distribution by permuting the data.
+
+<details markdown="1">
+<summary>The method in detail</summary>
+
+
+Cluster-based permutation testing:
+
+1. Performing voxelwise statistics (t-values or correlations)
+2. Forming clusters of adjacent significant voxels **of the same sign**
+3. Using cluster statistics (mass or size) instead of individual voxels
+4. Building null distributions through data permutations
+5. Controlling family-wise error at the cluster level
+
+**Group comparison (binary outcomes)**
+
+**Traditional Approach**: Compare electric field distributions between responders and non-responders.
+
+- **Statistical Test**: Welch's two-sample t at each voxel (paired t for a paired design); small or very unbalanced groups remain approximate
+- **Permutation Strategy**: Randomly reassign subjects to responder/non-responder groups (a paired run flips signs within pairs instead)
+- **Null Hypothesis**: No difference in electric field strength between groups
+- **Use Case**: Clinical trials with binary outcomes (response vs non-response)
+
+**Correlation analysis (continuous outcomes)**
+
+**ACES Approach**: Identify brain regions where electric field strength correlates with continuous outcome measures.
+
+- **Statistical Test**: Pearson/Spearman correlation at each voxel
+- **Permutation Strategy**: Randomly shuffle outcome measures across subjects
+- **Null Hypothesis**: No association between electric field strength and outcome
+- **Use Case**: Dose-response studies with continuous measures (effect sizes, behavioral scores)
+
+**Implementation**
+
+Both methods follow the Maris & Oostenveld (2007) framework and differ only in the voxelwise test
+and in what a permutation shuffles:
+
+1. **Voxelwise Testing**: t-statistics comparing the group means (group comparison), or the correlation between E-field and outcome (correlation)
+2. **Cluster Formation**: Threshold at p < cluster_threshold to form clusters
+3. **Cluster Statistics**: Calculate mass (signed sum of t-values within a sign-homogeneous cluster) or size (voxel count)
+4. **Permutation Testing**: Randomly reassign subjects to groups (group comparison), or shuffle the outcome measures across subjects (correlation), 1,000+ times
+5. **Null Distribution**: Build distribution of maximum cluster statistics under null
+6. **Significance Testing**: Compare observed clusters to null distribution
+
+</details>
+
+## Good to know {#key-features}
+
+- Two modes: group comparison (responders against non-responders) and correlation with a continuous outcome (dose-response).
+- No assumption about the distribution of the data; family-wise error is controlled at the cluster level.
+- Subjects' files are found in the project's BIDS tree, and the permutations run on several CPU cores.
+- Outputs are statistical maps, cluster tables and a written report.
 
 ## References
 
-### General Methodology
+### General methodology {#general-methodology}
 
 - **Maris, E., & Oostenveld, R.** (2007). Nonparametric statistical testing of EEG-and MEG-data. _Journal of Neuroscience Methods_, 164(1), 177-190.
 - **Nichols, T. E., & Holmes, A. P.** (2002). Nonparametric permutation tests for functional neuroimaging: a primer with examples. _Human Brain Mapping_, 15(1), 1-25.
 - **Winkler, A. M., et al.** (2014). Permutation inference for the general linear model. _NeuroImage_, 92, 381-397.
 
-### Group Comparison (Classification)
+### Group comparison (classification) {#group-comparison-classification}
 
 - **Bullmore, E. T., et al.** (1999). Global, voxel, and cluster tests, by theory and permutation, for a difference between two groups of structural MR images of the brain. _IEEE Transactions on Medical Imaging_, 18(1), 32-42.
 
-### Correlation Analysis (ACES)
+### Correlation analysis (ACES) {#correlation-analysis-aces}
 
 - **Baetens, K., Van Hoornweder, S., Berger, T. A., & Wischnewski, M.** (2024). ACES: Automated Correlation of Electric field strength and Stimulation effects for non-invasive brain stimulation. _Brain Stimulation_, 17(2), 473-475. doi:10.1016/j.brs.2024.04.003
 - **Huang, Y., Liu, A. A., Lafon, B., Friedman, D., Dayan, M., Wang, X., Bikson, M., Doyle, W. K., Devinsky, O., & Parra, L. C.** (2017). Measurements and models of electric fields in the in vivo human brain during transcranial electric stimulation. _eLife_, 6, e18834. doi:10.7554/eLife.18834

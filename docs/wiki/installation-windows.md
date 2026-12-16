@@ -1,11 +1,11 @@
 ---
 layout: installation
-title: Windows Installation
+title: Windows
 permalink: /installation/windows/
 ---
 
-Start with the [quick start]({{ site.baseurl }}/installation/) to choose the desktop app or
-command-line launcher. This page covers Windows setup.
+This page sets up Docker and TI-Toolbox on Windows, beyond the three steps of the
+[quick start]({{ site.baseurl }}/installation/).
 
 ## Docker Desktop
 
@@ -36,7 +36,7 @@ Optional: the app needs neither WSL Integration nor this launcher. To use the la
 Ubuntu WSL distribution, open Docker Desktop **Settings ▸ Resources ▸ WSL Integration** and enable
 it. Open Ubuntu and check that `docker version` can reach the engine.
 
-![Docker settings on Windows]({{ site.baseurl }}/assets/imgs/installation/docker_windows.png){:style="max-width: 800px;"}
+{% include figure.html src="/assets/imgs/installation/docker_windows.png" alt="Docker settings on Windows" %}
 
 Run the [command-line launcher]({{ site.baseurl }}/installation/bash-cli/) inside Ubuntu/WSL2.
 Bash needs Docker Compose and curl; `loader.py` needs Python 3.11+. Either spelling of a project

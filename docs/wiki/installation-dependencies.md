@@ -1,8 +1,10 @@
 ---
 layout: installation
-title: Dependencies
+title: Requirements
 permalink: /installation/dependencies/
 ---
+
+What TI-Toolbox needs from your computer, and how much of it to give Docker.
 
 Docker Desktop exposes its memory and disk settings under **Settings ▸ Resources**. Set them to at
 least the values below.
@@ -20,7 +22,7 @@ least the values below.
 Other image sizes are uncompressed. Docker reports slightly less memory than you allocate: 32 GB shows as
 about 31.3 GiB inside the container. Restart TI-Toolbox after changing Docker's memory.
 
-![Docker resource settings]({{ site.baseurl }}/assets/imgs/installation/docker_resource.png){:style="max-width: 350px;"}
+{% include figure.html src="/assets/imgs/installation/docker_resource.png" alt="Docker resource settings" width="350" %}
 
 ### Test Docker Installation
 

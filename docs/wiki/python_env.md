@@ -1,6 +1,6 @@
 ---
 layout: wiki
-title: Python Environment
+title: Python environment
 permalink: /wiki/python_env/
 ---
 

@@ -1,6 +1,9 @@
 /**
- * Search Results Page JavaScript
- * Handles search functionality on the dedicated search results page
+ * The search page. Results come in three groups, in this order: the guide (with installation,
+ * publications and about), developer pages, release notes. In each group, title matches come
+ * before matches in the text. Developer pages are the Developers sidebar of _data/nav.yml, which
+ * the page embeds as #search-developer-pages; release notes are every address under /releases/.
+ * Indexed text is only ever inserted as text nodes, and only same-origin links are made.
  */
 
 const BASE_URL = document.documentElement.getAttribute('data-baseurl') || '';
@@ -53,6 +56,29 @@ function highlightText(text, query) {
   return fragment;
 }
 
+const GROUPS = ['Guide', 'For developers', 'Release notes'];
+
+function developerPages() {
+  try {
+    return JSON.parse(document.getElementById('search-developer-pages').textContent);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The group of an indexed address: 0 guide, 1 developers, 2 release notes.
+ * @param {string} url - The indexed address, with or without the site base
+ * @param {string[]} developers - Developer page paths, without the base
+ */
+function groupOf(url, developers) {
+  let path = url;
+  if (BASE_URL && path.startsWith(BASE_URL + '/')) path = path.slice(BASE_URL.length);
+  if (path.startsWith('/releases/')) return 2;
+  if (developers.some(d => path === d || path.startsWith(d))) return 1;
+  return 0;
+}
+
 /**
  * Perform search on loaded data
  * @param {string} query - The search query
@@ -64,13 +90,18 @@ function performSearch(query) {
   }
 
   const lowerQuery = query.toLowerCase();
-  const results = searchData.filter(item => {
+  const developers = developerPages();
+  const results = [];
+  searchData.forEach((item, index) => {
     const titleMatch = item.title.toLowerCase().includes(lowerQuery);
     const contentMatch = item.content.toLowerCase().includes(lowerQuery);
-    return titleMatch || contentMatch;
+    if (titleMatch || contentMatch) {
+      results.push({ item, index, group: groupOf(item.url, developers), rank: titleMatch ? 0 : 1 });
+    }
   });
+  results.sort((a, b) => a.group - b.group || a.rank - b.rank || a.index - b.index);
 
-  displayResults(results, query);
+  displayResults(results.map(r => Object.assign({}, r.item, { group: r.group })), query);
 }
 
 /**
@@ -97,7 +128,16 @@ function displayResults(results, query) {
   stats.append('Found ', count, ` ${resultText} for "`, searchTerm, '"');
   statsElement.replaceChildren(stats);
 
-  const items = results.map(result => {
+  const items = [];
+  let lastGroup = -1;
+  results.forEach(result => {
+    if (result.group !== lastGroup) {
+      lastGroup = result.group;
+      const groupHeading = document.createElement('h2');
+      groupHeading.className = 'search-results-group';
+      groupHeading.textContent = GROUPS[result.group];
+      items.push(groupHeading);
+    }
     const item = document.createElement('div');
     item.className = 'search-result-item';
     const heading = document.createElement('h3');
@@ -130,7 +170,7 @@ function displayResults(results, query) {
     content.append(highlightText(contentPreview, query));
     if (contentPreview.length === 250) content.append('...');
     item.append(heading, content);
-    return item;
+    items.push(item);
   });
   resultsList.replaceChildren(...items);
   noResults.style.display = 'none';

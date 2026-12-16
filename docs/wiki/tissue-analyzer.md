@@ -1,80 +1,37 @@
 ---
 layout: wiki
-title: Tissue Analyzer
+title: Tissue analyzer
 permalink: /wiki/tissue-analyzer/
 ---
 
-Tissue analysis is a step of the pre-processing pipeline (`tit.pre.tissue_analyzer`), not an extension: tick **Pre-processing ▸ Structural ▸ Tissue analyzer** (off by default) and it runs in the same pre-processing run, after charm. It provides volumetric assessment of different tissue types from the CHARM segmentation. This tool supports analysis of cerebrospinal fluid (CSF), bone, and skin tissues with automated volume and thickness calculations.
+The tissue analyzer measures the volume and thickness of the CSF, bone and skin in a subject's head model, and draws a figure of each. It is a step of pre-processing that runs after charm, not an extension.
 
-## Key Features
+## Run it {#usage-workflow}
 
-- **Multi-Tissue Support**: Analyze CSF, bone, and skin tissues. 
-- **Volume Calculations**: Automatic volume measurements based on labeled voxel data in subject space
-- **3D Thickness Analysis**: Distance transform-based thickness calculations with statistical summaries (experimental)
-- **Figures**: a thickness figure (axial, coronal and sagittal cuts through the tissue's centre of mass, coloured by thickness, plus a histogram) and a methodology figure, as PNG and PDF
+1. On **Pre-processing ▸ Structural**, tick **Tissue analyzer**. It is off by default.
+2. Run pre-processing. The analyzer runs in the same run, after charm.
+3. Open `derivatives/ti-toolbox/tissue_analysis/sub-<id>/` on disk. The results do not appear on the **Results** page or among the job's artifacts.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/tissue-analyzer/ernie-bone-thickness.png" alt="The bone thickness figure for subject ernie: axial, coronal and sagittal cuts through the skull coloured by its thickness, and a histogram of the thickness values with the statistics beside it" style="width: 100%; max-width: 1000px;">
-  <em>The bone thickness figure the analyzer writes for subject ernie (<code>bone_thickness.png</code>). The three views cut through the centre of mass of the analysed bone (positions and axes in mm along the image grid). Every bone voxel of a cut takes the thickness measured at the nearest point of the bone's medial surface, from dark blue (2 mm) to yellow (12.8 mm): in the axial cut the skull is about 4 mm thick at the sides, 6 mm at the front and 8 mm at the back. The histogram (D) has one bar for each thickness the 1 mm grid can measure (2√k mm) and pools every medial voxel: mean 5.0 ± 2.2 mm over 389 cm³ of bone. The statistics and the legend sit beside it.</em>
-</div>
+### Python usage
 
-## Analysis Pipeline
+There is no standalone command. Run it through the pre-processing pipeline (`run_tissue_analysis=True` in the JSON config for `simnibs_python -m tit.pre`), or call it directly:
 
-### 1. Tissue Identification
-- Load segmented NIfTI data from SimNIBS derivatives
-- Extract tissue masks using configured label numbers
-- Load label names from labeling_LUT.txt for human-readable output
+```python
+import logging
+from tit.pre import run_tissue_analysis
 
-### 2. Spatial Filtering
-- Identify brain reference regions (cortex and brainstem)
-- Apply a 3D bounding box with a fixed per-tissue padding
-- Filter out lower anatomy using Z-coordinate thresholds
-- Focus analysis on relevant anatomical regions
+results = run_tissue_analysis(
+    "/mnt/my_project", "ernie",
+    tissues=("bone", "csf", "skin"),   # DEFAULT_TISSUES
+    logger=logging.getLogger("tit.pre"),
+)
+```
 
-### 3. Analysis
-- Calculate total tissue volume / thickness (experimental)
-- Account for voxel dimensions from NIfTI header
-- Provide voxel count statistics
+## What it writes {#output-files}
 
-### 4. Visualization and Reporting
-- Draw the thickness figure and the methodology figure (brain reference regions and the Z cutoff)
-- Write a text report
-- Save the figures as PNG and PDF
+For each tissue: its volume, from the labelled voxels in subject space; its thickness, with statistics (experimental); a thickness figure, with axial, coronal and sagittal cuts through the tissue's centre of mass coloured by thickness, and a histogram; and a methodology figure. Figures are saved as PNG and PDF.
 
-## Calculation Methodology
-
-**Volume Calculation Methodology**
-
-Volume is calculated by multiplying the number of tissue voxels by the volume of each voxel:
-
-$$
-V_{\text{tissue}} \; [\mathrm{mm}^3] = n_{\text{voxels}} \times v_{\text{voxel}}
-$$
-
-Where:
-- **Number of tissue voxels** $$n_{\text{voxels}}$$: count of all voxels in the filtered tissue mask
-- **Voxel volume** $$v_{\text{voxel}}$$: product of the voxel dimensions from the NIfTI header, $$d_x \times d_y \times d_z$$
-
-The voxel dimensions are extracted from the NIfTI header using `header.get_zooms()[:3]`, which provides the spatial resolution in millimeters for each dimension. This ensures accurate volume measurements regardless of the scan resolution.
-
-
-**Thickness Calculation Methodology**
-
-Thickness is calculated using a 3D Euclidean distance transform:
-
-1. **Distance transform**: calculate the distance $$d$$ from each tissue voxel to the nearest boundary (background).
-2. **Medial surface**: keep the voxels whose $$d$$ no neighbour exceeds, the middle of the tissue.
-3. **Thickness**: $$t = 2d$$ on those medial voxels.
-
-The algorithm uses scipy's `distance_transform_edt()` with voxel spacing sampling to account for anisotropic voxel dimensions. On the medial surface, $$d$$ is the radius of the largest ball that fits inside the tissue there, so twice it is the full thickness of the tissue at that location; the statistics and the histogram pool these medial voxels. On a 1 mm grid the distances can only be $$\sqrt{k}$$ mm for whole numbers $$k$$, so the thickness takes the values $$2\sqrt{k}$$ mm (2, 2.83, 3.46, 4, ...), and the histogram gives each of them its own bar.
-
-
-## Output Files
-
-### Analysis Results
-
-Results are written to `derivatives/ti-toolbox/tissue_analysis/sub-<id>/`, one folder per tissue.
-They do not appear on the **Results** page or among the job's artifacts; open the folder on disk.
+{% include figure.html src="/assets/imgs/tissue-analyzer/ernie-bone-thickness.png" alt="The bone thickness figure for subject ernie: axial, coronal and sagittal cuts through the skull coloured by its thickness, and a histogram of the thickness values with the statistics beside it" caption="`bone_thickness.png` for ernie. Each bone voxel takes the thickness at the nearest point of the bone's middle surface, from dark blue (2 mm) to yellow (12.8 mm): in the axial cut the skull is about 4 mm thick at the sides, 6 mm at the front and 8 mm at the back. The histogram has one bar for each thickness a 1 mm grid can measure: mean 5.0 ± 2.2 mm over 389 cm³ of bone." class="figure--wide figure--paper" %}
 
 ```
 derivatives/ti-toolbox/tissue_analysis/sub-<id>/
@@ -88,55 +45,36 @@ derivatives/ti-toolbox/tissue_analysis/sub-<id>/
 └── skin_analysis/                  # The same five files, skin_*
 ```
 
+## How it works {#analysis-pipeline}
 
-## Data Requirements
+1. **Find the tissue.** Load the segmentation from the SimNIBS head model, take the tissue's mask from its label numbers, and read the label names from `labeling_LUT.txt` for the report.
+2. **Keep the relevant part.** Find the brain's reference regions (cortex and brainstem), keep the tissue inside the brain's bounding box plus a fixed padding for each tissue, and drop the anatomy below a Z cutoff.
+3. **Measure.** Count the voxels and compute the volume and the thickness (experimental), using the voxel size from the NIfTI header.
+4. **Report.** Draw the thickness figure and the methodology figure (the brain reference regions and the Z cutoff), write a text report, and save the figures as PNG and PDF.
 
-### Input NIfTI Files
-- **Format**: NIfTI (.nii or .nii.gz)
-- **Segmentation**: Tissue labels from SimNIBS segmentation
-- **File**: labeling_LUT.txt (optional but recommended)
-- **Location**: Same directory as NIfTI, or parent directories
+<details markdown="1">
+<summary>How volume and thickness are calculated</summary>
 
-### Directory Structure
-```
-derivatives/
-└── SimNIBS/
-    └── sub-XX/
-        └── m2m_XX/
-            ├── segmentation/
-            │   ├── labeling.nii.gz      # Input segmentation (CHARM output)
-            │   └── labeling_LUT.txt     # Label mapping (optional)
-            └── ...
-```
+**Volume** is the number of tissue voxels times the volume of one voxel:
 
+$$
+V_{\text{tissue}} \; [\mathrm{mm}^3] = n_{\text{voxels}} \times v_{\text{voxel}}
+$$
 
-## Usage Workflow
+where $$n_{\text{voxels}}$$ counts all voxels in the filtered tissue mask and $$v_{\text{voxel}} = d_x \times d_y \times d_z$$ is the product of the voxel dimensions from the NIfTI header (`header.get_zooms()[:3]`, in mm), so the volume is right at any scan resolution.
 
-### Python Usage
+**Thickness** comes from a 3D Euclidean distance transform:
 
-There is no standalone command; run it through the pre-processing pipeline (`run_tissue_analysis=True` in the JSON config for `simnibs_python -m tit.pre`, or **Pre-processing ▸ Structural ▸ Tissue analyzer** in the app) or call it directly:
+1. **Distance transform**: the distance $$d$$ from each tissue voxel to the nearest boundary (background).
+2. **Medial surface**: the voxels whose $$d$$ no neighbour exceeds, the middle of the tissue.
+3. **Thickness**: $$t = 2d$$ on those medial voxels.
 
-```python
-import logging
-from tit.pre import run_tissue_analysis
+The algorithm uses scipy's `distance_transform_edt()` with the voxel spacing, so anisotropic voxels are handled. On the medial surface, $$d$$ is the radius of the largest ball that fits inside the tissue there, so twice it is the full thickness at that point; the statistics and the histogram pool these medial voxels. On a 1 mm grid the distances can only be $$\sqrt{k}$$ mm for whole numbers $$k$$, so the thickness takes the values $$2\sqrt{k}$$ mm (2, 2.83, 3.46, 4, ...), and the histogram gives each its own bar.
 
-results = run_tissue_analysis(
-    "/mnt/my_project", "ernie",
-    tissues=("bone", "csf", "skin"),   # DEFAULT_TISSUES
-    logger=logging.getLogger("tit.pre"),
-)
-```
+</details>
 
+## Good to know {#data-requirements}
 
-## Configuration Options
-
-The label numbers and padding of each tissue are fixed in `TISSUE_CONFIGS` in
-`tit/pre/tissue_analyzer.py`; the app offers no settings, and `run_tissue_analysis(tissues=...)`
-only chooses which of `bone`, `csf` and `skin` to analyze.
-
-
-## Integration Notes
-
-### TI-Toolbox Structure
-- **Output Organization**: Results organized under `derivatives/ti-toolbox/tissue_analysis/sub-<id>/<tissue>_analysis/`
-- **Logging Integration**: Compatible with shared TI-toolbox logging utilities
+- **Input.** The analyzer reads the charm segmentation, `m2m_<id>/segmentation/labeling.nii.gz` (NIfTI, `.nii` or `.nii.gz`). `labeling_LUT.txt` is optional but recommended; it is looked for in the same folder as the NIfTI or above it.
+- **No settings.** The label numbers and padding of each tissue are fixed in `TISSUE_CONFIGS` in `tit/pre/tissue_analyzer.py`. The app offers no settings, and `run_tissue_analysis(tissues=...)` only chooses which of `bone`, `csf` and `skin` to analyze.
+- **Logging.** It logs through the toolbox's shared logging utilities.

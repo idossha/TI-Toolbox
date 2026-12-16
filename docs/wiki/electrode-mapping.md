@@ -1,12 +1,14 @@
 ---
 layout: wiki
-title: Electrode Mapping
+title: Electrode mapping
 permalink: /wiki/electrode-mapping/
 ---
 
-## Overview
+Electrode mapping moves free electrode positions, such as a [flex search]({{ site.baseurl }}/wiki/flex-search/) result, onto distinct sites of an EEG net, so you can deliver the montage with a real cap. You need it whenever the positions you want are not net sites.
 
-Electrode mapping moves optimized free electrode positions onto distinct sites of an EEG net, using the Hungarian algorithm (linear sum assignment) to minimize the total distance, so a [flex-search]({{ site.baseurl }}/wiki/flex-search/) result can be delivered with a real cap. Distances are straight-line millimetres.
+It uses the Hungarian algorithm (linear sum assignment) to make the total distance moved as small as possible. Distances are straight-line millimetres.
+
+<span id="overview"></span>
 
 ## In the application
 
@@ -40,7 +42,7 @@ log_mapping_summary(result)    # per-electrode distances, via the tit.tools logg
 
 `save_mapping_result` needs an explicit output path; the `eeg_net` key only appears in the JSON when `eeg_net_name` is given. Saved in the run folder as `electrode_mapping_<net>.json`, as here, the mapping is offered for that net in the Simulator.
 
-## Input Format
+## Input format {#input-format}
 
 ### electrode_positions.json
 
@@ -67,9 +69,9 @@ Electrode,-85.5,-28.9,-8.4,E1
 ReferenceElectrode,0.0,85.0,0.0,REF
 ```
 
-## Output Format
+## Output format {#output-format}
 
-The tool generates a JSON file with the following structure:
+The mapping is written as JSON:
 
 ```json
 {
@@ -91,18 +93,16 @@ The tool generates a JSON file with the following structure:
 }
 ```
 
-## Mapping Distance and Target Depth
+## Good to know
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/flex-search/mapping_distance.png" alt="Electrode Mapping Distance Analysis" style="width: 100%; max-width: 504px;">
-</div>
+### Mapping distance and target depth {#mapping-distance-and-target-depth}
+
+{% include figure.html src="/assets/imgs/flex-search/mapping_distance.png" alt="Mean mapping distance per subject for three targets: right hippocampus, left insula and a sphere, with the mean and spread of each" caption="Distance each electrode moved when mapped onto a net, 37 subjects: largest and most spread for the right hippocampus." class="figure--paper" width="560" %}
 
 **Mapping distance grows with target depth**: mapping flex-search positions onto the inner 185 electrodes of the GSN-HydroCel-256 net moved electrodes 11.74 ± 5.33 mm for the hippocampus, against 7.30 ± 1.38 mm for the insula and 8.01 ± 1.43 mm for spherical ROIs. Deep targets favour widely separated electrodes low on the head, where net coverage is sparse. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
 
-## EEG Net Density Impact on Optimization Performance
+### Net density and field strength {#eeg-net-density-impact-on-optimization-performance}
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/other/net_density_impact.png" alt="Network Density Impact on TImax" style="width: 100%; max-width: 576px;">
-</div>
+{% include figure.html src="/assets/imgs/other/net_density_impact.png" alt="Mean TImax in the left insula for optimised positions and after mapping onto 10-5, 10-10 and 10-20 nets, one line per subject" caption="Mean TImax in the left insula, one line per subject: it falls a little on 10-5 and 10-10, and most on 10-20." class="figure--paper" width="600" %}
 
-**Impact of EEG net density on TImax intensity**: This analysis demonstrates the progressive decline in achievable TImax intensity as electrode density decreases. Starting from fully optimized electrode positions (theoretical maximum), the study shows how mapping to standardized EEG nets progressively reduces field strength: fully optimized positions achieve maximum intensity, followed by 10:5 density (high coverage), 10:10 system (standard density), and finally 10:20 system showing the greatest reduction. This highlights the trade-off between practical electrode accessibility and theoretical optimization performance.
+**Fewer sites, a weaker field.** For the left insula, mapping fully optimised positions onto denser or sparser nets lowered the mean TImax in the ROI by 1.3 % on a 10-5 layout, 4.4 % on 10-10 and 16.1 % on 10-20. The sparser the net, the further the electrodes move from where the search put them. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._

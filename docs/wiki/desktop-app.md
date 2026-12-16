@@ -1,6 +1,6 @@
 ---
 layout: wiki
-title: Desktop Application
+title: How the app is built
 permalink: /wiki/desktop-app/
 ---
 

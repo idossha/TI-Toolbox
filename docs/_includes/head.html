@@ -28,15 +28,12 @@
   {%- if content contains "language-mermaid" %}
   <script defer src="{{ "/assets/js/mermaid.js" | relative_url }}?v={{ site.time | date: '%s' }}"></script>
   {%- endif %}
-  {%- if content contains "carousel-container" %}
-  <script defer src="{{ "/assets/js/carousel.js" | relative_url }}?v={{ site.time | date: '%s' }}"></script>
-  {%- endif %}
   <script defer src="{{ "/assets/js/site.js" | relative_url }}?v={{ site.time | date: '%s' }}"></script>
 
   {%- comment -%}
-    Google Analytics: on unless the build sets ENABLE_ANALYTICS=false (docs/serve.sh does).
+    Google Analytics: only on the published site (GitHub's Pages build sets JEKYLL_ENV=production).
   {%- endcomment -%}
-  {%- if site.google_analytics and ENV['ENABLE_ANALYTICS'] != 'false' -%}
+  {%- if site.google_analytics and jekyll.environment == "production" -%}
     <script async src="https://www.googletagmanager.com/gtag/js?id={{ site.google_analytics }}"></script>
     <script>
       window.dataLayer = window.dataLayer || [];

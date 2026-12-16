@@ -34,49 +34,18 @@
   .figure { margin: 0; }
 }
 
-// Wider than the text where the column allows it.
-@media (min-width: 1240px) {
-  .figure--wide, .figures--wide { width: #{"min(100% + 12vw, 1000px)"}; }
+// Small pictures read as a set (stages, slices): three across, two on a phone.
+.figures--thumbs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.2rem;
+  .figure img { width: 100%; }
+  @media (max-width: 520px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+// As wide as the article's column, which is wider than the text: never under the outline beside it.
+.figure--wide, .figures--wide { width: #{"min(100cqi, 1000px)"}; }
 
 .js .wiki-content .figure img { cursor: zoom-in; }
-
-// The older markup, until every page uses the include.
-.image-row { @extend .figures; }
-.image-container {
-  margin: 2.2rem 0;
-  max-width: 100% !important;
-  .image-row & { margin: 0; }
-  img { display: block; margin: 0 auto; border: 1px solid var(--color-border); border-radius: var(--radius); }
-  em { display: block; margin-top: 0.75rem; font-style: normal; font-size: var(--size-note); line-height: 1.55; color: var(--color-text-muted); }
-}
-
-// A figure beside its text; stacks when there is no room.
-.split {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 300px)"}, 1fr));
-  align-items: start;
-  gap: 1.5rem 2.2rem;
-  margin: 2rem 0;
-  > div { min-width: 0; }
-  > div > :last-child { margin-bottom: 0; }
-  img { display: block; width: 100%; border: 1px solid var(--color-border); border-radius: var(--radius); }
-  em { display: block; margin-top: 0.75rem; font-style: normal; font-size: var(--size-note); color: var(--color-text-muted); }
-}
-
-// Workflow tree with a thumbnail of what each stage produces: source on top, branches below.
-.flow { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.8rem; line-height: 1.35; }
-.flow-branch { display: flex; justify-content: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--color-border-strong); }
-.flow-lane { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.flow-node {
-  margin: 0;
-  width: 108px;
-  text-align: center;
-  img { margin: 0 auto; width: 92px; height: 92px; object-fit: contain; background: #000; }
-  figcaption { margin-top: 5px; }
-  small { display: block; color: var(--color-text-muted); }
-}
-.flow-arrow { color: var(--color-text-muted); font-size: 1.1rem; line-height: 1; }
 
 // Folded details, and notes --------------------------------------------------------
 
@@ -106,13 +75,19 @@ details {
 
 // Models and films -----------------------------------------------------------------
 
-.glb-viewer, .video-container {
+// A live block in a frame: an embedded report, a 3D model.
+.frame {
+  margin: 2.2rem 0;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
+  iframe, model-viewer { display: block; width: 100%; border: 0; }
+  iframe { height: 800px; background: #fff; }
+  model-viewer { height: 420px; background: transparent; }
+  model-viewer img { display: block; width: 100%; height: 100%; object-fit: contain; }
 }
-.video-container { position: relative; aspect-ratio: 16 / 9; iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; } }
+.frame--video iframe { height: auto; aspect-ratio: 16 / 9; }
 
 // Click to see a picture in full ---------------------------------------------------
 
