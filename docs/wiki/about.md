@@ -44,7 +44,7 @@ Built in the open on [GitHub](https://github.com/idossha/TI-toolbox). Questions 
 
 ## Acknowledgments
 
-Built on [SimNIBS](https://simnibs.github.io/simnibs/build/html/index.html), [FreeSurfer](https://surfer.nmr.mgh.harvard.edu/), [FastSurfer](https://github.com/Deep-MI/FastSurfer), [FSL](https://fsl.fmrib.ox.ac.uk/fsl/), [QSIPrep](https://qsiprep.readthedocs.io/), [QSIRecon](https://qsirecon.readthedocs.io/) and [BIDS](https://bids.neuroimaging.io/): thank you to their developers. Using TI-Toolbox in a paper? Please [cite it]({{ site.baseurl }}/publications/#how-to-cite) and the tools your study used.
+Built on [SimNIBS](https://simnibs.github.io/simnibs/build/html/index.html), [FreeSurfer](https://surfer.nmr.mgh.harvard.edu/), [FastSurfer](https://github.com/Deep-MI/FastSurfer), [FSL](https://fsl.fmrib.ox.ac.uk/fsl/), [QSIPrep](https://qsiprep.readthedocs.io/), [QSIRecon](https://qsirecon.readthedocs.io/), [DIPY](https://dipy.org/), [dcm2niix](https://github.com/rordenlab/dcm2niix) and [BIDS](https://bids.neuroimaging.io/), shipped with [Docker](https://www.docker.com/) and [Electron](https://www.electronjs.org/), and on the scientific Python stack (NumPy, SciPy, nibabel, nilearn, Jupyter) and many more open-source libraries: thank you to their makers. Using TI-Toolbox in a paper? Please [cite it]({{ site.baseurl }}/publications/#how-to-cite) and the tools your study used.
 
 </section>
 </div>
