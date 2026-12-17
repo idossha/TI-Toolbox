@@ -1349,3 +1349,12 @@ and `desktop/src/renderer/api/schema.d.ts`.
 ## 2026-11-07 — QSIPrep 26.1.1 and QSIRecon 26.0.1 are the default image tags
 
 `QSIPrepSettings.image_tag` and `QSIPrepConfig.image_tag` default to `26.1.1`, and `QSIReconSettings.image_tag` and `QSIReconConfig.image_tag` to `26.0.1`. No field is added or removed, and a saved or explicit tag still applies. Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-12-17 — `ExConfig.min_electrode_distance`
+
+`ExConfig` gains optional `min_electrode_distance` (mm, default `0.0` = off; finite and >= 0, else
+422 at validation). `POST /api/plan/ex` counts `resolved.search_space.n_combinations` after the
+filter, reading the electrode positions from the leadfield, and answers 422 when the positions
+cannot be read or the filter leaves no montage. Regenerated
+`contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
+`desktop/src/renderer/api/schema.d.ts`.

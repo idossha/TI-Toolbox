@@ -38,7 +38,9 @@ Per-kind output-dir resolution
 ``ex`` / ``mex``
     ``config.run_name`` or a timestamp, under ``ex-search`` / ``m-ex-search``.
     ``resolved.search_space`` gives the exact combination count from
-    :mod:`tit.opt.ex.logic` / :mod:`tit.opt.mex.logic` (never materializing the search).
+    :mod:`tit.opt.ex.logic` / :mod:`tit.opt.mex.logic` (never materializing the search),
+    after ex's ``min_electrode_distance`` (read from the leadfield's attributes); a distance
+    that leaves no montage, or a leadfield without positions, is a 422.
 ``leadfield``
     Existing leadfield lookup via ``LeadfieldGenerator.list_leadfields`` (no SimNIBS import).
 ``analyzer``
@@ -460,7 +462,13 @@ def _plan_ex(
     kind: str, pm: PathManager, config: Any, subject_ids: list[str], warnings: list[str]
 ) -> tuple[list[PlanJob], dict[str, Any]]:
     from tit.opt.config import ExConfig
-    from tit.opt.ex.logic import count_combinations, generate_current_ratios
+    from tit.opt.ex.logic import (
+        count_combinations,
+        electrodes_too_close,
+        explain_zero_combinations,
+        generate_current_ratios,
+    )
+    from tit.opt.leadfield import leadfield_electrode_positions
 
     subjects = subject_ids or ([config.subject_id] if config.subject_id else [])
     jobs: list[PlanJob] = []
@@ -494,7 +502,36 @@ def _plan_ex(
         config.current_step,
         config.channel_limit,
     )
-    n_combinations = count_combinations(e1p, e1m, e2p, e2m, ratios, all_combinations)
+    too_close = None
+    if config.min_electrode_distance > 0:
+        # The positions the leadfield was computed with, read from its attributes as the runner does.
+        leadfield = os.path.join(pm.leadfields(config.subject_id), config.leadfield_hdf)
+        try:
+            too_close = electrodes_too_close(
+                [*e1p, *e1m, *e2p, *e2m],
+                leadfield_electrode_positions(leadfield),
+                config.min_electrode_distance,
+            )
+        except (ValueError, OSError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    n_combinations = count_combinations(
+        e1p, e1m, e2p, e2m, ratios, all_combinations, too_close=too_close
+    )
+    if too_close is not None and n_combinations == 0:
+        # The runner refuses this config with the same sentence; say it before Run.
+        reason = explain_zero_combinations(
+            e1p,
+            e1m,
+            e2p,
+            e2m,
+            ratios,
+            all_combinations,
+            min_electrode_distance=config.min_electrode_distance,
+        )
+        raise HTTPException(
+            status_code=422,
+            detail=f"ex-search has no candidate montages to evaluate: {reason}",
+        )
     return jobs, {
         "search_space": {
             "n_combinations": n_combinations,

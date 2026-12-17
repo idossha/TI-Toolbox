@@ -143,6 +143,42 @@ def read_leadfield_electrode(sidecar: str | Path) -> dict[str, Any] | None:
     }
 
 
+def leadfield_electrode_positions(hdf5_path: str | Path) -> dict[str, list[float]]:
+    """Each electrode's centre as the leadfield was computed with it: label -> ``[x, y, z]`` mm.
+
+    SimNIBS's ``TDCSLEADFIELD`` writes the cap CSV's subject-space coordinates as the
+    ``tdcs_leadfield`` dataset's ``electrode_pos`` attribute, in the order of its
+    ``electrode_names`` (the reference electrode included). Both are attributes, so the
+    multi-GB field is never read. These positions, not the cap CSV on disk today, are the
+    ones the leadfield's fields belong to.
+
+    Raises:
+        ValueError: If the file does not exist or records no electrode positions.
+    """
+    import h5py
+    import numpy as np
+
+    if not os.path.isfile(hdf5_path):
+        raise ValueError(
+            "min_electrode_distance reads the electrode positions from the leadfield, "
+            f"and there is no {hdf5_path}"
+        )
+    try:
+        with h5py.File(hdf5_path, "r") as handle:
+            attrs = handle["mesh_leadfield"]["leadfields"]["tdcs_leadfield"].attrs
+            names = [
+                n.decode() if isinstance(n, bytes) else str(n)
+                for n in attrs["electrode_names"]
+            ]
+            points = np.asarray(attrs["electrode_pos"], dtype=float).reshape(-1, 3)
+    except KeyError as exc:
+        raise ValueError(
+            f"{Path(hdf5_path).name} records no electrode positions, so "
+            "min_electrode_distance cannot be applied; generate the leadfield again"
+        ) from exc
+    return dict(zip(names, points.tolist()))
+
+
 class LeadfieldGenerator:
     """Generate and list leadfield matrices for TI optimization.
 

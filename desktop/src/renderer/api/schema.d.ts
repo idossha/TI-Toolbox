@@ -7764,6 +7764,13 @@ export interface components {
          *         ``"within_pairs"``: each channel's minus electrode is the mirror of
          *         its plus electrode (e.g. F7-F8).  ``"cross_pairs"``: channel 2 is the
          *         mirror image of channel 1 (``e2+ = mirror(e1+)``, ``e2- = mirror(e1-)``).
+         *     min_electrode_distance : float
+         *         Minimum distance in mm between any two of a montage's four
+         *         electrodes, within a channel and across the two.  A montage with a
+         *         closer pair is not evaluated; a pair exactly this far apart is kept.
+         *         The distance is the straight line between electrode centres, at the
+         *         subject-space positions the leadfield was computed with.  ``0.0``
+         *         (default) evaluates every montage.
          *
          *     Raises
          *     ------
@@ -7771,7 +7778,8 @@ export interface components {
          *         If *current_step*, *total_current*, *channel_limit* or
          *         *roi_radius* is not a finite number above 0, if *symmetric_bucket* is set with pool electrodes,
          *         if *symmetry_pairing* is not ``"within_pairs"``/``"cross_pairs"``,
-         *         or if *roi_coordinate_space* is not ``"subject"`` or ``"mni"``.
+         *         if *roi_coordinate_space* is not ``"subject"`` or ``"mni"``, or if
+         *         *min_electrode_distance* is negative or not a finite number.
          *
          *     Examples
          *     --------
@@ -7872,6 +7880,11 @@ export interface components {
              * @default within_pairs
              */
             symmetry_pairing: string;
+            /**
+             * Min Electrode Distance
+             * @default 0
+             */
+            min_electrode_distance: number;
         };
         /**
          * MExConfig

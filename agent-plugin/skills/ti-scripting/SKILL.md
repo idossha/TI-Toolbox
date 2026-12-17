@@ -183,8 +183,11 @@ run_ex_search(cfg)
 `roi_names=[...]` unions spherical CSVs; `roi_atlas=[ExConfig.AtlasROI(atlas_path,
 label, atlas_space="subject"|"mni")]` adds volumetric regions (MNI masks are warped
 to subject space);
-`roi_coordinate_space="subject"|"mni"`. `MExConfig` / `run_m_ex_search` is the
-multipolar variant (no `total_current` / `current_step` / `channel_limit`).
+`roi_coordinate_space="subject"|"mni"`. `min_electrode_distance=30` (mm, default 0 =
+off) skips every montage with two of its four electrodes closer than 30 mm, centre to
+centre at the leadfield's own positions. `MExConfig` / `run_m_ex_search` is the
+multipolar variant (no `total_current` / `current_step` / `channel_limit` /
+`min_electrode_distance`).
 
 **The run name is the directory** — a second run under the same `run_name` (or
 `output_folder` for flex) overwrites the first in place. Put the ROI in the name

@@ -10,12 +10,14 @@ import time
 
 from tit.opt.masks import validate_mask_paths
 from tit.opt.config import ExConfig, ExResult
+from tit.opt.leadfield import leadfield_electrode_positions
 from tit.paths import get_path_manager
 from tit.logger import add_file_handler
 
 from .engine import ExSearchEngine
 from .logic import (
     count_combinations,
+    electrodes_too_close,
     explain_zero_combinations,
     generate_current_ratios,
 )
@@ -52,9 +54,11 @@ def run_ex_search(config: ExConfig) -> ExResult:
     Raises
     ------
     ValueError
-        If no candidate montage can be enumerated (empty pool/buckets or
-        an over-restrictive symmetry rule), an electrode is not in the
-        leadfield (raised before it is loaded), a referenced ROI CSV or atlas
+        If no candidate montage can be enumerated (empty pool/buckets, an
+        over-restrictive symmetry rule, or a ``min_electrode_distance`` no
+        montage meets), an electrode is not in the leadfield (raised before it
+        is loaded), ``min_electrode_distance`` is set and the leadfield file
+        or its electrode positions are missing, a referenced ROI CSV or atlas
         file does not exist, or the ROI selects no leadfield mesh element
         (raised before the search; no results are written).
     FileNotFoundError
@@ -139,6 +143,18 @@ def _ex_search(config, pm, logger):
     )
     logger.info(f"Generated {len(ratios)} current ratio combinations")
 
+    leadfield_path = os.path.join(
+        pm.leadfields(config.subject_id), config.leadfield_hdf
+    )
+    # The distance filter reads only the leadfield's attributes, never its field.
+    too_close = None
+    if config.min_electrode_distance > 0:
+        too_close = electrodes_too_close(
+            [*e1_plus, *e1_minus, *e2_plus, *e2_minus],
+            leadfield_electrode_positions(leadfield_path),
+            config.min_electrode_distance,
+        )
+
     # Enumeration is cheap and independent of the leadfield: fail before
     # loading it (and before creating the run directory) when there is
     # nothing to evaluate.
@@ -152,17 +168,21 @@ def _ex_search(config, pm, logger):
         symmetry_mirror_map,
         config.symmetry_pairing,
     )
-    n_candidates = count_combinations(*enumeration)
+    n_candidates = count_combinations(*enumeration, too_close=too_close)
     if n_candidates == 0:
-        raise ValueError(
-            "ex-search has no candidate montages to evaluate: "
-            f"{explain_zero_combinations(*enumeration)}"
+        reason = explain_zero_combinations(
+            *enumeration, min_electrode_distance=config.min_electrode_distance
+        )
+        raise ValueError(f"ex-search has no candidate montages to evaluate: {reason}")
+    if too_close is not None:
+        kept = n_candidates // len(ratios)
+        every = count_combinations(*enumeration) // len(ratios)
+        logger.info(
+            f"Minimum electrode distance {config.min_electrode_distance:g} mm: "
+            f"skipped {every - kept} of {every} montages, {kept} remain"
         )
     logger.info(f"Candidate montage x ratio combinations: {n_candidates}")
 
-    leadfield_path = os.path.join(
-        pm.leadfields(config.subject_id), config.leadfield_hdf
-    )
     refuse_electrodes_off_leadfield(
         "ex-search", [*e1_plus, *e1_minus, *e2_plus, *e2_minus], leadfield_path
     )
@@ -207,6 +227,7 @@ def _ex_search(config, pm, logger):
         n_jobs=config.n_jobs,
         symmetry_mirror_map=symmetry_mirror_map,
         symmetry_pairing=config.symmetry_pairing,
+        too_close=too_close,
     )
 
     output_info = process_and_save(
