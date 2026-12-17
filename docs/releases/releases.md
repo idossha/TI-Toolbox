@@ -21,6 +21,7 @@ installation, and the source is on [GitHub](https://github.com/idossha/TI-Toolbo
 {: #download-links}
 
 ## Earlier releases {#earlier-releases}
+{: .next-screen}
 
 | Version | Released | What to check |
 |---|---|---|

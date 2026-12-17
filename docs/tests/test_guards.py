@@ -1,6 +1,6 @@
 """Self-tests for the docs guards: each rule driven red once.
 
-What: the local GitHub Pages server (check_pages.py), the picture step (optimize_images.py), the
+What: the local GitHub Pages server and the first-screen rule (check_pages.py), the picture step (optimize_images.py), the
 asset addresses (check_assets.py), the navigation rules (check_nav.py), the pipeline diagram's data
 (check_pages.py) and the private-data rules (check_private.py). The browser checks themselves are proved by planting faults in a built site.
 Expected values are written from GitHub Pages' documented behaviour and from the HTML standard,
@@ -132,6 +132,50 @@ class PagesRules(unittest.TestCase):
             self.skipTest(f"skipping: no browser ({str(e).splitlines()[0][:80]})")
         self.assertEqual(img.getpixel((5, 10))[:3], (255, 0, 0))
         self.assertEqual(img.getpixel((35, 10))[:3], (0, 0, 255))
+
+
+class FirstScreen(unittest.TestCase):
+    """check_pages.FIRST_SCREEN on a page laid out in whole pixels: each answer follows from its CSS, whatever the
+    font, since a line's letters sit inside its 20 px."""
+
+    # A at 500-530, its lines at 530, 550 and 570; B at 590, its line at 620; C, a list item's title, at 640,
+    # its line at 670; E at 690, a picture at 720-820; D at 820 with nothing after it.
+    PAGE = ("<style>body{margin:0;font:16px/20px sans-serif} h2,h3,p,ul,li{margin:0;padding:0}"
+            " h2,h3{height:30px;font-size:20px;line-height:30px} canvas{display:block}</style>"
+            "<main><div style='height:500px'></div><h2>A</h2><p>a1</p><p>a2</p><p>a3</p><h2>B</h2><p>b1</p>"
+            "<ul><li><h3>C</h3><p>c1</p></li></ul><h2>E</h2><canvas width=100 height=100></canvas><h2>D</h2></main>")
+
+    def test_a_heading_shows_two_lines_of_its_section_or_waits_below_the_fold(self):
+        want = {
+            545: ["A"],  # A's first line cut by the window's foot
+            560: ["A"],  # one line and a half
+            575: [],     # two lines shown; the section runs on below
+            590: [],     # A's section ends at the foot, where B starts
+            600: ["B"],  # B cut by the foot
+            625: ["B"],  # B whole, the top of its line's letters below it
+            655: [],     # B's section whole; C, a list item's title, may run on below
+            750: ["E"],  # 30 px of the picture: less than two 20 px lines
+            765: [],     # 45 px of it
+            830: [],     # E's section whole; nothing follows D
+        }
+        try:
+            from playwright.sync_api import sync_playwright
+
+            playwright = sync_playwright().start()
+            browser = check_pages.launch(playwright)
+        except Exception as e:  # no Playwright or no browser here
+            self.skipTest(f"skipping: no browser ({str(e).splitlines()[0][:80]})")
+        try:
+            page = browser.new_page(viewport={"width": 400, "height": 600})
+            page.set_content(self.PAGE)
+            got = {}
+            for height in want:
+                page.set_viewport_size({"width": 400, "height": height})
+                got[height] = page.evaluate(check_pages.FIRST_SCREEN)
+        finally:
+            browser.close()
+            playwright.stop()
+        self.assertEqual(got, want)
 
 
 class Pictures(unittest.TestCase):

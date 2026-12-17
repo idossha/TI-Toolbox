@@ -11,6 +11,7 @@ How to use the TI-Toolbox desktop app, in the order a study runs. Point at a par
 New to temporal interference itself? [How temporal interference works]({{ site.baseurl }}/learn/) explains it in short lessons. New to the app? The [Overview]({{ site.baseurl }}/wiki/overview/) shows how to open a project, and the [example data]({{ site.baseurl }}/wiki/example-data/) gives you a public head to try every page on. When something fails, [Troubleshooting]({{ site.baseurl }}/wiki/troubleshooting/) lists the known problems and their fixes. The [video tutorials]({{ site.baseurl }}/wiki/video-tutorials/) were recorded with v2, so the window they show differs from v3.
 
 ## Prepare a head
+{: .next-screen}
 
 [Pre-processing]({{ site.baseurl }}/wiki/pre-processing/) turns a subject's MRI into a SimNIBS head model, with optional [FastSurfer or FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/) segmentation and [QSIPrep and QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/) conductivity tensors from diffusion scans. The [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/) measures CSF, bone and skin, [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/) fits an electrode net to the head, and [Brain atlases]({{ site.baseurl }}/wiki/atlases/) lists the regions you can target.
 

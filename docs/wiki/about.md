@@ -8,29 +8,30 @@ description: Who builds TI-Toolbox, how to take part, and the open-source work i
 TI-Toolbox is open-source software for temporal interference (TI) stimulation research. It began in 2024 as a small side project and has grown into a tool that researchers around the world rely on: downloaded thousands of times, and built on by studies in journals such as the American Journal of Psychiatry and Communications Medicine.
 
 <h2 class="sr-only" id="contributors">Contributors</h2>
-<div class="people">
-  <div class="person">
+<ul class="people" role="list">
+  <li class="person">
     <img src="{{ '/assets/imgs/about/ido.webp' | relative_url }}" alt="Ido Haber" width="320" height="320">
     <h3>Ido Haber</h3>
     <p class="person__role">Lead developer and project founder</p>
     <p>PhD research assistant and software developer specializing in computational neurostimulation. Developed the idea and architecture of the toolbox, and leads its software, workflows and documentation.</p>
     <p class="person__links"><a href="mailto:ihaber@wisc.edu">Email</a> <a href="https://github.com/idossha">GitHub</a></p>
-  </div>
-  <div class="person">
+  </li>
+  <li class="person">
     <img src="{{ '/assets/imgs/about/larissa.webp' | relative_url }}" alt="Larissa Albantakis" width="320" height="320">
     <h3>Larissa Albantakis, PhD</h3>
     <p class="person__role">Core contributor</p>
     <p>Computational neuroscientist and Assistant Professor of Computational Psychiatry at the University of Wisconsin–Madison. Works on methods for stimulation with multiple channels (mTI), and on electrode search and its visualization.</p>
     <p class="person__links"><a href="mailto:albantakis@wisc.edu">Email</a> <a href="https://github.com/Albantakis">GitHub</a></p>
-  </div>
-  <div class="person">
+  </li>
+  <li class="person">
     <img src="{{ '/assets/imgs/about/aksel.webp' | relative_url }}" alt="Aksel Jackson" width="320" height="320">
     <h3>Aksel Jackson</h3>
     <p class="person__role">Past core contributor</p>
     <p>Undergraduate research assistant and software developer focused on modeling, visualizing and analyzing electric fields. Also worked on the organization of the project and the reliability of the software.</p>
     <p class="person__links"><a href="mailto:awjackson2@wisc.edu">Email</a> <a href="https://github.com/awjackson2">GitHub</a></p>
-  </div>
-</div>
+  </li>
+</ul>
+<!-- first screen -->
 
 ## Take part
 

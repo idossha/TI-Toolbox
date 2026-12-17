@@ -14,6 +14,8 @@ the same way, because only a browser sees them:
   shape (``data-stretch`` marks a plot, whose axes may stretch);
 * a page wider than its window at any width from 320 px, a heading as small as the text, a script
   error, a request that fails;
+* a heading alone at the foot of the first screen of a page the header leads to, at any window size
+  from 1024 x 600 to 2560 x 1440 or on a phone;
 * a multi-megabyte file on the first view: bytes are counted at the server, per page;
 * a diagram whose part shows nothing, another part's text, or text outside a phone's window, or
   that lights other lines or marks than its in and out lists in ``_data/pipeline.yml`` say;
@@ -416,7 +418,8 @@ def watch(page, faults: list[str]) -> None:
 def open_page(browser, server: Server, route: str, **context):
     """A fresh context (a first visit) on one route: (context, page, faults, tag, response)."""
     tag = uuid.uuid4().hex
-    ctx = browser.new_context(viewport={"width": context.pop("width", 1440), "height": HEIGHT}, **context)
+    ctx = browser.new_context(viewport={"width": context.pop("width", 1440), "height": context.pop("height", HEIGHT)},
+                              **context)
     ctx.set_extra_http_headers({"x-check": tag})
     ctx.add_init_script(INIT)
     page = ctx.new_page()
@@ -915,9 +918,94 @@ def check_film(page, root, step: str) -> list[str]:
     return faults
 
 
+# The pages the header leads to, but Developers: a long guide page, where a heading at the window's foot is
+# ordinary reading.
+FIRST_SCREENS = ("", "wiki/", "installation/", "learn/", "publications/", "releases/", "about/")
+# Desktop windows from 1024 x 600 to 2560 x 1440 (1212 px is the owner's Safari, 1288 their usual window; the
+# columns stop widening before 1920 px), then phones' first screens with the browser's bars shown. A heading
+# stands alone over a range of window heights as tall as itself and two lines of its text, 75 px at the least
+# on these pages (How to cite, on a phone), so a step of 40 px lands in every range.
+DESKTOPS = [(w, h) for w in (1024, 1212, 1288, 1440, 1680, 1920, 2560) for h in range(600, 1441, 40)]
+PHONES = [(w, h) for w in (360, 390, 430) for h in range(560, 941, 40)]
+
+FIRST_SCREEN = r"""() => {
+  // The text of every h2 and h3 whose top is in the first screen with less than two lines of its section in
+  // view below it. A section that ends above the fold is whole, however short; the title of a list's item (a
+  // paper, a person) is left out, since a list may run on below the fold like a long page.
+  const fold = innerHeight, main = document.querySelector('main');
+  const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility === 'visible'; };
+  const lineOf = (e) => { const s = getComputedStyle(e); return s.lineHeight === 'normal' ? 1.2 * parseFloat(s.fontSize) : parseFloat(s.lineHeight); };
+  const walk = document.createTreeWalker(main, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  const after = (n) => { walk.currentNode = n; for (;;) { const s = walk.nextSibling(); if (s) return s; if (!walk.parentNode() || walk.currentNode === main) return null; } };
+  const range = document.createRange();
+  const found = [];
+  for (const h of main.querySelectorAll('h2, h3')) {
+    if (!shown(h) || h.closest('li')) continue;
+    const top = h.getBoundingClientRect().top;
+    if (top > fold - 1) continue;  // below the fold, or less than a pixel of its box above it: no ink in view
+    // What follows the heading up to the next heading that shows: where its text or picture starts, how far
+    // below that two lines end (the second line's letters, or two lines of a picture), and whether all of it
+    // is above the fold.
+    let first = null, need = 0, whole = true;
+    for (let n = after(h); n; n = walk.nextNode()) {
+      let box;
+      if (n.nodeType === 1) {
+        if (/^H[1-6]$/.test(n.tagName) && shown(n)) { whole = n.getBoundingClientRect().top <= fold; break; }
+        if (!/^(IMG|CANVAS|VIDEO|IFRAME|svg)$/.test(n.tagName) || !shown(n)) continue;
+        box = [n.getBoundingClientRect()];
+      } else {
+        if (!n.data.trim() || !shown(n.parentElement)) continue;
+        range.selectNodeContents(n);
+        box = [...range.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+        if (!box.length) continue;
+      }
+      if (!first) {
+        first = box[0];
+        const line = lineOf(n.nodeType === 1 ? document.body : n.parentElement);
+        need = n.nodeType === 1 ? 2 * line : line + first.height;  // a text box is its first line's letters
+      }
+      if (box.at(-1).bottom > fold) { whole = false; break; }
+    }
+    if (first && !whole && fold - first.top < need - 1)
+      found.push(h.textContent.trim().slice(0, 60));
+  }
+  return found;
+}"""
+
+
+def check_first_screen(browser, server: Server, pages: list[str]) -> list[str]:
+    """No heading waits alone at the foot of a top-level page's first screen, at any window size.
+
+    As in print, where a heading never ends a page: a heading in the first screen shows two lines of its
+    section below it (CSS's default for orphans, the lines a browser keeps together when it prints), or starts
+    below the fold. A page whose first part is one screen keeps this by letting that part fill the window
+    (_pages.scss .page__first, _docs.scss .next-screen). Each size is read straight after the resize, with no
+    wait for a frame: the browser lays the page out when it is read and no script sizes these first screens.
+    Motion is reduced so that the live scenes stand still; with them moving the answers are the same and the
+    sweep takes twice as long.
+    """
+    faults: list[str] = []
+    for route in (r for r in FIRST_SCREENS if r in pages):
+        for sizes, phone in ((DESKTOPS, False), (PHONES, True)):
+            ctx, page, f, _, _ = open_page(browser, server, route, width=sizes[0][0], reduced_motion="reduce",
+                                           is_mobile=phone, has_touch=phone)
+            settle(page)
+            found: dict[str, list[str]] = {}
+            for w, h in sizes:
+                page.set_viewport_size({"width": w, "height": h})
+                for text in page.evaluate(FIRST_SCREEN):
+                    found.setdefault(text, []).append(f"{w}x{h}")
+            ctx.close()
+            faults += [f'first screen: /{route} "{text}" stands at the foot of the window without two lines of its'
+                       f' section, at {", ".join(at[:5])}{f" and {len(at) - 5} more sizes" if len(at) > 5 else ""}'
+                       for text, at in found.items()]
+            faults += [f"first screen: /{route}: {x}" for x in f]
+    return faults
+
+
 def check_about(browser, server: Server, pages: list[str]) -> list[str]:
     """About shows its people without scrolling, in a laptop's window of 1190 x 775 px."""
-    ctx, page, f, _, _ = open_page(browser, server, "about/", width=1190)
+    ctx, page, f, _, _ = open_page(browser, server, "about/", width=1190, height=775)
     settle(page)
     ends = page.eval_on_selector_all(".person", "all => all.map((p) => Math.round(p.getBoundingClientRect().bottom))")
     ctx.close()
@@ -1027,8 +1115,8 @@ def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
 
 
 ONCE: Sequence[Callable] = (
-    check_header, check_widths, check_search, check_search_answers, check_search_order, check_pipeline,
-    check_about, check_theme, check_phone, check_keyboard, check_missing,
+    check_header, check_widths, check_first_screen, check_search, check_search_answers, check_search_order,
+    check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_missing,
 )
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
 

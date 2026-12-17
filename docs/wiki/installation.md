@@ -9,11 +9,11 @@ Docker, which runs the scientific tools, and open a project folder.
 
 <a id="install"></a>
 
+## 1. Download TI-Toolbox {#download}
+
 **You need** 32 GB of memory, of which Docker gets at least 20 GB, 4 processor cores and 20 GB of
 free disk space, plus room for your projects. 64 GB and 8 cores are better. The optional
 FreeSurfer and diffusion images need more disk: see [requirements]({{ site.baseurl }}/installation/dependencies/).
-
-## 1. Download TI-Toolbox {#download}
 
 On a Mac, **Apple menu ▸ About This Mac** shows whether you have Apple Silicon or Intel.
 
@@ -26,6 +26,7 @@ On a Mac, **Apple menu ▸ About This Mac** shows whether you have Apple Silicon
   Ubuntu needs `libfuse2` for the AppImage; see [Linux]({{ site.baseurl }}/installation/linux/).
 
 ## 2. Start Docker {#docker}
+{: .next-screen}
 
 Docker runs SimNIBS and the other scientific tools in a container. You install nothing else: no
 SimNIBS, no X11 server.

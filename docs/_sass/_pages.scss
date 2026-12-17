@@ -2,10 +2,14 @@
 
 .page { max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 24px; }
 .page__inner {
-  > :not(.people):not(.pubs) { max-width: var(--text); }
+  > :not(.people):not(.pubs):not(.page__first), .page__first > :not(.people) { max-width: var(--text); }
   > p, > ul, > ol { font-size: var(--size-text); }
 }
 .page__title + p { font-size: var(--size-lead); line-height: 1.6; color: var(--color-text-muted); }
+// The first screen (_layouts/about.html) is as tall as the window below the header and the 48 px above, its
+// words in the middle where there is room, as the home page's and Learn TI's are: what follows starts below
+// the window's foot, never as a heading alone there (docs/tests/check_pages.py, check_first_screen).
+.page__first { min-height: calc(100svh - var(--header-height) - 48px); align-content: center; }
 
 // Search ----------------------------------------------------------------------
 
@@ -143,8 +147,9 @@
 // About -------------------------------------------------------------------------------
 
 // The people stand in the first screen of a laptop, 1190 x 775 px without the browser's bars.
-.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 270px)"}, 1fr)); gap: 2.4rem 3.2rem; margin: 2rem 0 3.5rem; }
+.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 270px)"}, 1fr)); gap: 2.4rem 3.2rem; margin: 2rem 0 0; padding: 0; list-style: none; }
 .person {
+  margin: 0;
   img { display: block; width: 132px; height: 132px; border-radius: 50%; }
   h3 { margin: 1rem 0 0; font-family: var(--font-display); font-size: 1.5rem; font-weight: 500; line-height: 1.2; }
   p { max-width: 34em; margin: 0.5rem 0 0; font-size: 0.97rem; line-height: 1.55; }
