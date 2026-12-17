@@ -127,6 +127,16 @@ class Server:
         self.site, self.base, self.slow = site.resolve(), base, SLOW if slow is None else slow
         self._bytes: dict[str, int] = {}
         self._lock = threading.Lock()
+        # Every file and folder the site has, by its path below the base: a request is looked up here,
+        # so no part of it ever reaches the filesystem or a header.
+        self.files: dict[str, Path] = {}
+        self.dirs: dict[str, str] = {"": ""}
+        for f in self.site.rglob("*"):
+            rel = f.relative_to(self.site).as_posix()
+            if f.is_file():
+                self.files[rel] = f
+            elif f.is_dir():
+                self.dirs[rel] = rel
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -168,19 +178,15 @@ class Server:
         if not path.startswith(self.base):
             return 404, None, None
         rel = path[len(self.base):]
-        target = (self.site / rel).resolve()
-        if not target.is_relative_to(self.site):
-            return 404, None, None
-        if target.is_dir():
-            if rel and not path.endswith("/"):
-                return 301, None, path + "/"
-            target = target / "index.html"
-        elif not target.exists() and target.with_name(target.name + ".html").is_file():
-            target = target.with_name(target.name + ".html")
-        if target.is_file():
-            return 200, target, None
-        missing = self.site / "404.html"
-        return 404, missing if missing.is_file() else None, None
+        folder = self.dirs.get(rel.rstrip("/"))
+        if folder is not None:
+            if rel and not rel.endswith("/"):
+                return 301, None, self.base + folder + "/"
+            rel = f"{folder}/index.html" if folder else "index.html"
+        file = self.files.get(rel) or (None if folder is not None else self.files.get(rel + ".html"))
+        if file:
+            return 200, file, None
+        return 404, self.files.get("404.html"), None
 
     def _answer(self, h: BaseHTTPRequestHandler, head: bool) -> None:
         status, file, redirect = self.resolve(h.path)
@@ -1010,6 +1016,11 @@ def check_about(browser, server: Server, pages: list[str]) -> list[str]:
     # The words and pictures, not the boxes: the page itself fills the window on purpose.
     ends = page.eval_on_selector_all("main p, main h1, main h2, main h3, main img, main a", "all => all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().bottom))")
     faults = [] if ends and max(ends) <= 678 else [f"about: the page ends at {max(ends or [0])} px, not in the first 678"]
+    # A wide font, as a Linux runner's system font is, must fit too (it measured 55 px taller than macOS's).
+    page.add_style_tag(content=':root { --font-ui: Verdana, "DejaVu Sans", sans-serif !important; }')
+    wide = page.eval_on_selector_all("main p, main h1, main h2, main h3, main img, main a", "all => all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().bottom))")
+    if wide and max(wide) > 678:
+        faults.append(f"about: in a wide font the page ends at {max(wide)} px, not in the first 678")
     # The footer is always below the fold, also in a tall window: the page fills it.
     for height in (678, 1200):
         page.set_viewport_size({"width": 1920 if height > 678 else 1288, "height": height})
