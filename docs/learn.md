@@ -271,14 +271,13 @@ description: What temporal interference is, in short lessons with fields compute
   <div>
     <h2 id="words-title">Words to know</h2>
     <dl class="learn-words">
-      <dt>Thalamus</dt><dd>Two egg-shaped relay stations, one on each side, in the middle of the brain. Most signals from the senses pass through them.</dd>
-      <dt>Carrier</dt><dd>The fast alternating current one pair of electrodes drives, thousands of cycles a second, for example 2,000&nbsp;Hz.</dd>
-      <dt>Beat</dt><dd>The slow rise and fall of the summed field, at the difference of the two carrier frequencies.</dd>
-      <dt>TI<sub>max</sub></dt><dd>How far the field's size swings over one beat, along the direction where that swing is largest, in V/m.</dd>
-      <dt>V/m</dt><dd>Volts per meter: how steeply the voltage changes across the tissue. This push is what a neuron feels.</dd>
-      <dt>Montage</dt><dd>Which electrodes are used, how they pair up, and how much current each pair carries.</dd>
-      <dt>Focality</dt><dd>How much of the beat lands in the target compared with the rest of the brain.</dd>
-      <dt>Head model</dt><dd>A 3D map of one person's scalp, skull, fluid and brain, each with its conductivity, built from an MRI.</dd>
+      <dt>Carrier</dt><dd>The fast current one electrode pair drives, such as 2,000&nbsp;Hz.</dd>
+      <dt>Beat</dt><dd>The slow swell and fade where two carriers meet.</dd>
+      <dt>TI<sub>max</sub></dt><dd>The largest swing of the field over one beat, in V/m.</dd>
+      <dt>V/m</dt><dd>Field strength: how steeply the voltage changes in the tissue.</dd>
+      <dt>Montage</dt><dd>Which electrodes pair up, and the current each pair carries.</dd>
+      <dt>Focality</dt><dd>How much more of the beat the target gets than the brain.</dd>
+      <dt>Head model</dt><dd>One person's tissues, built from an MRI, for simulation.</dd>
     </dl>
   </div>
   <div>
