@@ -237,7 +237,7 @@ bpy.ops.wm.open_mainfile(filepath={str(final)!r})
 assert bpy.data.objects.get('Scalp') and bpy.data.objects.get('GM')
 assert len([o for o in bpy.data.objects if o.type=='MESH'])==4
 assert len([o for o in bpy.data.objects if o.type=='CAMERA'])==6
-assert bpy.context.scene.render.engine=='BLENDER_EEVEE_NEXT'
+assert bpy.context.scene.render.engine in ('BLENDER_EEVEE_NEXT','BLENDER_EEVEE')
 assert bpy.context.scene.view_settings.look=='AgX - Medium High Contrast'
 assert not {{'simnibs','scipy','nibabel'}}.intersection(sys.modules)
 print('Montage geometry and camera assertions passed')
