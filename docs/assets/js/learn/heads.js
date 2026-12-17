@@ -97,7 +97,7 @@ export async function start(root) {
     const share = (key) => `${Math.round(100 * beat[key].above)} %`;
     now.textContent = own
       ? `${montage}: the best of 107,880 for ${NAMES[own]}. For ${NAMES[other]} it is ${ordinal(head.ranks[other][m])}, nearly as good.`
-      : `${montage}, as in the lessons above: ${share('ernie')} of the thalamus gets more than ${STRONG} V/m in the example head, ${share('mni')} in the average head.`;
+      : `${montage}, as in the lessons above: ${share('ernie')} of the thalamus gets more than ${STRONG}\u00a0V/m in the example head, ${share('mni')} in the average head.`;
   }
   for (const input of root.querySelectorAll('input[name="montage"]')) input.addEventListener('change', () => show(Number(input.value)));
   show(Number(root.querySelector('input[name="montage"]:checked').value));

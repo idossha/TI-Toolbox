@@ -48,4 +48,4 @@ export function smoothstep(lo, hi, x) {
 }
 
 /** "0.17 V/m" */
-export const volts = (v) => v.toFixed(2) + ' V/m';
+export const volts = (v) => `${v.toFixed(2)}\u00a0V/m`; // the number and its unit on one line

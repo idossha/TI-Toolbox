@@ -61,7 +61,7 @@ data:
       - { id: regions, name: regions, picture: regions, text: "Atlases in the head's own space, from charm and from FastSurfer or FreeSurfer, to name a target or a region to measure.", file: derivatives/fastsurfer/sub-ernie/mri/aparc.DKTatlas+aseg.deep.nii.gz }
       - { id: caps, name: caps, picture: caps, text: "Every EEG cap SimNIBS knows, fitted to this head, so that a montage can name its electrodes.", file: m2m_ernie/eeg_positions/ }
       - { id: tensors, name: tensors, picture: tensors, route: diffusion, file: m2m_ernie/DTI_coregT1_tensor.nii.gz }
-      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Fibre tracts of this brain, when you choose a QSIRecon workflow that traces them. TetraVox opens them beside the field. The toolbox does not compute with them yet.", file: derivatives/qsirecon/sub-ernie/ }
+      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Fiber tracts of this brain, when you choose a QSIRecon workflow that traces them. TetraVox opens them beside the field. The toolbox does not compute with them yet.", file: derivatives/qsirecon/sub-ernie/ }
 
   - id: montage
     name: Montage
@@ -112,7 +112,7 @@ data:
 
 routes:
   diffusion:
-    text: "With a diffusion scan, current can run more easily along the fibres: QSIPrep cleans it, the toolbox fits tensors, and the Simulator can use them. The default model needs none of this."
+    text: "With a diffusion scan, current can run more easily along the fibers: QSIPrep cleans it, the toolbox fits tensors, and the Simulator can use them. The default model needs none of this."
     links:
       - { title: Diffusion, url: /wiki/diffusion-processing/ }
 
@@ -236,18 +236,18 @@ pictures:
   scan-t1: "An MRI scan of a head as two crossing slices, one level through the middle of the brain and one standing across it from ear to ear."
   scan-t2: "The T2 scan of the same head on the same two slices. Fluid is bright in it."
   scan-dwi: "The diffusion scan of the same head on the same two slices, coarser than the T1."
-  head: "The head model with its top cut off: rings of scalp, skull, fluid, grey and white matter, each in its own colour, above an intact face."
-  regions: "A see-through head with the surface of the brain divided into regions, each in its own colour."
+  head: "The head model with its top cut off: rings of scalp, skull, fluid, grey and white matter, each in its own color, above an intact face."
+  regions: "A see-through head with the surface of the brain divided into regions, each in its own color."
   caps: "The head with an electrode at every position of an EEG cap."
-  tensors: "The brain cut level through the thalami in a see-through head, coloured by the direction in which it conducts best: red from left to right, green from front to back, blue up and down."
-  tracts: "Fibre tracts of the brain in a see-through head, coloured by their direction."
-  target: "A see-through head with both thalami inside, in one plain colour."
+  tensors: "The brain cut level through the thalami in a see-through head, colored by the direction in which it conducts best: red from left to right, green from front to back, blue up and down."
+  tracts: "Fiber tracts of the brain in a see-through head, colored by their direction."
+  target: "A see-through head with both thalami inside, in one plain color."
   montage: "A see-through head with the brain inside, two blue electrodes on its left side and two yellow ones on its right."
   flex: "A see-through head with both thalami inside. Two blue and two yellow electrodes move over the scalp from one placement to a better one, and the thalami brighten from purple to yellow."
   ex: "A see-through head with the positions of an EEG cap as grey discs and both thalami inside. Two blue and two yellow electrodes stand on one montage after another, and the thalami turn from dark purple to orange."
   field: "The head cut level through the thalami: the brain in grey, the field over it in purple to orange, strongest between the two thalami, and the electrodes on the scalp."
-  field-surface: "The surface of the brain in a see-through head, coloured by the field."
+  field-surface: "The surface of the brain in a see-through head, colored by the field."
   field-nifti: "The field in purple to orange over the MRI scan, on three crossing slices."
-  overlay: "A see-through head with both thalami inside, coloured by the field in them."
+  overlay: "A see-through head with both thalami inside, colored by the field in them."
   figures: "A histogram of the field in both thalami, 0.10 V/m on average, beside the field in the grey matter, 0.07 V/m on average."
   viewer: "The head model with its top cut off, the field on the cut through the brain and an electrode on the skin."

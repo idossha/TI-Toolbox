@@ -61,7 +61,7 @@ export async function start(root) {
       phase < 0.15 || phase > 0.85 ? 'the two currents are in step' :
       phase > 0.35 && phase < 0.65 ? 'the two currents are opposed' : 'the two currents drift apart and back';
     slider.setAttribute('aria-valuetext', `${Math.round(ms)} ms`);
-    now.textContent = `At ${Math.round(ms)} ms ${moment}: the field is ${volts(at(meet, ms))} where the pairs meet and ${volts(at(near, ms))} beside the blue pair.`;
+    now.textContent = `At ${Math.round(ms)}\u00a0ms ${moment}: the field is ${volts(at(meet, ms))} where the pairs meet and ${volts(at(near, ms))} beside the blue pair.`;
   }
   const play = playOnce(root, show, (t) => t * PLAYED, PLAYED * SLOWER);
   root.querySelector('[data-play]').addEventListener('click', play);
