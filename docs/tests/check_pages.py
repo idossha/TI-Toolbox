@@ -1007,7 +1007,8 @@ def check_about(browser, server: Server, pages: list[str]) -> list[str]:
     """About is one screen: the people, Take part and Acknowledgments, in the owner's window of 1288 x 678 px."""
     ctx, page, f, _, _ = open_page(browser, server, "about/", width=1288, height=678)
     settle(page)
-    ends = page.eval_on_selector_all("main *", "all => all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().bottom))")
+    # The words and pictures, not the boxes: the page itself fills the window on purpose.
+    ends = page.eval_on_selector_all("main p, main h1, main h2, main h3, main img, main a", "all => all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().bottom))")
     faults = [] if ends and max(ends) <= 678 else [f"about: the page ends at {max(ends or [0])} px, not in the first 678"]
     # The footer is always below the fold, also in a tall window: the page fills it.
     for height in (678, 1200):
