@@ -180,17 +180,39 @@ button.pipeline__row:hover > span:last-child { color: var(--color-heading); }
 
 // In the guide there is less room beside the diagram: with a smaller picture the text ends with it.
 @container (max-width: 860px) {
+  // A box is a share of the diagram's width (pipeline.yml) and its height is fixed, so its words
+  // shrink with the diagram, as far as each needs to keep its line (the guide's box is 104 px wide):
+  // never past its border (check_home.py, check_diagram).
+  .pipeline__step { padding: 2px; }
+  .pipeline__step b { font-size: #{"min(1rem, 2.3cqi)"}; }
+  .pipeline__step span { font-size: #{"max(0.66rem, min(0.8rem, 1.8cqi))"}; }
   .pipeline__pictures img, .pipeline__hand { height: 180px; }
   .pipeline__pictures:has(table) { height: 180px; }
   .pipeline__table th, .pipeline__table td { padding-block: 0.15rem; }
 }
 
+// "Your scan" ends at its arrow, in 27 % of the diagram's width: in a diagram under about 410 px
+// that leaves no room for a mark beside its name, so the mark stands over it, and the diagram moves
+// down to make room (check_home.py, check_diagram).
+@mixin mark-over-name {
+  .pipeline__data--end .pipeline__mark { top: auto; bottom: 100%; right: 6px; margin: 0 0 2px; transform: none; }
+  .pipeline__split { margin-top: 14px; }
+}
+@container (max-width: 410px) {
+  @include mark-over-name;
+  .pipeline__data--end .pipeline__name { padding-right: 2px; } // its words end at the slot's edge, not 6 px before it
+}
+@container (min-width: 601px) and (max-width: 710px) { @include mark-over-name; }
+
 // Under the diagram the panel stays at the foot of the window, in sight of the part just tapped.
 @container (max-width: 600px) {
   .pipeline__split { display: block; }
-  .pipeline__step { padding: 2px; font-size: 0.82rem; }
+  // The diagram is the phone's width: where a subtitle still takes two lines, three fit in the box.
+  .pipeline__step { padding: 0 1px; line-height: 1.15; }
+  .pipeline__step b { font-size: #{"min(0.82rem, 3.9cqi)"}; }
   .pipeline__data { font-size: 0.95rem; }
-  .pipeline__step span { font-size: 0.72rem; }
+  .pipeline__forms { font-size: #{"min(0.78rem, 3.9cqi)"}; } // "T1 · T2 · DWI" in its slot on a 320 px phone
+  .pipeline__step span { font-size: #{"max(0.66rem, min(0.72rem, 3.2cqi))"}; }
   .pipeline__details {
     position: sticky;
     bottom: 0;

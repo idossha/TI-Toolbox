@@ -76,7 +76,7 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
   gap: 0.6rem 1rem;
   font-size: var(--size-note);
   label { color: var(--color-text); }
-  input[type="range"] { flex: 1 1 12rem; min-width: 0; accent-color: var(--color-primary); }
+  input[type="range"] { flex: 1 1 12rem; min-width: 0; }
   .split { flex: 1 1 100%; }
 }
 .lesson__play {
@@ -141,7 +141,23 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 }
 .lesson__time {
   display: grid;
-  input { width: 100%; margin: 0.2rem 0 0; accent-color: var(--color-primary); }
+  input { width: 100%; margin: 0.2rem 0 0; }
+}
+// A lesson's slider is drawn here, the same in every engine: Safari ignores accent-color on a range
+// and draws its own dark track, which the dark page swallows. The track fills up to the handle
+// (--at, play.js); the handle is 16 px wide, which .trace--time counts on.
+.lesson__control > input[type="range"], .lesson__time > input[type="range"] {
+  height: 20px;
+  background: linear-gradient(to right, var(--color-primary) var(--at, 0%), var(--color-border-strong) var(--at, 0%)) center / 100% 4px no-repeat;
+  appearance: none;
+  cursor: pointer;
+  &::-webkit-slider-runnable-track { height: 20px; background: none; }
+  &::-moz-range-track { background: none; }
+  &::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: 2px; border: 0; border-radius: 50%; background: var(--color-primary); appearance: none; }
+  &::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--color-primary); }
+  &:focus-visible { outline: none; }
+  &:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-primary); }
+  &:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-primary); }
 }
 // Narrower by the slider's handle, so that the line in it stands above the handle.
 .trace--time { width: calc(100% - 16px); height: 40px; margin: 0 8px; }

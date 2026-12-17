@@ -124,11 +124,13 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
   border: 0;
   border-radius: 8px;
   background: var(--color-surface);
-  // Floating, or a fieldset sets its legend on its own border.
-  legend { float: left; align-self: center; padding: 0 0.5rem 0 0.8rem; font-size: var(--size-note); color: var(--color-text-muted); }
+  // The legend names the group to a screen reader. WebKit sets a legend on a line of its own, floated
+  // or not, so the row starts with the same word in a span that a screen reader skips.
+  legend { position: absolute; clip-path: inset(50%); }
+  .choices__name { align-self: center; padding: 0 0.5rem 0 0.8rem; font-size: var(--size-note); color: var(--color-text-muted); }
   input { position: absolute; opacity: 0; }
-  span { display: block; padding: 7px 15px; border-radius: 6px; font-size: 0.95rem; line-height: 1.5; color: var(--color-text-muted); cursor: pointer; }
-  span:hover { color: var(--color-text); }
+  label span { display: block; padding: 7px 15px; border-radius: 6px; font-size: 0.95rem; line-height: 1.5; color: var(--color-text-muted); cursor: pointer; }
+  label span:hover { color: var(--color-text); }
   input:checked + span { background: var(--color-bg); color: var(--color-text); font-weight: 600; }
   input:focus-visible + span { outline: 2px solid var(--color-primary); }
 }
@@ -238,8 +240,8 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
     margin-bottom: 1rem;
     strong { display: block; margin: 0; line-height: 1.3; }
   }
-  .choices legend { position: absolute; clip-path: inset(50%); }
-  .choices span { padding: 8px 11px; font-size: 0.9rem; }
+  .choices__name { display: none; }
+  .choices label span { padding: 8px 11px; font-size: 0.9rem; }
   // The slider takes the whole width; the two pairs' names go under its ends.
   .split { grid-template-columns: 1fr 1fr; gap: 0.3rem 0.8rem; input { grid-column: 1 / -1; grid-row: 2; } }
   .split__end { grid-row: 3; justify-items: start; &:last-of-type { justify-items: end; } }

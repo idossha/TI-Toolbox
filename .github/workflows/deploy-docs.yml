@@ -59,19 +59,23 @@ jobs:
       - name: Install what the guards need
         run: pip install -r docs/tests/requirements.txt
 
-      - name: Cache the browser for the page checks
+      - name: Cache the browsers for the page checks
         id: browser-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('docs/tests/requirements.txt') }}
+          key: playwright-chromium-webkit-${{ runner.os }}-${{ hashFiles('docs/tests/requirements.txt') }}
 
-      - name: Install the browser for the page checks
+      # Chromium for every check, and WebKit, the engine of Safari, for the few that the home check
+      # repeats in it: Safari lays some things out its own way (check_home.py), and without WebKit
+      # those steps print "not run".
+      - name: Install the browsers for the page checks
         run: |
           if [ "${{ steps.browser-cache.outputs.cache-hit }}" = "true" ]; then
-            python -m playwright install-deps chromium
+            python -m playwright install-deps chromium webkit
           else
             python -m playwright install --with-deps --only-shell chromium
+            python -m playwright install --with-deps webkit
           fi
 
       - name: Self-test the guards (each rule driven red once)
