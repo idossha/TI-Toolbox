@@ -89,7 +89,12 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
   align-items: center;
   height: auto;
   margin-top: 0.9rem;
-  .scale__bar { width: 7rem; height: 8px; background: linear-gradient(to right, $inferno); }
+  .scale__bar { flex: 0 1 7rem; min-width: 2.5rem; height: 8px; background: linear-gradient(to right, $inferno); }
+  // Its words keep their lines; on a phone the bar gives way (the lessons' "The field now", "≥ 0.17 V/m").
+  > span, .scale__ends > span { white-space: nowrap; }
+  // From scale.html: its ends in one row with the bar, the bottom before it and the top after it.
+  .scale__ends { display: contents; }
+  .scale__ends > :first-child { order: 1; }
 }
 .scale__ends { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
 
@@ -235,7 +240,9 @@ html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
   .scene { aspect-ratio: 1 / 0.9; min-height: 0; }
 }
 @media (max-width: 560px) {
-  .scene .scale { height: 64px; }
+  // A smaller scale, its unit under its top number and low in the corner, clear of the head's jaw.
+  .scene .scale { height: 64px; bottom: 0; }
+  .scene .scale__ends > :first-child { width: min-content; }
   .reading {
     margin-bottom: 1rem;
     strong { display: block; margin: 0; line-height: 1.3; }

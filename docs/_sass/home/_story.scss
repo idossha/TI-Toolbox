@@ -27,6 +27,14 @@
   img.is-on { opacity: 1; }
   // The film between the stills (story.js): over them while it plays, clear while one rests.
   .story__film { display: none; grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+  // The color scale, while the step's picture shows the field's colors (story.html marks those
+  // data-field), on the still and on the film alike: in the picture's empty bottom-right corner, also
+  // where a short window's max-height narrows the 4 by 3 picture inside this box.
+  > .scale {
+    display: none;
+    right: #{"max(0px, (100% - (100svh - var(--header-height) - 4rem) * 4 / 3) / 2)"};
+  }
+  &:has(img.is-on[data-field]) > .scale { display: flex; }
 }
 .is-scrubbed.has-film .story__film { display: block; }
 // While the scroll drives the crossing, a transition would only make it lag behind the scroll.
@@ -64,7 +72,10 @@
 @media (max-width: 900px) {
   .story__split { grid-template-columns: minmax(0, 1fr); }
   // A picture above five rows that open: a pinned one would cover half a phone.
-  .story__pictures { position: static; max-height: none; }
+  // The scale smaller, its unit under its top number: in the 4 by 3 picture of a phone, a scale of
+  // the desktop's size would cover the head.
+  .story__pictures { position: relative; top: auto; max-height: none; > .scale { right: 0; height: 64px; } }
+  .story__pictures .scale__ends > :first-child { width: min-content; }
   .story__steps {
     li, li:first-child, li:last-child { margin: 0; border-top: 1px solid var(--color-border); }
     li:last-child { border-bottom: 1px solid var(--color-border); }
@@ -78,6 +89,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .story__pictures { position: static; img { transition: none; } }
+  .story__pictures { position: relative; top: auto; img { transition: none; } }
   .story__steps { li, li:first-child, li:last-child { margin: 0 0 1.5rem; } }
 }

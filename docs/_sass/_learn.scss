@@ -248,7 +248,16 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 .heads__one { margin: 0; }
 
 // The search's film.
-.lesson__stage--film { padding: 0; img { display: block; width: #{"min(100%, max(14rem, 100svh - var(--header-height) - 12rem))"}; height: auto; margin: 0 auto; border-radius: var(--radius); } }
+.lesson__stage--film { padding: 0; }
+// The film with its color scale under it, like every lesson's (learn.md): a scale in its corner would
+// cover the head where the film is small. Its last frame, what a page without a script shows, keeps
+// the scale: unlike the other stills, it has none painted in.
+.search__picture {
+  width: #{"min(100%, max(14rem, 100svh - var(--header-height) - 13.5rem))"};
+  margin: 0 auto;
+  img { display: block; width: 100%; height: auto; border-radius: var(--radius); }
+}
+.lesson .search__picture .scale { display: flex; }
 .search__caption { font-size: var(--size-note); color: var(--color-text-muted); }
 
 // What is known: a ruler of field strengths, on a logarithmic axis.

@@ -20,15 +20,21 @@ prevents:
 * a control moves the sentence but not the picture, or the picture but not the sentence;
 * the beat's peak does not move toward the pair that gets less current;
 * a neuron turned across the fields sees as large a beat as one along them;
-* a lesson does not play once when it comes into view, does not come to rest, keeps playing under a
-  person's hand, or plays with reduced motion;
+* a lesson does not play once when it comes into view, does not come to rest or moves again after
+  it has, keeps playing under a person's hand, or plays with reduced motion;
 * a screen reader is read a lesson's sentence at every step of a movement, or never;
 * the first lesson does not fit the first screen at 1288 x 678, or jumps when it goes live;
-* a lesson loads its data or script before it comes near, a sound plays before anyone presses
-  Listen, is not the beat the picture shows, or plays on when the beat is changed;
+* a lesson loads its data or script before it comes near, or a sound plays before anyone presses
+  Listen or in a lesson's play;
+* the sound is not the beat the picture shows, stops or does not follow when the slider moves (it
+  must retune the same sound), or plays on after Stop, a hidden page or the lesson leaving the window;
+  the button does not read Stop meanwhile or loses the focus;
+* the search lesson's film stands without the color scale of its entry in docs/_data/scales.json,
+  with or without a script, or the scale says other numbers than the file or stands outside the film;
 * the page draws while nobody touches it;
-* the link to the home page's search lands short of it, as content above grows after the jump, so
-  the search never starts by itself;
+* the link to the home page's search lands short of it, as content above grows after the jump, or
+  without its button and plot in view; the search starts before its button is pressed, or not when
+  it is;
 * a visitor without JavaScript, or whose data did not arrive, gets an empty hole, a picture too small
   to read or a dead control instead of the stills, or the stills of the other theme;
 * a phone scrolls sideways, or one head's R runs into the other head's L.
@@ -50,6 +56,7 @@ import re
 import sys
 from pathlib import Path
 
+import check_home
 import check_pages
 
 DOCS = Path(__file__).parents[1]
@@ -82,7 +89,7 @@ def scale_position(rgb) -> float:
 
 
 COUNT = """
-window.draws = 0; window.sounds = []; window.tones = [];
+window.draws = 0; window.sounds = []; window.tones = []; window.oscillators = [];
 for (const name of ['putImageData', 'fillRect', 'drawImage', 'stroke', 'fill']) {
   const real = CanvasRenderingContext2D.prototype[name];
   CanvasRenderingContext2D.prototype[name] = function (...a) { window.draws++; return real.apply(this, a); };
@@ -90,7 +97,7 @@ for (const name of ['putImageData', 'fillRect', 'drawImage', 'stroke', 'fill']) 
 const Real = window.AudioContext;
 window.AudioContext = function (...a) { const made = new Real(...a); window.sounds.push(made); return made; };
 const begin = OscillatorNode.prototype.start;
-OscillatorNode.prototype.start = function (...a) { window.tones.push(this.frequency.value); return begin.apply(this, a); };
+OscillatorNode.prototype.start = function (...a) { window.tones.push(this.frequency.value); window.oscillators.push(this); return begin.apply(this, a); };
 new MutationObserver((list) => { window.draws += list.length; })
   .observe(document, { subtree: true, attributes: true, attributeFilter: ['d', 'transform', 'x1', 'x2', 'y1', 'y2'] });
 """
@@ -440,22 +447,32 @@ def check_plays(visit: Visit) -> None:
     """Each lesson plays once as it comes into view and comes to rest without a word read out; then
     the page draws no more."""
     page = visit.page
+    ended = {}  # when each play was seen to have ended, on the page's clock
     for lesson, (low, high) in PLAYS.items():
         page.locator(f"#{lesson} .lesson__picture").evaluate("(e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
-        try:  # a slow computer takes longer, never more steps: no frame moves a slider more than 160 ms
-            page.wait_for_function(
-                "(id) => { const w = ways[id]; return !!w && w.max > w.min && performance.now() - w.since > 1500; }",
-                arg=lesson,
-                timeout=60_000,
-            )
+        # play.js marks the end of a play. A play lasts 2.6 to 6.3 s, and no frame may move a slider more
+        # than 160 ms, so where one frame takes 2.4 s (CI in software rendering) the longest takes 94 s:
+        # stillness for a while is no sign of an end there. A lesson that has not ended in 150 s does not
+        # play; the rest would only wait as long, so the round ends with it.
+        try:
+            page.wait_for_selector(f"#{lesson}[data-played]", state="attached", timeout=150_000)
         except Exception:
             visit.faults.append(f"{lesson}: does not play when it comes into view, or does not come to rest")
-            continue
+            break
+        settle(page)  # the slider's last value is noted in the next frame
+        ended[lesson] = page.evaluate("performance.now()")
         way, far = page.evaluate("(id) => ways[id]", lesson), 0.1 * (high - low)
         if way["min"] > low + far or way["max"] < high - far:
             visit.faults.append(f"{lesson}: plays from {way['min']} to {way['max']}, not from {low} to {high}")
         if lesson in RESTS and abs(way["at"] - RESTS[lesson]) > 1e-9:
             visit.faults.append(f"{lesson}: rests at {way['at']}, not at {RESTS[lesson]}")
+    # A play that has ended stays ended: no slider has moved since, while the later lessons played.
+    for lesson, at in ended.items():
+        way = page.evaluate("(id) => ways[id]", lesson)
+        if way["since"] > at:
+            visit.faults.append(f"{lesson}: moves again after its play ended, so it never rests at {RESTS.get(lesson, way['max'])}")
+    if page.evaluate("sounds.length"):
+        visit.faults.append("a lesson's play makes a sound")
     visit.near("search")
     if said := page.evaluate("said"):
         visit.faults.append(f"{len(said)} sentences are read out though nobody did anything: {said[0]!r}")
@@ -518,17 +535,79 @@ def check_lazy(visit: Visit) -> None:
         visit.faults.append("learn-heads.bin never loads")
     if page.evaluate("sounds.length"):
         visit.faults.append("a sound starts before anyone presses Listen")
+
+
+TONE = 330  # Hz, the lower tone (learn/beat.js): the higher is TONE plus the beat
+PITCHES = "(k) => oscillators.filter((o) => o.context === sounds[k]).map((o) => o.frequency.value).sort((a, b) => a - b)"
+
+
+def check_listen(visit: Visit) -> None:
+    """Listen sounds the beat the picture shows and keeps sounding while the slider moves: the same
+    sound, its higher tone retuned. The button reads Stop meanwhile and keeps the focus; Stop, a hidden
+    page and a lesson out of the window end the sound."""
+    page = visit.page
     visit.near("beat")
-    page.locator("#beat [data-listen]").click()
-    page.wait_for_function("sounds.length === 1 && tones.length === 2", timeout=10_000)
-    low, high = sorted(page.evaluate("tones"))
-    if high - low != RESTS["beat"] - 2000:
-        visit.faults.append(f"beat: the two tones are {low} and {high} Hz, not {RESTS['beat'] - 2000} Hz apart")
-    slide(page, "#beat-second", 2000)
-    try:  # well before the 3 s the tones last on their own
-        page.wait_for_function("sounds[0].state === 'closed'", timeout=1500)
+    listen = page.locator("#beat [data-listen]")
+    listen.focus()
+    page.keyboard.press("Enter")
+    try:
+        page.wait_for_function("sounds.length === 1 && tones.length === 2", timeout=10_000)
     except Exception:
-        visit.faults.append("beat: the old beat sounds on after the second current is changed")
+        visit.faults.append(f"beat: Listen starts {page.evaluate('sounds.length')} sounds with {page.evaluate('tones')} Hz")
+        return
+    low, high = sorted(page.evaluate("tones"))
+    if (low, high) != (TONE, TONE + RESTS["beat"] - 2000):
+        visit.faults.append(f"beat: the two tones are {low} and {high} Hz, not {RESTS['beat'] - 2000} Hz apart")
+    if listen.text_content().strip() != "Stop" or not listen.evaluate("(e) => e === document.activeElement"):
+        visit.faults.append(f"beat: while it sounds the button reads {listen.text_content().strip()!r} and has the focus: {listen.evaluate('(e) => e === document.activeElement')}")
+    for second in (2030, 2003):
+        slide(page, "#beat-second", second)
+        want = [TONE, TONE + second - 2000]
+        follows = f"({PITCHES})(0).every((f, i) => Math.abs(f - {want}[i]) < 0.5)"
+        try:  # the tone glides there with a time constant of 30 ms; a busy machine renders its audio late
+            page.wait_for_function(f"sounds.length !== 1 || sounds[0].state !== 'running' || {follows}", timeout=5000)
+        except Exception:
+            pass
+        if page.evaluate("sounds.length") != 1 or page.evaluate("sounds[0].state") != "running":
+            visit.faults.append(f"beat: moving the slider to {second} Hz ends the sound or starts another ({page.evaluate('sounds.length')} sounds, the first {page.evaluate('sounds[0].state')})")
+            return
+        if not page.evaluate(follows):
+            visit.faults.append(f"beat: at {second} Hz the tones are {page.evaluate(PITCHES, 0)}, not {want}: the sound does not follow the slider")
+    hide = "() => { for (const [k, v] of [['hidden', true], ['visibilityState', 'hidden']]) Object.defineProperty(document, k, { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }"
+    for k, how, end in ((0, "Stop", None), (1, "a hidden page", hide), (2, "the lesson out of the window", "() => scrollTo({ top: 0, behavior: 'instant' })")):
+        if end:
+            visit.near("beat")
+            listen.click()
+            try:
+                page.wait_for_function(f"sounds.length === {k + 1} && sounds[{k}].state === 'running'", timeout=10_000)
+            except Exception:
+                visit.faults.append(f"beat: Listen does not sound again after the sound ended ({page.evaluate('sounds.length')} sounds)")
+                return
+            page.evaluate(end)
+        else:
+            listen.click()
+        try:  # the tones fade out over 0.3 s before the sound closes; a busy machine runs that timer late
+            page.wait_for_function(f"sounds[{k}].state === 'closed'", timeout=5000)
+        except Exception:
+            visit.faults.append(f"beat: {how} does not end the sound")
+            return
+        page.evaluate("for (const k of ['hidden', 'visibilityState']) delete document[k]")
+        if listen.text_content().strip() != "Listen":
+            visit.faults.append(f"beat: after {how} the button reads {listen.text_content().strip()!r}")
+
+
+def check_scale(visit: Visit) -> None:
+    """The search lesson's film, and the still of its last frame without a script, stands with the
+    color scale of its entry in scales.json, which says the file's numbers within the lesson's picture
+    and covers nothing of the film (check_home.scale_faults)."""
+    page = visit.page
+    if page.evaluate("document.documentElement.classList.contains('js')"):
+        visit.near("search")  # live
+    scales = page.evaluate(check_home.SCALE_READ)
+    want = ["ex"] if "ex" in check_home.SCALES else []
+    if [s["name"] for s in scales] != want or not all(s["laid"] and s["opacity"] for s in scales):
+        visit.faults.append(f"the page shows the color scales {[(s['name'], s['laid'] and s['opacity'] > 0) for s in scales]}, not {want}")
+    visit.faults.extend(check_home.scale_faults(scales))
 
 
 def stills(visit: Visit, without: str) -> None:
@@ -577,7 +656,8 @@ STILL_SCROLL = """() => new Promise((done) => {
 
 
 def check_link(visit: Visit) -> None:
-    """The link to the search lands on it, where its first run starts by itself (home/search.js)."""
+    """The link to the search lands on it, with its button and its plot in view; nothing starts before
+    the button is pressed, and the press starts the search (home/search.js)."""
     page = visit.page
     visit.near("search")
     with page.expect_navigation():
@@ -595,10 +675,19 @@ def check_link(visit: Visit) -> None:
     )
     if abs(landed[0] - landed[1]) > 40:
         visit.faults.append(f"the link to the search lands with the section's top at {landed[0]:.0f} px, not at {landed[1]:.0f} px")
+    seen = page.evaluate("""() => { const header = document.querySelector('.site-header').getBoundingClientRect().bottom;
+      const inside = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= header - 1 && r.bottom <= innerHeight + 1; };
+      return { button: inside('#search [data-run]'), plot: inside('#search .plot__area') }; }""")
+    if not all(seen.values()):
+        visit.faults.append(f"the link to the search lands without all of these in view: {seen}")
+    page.wait_for_timeout(1500)  # the point is that nothing starts
+    if any(url.endswith("search.bin") for url in visit.asked) or page.locator("#search.is-live, #search[data-done]").count():
+        visit.faults.append("the search starts by itself after the link, before its button is pressed")
+    page.locator("#search [data-run]").click()
     try:
         page.wait_for_selector("#search[data-done]", timeout=90_000)
     except Exception:
-        visit.faults.append("the link to the search lands where the search does not start by itself")
+        visit.faults.append("after the link, pressing the search's button does not run it")
 
 
 SIDES = """() => {
@@ -661,11 +750,16 @@ def main(site: Path) -> int:
         run("a hand on it", check_hand, script=[WAYS], **moving)
         run("reduced motion", check_still, script=[WAYS])
         run("lazy", check_lazy, script=[COUNT])
+        run("listen", check_listen, script=[COUNT])
         run("no JavaScript", lambda v: stills(v, "JavaScript"), java_script_enabled=False)
+        run("the film's scale", check_scale)
+        run("the film's scale, a short window", check_scale, width=1288, height=500)  # the film at its smallest
+        run("the film's scale, no JavaScript", check_scale, java_script_enabled=False)
         run("no data", check_lost, lose=("**/opening-thalamus.bin*", 1), color_scheme="dark", script=["localStorage.setItem('theme', 'light')"])
         for width in (320, 390):
             run(f"phone {width}", check_phone, width=width, height=844)
-        # 1000 px tall: the whole plot is in view at the jump's end, whatever the fonts make of the words above it.
+        # 1000 px tall: the button and the whole plot are in view at the jump's end, whatever the fonts make
+        # of the words above them.
         run("the link to the search", check_link, width=390, height=1000, **moving)
         browser.close()
     server.close()

@@ -227,7 +227,10 @@ description: What temporal interference is, in short lessons with fields compute
   </div>
   <figure class="lesson__picture">
     <div class="lesson__stage lesson__stage--film">
-      <img class="search__film" src="{{ '/assets/imgs/home/pipeline/ex-end.webp' | relative_url }}" data-film="{{ '/assets/imgs/home/pipeline/ex.webp' | relative_url }}" width="640" height="640" loading="lazy" alt="{{ site.data.pipeline.pictures.ex }}">
+      <div class="search__picture">
+        <img class="search__film" src="{{ '/assets/imgs/home/pipeline/ex-end.webp' | relative_url }}" data-film="{{ '/assets/imgs/home/pipeline/ex.webp' | relative_url }}" width="640" height="640" loading="lazy" alt="{{ site.data.pipeline.pictures.ex }}">
+        {% include home/scale.html name="ex" class="scale--wide" %}
+      </div>
     </div>
     <figcaption class="search__caption">Montages from a real search on the example head, from the worst to the best. The thalami are colored by the mean beat in them.</figcaption>
     <div class="lesson__live">

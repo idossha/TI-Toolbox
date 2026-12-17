@@ -5,13 +5,19 @@ step. Without the script the steps are a list. One per page: the ids are fixed.
 
 Included with picture=<name>, this file writes one picture of the diagram (it calls itself for that).
 A picture with a <name>-end.webp beside it is a film: the page holds its last frame, and pipeline.js
-plays it. A step with `hand` points gets a hand that taps them on its first picture.
+plays it. A picture with an entry in _data/scales.json, one whose colors are a field, stands with its
+color scale. A step with `hand` points gets a hand that taps them on its first picture.
 {%- endcomment -%}
 {%- if include.picture -%}
 {%- capture src %}/assets/imgs/home/pipeline/{{ include.picture }}.webp{% endcapture -%}
 {%- capture end %}/assets/imgs/home/pipeline/{{ include.picture }}-end.webp{% endcapture -%}
 {%- assign film = site.static_files | where: "path", end | size -%}
-<img src="{% if film > 0 %}{{ end | relative_url }}" data-film="{% endif %}{{ src | relative_url }}" width="640" height="640" alt="{{ site.data.pipeline.pictures[include.picture] }}" loading="lazy"{% if include.show %} data-show="{{ include.show }}"{% endif %}>
+{%- capture img %}<img src="{% if film > 0 %}{{ end | relative_url }}" data-film="{% endif %}{{ src | relative_url }}" width="640" height="640" alt="{{ site.data.pipeline.pictures[include.picture] }}" loading="lazy"{% if include.show %} data-show="{{ include.show }}"{% endif %}>{% endcapture -%}
+{%- if site.data.scales[include.picture] -%}
+<div class="pipeline__scaled">{{ img }}{% include home/scale.html name=include.picture %}</div>
+{%- else -%}
+{{ img }}
+{%- endif -%}
 {%- else -%}
 {%- assign pl = site.data.pipeline -%}
 {%- assign first = "prepare" -%}

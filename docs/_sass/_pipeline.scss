@@ -130,6 +130,14 @@
   img { grid-area: 1 / 1; display: block; width: auto; height: 250px; max-width: 100%; object-fit: contain; }
   img[data-show] { opacity: 0; transition: opacity 0.35s; }
   img.is-shown { opacity: 1; }
+  // A picture whose colors are a field has its color scale beside its bottom-right corner, clear of
+  // the head that fills it (pipeline.html), its unit under its top number so that it fits beside the
+  // guide's smaller picture: the scale comes and goes with it.
+  .pipeline__scaled { grid-area: 1 / 1; position: relative; width: fit-content; max-width: 100%; }
+  .scale { left: calc(100% + 4px); right: auto; height: 64px; }
+  .scale__ends > :first-child { width: min-content; }
+  img[data-show] + .scale { opacity: 0; transition: opacity 0.35s; }
+  img.is-shown + .scale { opacity: 1; }
 }
 // The hand that taps a montage onto the cap (pipeline.js plays it; at rest it is not there).
 .pipeline__hand {
@@ -187,6 +195,7 @@ button.pipeline__row:hover > span:last-child { color: var(--color-heading); }
   .pipeline__step b { font-size: #{"min(1rem, 2.3cqi)"}; }
   .pipeline__step span { font-size: #{"max(0.66rem, min(0.8rem, 1.8cqi))"}; }
   .pipeline__pictures img, .pipeline__hand { height: 180px; }
+  .pipeline__pictures .scale { left: calc(100% + 2px); gap: 5px; } // beside a picture with 51 px to spare
   .pipeline__pictures:has(table) { height: 180px; }
   .pipeline__table th, .pipeline__table td { padding-block: 0.15rem; }
 }
@@ -230,6 +239,7 @@ button.pipeline__row:hover > span:last-child { color: var(--color-heading); }
     > * { grid-column: 2; }
     .pipeline__pictures { grid-area: 1 / 1 / span 4; margin: 0; }
     .pipeline__pictures img, .pipeline__hand { width: 84px; height: 84px; }
+    .pipeline__pictures .scale { display: none; } // too small a picture to read it on
     .pipeline__text, .pipeline__links { grid-column: 1 / -1; order: 1; }
     .pipeline__pictures:has(table) { grid-area: auto / 1 / auto / -1; order: 1; height: auto; margin: 0.4rem 0 0; }
     p { margin: 0 0 0.4rem; font-size: 0.875rem; line-height: 1.4; }
@@ -247,8 +257,10 @@ html:not(.js) {
   .pipeline__detail { display: block; grid-area: auto; visibility: visible; opacity: 1; }
   .pipeline__pictures { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
   .pipeline__pictures img { grid-area: auto; width: 100%; height: auto; opacity: 1; }
+  .pipeline__pictures .pipeline__scaled { grid-area: auto; width: auto; }
+  .pipeline__pictures .scale { display: none; } // pictures half a column wide: a scale would cover the data
   .pipeline__hand { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pipeline__detail.is-on, .pipeline__pictures img[data-show] { transition: none; }
+  .pipeline__detail.is-on, .pipeline__pictures img[data-show], .pipeline__pictures img[data-show] + .scale { transition: none; }
 }

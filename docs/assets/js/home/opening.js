@@ -169,8 +169,8 @@ export async function startOpening(root, beat) {
     place.textContent = shown.place + (state.point === null ? ', strongest on this cut' : '');
     back.hidden = state.point === null;
     top.textContent = highest.toFixed(2);
-    scale.setAttribute('aria-label', `Colour scale from ${LOW.toFixed(2)} to ${highest.toFixed(2)} volts per metre`);
     above.hidden = strongest.value < highest + 0.005;
+    scale.setAttribute('aria-label', `Color scale from ${LOW.toFixed(2)} to ${highest.toFixed(2)}${above.hidden ? '' : ' or more'} volts per meter`);
     sets.forEach((show) => show());
     other?.update(shown);
   }

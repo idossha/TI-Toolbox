@@ -20,10 +20,23 @@ faults this prevents:
   goes blank in a jump, does not rest on the crisp still at a step, loads before the section comes
   into view or where the stills should stand (a phone, reduced motion), or a still does not match
   its stop in the film;
-* the search finds another best montage or other scores than the toolbox's formula does, starts
-  before its plot is in view, does not start by itself when it is, starts twice, leaves the plot
-  empty while it loads, animates with reduced motion, or runs with Save-Data before anyone asks;
-  where its file cannot load the still pictures come back;
+* the search finds another best montage or other scores than the toolbox's formula does, loads or
+  starts before its button is pressed, does not start when it is, starts twice, leaves the plot empty
+  while it loads, or animates with reduced motion; where its file cannot load the still pictures of
+  its result come back;
+* before the press the plot does not explain itself: at 1288 x 678 and 390 x 844, with the section's
+  top under the header, a readable line in the plot names the button, which is in view too, and the
+  result shows what goes in with no numbers;
+* a picture whose colors are a field (an entry of ``docs/_data/scales.json``) stands without its
+  color scale, or the scale says other numbers than the file, stands over anything but its picture's
+  ground (in any frame, with 8 px round it), outside the picture's place, shows while its picture does
+  not, or, in the story, shows in another step than those that show colors; the opening scene's scale
+  stands over the head it draws;
+* the target's choices take two rows or lose their name: WebKit sets a fieldset's legend on a line of
+  its own however it is styled, so the row is measured in WebKit too where it is installed;
+* a word of the diagram reaches past its box, or a label or its mark past the diagram, into a box or
+  onto the text above it, at any width from a 320 px phone to a wide screen, on the home page or in
+  the guide (in WebKit too, where its text runs wider);
 * a click reads another place than the one under the pointer, or there is no way back;
 * text or a still picture goes stale after the data or the scene changes: the numbers written in
   ``index.md`` must be the ones the page computes, and the still must match the first live frame;
@@ -43,6 +56,7 @@ Exit status: 0 clean, 1 faults, 2 cannot check.
 from __future__ import annotations
 
 import array
+import functools
 import io
 import json
 import math
@@ -54,6 +68,7 @@ from pathlib import Path
 import check_pages
 
 DEMO = Path(__file__).parents[1] / "assets" / "demo"
+SCALES = json.loads((Path(__file__).parents[1] / "_data" / "scales.json").read_text())  # by the picture builders
 SOFTWARE = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]  # the same picture on every machine
 NO_WEBGL2 = """
 const real = HTMLCanvasElement.prototype.getContext;
@@ -101,13 +116,15 @@ class Home:
         self.context = browser.new_context(
             viewport={"width": context.pop("width", 1440), "height": context.pop("height", 900)},
             reduced_motion=context.pop("reduced_motion", "reduce"),
-            **{k: v for k, v in context.items() if k not in ("script", "abort")},
+            **{k: v for k, v in context.items() if k not in ("script", "abort", "local_only")},
         )
         self.page = self.context.new_page()
         for script in [context["script"]] if isinstance(context.get("script"), str) else context.get("script", []):
             self.page.add_init_script(script)
         if "abort" in context:  # a file that cannot load; ERR_ABORTED is not a fault of the page
             self.page.route(context["abort"], lambda route: route.abort("aborted"))
+        if context.get("local_only"):  # an engine without Chromium's host rules (main) asks no other host
+            self.context.route(re.compile(r"^(?!http://127\.0\.0\.1[:/])"), lambda route: route.abort())
         self.asked: list[str] = []
         self.page.on("request", lambda r: self.asked.append(r.url))
         check_pages.watch(self.page, faults)
@@ -351,57 +368,93 @@ def scores(home: Home, name: str, pairs: list, want: dict) -> None:
 
 
 SEARCH_WATCH = """() => { const root = document.getElementById('search'), s = root.querySelector('[data-status]'),
-    empty = root.querySelector('.plot__empty'), stills = [...root.querySelectorAll('.plot__still, .slice__still')],
-    slice = root.querySelector('.slice canvas');
+    empty = root.querySelector('.plot__empty'), cloud = root.querySelector('.plot__still'),
+    stills = [cloud, root.querySelector('.slice__still--input')], slice = root.querySelector('.slice canvas');
   window.said = []; window.saidAt = []; window.blank = []; window.loading = []; window.early = 0; window.framesAt = [];
   const frame = (t) => { framesAt.push(t); requestAnimationFrame(frame); };
   requestAnimationFrame(frame);
   const look = () => {
     if (root.classList.contains('has-dots') && !root.dataset.done && matchMedia('(prefers-reduced-motion: reduce)').matches) early++;
     // The plot shows the still cloud, the dots, or a sentence saying what is coming.
-    if (!(stills[0].offsetHeight || root.classList.contains('has-dots') || (empty.offsetHeight && empty.textContent.trim()))) blank.push(s.textContent);
-    // The result shows the still slice, or the scan in the middle of its canvas.
+    if (!(cloud.offsetHeight || root.classList.contains('has-dots') || (empty.offsetHeight && empty.textContent.trim()))) blank.push(s.textContent);
+    // The result shows a still slice, or the scan in the middle of its canvas.
     if (slice.offsetHeight && !slice.getContext('2d').getImageData(slice.width / 2, slice.height / 2, 1, 1).data[3]) blank.push('the slice: ' + s.textContent);
   };
   new MutationObserver(() => {
     said.push(s.textContent);
     saidAt.push(performance.now());
+    // While the data loads, the faint cloud and the slice of what goes in stay.
     if (s.textContent.startsWith('Loading')) loading.push(stills.every((e) => e.offsetHeight > 0));
   }).observe(s, { childList: true });
   new MutationObserver(look).observe(root, { attributes: true, subtree: true, childList: true, characterData: true }); }"""
+# What the section shows before the first press.
+WAITING = """() => { const root = document.getElementById('search'), seen = (s) => { const e = root.querySelector(s);
+    return !!e && e.offsetHeight > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+  return { cloud: seen('.plot__still'), faint: +getComputedStyle(root.querySelector('.plot__still')).opacity,
+    line: seen('.plot__empty') ? root.querySelector('.plot__empty').textContent.trim() : '',
+    button: root.querySelector('[data-run]').textContent.trim(),
+    input: seen('.slice__still--input'), result: seen('.slice__still:not(.slice__still--input)'),
+    numbers: seen('dl') || seen('.search__result .scale'), ring: seen('.search__ring') }; }"""
+
+
+def waiting(home: Home, when: str) -> None:
+    """Before the press the plot shows a faint cloud under a line that names the button, and the result
+    shows what goes in (the target and the 32 positions) with no numbers."""
+    now = home.page.evaluate(WAITING)
+    if not now["cloud"] or not 0 < now["faint"] <= 0.5:
+        home.faults.append(f"{when}: the plot does not show a faint cloud (shown: {now['cloud']}, opacity {now['faint']})")
+    if not now["button"] or now["button"] not in now["line"]:
+        home.faults.append(f"{when}: the plot says {now['line']!r}, which does not name the button {now['button']!r}")
+    if not now["input"] or now["result"] or now["numbers"] or now["ring"]:
+        home.faults.append(f"{when}: the result does not show only what goes in: {now}")
+    home.expect(f"{when}, the result", home.text("[data-says=pairs]"), "32 positions, one target")
+
+
+def ready(home: Home, when: str) -> bool:
+    """Whether the search gets ready for its button (search.js marks it), a fault if not."""
+    home.page.wait_for_function("document.readyState === 'complete'")
+    try:  # its scripts set it up once the page has loaded; software rendering takes a while
+        home.page.wait_for_selector("#search.is-ready", timeout=30_000)
+        return True
+    except Exception:
+        home.faults.append(f"{when} the search never gets ready for its button")
+        return False
 
 
 def check_search(home: Home, expected: dict, search: dict) -> None:
-    """The first search starts by itself once its plot is in view, and not before; the button runs
-    it again; choosing a target runs that one."""
+    """Nothing loads or starts before the press, however long the plot is in view; the press starts the
+    search, the button runs it again, and choosing a target runs that one."""
     page = home.page
-    page.wait_for_function("document.readyState === 'complete'")
-    settle(page)
+    if not ready(home, "at first"):
+        return
     page.evaluate(SEARCH_WATCH)
-    # Less than half of the plot in view: too early.
-    page.locator("#search .plot__area").evaluate("""e => { const r = e.getBoundingClientRect();
-        scrollBy({ top: r.top + 0.4 * r.height - innerHeight, behavior: 'instant' }); }""")
+    page.locator("#search .plot__area").evaluate("e => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
     settle(page)
-    page.wait_for_timeout(500)  # the point is that nothing starts
+    page.wait_for_timeout(1500)  # the point is that nothing starts
     if home.loaded("search.bin") or page.evaluate("window.workers"):
-        home.faults.append("the search loads or starts before its plot is in view")
-    if not page.locator(".plot__still").is_visible():
-        home.faults.append("before the search the plot does not show its still picture")
+        home.faults.append("the search loads or starts before the button is pressed")
+    waiting(home, "before the press")
     for target in sorted(search["targets"], key=lambda t: t != "thalamus"):  # the one chosen at first
         want = expected["targets"][target]
         page.evaluate("window.said = []; window.saidAt = []")
-        if target == "thalamus":  # by itself, as the plot comes into view
-            page.locator("#search .plot__area").evaluate("e => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
+        if target == "thalamus":
+            page.locator("[data-run]").click()
         else:  # choosing a target is asking for its search
             page.locator(f"#search input[value={target}]").evaluate("e => e.click()")
-        page.wait_for_selector(f"#search[data-done={target}]", timeout=90_000)
+        try:  # 1.6 MB to load and 107,880 montages to score in software rendering
+            page.wait_for_selector(f"#search[data-done={target}]", timeout=90_000)
+        except Exception:
+            home.faults.append(f"{target}: the search does not run when {'its button is pressed' if target == 'thalamus' else 'it is chosen'}")
+            return
         said, at, frames = page.evaluate("[said, saidAt, framesAt]")
         counts = [int(t.split()[0].replace(",", "")) for t in said if t.endswith(" montages")]
-        # The dots arrive over 1.8 s however fast they are scored, and the count changes with every frame:
-        # a busy machine draws few.
+        # The dots arrive over 1.8 s however fast they are scored, so the count takes that long to reach
+        # the end on any machine. It can change only when the page draws: in at least half the frames
+        # drawn meanwhile, up to five. A starved machine that draws one frame in 2.4 s shows one count;
+        # a cloud that comes whole shows none.
         grew = [t for t, text in zip(at, said) if text.endswith(" montages") or text.startswith("Scored")]
-        drawn = sum(grew[0] <= t <= grew[-1] for t in frames)
-        if len(set(counts)) < max(2, min(5, drawn // 2)) or counts != sorted(counts) or grew[-1] - grew[0] < 1500:
+        drawn = sum(grew[0] < t <= grew[-1] for t in frames)
+        if len(set(counts)) < min(5, (drawn + 1) // 2) or not counts or counts != sorted(counts) or grew[-1] - grew[0] < 1500:
             home.faults.append(f"{target}: the count does not grow in view over 1.5 s, or starts again: {counts} in {grew[-1] - grew[0]:.0f} ms, {drawn} frames")
         if not home.text("[data-status]").startswith("Scored in "):
             home.faults.append(f"{target}: the status says {home.text('[data-status]')!r}")
@@ -409,10 +462,10 @@ def check_search(home: Home, expected: dict, search: dict) -> None:
         if target == "thalamus":
             loading, blank = page.evaluate("[loading, blank]")
             if not loading or not all(loading):
-                home.faults.append(f"the still pictures do not stand while the search loads: {loading}")
+                home.faults.append(f"the faint cloud and what goes in do not stand while the search loads: {loading}")
             if blank:
                 home.faults.append(f"the plot stands empty while the status says {blank[:3]}")
-            home.expect("the searches after the plot came into view", page.evaluate("window.workers"), 1)
+            home.expect("the searches after the press", page.evaluate("window.workers"), 1)
             home.expect("loads of the search's file", home.loaded("search.bin"), 1)
             home.expect("the button after the search", home.text("[data-run]"), "Watch it again")
             page.evaluate("window.said = []")
@@ -422,30 +475,91 @@ def check_search(home: Home, expected: dict, search: dict) -> None:
             home.expect("the searches after the button", page.evaluate("window.workers"), 2)
 
 
-def check_search_waits(home: Home, how: str, expected: dict) -> None:
-    """With Save-Data the stills stand until the button; with reduced motion the cloud comes whole;
-    where the file cannot load the stills come back with a sentence."""
+# Where the line that names the button stands, and the button, with the section at the top of the window.
+CLEAR = """() => { const root = document.getElementById('search'), line = root.querySelector('.plot__empty');
+  const box = (r) => ({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+  const text = document.createRange();
+  text.selectNodeContents(line);
+  let paper = line, color;
+  while (paper && /rgba\\(0, 0, 0, 0\\)|transparent/.test(color = getComputedStyle(paper).backgroundColor)) paper = paper.parentElement;
+  return { header: document.querySelector('.site-header').getBoundingClientRect().bottom, height: innerHeight,
+    button: box(root.querySelector('[data-run]').getBoundingClientRect()), plot: box(root.querySelector('.plot__area').getBoundingClientRect()),
+    line: box(text.getBoundingClientRect()), shown: line.offsetHeight > 0 && getComputedStyle(line).visibility !== 'hidden',
+    words: line.textContent.trim(), name: root.querySelector('[data-run]').textContent.trim(),
+    size: parseFloat(getComputedStyle(line).fontSize), ink: getComputedStyle(line).color, paper: color || 'rgb(255, 255, 255)' }; }"""
+
+
+def contrast(ink: str, paper: str) -> float:
+    """WCAG contrast of two computed colours, `ink` blended over an opaque `paper`."""
+    def rgba(css: str) -> list[float]:
+        v = [float(x) for x in re.findall(r"[\d.]+", css)]
+        return v[:3] + [v[3] if len(v) > 3 else 1.0]
+
+    (*fg, a), (*bg, _) = rgba(ink), rgba(paper)
+    mixed = [a * f + (1 - a) * b for f, b in zip(fg, bg)]
+
+    def luminance(rgb: list[float]) -> float:
+        lin = [c / 255 / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    hi, lo = sorted((luminance(mixed), luminance(bg)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def check_search_clear(home: Home) -> None:
+    """Before the press, with the section's top just under the header (where a link lands and its
+    heading is read), the line that names the button stands in the plot, readable, and the button is in
+    view: the plot explains itself before anything has run."""
     page = home.page
-    page.wait_for_function("document.readyState === 'complete'")
+    if not ready(home, "before the press"):
+        return
+    page.evaluate("document.getElementById('search').scrollIntoView({ block: 'start', behavior: 'instant' })")
+    settle(page)
+    got = page.evaluate(CLEAR)
+    size = f"{page.viewport_size['width']}x{page.viewport_size['height']}"
+    button, line, plot = got["button"], got["line"], got["plot"]
+    if button["top"] < got["header"] - 1 or button["bottom"] > got["height"] + 1:
+        home.faults.append(f"at {size} the button stands at {button['top']:.0f} to {button['bottom']:.0f} px, out of the window below the header ({got['header']:.0f} px)")
+    if not got["shown"] or not got["name"] or got["name"] not in got["words"]:
+        home.faults.append(f"at {size} the plot does not name the button {got['name']!r}: it says {got['words']!r} (shown: {got['shown']})")
+        return
+    inside = plot["left"] <= line["left"] and line["right"] <= plot["right"] and plot["top"] <= line["top"] and line["bottom"] <= plot["bottom"]
+    seen = got["header"] <= line["top"] and line["bottom"] <= got["height"]
+    if not inside or not seen:
+        home.faults.append(f"at {size} the line that names the button stands at {line}, not inside the plot {plot} and the window")
+    ratio = contrast(got["ink"], got["paper"])
+    if got["size"] < 14 or ratio < 4.5:
+        home.faults.append(f"at {size} the line that names the button is hard to read: {got['size']:.0f} px, contrast {ratio:.1f} ({got['ink']} on {got['paper']})")
+
+
+def check_search_waits(home: Home, how: str, expected: dict) -> None:
+    """With Save-Data, as without it, nothing loads before the press; with reduced motion the cloud
+    comes whole; where the file cannot load the still pictures of the result come back with a sentence."""
+    page = home.page
+    if not ready(home, f"with {how}" if how != "no file" else "where its file cannot load"):
+        return
     page.evaluate(SEARCH_WATCH)
     page.locator("#search .plot__area").evaluate("e => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
     if how == "Save-Data":
         settle(page)
         page.wait_for_timeout(1500)  # the point is that nothing starts
-        if home.loaded("search.bin") or not page.locator(".plot__still").is_visible():
-            home.faults.append("with Save-Data the search starts by itself, or the still pictures go")
-        if page.evaluate("blank"):
-            home.faults.append("with Save-Data the plot stands empty")
+        if home.loaded("search.bin") or page.evaluate("window.workers"):
+            home.faults.append("with Save-Data the search loads or starts before the button is pressed")
+        waiting(home, "with Save-Data, before the press")
         page.locator("[data-run]").click()
         page.wait_for_selector("#search[data-done=thalamus]", timeout=90_000)
+        if page.evaluate("blank"):
+            home.faults.append("with Save-Data the plot stands empty")
     elif how == "reduced motion":
+        page.locator("[data-run]").click()
         page.wait_for_selector("#search[data-done=thalamus]", timeout=90_000)
         if page.evaluate("early"):
             home.faults.append("with reduced motion the cloud grows instead of standing there whole")
     else:  # the file cannot load
+        page.locator("[data-run]").click()
         page.wait_for_function("document.querySelector('[data-status]').textContent.includes('could not load')", timeout=30_000)
-        if not page.locator(".plot__still").is_visible() or not page.locator(".slice__still").is_visible():
-            home.faults.append("where the search cannot load its still pictures do not come back")
+        if not page.locator(".plot__still").is_visible() or not page.locator(".slice__still:not(.slice__still--input)").is_visible():
+            home.faults.append("where the search cannot load the still pictures of its result do not come back")
         want = expected["targets"]["thalamus"]
         scores(home, "where the search cannot load", want["best"], want)
 
@@ -475,6 +589,7 @@ STORY = """() => ({
   pinned: (() => { const r = document.querySelector('.story__pictures').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })(),
   film: (() => { const c = document.querySelector('.story__film'); return c && c.offsetHeight ? Number(getComputedStyle(c).opacity) : 0; })(),
   frame: Number(document.querySelector('.story__film')?.dataset.frame ?? NaN),
+  scale: !!document.querySelector('.story__pictures > .scale')?.offsetHeight,
 })"""
 # Scrolls so that the middle of the window below the header lies at a share `f` of the way from a
 # step's middle to the next one's, and returns the frame the film must show there: the same share of
@@ -571,7 +686,8 @@ def check_story(home: Home, scrolls: bool) -> None:
 
     def arrive(i: int, how: str, **more) -> None:
         one = [k == i for k in range(count)]
-        want = {"shown": i, "hidden": [not v for v in one], "pressed": one, **more}
+        colors = i + 1 in SCALES.get("story", {}).get("steps", [])  # the scale stands over these steps only
+        want = {"shown": i, "hidden": [not v for v in one], "pressed": one, "scale": colors, **more}
         for _ in range(100):  # a button's scroll and a picture's change take a moment
             now = page.evaluate(STORY)
             # The pictures lie on one another: the topmost one that is not clear is the one seen.
@@ -620,6 +736,235 @@ def check_story(home: Home, scrolls: bool) -> None:
         page.wait_for_timeout(500)  # the point is that nothing loads
         if home.loaded("story-film.bin") or page.locator("#story.has-film").count():
             home.faults.append("the story's film loads where the stills should stand")
+
+
+def written(v: float) -> str:
+    """A number of scales.json as a scale writes it: two decimals, 0 for nothing."""
+    return "0" if v == 0 else f"{v:.2f}"
+
+
+# Every color scale on the page: the entry it names, what it says, whether it and its picture show, its
+# box, its picture's (the image inside its box, as object-fit: contain draws it) and the box of the
+# picture's place on the page, in px; and the files of what can show under it: a diagram picture or the
+# lesson's film (every frame, and the last one, which stands at rest), or the story's stills (any of
+# them fades out under it as a step's button switches the picture) and its film.
+SCALE_READ = """() => [...document.querySelectorAll('[data-scale]')].map((e) => {
+  const img = e.parentElement.querySelector('img'), b = img.getBoundingClientRect(), r = e.getBoundingClientRect();
+  const k = Math.min(b.width / img.getAttribute('width'), b.height / img.getAttribute('height'));
+  const [w, h] = [img.getAttribute('width') * k, img.getAttribute('height') * k];
+  const [x, y] = [b.left + (b.width - w) / 2, b.top + (b.height - h) / 2];
+  const place = e.closest('.pipeline__pictures, .story__pictures, .lesson__stage').getBoundingClientRect();
+  const ends = e.querySelectorAll('.scale__ends > span'), story = e.closest('.story__pictures');
+  const url = (u) => new URL(u, location.href).href, film = img.dataset.film;
+  return { name: e.dataset.scale, top: ends[0]?.textContent.trim().replace(/\\s+/g, ' '), bottom: ends[1]?.textContent.trim(),
+    label: e.getAttribute('aria-label'), bar: !!e.querySelector('.scale__bar'), laid: e.offsetHeight > 0,
+    opacity: +getComputedStyle(e).opacity, picture: img.closest('.pipeline__scaled') ? +getComputedStyle(img).opacity : null,
+    box: [r.left, r.top, r.right, r.bottom], within: [x, y, x + w, y + h], place: [place.left, place.top, place.right, place.bottom],
+    files: story ? [...story.querySelectorAll('img')].map((i) => url(i.getAttribute('src')))
+      : film ? [url(film), url(film.replace(/[.]webp$/, '-end.webp'))] : [url(img.getAttribute('src'))],
+    film: story ? url(document.getElementById('story').dataset.film) : null };
+})"""
+# The diagram's pictures: the name of each (a film is named by its film) and the scale beside it.
+PICTURES = """() => [...document.querySelectorAll('.pipeline__pictures img')].map((i) => ({
+  name: (i.dataset.film || i.getAttribute('src')).split('/').pop().replace(/[.]webp$/, ''),
+  scale: i.closest('.pipeline__scaled')?.querySelector('[data-scale]')?.dataset.scale ?? null }))"""
+GROUND = 8  # px round a scale where its picture shows nothing either
+
+
+def scale_faults(scales: list[dict]) -> list[str]:
+    """What is wrong with these scales (SCALE_READ): numbers other than scales.json's, a box outside
+    its picture's place, a scale that shows while its picture in the diagram does not or the other way,
+    or a scale over anything but the picture's ground (ground_faults)."""
+    faults = []
+    for s in scales:
+        entry = SCALES.get(s["name"])
+        if entry is None:
+            faults.append(f"a scale stands for {s['name']!r}, which scales.json does not hold")
+            continue
+        lo, hi, over = written(entry["lo"]), written(entry["hi"]), entry.get("over", False)
+        want = {"top": f"{'≥ ' if over else ''}{hi} V/m", "bottom": lo, "bar": entry["colormap"] == "inferno",  # the one bar the page draws
+                "label": f"Color scale from {lo} to {hi}{' or more' if over else ''} volts per meter"}
+        if got := {k: s[k] for k in want if s[k] != want[k]}:
+            faults.append(f"the scale of {s['name']} says {got}, not {({k: want[k] for k in got})} (scales.json)")
+        x0, y0, x1, y1 = s["place"]
+        if s["laid"] and not (x0 - 0.5 <= s["box"][0] and s["box"][2] <= x1 + 0.5 and y0 - 0.5 <= s["box"][1] and s["box"][3] <= y1 + 0.5):
+            faults.append(f"the scale of {s['name']} stands at {[round(v) for v in s['box']]}, outside its picture's place {[round(v) for v in s['place']]}")
+        if s["picture"] is not None and s["laid"] and (s["opacity"] > 0) != (s["picture"] > 0):
+            faults.append(f"the scale of {s['name']} is at opacity {s['opacity']} while its picture is at {s['picture']}")
+        if s["laid"]:
+            faults.extend(ground_faults(s))
+    return faults
+
+
+@functools.cache
+def ground(url: str, colors: tuple[int, ...] = ()):
+    """Where any frame of the picture or film at `url` draws (the largest alpha of each pixel over its
+    frames), as a Pillow image. From the story's film only the frames of the steps in `colors` (1-based)
+    count, with a twentieth of the way on either side of the switch halfway to a step: the scale may
+    stand there."""
+    from urllib.request import urlopen
+
+    from PIL import Image, ImageChops, ImageSequence
+
+    raw = urlopen(url).read()
+    if url.split("?")[0].endswith(".bin"):  # story-film.bin, as film.js reads it
+        n = int.from_bytes(raw[:4], "little")
+        head, at, shown = json.loads(raw[4 : 4 + n]), 4 + n, []
+        stops = head["stops"]
+        for k, size in enumerate(head["sizes"]):
+            i = max(j for j, stop in enumerate(stops) if stop <= k)  # on the way from step i + 1 to step i + 2
+            u = (k - stops[i]) / (stops[i + 1] - stops[i]) if i + 1 < len(stops) else 0
+            if (u <= 0.55 and i + 1 in colors) or (u >= 0.45 and i + 2 in colors):
+                shown.append(Image.open(io.BytesIO(raw[at : at + size])))
+            at += size
+    else:
+        shown = ImageSequence.Iterator(Image.open(io.BytesIO(raw)))
+    drawn = None
+    for frame in shown:
+        alpha = frame.convert("RGBA").getchannel("A")
+        drawn = alpha if drawn is None else ImageChops.lighter(drawn, alpha)
+    return drawn
+
+
+def ground_faults(s: dict) -> list[str]:
+    """Under a scale and GROUND px round it, its picture shows only ground (alpha 0) in every frame
+    that can stand there: the scale never covers the head, its electrodes or its field."""
+    x0, y0, x1, y1 = s["within"]
+    left, top, right, bottom = s["box"]
+    colors = tuple(SCALES.get("story", {}).get("steps", []))
+    for url in [*s["files"], *([s["film"]] if s["film"] else [])]:
+        drawn = ground(url, colors if url == s["film"] else ())
+        k = drawn.width / (x1 - x0)  # picture px per page px
+        box = (max(0, math.floor((left - GROUND - x0) * k)), max(0, math.floor((top - GROUND - y0) * k)),
+               min(drawn.width, math.ceil((right + GROUND - x0) * k)), min(drawn.height, math.ceil((bottom + GROUND - y0) * k)))
+        if box[0] < box[2] and box[1] < box[3] and (counts := drawn.crop(box).histogram()) and sum(counts) > counts[0]:
+            return [f"the scale of {s['name']} stands over {sum(counts) - counts[0]} px of its picture, within {GROUND} px: "
+                    f"{url.split('?')[0].rsplit('/', 1)[-1]}"]
+    return []
+
+
+def check_scales(home: Home, steps: bool = True, route: str = "") -> None:
+    """Every picture with an entry in scales.json stands with its color scale, and no other: the
+    story once, each such picture of the diagram, each saying the file's numbers on its picture's
+    ground, within the picture's place. In the diagram a scale comes with its picture, also when a step
+    plays its In and its Out (`steps`; a phone shows the diagram's pictures too small to hold a scale).
+    `route` is another page with the diagram, which has no story."""
+    page = home.page
+    if route:
+        page.goto(page.evaluate(f"new URL({route!r}, location.href).href"), wait_until="load")
+    colors = SCALES.get("story", {}).get("steps", [])
+    if colors and not route and page.evaluate("document.documentElement.classList.contains('js')"):
+        page.locator(f".story__steps > li:nth-child({colors[0]}) button").click()  # a step that shows the scale
+        page.wait_for_function("!!document.querySelector('.story__pictures > .scale')?.offsetHeight", timeout=10_000)
+    names = [s["name"] for s in page.evaluate(SCALE_READ)]
+    if not route and names.count("story") != ("story" in SCALES):
+        home.faults.append(f"the story has {names.count('story')} color scales, {int('story' in SCALES)} expected")
+    for picture in page.evaluate(PICTURES):
+        if picture["scale"] != (picture["name"] if picture["name"] in SCALES else None):
+            home.faults.append(f"the diagram's picture {picture['name']} stands with the scale {picture['scale']!r}")
+    home.faults.extend(scale_faults(page.evaluate(SCALE_READ)))
+    if not steps:
+        return
+    for step in ("flex", "ex"):
+        page.locator(f'[data-part="{step}"]').first.click()
+        page.wait_for_selector(f'[data-detail="{step}"] img[data-show="out"].is-shown', timeout=20_000)
+        settle(page)  # the scale's opacity follows the picture's in the same frame
+        shown = [s for s in page.evaluate(SCALE_READ) if s["name"] == step]
+        if not shown or not shown[0]["laid"] or shown[0]["opacity"] != 1:
+            home.faults.append(f"the {step} step shows its Out picture without its scale: {shown}")
+        home.faults.extend(f for f in scale_faults(shown) if f not in home.faults)
+
+
+def check_opening_scale(home: Home) -> None:
+    """The opening scene's scale stands on the page's ground: with the scale hidden, its box and GROUND
+    px round it show only the page's background, none of the head the scene draws (at rest, as it
+    first stands)."""
+    page = home.page
+    page.wait_for_selector("#opening.is-live", timeout=60_000)
+    page.evaluate("document.querySelector('#opening .scene').scrollIntoView({ block: 'center' })")
+    settle(page)
+    left, top, right, bottom = page.evaluate("(({ left, top, right, bottom }) => [left, top, right, bottom])(document.querySelector('#opening .scale').getBoundingClientRect())")
+    ground = tuple(map(int, re.findall(r"\d+", page.evaluate("getComputedStyle(document.body).backgroundColor"))[:3]))
+    page.add_style_tag(content="#opening .scale { visibility: hidden; }")
+    settle(page)
+    x0, y0, x1 = max(0, left - GROUND), max(0, top - GROUND), min(page.viewport_size["width"], right + GROUND)
+    from PIL import Image
+
+    shot = Image.open(io.BytesIO(page.screenshot(clip={"x": x0, "y": y0, "width": x1 - x0, "height": bottom + GROUND - y0}))).convert("RGB")
+    drawn = sum(max(abs(a - b) for a, b in zip(pixel, ground)) > 3 for pixel in shot.get_flattened_data())
+    if drawn:
+        home.faults.append(f"the opening's scale stands over {drawn} px of the scene, within {GROUND} px of its box {[round(v) for v in (left, top, right, bottom)]}")
+
+
+# The target's choices (search.html): what stands in their row, and how tall the row and its tallest
+# part are, in px.
+ROW = """() => { const row = document.querySelector('#search .choices');
+  const parts = [...row.children].filter((e) => e.localName !== 'legend' && e.offsetHeight).map((e) => e.getBoundingClientRect());
+  return { middles: parts.map((b) => Math.round((b.top + b.bottom) / 2)), height: Math.round(row.getBoundingClientRect().height),
+    tallest: Math.round(Math.max(...parts.map((b) => b.height))) }; }"""
+
+
+def check_row(home: Home) -> None:
+    """The target's name and its three choices stand in one row, in a group named Target once."""
+    got = home.page.evaluate(ROW)
+    if len(got["middles"]) != 4 or max(got["middles"]) - min(got["middles"]) > 1 or got["height"] > got["tallest"] + 8:
+        home.faults.append(f"the target's name and choices do not stand in one row: {got}")
+    if home.page.get_by_role("group", name="Target", exact=True).count() != 1:
+        home.faults.append("the target's choices are not one group named Target")
+    if home.page.locator("#search .choices > :not(legend, label):not([aria-hidden=true])").count():
+        home.faults.append("a screen reader reads the target's name twice: the name in the row is not aria-hidden")
+
+
+# The diagram's words (pipeline.html), measured where they are drawn: a box's words within its border,
+# a label's words and marks within the diagram, clear of every box and of the text above the diagram.
+# Every empty mark says "out", the widest it can say, so that one look covers each step's choice.
+DIAGRAM_WORDS = """() => {
+  const chart = document.querySelector('.pipeline__chart'), c = chart.getBoundingClientRect();
+  const filled = [...chart.querySelectorAll('.pipeline__mark')].filter((m) => !m.textContent);
+  filled.forEach((m) => (m.textContent = 'out'));
+  const words = (el) => { const out = [];
+    const walk = (e) => { for (const n of e.childNodes) {
+      if (n.nodeType === 3 && n.textContent.trim()) { const r = document.createRange(); r.selectNodeContents(n); out.push(...[...r.getClientRects()].filter((q) => q.width)); }
+      else if (n.nodeType === 1 && !n.classList.contains('pipeline__mark') && n.getClientRects().length) walk(n); } };
+    walk(el); return out; };
+  const into = (a, b) => a.right > b.left + 0.5 && a.left < b.right - 0.5 && a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5;
+  const faults = [], boxes = [...chart.querySelectorAll('.pipeline__step')];
+  for (const s of boxes) {
+    const r = s.getBoundingClientRect(), w = parseFloat(getComputedStyle(s).borderTopWidth);
+    const past = Math.max(0, ...words(s).map((q) => Math.max(r.left + w - q.left, q.right - r.right + w, r.top + w - q.top, q.bottom - r.bottom + w)));
+    if (past > 0.5) faults.push(`the words of ${s.querySelector('b').textContent} reach ${past.toFixed(1)} px past its border`);
+  }
+  let above = chart.closest('.pipeline').previousElementSibling;
+  while (above && !above.getClientRects().length) above = above.previousElementSibling;
+  for (const d of chart.querySelectorAll('.pipeline__data')) {
+    const name = d.querySelector('.pipeline__name').firstChild.textContent.trim();
+    const drawn = [...words(d), ...[...d.querySelectorAll('.pipeline__mark')].map((m) => m.getBoundingClientRect())];
+    const past = Math.max(c.left - Math.min(...drawn.map((q) => q.left)), Math.max(...drawn.map((q) => q.right)) - c.right);
+    if (past > 0.5) faults.push(`${name} reaches ${past.toFixed(1)} px past the diagram`);
+    for (const s of boxes) if (drawn.some((q) => into(q, s.getBoundingClientRect()))) faults.push(`${name} runs into ${s.querySelector('b').textContent}`);
+    const gap = above && Math.min(...drawn.map((q) => q.top)) - above.getBoundingClientRect().bottom;
+    if (above && gap < 8) faults.push(`${name} stands ${gap.toFixed(1)} px under the text above the diagram`);
+  }
+  filled.forEach((m) => (m.textContent = ''));
+  return faults;
+}"""
+# From the narrowest phone the site serves to a wide screen, with the widths where the diagram changes
+# its layout (600 px, 860 px of its own width) on both sides.
+DIAGRAM_WIDTHS = (320, 340, 360, 390, 430, 600, 640, 700, 768, 900, 1024, 1180, 1288, 1440, 1920)
+
+
+def check_diagram(home: Home) -> None:
+    """The diagram's words stay in their boxes and its labels in the diagram, at every width, on the
+    home page and in the guide: a box is a share of the diagram's width and its height is fixed, so a
+    narrow diagram, a phone's or the guide's, is where its words spill."""
+    page = home.page
+    for route in ("", "wiki/"):
+        if route:
+            page.goto(page.evaluate(f"new URL({route!r}, location.href).href"), wait_until="load")
+        page.evaluate("document.fonts.ready.then(() => true)")
+        for width in DIAGRAM_WIDTHS:
+            page.set_viewport_size({"width": width, "height": 900})
+            home.faults.extend(f"/{route} at {width} px: {f}" for f in page.evaluate(DIAGRAM_WORDS))
 
 
 def check_film_stills(site: Path) -> list[str]:
@@ -693,6 +1038,7 @@ def check_missing(home: Home, without: str, expected: dict) -> None:
         ("#beat .beat__split", scripted),
         ("#search .plot__still", True),  # until the search has run
         ("#search .search__bar", scripted),
+        (".story__pictures > .scale", False),  # the story's first step shows the scan
     ):
         if shown(selector) != wanted:
             home.faults.append(f"without {without}, {selector} is {'hidden' if wanted else 'shown'}")
@@ -710,9 +1056,9 @@ def main(site: Path) -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", *SOFTWARE])
 
-        def run(name: str, steps, **context) -> None:
+        def run(name: str, steps, engine=None, **context) -> None:
             mine: list[str] = []
-            home = Home(browser, server, mine, **context)
+            home = Home(engine or browser, server, mine, **context)
             try:
                 steps(home)
             except Exception as error:  # a missing element or a timeout is a fault of the page
@@ -739,13 +1085,31 @@ def main(site: Path) -> int:
         run("story, reduced motion", lambda h: check_story(h, False))
         run("story, phone", lambda h: check_story(h, False), width=390, reduced_motion="no-preference")
         run("search", lambda h: check_search(h, expected, header("search.bin")), script=COUNT_WORKERS, reduced_motion="no-preference")
+        for width, height in ((1288, 678), (390, 844)):  # the owner's window, and a phone
+            run(f"search, before the press, {width}x{height}", check_search_clear, width=width, height=height)
         run("search, Save-Data", lambda h: check_search_waits(h, "Save-Data", expected), script=[SAVE_DATA, COUNT_WORKERS], reduced_motion="no-preference")
         run("search, reduced motion", lambda h: check_search_waits(h, "reduced motion", expected))
         run("search, no file", lambda h: check_search_waits(h, "no file", expected), abort="**/search.bin*", reduced_motion="no-preference")
         run("at rest", check_rest, script=COUNT_DRAWS, reduced_motion="no-preference")
         run("no JavaScript", without_script, java_script_enabled=False)
         run("still picture", lambda h: check_still(h, stills["opening"]))
+        run("color scales", check_scales, width=1288, height=678)  # the owner's window
+        run("color scales, phone", lambda h: check_scales(h, steps=False), width=320, height=568)  # the narrowest the site serves
+        run("color scales, guide", lambda h: check_scales(h, route="wiki/"), width=1288, height=678)
+        run("color scales, no JavaScript", lambda h: check_scales(h, steps=False), java_script_enabled=False)
+        run("the opening's scale, phone", check_opening_scale, width=320, height=568)  # the narrowest the site serves
         run("no WebGL2", lambda h: check_missing(h, "WebGL2", expected), script=NO_WEBGL2)
+        run("target row", check_row, width=1288, height=678)
+        run("diagram's words", check_diagram)
+        try:
+            webkit = p.webkit.launch()
+        except Exception as missing:  # the workflow installs Chromium alone
+            why = str(missing).splitlines()[0].split(" at /")[0][:90]
+            print(f"target row, WebKit: not run, {why}\ndiagram's words, WebKit: not run", flush=True)
+        else:
+            run("target row, WebKit", check_row, engine=webkit, width=1288, height=678, local_only=True)
+            run("diagram's words, WebKit", check_diagram, engine=webkit, local_only=True)
+            webkit.close()
         browser.close()
     server.close()
     mine = check_film_stills(site)
