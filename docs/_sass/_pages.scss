@@ -2,7 +2,7 @@
 
 .page { max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 24px; }
 .page__inner {
-  > :not(.people):not(.pubs):not(.page__first), .page__first > :not(.people) { max-width: var(--text); }
+  > :not(.people, .pubs, .page__first, .about-more), .page__first > :not(.people) { max-width: var(--text); }
   > p, > ul, > ol { font-size: var(--size-text); }
 }
 .page__title + p { font-size: var(--size-lead); line-height: 1.6; color: var(--color-text-muted); }
@@ -10,6 +10,10 @@
 // words in the middle where there is room, as the home page's and Learn TI's are: what follows starts below
 // the window's foot, never as a heading alone there (docs/tests/check_pages.py, check_first_screen).
 .page__first { min-height: calc(100svh - var(--header-height) - 48px); align-content: center; }
+// About fits one screen of 1160 x 660 px or more (the owner's 1288 x 678 among them); in a smaller window its first part fills the window
+// and Take part starts below it.
+.page__first:has(.people) { min-height: 0; }
+@media (max-width: 1150px), (max-height: 659px) { .page__first:has(.people) { min-height: calc(100svh - var(--header-height) - 48px); } }
 
 // Search ----------------------------------------------------------------------
 
@@ -146,29 +150,29 @@
 
 // About -------------------------------------------------------------------------------
 
-// The people stand in the first screen of a laptop, 1190 x 775 px without the browser's bars.
-.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 270px)"}, 1fr)); gap: 2.4rem 3.2rem; margin: 2rem 0 0; padding: 0; list-style: none; }
+// The whole page stands in one screen of a laptop, 1288 x 678 px without the browser's bars: the
+// introduction runs wide, each portrait stands beside its name, and Take part and Acknowledgments
+// sit side by side under the people (docs/tests/check_pages.py, check_about).
+.page__inner:has(.people) .page__title + p { max-width: 64rem; }
+.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 270px)"}, 1fr)); gap: 1.6rem 3.2rem; margin: 1.6rem 0 0; padding: 0; list-style: none; }
+.page__inner > .about-more {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 320px)"}, 1fr)); gap: 1rem 3.2rem;
+  max-width: none; margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--color-border);
+  h2 { margin: 0 0 0.35rem; font-size: 1.1rem; }
+  p { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--color-text-muted); }
+}
 .person {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  column-gap: 1rem;
   margin: 0;
-  img { display: block; width: 132px; height: 132px; border-radius: 50%; }
-  h3 { margin: 1rem 0 0; font-family: var(--font-display); font-size: 1.5rem; font-weight: 500; line-height: 1.2; }
-  p { max-width: 34em; margin: 0.5rem 0 0; font-size: 0.97rem; line-height: 1.55; }
-  .person__role { margin: 0.2rem 0 0; color: var(--color-text-muted); }
+  img { grid-row: 1 / 3; display: block; width: 76px; height: 76px; border-radius: 50%; }
+  h3 { align-self: end; margin: 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 500; line-height: 1.2; }
+  p { grid-column: 1 / -1; max-width: 34em; margin: 0.45rem 0 0; font-size: 0.9rem; line-height: 1.5; }
+  .person__role { grid-column: 2; align-self: start; margin: 0.15rem 0 0; color: var(--color-text-muted); }
   .person__links { display: flex; gap: 18px; font-weight: 600; }
 }
-// On a phone the portrait stands beside the name, so that more than one person is in sight.
-@media (max-width: 600px) {
-  .people { margin-top: 1.6rem; gap: 2rem; }
-  .person {
-    display: grid;
-    grid-template-columns: 84px minmax(0, 1fr);
-    column-gap: 1rem;
-    img { grid-row: 1 / 3; width: 84px; height: 84px; }
-    h3 { align-self: end; margin: 0; font-size: 1.35rem; }
-    p { grid-column: 1 / -1; }
-    .person__role { grid-column: 2; }
-  }
-}
+@media (max-width: 600px) { .people { gap: 2rem; } }
 
 // Brain atlases (wiki/atlases.md, assets/js/atlas-browser.js) ---------------------------
 

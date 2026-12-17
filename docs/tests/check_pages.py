@@ -1004,12 +1004,12 @@ def check_first_screen(browser, server: Server, pages: list[str]) -> list[str]:
 
 
 def check_about(browser, server: Server, pages: list[str]) -> list[str]:
-    """About shows its people without scrolling, in a laptop's window of 1190 x 775 px."""
-    ctx, page, f, _, _ = open_page(browser, server, "about/", width=1190, height=775)
+    """About is one screen: the people, Take part and Acknowledgments, in the owner's window of 1288 x 678 px."""
+    ctx, page, f, _, _ = open_page(browser, server, "about/", width=1288, height=678)
     settle(page)
-    ends = page.eval_on_selector_all(".person", "all => all.map((p) => Math.round(p.getBoundingClientRect().bottom))")
+    ends = page.eval_on_selector_all("main *", "all => all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().bottom))")
     ctx.close()
-    faults = [] if ends and max(ends) <= 775 else [f"about: the people end at {ends} px, not in the first 775"]
+    faults = [] if ends and max(ends) <= 678 else [f"about: the page ends at {max(ends or [0])} px, not in the first 678"]
     return faults + [f"about: {x}" for x in f]
 
 
