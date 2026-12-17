@@ -40,9 +40,10 @@ jobs:
   build:
     name: Build Site
     runs-on: ubuntu-latest
-    # A clean run takes about 6 minutes (MkDocs 1, Jekyll 1, browser install 1, page and home checks 3);
+    # A clean run takes about 12 minutes (MkDocs 1, Jekyll 1, browser install 1 to 2, and the three browser
+    # checks 8 to 10 in software rendering, as timed in a four-processor Linux container on 2026-12-16);
     # twice that means something hangs, and a hung browser should not hold a runner for 6 hours.
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -133,21 +134,22 @@ jobs:
       - name: Check that no home folder, account name or e-mail address is published
         run: python docs/tests/check_private.py ./_site
 
-      # Every page in both themes at three widths, plus the site-wide checks; about 3 minutes on
+      # Every page in both themes at three widths, plus the site-wide checks; 1 to 3 minutes on
       # a four-processor runner. Ten means a page or the browser hangs.
       - name: Check every page in a browser, as GitHub Pages serves it
         timeout-minutes: 10
         run: python docs/tests/check_pages.py ./_site
 
       # The home page's live scenes against docs/assets/demo/expected.json, in software rendering;
-      # about 25 seconds. Five means the scene never settles.
+      # 2.5 to 4 minutes on four processors, its WebKit legs included. Ten means a scene never settles.
       - name: Check the home page's live scenes
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: python docs/tests/check_home.py ./_site
 
-      # The same for the page that teaches temporal interference, against docs/assets/demo/learn-expected.json.
+      # The same for the page that teaches temporal interference, against docs/assets/demo/learn-expected.json;
+      # 4.5 to 5 minutes on four processors. Twelve means a lesson never settles.
       - name: Check the live lessons of the learning page
-        timeout-minutes: 5
+        timeout-minutes: 12
         run: python docs/tests/check_learn.py ./_site
 
       - name: Upload artifact
