@@ -154,6 +154,8 @@
 // introduction runs wide, each portrait stands beside its name, and Take part and Acknowledgments
 // sit side by side under the people (docs/tests/check_pages.py, check_about).
 .page__inner:has(.people) .page__title + p { max-width: 64rem; }
+// The page fills the window, its words in the middle: the footer is always below the fold.
+.page:has(.people) { display: grid; align-content: center; min-height: calc(100svh - var(--header-height)); }
 .people { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 270px)"}, 1fr)); gap: 1.6rem 3.2rem; margin: 1.6rem 0 0; padding: 0; list-style: none; }
 .page__inner > .about-more {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 320px)"}, 1fr)); gap: 1rem 3.2rem;

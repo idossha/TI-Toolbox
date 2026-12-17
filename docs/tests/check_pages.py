@@ -1008,8 +1008,14 @@ def check_about(browser, server: Server, pages: list[str]) -> list[str]:
     ctx, page, f, _, _ = open_page(browser, server, "about/", width=1288, height=678)
     settle(page)
     ends = page.eval_on_selector_all("main *", "all => all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().bottom))")
-    ctx.close()
     faults = [] if ends and max(ends) <= 678 else [f"about: the page ends at {max(ends or [0])} px, not in the first 678"]
+    # The footer is always below the fold, also in a tall window: the page fills it.
+    for height in (678, 1200):
+        page.set_viewport_size({"width": 1920 if height > 678 else 1288, "height": height})
+        foot = page.evaluate("Math.round(document.querySelector('footer').getBoundingClientRect().top)")
+        if foot < height:
+            faults.append(f"about: the footer starts at {foot} px, inside a window {height} px tall")
+    ctx.close()
     return faults + [f"about: {x}" for x in f]
 
 
