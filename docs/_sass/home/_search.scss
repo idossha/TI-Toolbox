@@ -70,11 +70,30 @@
   box-shadow: 0 0 0 2px var(--color-bg);
   pointer-events: none;
 }
-.plot__empty { position: absolute; inset: 0 0 12%; display: grid; place-items: center; margin: 0; text-align: center; }
-// The still pictures stand until the search runs, and where it cannot. Then, until the first montage is
-// scored, the plot says what is coming and the result shows what goes in, with no numbers.
+// Above the cloud, where the plot is empty, and so nearer the button.
+.plot__empty {
+  position: absolute;
+  inset: 0 1rem 64%;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  text-align: center;
+  font-size: 1rem;
+  color: var(--color-text);
+  b { font-weight: 600; }
+}
+// The still pictures of the result stand where the search cannot run. Before the first press the plot
+// shows a faint cloud under a line that names the button, and the result shows what goes in, with no
+// numbers. Then, until the first montage is scored, the plot says what is coming.
 .search {
-  .plot__area canvas, .plot__empty, .slice canvas { display: none; }
+  .plot__area canvas, .plot__empty, .slice canvas, .slice__still--input { display: none; }
+  &.is-ready:not(.is-live) {
+    .plot__still { opacity: 0.3; }
+    .plot__empty { display: grid; }
+    .slice__still--input { display: block; }
+    .slice__still:not(.slice__still--input) { display: none; }
+    .scale, dl { visibility: hidden; }
+  }
   &.is-live {
     .plot__still, .slice__still { display: none; }
     .plot__area canvas, .slice canvas { display: block; }

@@ -90,6 +90,8 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
   &:hover { border-color: var(--color-text-muted); background: var(--color-hover); }
   &:disabled { color: var(--color-text-muted); cursor: default; }
 }
+// Listen turns into Stop while the tones sound: one width for both, so the slider beside it stays put.
+.lesson__play[data-listen] { min-width: 5.4em; }
 .lesson__now {
   min-height: 3lh; // the sentence changes length; the page below it does not jump
   margin: 0;

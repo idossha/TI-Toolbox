@@ -13,6 +13,8 @@ to docs/assets/demo/, docs/assets/js/home/ or docs/assets/js/learn/, with the si
 
 The home page's marks take one grey that reads on the light and the dark page, and the rest of its
 stills is transparent. A lesson's still has its page's background, so each theme has its own.
+search-input.webp is what the search's result shows until the button is pressed: the slice through the
+first target with its outline and the 32 positions, drawn by the page's own slice.js.
 
 It also draws social.jpg from the opening's still: the picture other sites and chat programs show
 beside a link to a page of this site (1200x630, the size they all accept).
@@ -37,6 +39,30 @@ NEUTRAL = """
   .scene .scale, .scene-box .choices, .plot__tick, .search__ring, .slice__side, .site-header { visibility: hidden !important; }
   .plot__area { border-color: transparent !important; }
 """
+
+INPUT = r"""async () => {
+  const root = document.getElementById('search');
+  const base = document.querySelector("script[src*='home/home.js']").src.replace(/home\.js.*/, '');
+  const { load } = await import(base + 'field.js');
+  const { createSlice, electrodeMark, stand } = await import(base + 'slice.js');
+  const { head, data } = await load(root.dataset.file);
+  const t = 'thalamus';
+  const box = root.querySelector('.slice');
+  box.querySelectorAll('img').forEach((e) => (e.style.display = 'none'));
+  const canvas = box.querySelector('canvas');
+  canvas.style.display = 'block';
+  const slice = createSlice(canvas, { scan: head.scan, t1: data[t + 'T1'], field: head.slice, inside: data[t + 'Inside'],
+    outline: head.targets[t].skin, range: [0.04, 0.3] });
+  canvas.style.aspectRatio = String(slice.aspect);
+  await new Promise(requestAnimationFrame);
+  slice.paint(new Float32Array(data[t + 'Inside'].length));
+  slice.trace(head.targets[t].outline, '#ffffff', 0.9);
+  head.pool.forEach((name, i) => {
+    const mark = electrodeMark('');
+    box.append(mark);
+    stand(mark, slice, head.stands[i].slice(0, 3), head.stands[i].slice(3));
+  });
+}"""
 
 SOCIAL = """<!doctype html><meta charset="utf-8"><style>
   @font-face {{ font-family: Jost; src: url({font}); font-weight: 100 900; }}
@@ -81,6 +107,12 @@ def home(browser, url: str, out: Path) -> None:
     page.goto(url)
     page.add_style_tag(content=NEUTRAL)
     page.wait_for_selector("#opening.is-live")
+    # What goes in: the first target's slice with no field, its outline, and the positions in grey.
+    page.evaluate(INPUT)
+    page.wait_for_timeout(300)
+    png = page.locator("#search .slice").screenshot(omit_background=True)
+    Image.open(io.BytesIO(png)).save(out / "search-input.webp", quality=88, method=6)
+    print(f"search-input.webp {(out / 'search-input.webp').stat().st_size / 1000:.0f} kB")
     page.click("[data-run]")
     page.wait_for_selector("#search[data-done]", timeout=60_000)
     page.wait_for_timeout(500)

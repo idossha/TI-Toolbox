@@ -1,8 +1,8 @@
-// The exhaustive search: a cloud of every montage's score, and the field of the one picked. It runs by
-// itself, once, when most of the plot is in view. Until its data has loaded the still pictures stand;
-// then the plot clears and the result shows what goes in, the target and the 32 positions, until the
-// first montages are scored. With Save-Data the stills wait for the button; they come back where the
-// search cannot run.
+// The exhaustive search: a cloud of every montage's score, and the field of the one picked. Nothing
+// loads before the button is pressed: until then the plot shows a faint cloud under a line that names
+// the button, and the result shows what goes in, the target and the 32 positions. While the data loads
+// that stays; then the plot clears until the first montages are scored. Where the search cannot run,
+// the still pictures of its result come back.
 import { envelope, load } from './field.js';
 import { createSlice, electrodeMark, stand } from './slice.js';
 import { montages } from './search-worker.js';
@@ -42,7 +42,7 @@ export function startSearch(root) {
   async function start() {
     run.disabled = true;
     try {
-      if (!file) status.textContent = 'Loading the fields of 32 electrodes…';
+      if (!file) status.textContent = empty.textContent = 'Loading the fields of 32 electrodes…';
       file = await (loading ??= load(root.dataset.file));
       table ??= montages(file.head.pool.length);
       score(choice());
@@ -54,7 +54,7 @@ export function startSearch(root) {
   /** Back to the still pictures and what index.md says of them. */
   function fail(why) {
     worker?.terminate();
-    root.classList.remove('is-live', 'has-dots');
+    root.classList.remove('is-ready', 'is-live', 'has-dots');
     WRITTEN.forEach((name, i) => (says(name).textContent = written[i]));
     root.querySelectorAll('.slice-electrode').forEach((e) => e.remove());
     ring.setAttribute('style', ringAt);
@@ -253,14 +253,9 @@ export function startSearch(root) {
   };
   new ResizeObserver(redraw).observe(cloud);
   document.addEventListener('themechange', redraw);
-  if (navigator.connection?.saveData) return;
-  // The first search, once, when over half of the plot is in view, or of what the window can show of
-  // it: not before, it costs 1.6 MB; nor later, a laptop shows 62 % of it under the section's heading.
-  const seen = new IntersectionObserver((entries) => {
-    const entry = entries.at(-1);
-    if (entry.intersectionRect.height < 0.55 * Math.min(entry.boundingClientRect.height, innerHeight)) return;
-    seen.disconnect();
-    if (!loading && !root.dataset.done) start();
-  }, { threshold: Array.from({ length: 21 }, (_, i) => i / 20) });
-  seen.observe(plot);
+  // Waiting for the press (_search.scss): what goes in, no numbers.
+  says('rank').textContent = '';
+  says('pairs').textContent = '32 positions, one target';
+  ring.hidden = true;
+  root.classList.add('is-ready');
 }

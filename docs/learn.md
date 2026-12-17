@@ -222,7 +222,7 @@ description: What temporal interference is, in short lessons with fields compute
 <section class="lesson" id="search" data-lesson="search" aria-labelledby="search-title">
   <div class="lesson__words">
     <h2 id="search-title">Finding a montage is a search</h2>
-    <p>Two pairs from 32 positions can be chosen in 107,880 ways. On a level slice through the example head's thalami, only 269 of them, 0.2&nbsp;%, put the beat's strongest point in the thalamus, and each of those gives it a weaker beat than the best-scoring montage. <span class="nowrap">TI-Toolbox</span> scores them all for strength and focus, and simulates the result. <a href="{{ '/#search' | relative_url }}">Score all 107,880 in your browser</a></p>
+    <p>Two pairs from 32 positions can be chosen in 107,880 ways. On a level slice through the example head's thalami, only 269 of them, 0.2&nbsp;%, put the beat's strongest point in the thalamus, and each of those gives it a weaker beat than the best-scoring montage. <span class="nowrap">TI-Toolbox</span> scores them all for strength and focus, and simulates the result. <a href="{{ '/#search' | relative_url }}">Try the search on the home page</a></p>
     <p>Focus is what TI buys, not strength. The best montage gives these thalami a beat of 0.20&nbsp;V/m with 1&nbsp;mA in each pair, 1.3 times the average of the grey matter. One ordinary pair at the same 2&nbsp;mA can give them 0.23&nbsp;V/m, but only 1.1 times the average.</p>
   </div>
   <figure class="lesson__picture">

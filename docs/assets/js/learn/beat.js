@@ -12,7 +12,8 @@ const RESTS = 2010; // Hz
 const PART = 2600; // ms in which the second current leaves the first
 const TONE = 330; // Hz, the lower of the two tones played on request
 const LOUD = 0.05;
-const PLAYS = 3; // s
+const EASE = 0.03; // s, the time constant of every change in loudness or pitch: no click
+const LASTS = 30; // s that the tones sound at most: nothing sounds for ever
 
 export function start(root) {
   const slider = root.querySelector('input[type="range"]');
@@ -34,45 +35,47 @@ export function start(root) {
     trace('sum').setAttribute('d', line((t) => a(t) + b(t)));
     trace('envelope').setAttribute('d', line(swing) + line((t) => -swing(t)));
     const d = Math.round(frequency - FIRST);
-    const hertz = `${(FIRST + d).toLocaleString('en')} Hz`;
+    const hertz = `${(FIRST + d).toLocaleString('en')}\u00a0Hz`;
     second.textContent = hertz;
     slider.setAttribute('aria-valuetext', hertz);
     now.textContent = d === 0
-      ? '2,000 and 2,000 Hz: the two add up to one current that never swells or fades. There is no beat.'
-      : `2,000 and ${hertz}: the sum swells and fades ${d} time${d === 1 ? '' : 's'} a second. Shown: 0.2 seconds, with about one fast cycle in eight, so that you can see them.`;
+      ? '2,000 and 2,000\u00a0Hz: the two add up to one current that never swells or fades. There is no beat.'
+      : `2,000 and ${hertz}: the sum swells and fades ${d} time${d === 1 ? '' : 's'} a second. Shown: 0.2\u00a0seconds, with about one fast cycle in eight, so that you can see them.`;
+    sound?.high.frequency.setTargetAtTime(TONE + frequency - FIRST, sound.audio.currentTime, EASE);
   }
+  // Two quiet tones as far apart as the two currents, after a press on Listen, which then reads Stop.
+  // While they sound the slider retunes the second, so the beat changes under the reader's hand. They
+  // fade out on Stop, when the page is hidden, when the lesson leaves the window, or after LASTS s.
+  let sound = null; // { audio, high, volume, timer } while they sound
+  const listen = root.querySelector('[data-listen]');
+  function hush() {
+    if (!sound) return;
+    const { audio, volume, timer } = sound;
+    sound = null;
+    clearTimeout(timer);
+    volume.gain.setTargetAtTime(0, audio.currentTime, EASE);
+    setTimeout(() => audio.close(), 300); // once it is silent
+    listen.textContent = 'Listen';
+  }
+  listen.addEventListener('click', () => {
+    if (sound) return hush();
+    const audio = new AudioContext();
+    const volume = audio.createGain();
+    volume.gain.value = 0;
+    volume.gain.setTargetAtTime(LOUD, audio.currentTime, EASE);
+    volume.connect(audio.destination);
+    const [, high] = [TONE, TONE + slider.valueAsNumber - FIRST].map((f) => {
+      const oscillator = audio.createOscillator();
+      oscillator.frequency.value = f;
+      oscillator.connect(volume);
+      oscillator.start();
+      return oscillator;
+    });
+    sound = { audio, high, volume, timer: setTimeout(hush, LASTS * 1000) };
+    listen.textContent = 'Stop';
+  });
+  document.addEventListener('visibilitychange', () => document.hidden && hush());
+  new IntersectionObserver((entries) => entries.at(-1).isIntersecting || hush()).observe(root);
   // Two equal currents first, then the second leaves the first and the beat appears.
   playOnce(root, show, (t) => FIRST + (RESTS - FIRST) * t, PART);
-
-  // Two quiet tones as far apart as the two currents, after a press, for three seconds. Pressing again
-  // starts them anew; moving the slider or leaving the page ends them.
-  let audio = null;
-  function hush() {
-    audio?.close();
-    audio = null;
-    delete root.dataset.sounding;
-  }
-  root.querySelector('[data-listen]').addEventListener('click', () => {
-    hush();
-    const mine = (audio = new AudioContext());
-    const d = Math.round(slider.valueAsNumber) - FIRST;
-    const end = mine.currentTime + PLAYS;
-    const volume = mine.createGain();
-    volume.gain.setValueAtTime(0, mine.currentTime);
-    volume.gain.linearRampToValueAtTime(LOUD, mine.currentTime + 0.1);
-    volume.gain.setValueAtTime(LOUD, end - 0.3);
-    volume.gain.linearRampToValueAtTime(0, end);
-    volume.connect(mine.destination);
-    for (const f of [TONE, TONE + d]) {
-      const sound = mine.createOscillator();
-      sound.frequency.value = f;
-      sound.connect(volume);
-      sound.start();
-      sound.stop(end);
-      sound.onended = () => audio === mine && hush();
-    }
-    root.dataset.sounding = String(d);
-  });
-  slider.addEventListener('input', hush);
-  document.addEventListener('visibilitychange', hush);
 }
