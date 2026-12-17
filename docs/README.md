@@ -98,13 +98,18 @@ not check (no site, a missing package); 2 is never a pass.
   1440 px. It also checks the header, search (real questions, and the order and groups of the
   results), the pipeline diagram, theme switch, phone menus, keyboard, the page without
   JavaScript and with reduced motion, and prints the heaviest first views against the limits in
-  `BYTE_LIMITS`. No request leaves the machine: KaTeX, Mermaid, YouTube, Google Analytics and
+  `BYTE_LIMITS`. It sweeps the header's pages over windows from 1024 x 600 to 2560 x 1440 and on
+  phones, and fails when a heading stands at the foot of the first screen without two lines of its
+  section (`check_first_screen`): a docs page marks the heading after its first part
+  `{: .next-screen}`, a page on the about layout ends that part with `<!-- first screen -->`. No request leaves the machine: KaTeX, Mermaid, YouTube, Google Analytics and
   model-viewer never load during the check, so typeset maths, Mermaid diagrams, videos and the 3D
   model are not checked there.
 - `check_home.py` reuses `check_pages.py`'s server and checks the home page's live scenes in
   software rendering against `docs/assets/demo/expected.json` (`tests/test_site_demo.py` ties
   that file to `tit.calc`). It also follows the story's film while it scrolls, and compares each
-  still with the frame the film rests on there: make the stills and the film together.
+  still with the frame the film rests on there: make the stills and the film together. Where
+  Playwright's WebKit is installed it measures the target row and the diagram's words in WebKit
+  too, the engine of Safari; the workflow installs Chromium alone, so there they print "not run".
 - `check_learn.py` does the same for the lessons of `/learn/` against
   `docs/assets/demo/learn-expected.json` (`tests/test_site_learn.py`).
 - `check_nav.py` needs every page in a sidebar of `_data/nav.yml` (or on its short list of
@@ -130,10 +135,10 @@ layout or style is used):
 | Head before the first paint (theme, no flash) | `docs/_includes/head.html` (`check_no_flash.py`) |
 | Behaviour | `docs/assets/js/site.js` (menus, theme switch, search box), `toc.js` (on this page), `lightbox.js` (picture viewer), `downloads.js`, `search/` |
 | Home page | `docs/index.md` (the order), one file per section in `docs/_includes/home/` and `docs/_sass/home/`, its live parts in `docs/assets/js/home/` |
-| Colour scales beside the field pictures and films | `docs/_data/scales.json`, written by `dev/build_site_pictures.py` and `dev/build_site_films.py` with the range each picture was drawn with; never typed by hand |
+| Colour scales beside the field pictures and films | `docs/_data/scales.json`, written by `dev/build_site_pictures.py` and `dev/build_site_films.py` with the range each picture was drawn with, never typed by hand; drawn by `docs/_includes/home/scale.html` beside or under its picture, never over what it shows (`check_home.py`) |
 | The story's film, on the home page | `docs/assets/demo/story-film.bin` and the five stills it rests on, `docs/assets/imgs/home/story-*.webp`, both from `dev/build_site_films.py story`; played by `docs/assets/js/home/film.js` as the reader scrolls |
 | The page that teaches temporal interference | `docs/learn.md`, `docs/_sass/_learn.scss`, one file per lesson in `docs/assets/js/learn/` (`play.js` moves each one once when it comes into view), a lesson's still and color scale in `docs/_includes/learn/`; its data and `learn-expected.json`: `dev/build_site_learn.py` |
-| Still pictures of the live scenes, for a page without JavaScript | `docs/assets/imgs/home/{opening,search-cloud,search-slice}.webp` and `docs/assets/imgs/learn/`, taken from the served pages by `dev/build_site_stills.py`; a lesson's still has one picture for each theme |
+| Still pictures of the live scenes, for a page without JavaScript | `docs/assets/imgs/home/{opening,search-cloud,search-slice,search-input}.webp` and `docs/assets/imgs/learn/`, taken from the served pages by `dev/build_site_stills.py`; a lesson's still has one picture for each theme |
 
 Content pages keep `layout: wiki|installation|releases` in their front matter; those layouts are one-liners that include `docs.html` with the matching nav key.
 
