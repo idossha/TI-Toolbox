@@ -29,9 +29,9 @@ results = run_tissue_analysis(
 
 ## What it writes {#output-files}
 
-For each tissue: its volume, from the labelled voxels in subject space; its thickness, with statistics (experimental); a thickness figure, with axial, coronal and sagittal cuts through the tissue's centre of mass coloured by thickness, and a histogram; and a methodology figure. Figures are saved as PNG and PDF.
+For each tissue: its volume, from the labeled voxels in subject space; its thickness, with statistics (experimental); a thickness figure, with axial, coronal and sagittal cuts through the tissue's center of mass colored by thickness, and the distribution of thickness; and a methodology figure. Figures are saved as PNG and PDF.
 
-{% include figure.html src="/assets/imgs/tissue-analyzer/ernie-bone-thickness.png" alt="The bone thickness figure for subject ernie: axial, coronal and sagittal cuts through the skull coloured by its thickness, and a histogram of the thickness values with the statistics beside it" caption="`bone_thickness.png` for ernie. Each bone voxel takes the thickness at the nearest point of the bone's middle surface, from dark blue (2 mm) to yellow (12.8 mm): in the axial cut the skull is about 4 mm thick at the sides, 6 mm at the front and 8 mm at the back. The histogram has one bar for each thickness a 1 mm grid can measure: mean 5.0 ± 2.2 mm over 389 cm³ of bone." class="figure--wide figure--paper" %}
+{% include figure.html src="/assets/imgs/tissue-analyzer/ernie-bone-thickness.png" alt="The bone thickness figure for subject ernie: axial, coronal and sagittal cuts through the skull colored by its thickness over the head in gray, and the distribution of the thickness values with one line of statistics above it" caption="`bone_thickness.png` for ernie. Each bone voxel takes the thickness at the nearest point of the bone's middle surface, from dark blue (2 mm) to yellow (12.8 mm), over the head in light gray; the skull below the analysis region is a darker gray. In the axial cut the skull is about 4 mm thick at the sides, 6 mm at the front and 8 mm at the back. The distribution has one stem for each thickness a 1 mm grid can measure: median 4.5 mm, mean 5.0 ± 2.2 mm, over 389 cm³ of bone." class="figure--wide figure--paper" %}
 
 ```
 derivatives/ti-toolbox/tissue_analysis/sub-<id>/

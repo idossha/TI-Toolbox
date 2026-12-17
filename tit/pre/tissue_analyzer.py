@@ -39,7 +39,7 @@ TISSUE_CONFIGS = {
         "labels": [4, 5, 14, 15, 43, 44, 72, 24, 520],
         "padding": 40,
         "color_scheme": "cividis",
-        "tissue_color": [0, 0, 1],
+        "tissue_color": [0.0, 0.23, 0.48],
         "brain_labels": [3, 42, 16],
     },
     "bone": {
@@ -47,7 +47,7 @@ TISSUE_CONFIGS = {
         "labels": [515, 516],
         "padding": 30,
         "color_scheme": "plasma",
-        "tissue_color": [1, 1, 1],
+        "tissue_color": [0.63, 0.11, 0.61],
         "brain_labels": [3, 42, 16],
     },
     "skin": {
@@ -55,12 +55,15 @@ TISSUE_CONFIGS = {
         "labels": [511],
         "padding": 35,
         "color_scheme": "viridis",
-        "tissue_color": [1, 0.5, 0],
+        "tissue_color": [0.18, 0.42, 0.56],
         "brain_labels": [3, 42, 16],
     },
 }
 
 DEFAULT_TISSUES = ("bone", "csf", "skin")
+
+#: charm's label for the air around the head; the figures draw every other label as head.
+BACKGROUND_LABEL = 517
 
 #: Slices on either side of a view's cut whose medial voxels colour it (display only).
 VIEW_SLAB = 2
@@ -349,16 +352,17 @@ class TissueAnalyzer:
         thickness_stats: dict,
         plt,
     ) -> Path | None:
-        """Create thickness visualization with 3 views and a histogram.
+        """Create the thickness figure: three cuts and the distribution.
 
-        The views cut through the tissue's centre of mass (the volume's middle can miss
-        it), in mm, with the tissue drawn faintly under its thickness.
+        The cuts pass through the tissue's centre of mass (the volume's middle can miss
+        it) and share one scale and one height; the head and the tissue left out of the
+        analysis are drawn in light greys beneath the thickness.
         """
         thickness_map = thickness_stats.get("thickness_map")
         if thickness_map is None or np.sum(filtered_mask) == 0:
             return None
 
-        vx, vy, vz = dims = self.voxel_dims
+        dims = self.voxel_dims
         # Thickness is measured on the medial surface only; the map is NaN elsewhere.
         thickness_values = thickness_map[
             (filtered_mask > 0) & np.isfinite(thickness_map)
@@ -370,18 +374,28 @@ class TissueAnalyzer:
             (c.min() * d - VIEW_MARGIN_MM, c.max() * d + VIEW_MARGIN_MM)
             for c, d in zip(np.nonzero(filtered_mask), dims)
         ]
-        spans = [hi - lo for lo, hi in limits]
-        directions = ("Left-Right", "Posterior-Anterior", "Inferior-Superior")
+        # One height for every cut: the axial window grows about its centre, the
+        # coronal and sagittal ones downwards, over the head below the tissue.
+        height = max(limits[1][1] - limits[1][0], limits[2][1] - limits[2][0])
+        middle = sum(limits[1]) / 2
+        vertical = {
+            2: (middle - height / 2, middle + height / 2),
+            1: (limits[2][1] - height, limits[2][1]),
+            0: (limits[2][1] - height, limits[2][1]),
+        }
+        # Head 1, tissue outside the analysis region 3: two light greys under the colour.
+        context = ((self.data > 0) & (self.data != BACKGROUND_LABEL)).astype(float)
+        context[(self._create_tissue_mask() > 0) & (filtered_mask == 0)] = 3
+        context[context == 0] = np.nan
 
-        # Layout: 3 views at one mm scale on top; histogram and statistics below
-        fig = plt.figure(figsize=(14, 9), layout="constrained")
-        rows = fig.add_gridspec(2, 1, height_ratios=[1.8, 1])
-        top = rows[0].subgridspec(1, 3, width_ratios=[spans[0], spans[0], spans[1]])
-        bottom = rows[1].subgridspec(1, 2, width_ratios=[3, 1])
+        fig = plt.figure(figsize=(7.2, 4.6), layout="constrained")
+        rows = fig.add_gridspec(2, 1, height_ratios=[1.5, 1])
+        widths = [limits[0][1] - limits[0][0]] * 2 + [limits[1][1] - limits[1][0]]
+        top = rows[0].subgridspec(1, 3, width_ratios=widths)
 
         view_axes = []
-        views = (("A. Axial", 2, "z"), ("B. Coronal", 1, "y"), ("C. Sagittal", 0, "x"))
-        for col, (name, axis, letter) in enumerate(views):
+        views = (("Axial", 2, "LRPA"), ("Coronal", 1, "LRIS"), ("Sagittal", 0, "PAIS"))
+        for col, (name, axis, letters) in enumerate(views):
             u, v = (a for a in range(3) if a != axis)
             band, colour = _thickness_view(
                 filtered_mask, thickness_map, axis, centre[axis], dims
@@ -392,12 +406,12 @@ class TissueAnalyzer:
                 -dims[v] / 2,
                 (band.shape[1] - 0.5) * dims[v],
             )
-            ax = fig.add_subplot(top[0, col])
+            ax = fig.add_subplot(top[0, col], label=name.lower())
             ax.imshow(
-                np.where(band, 1.0, np.nan).T,
+                np.take(context, centre[axis], axis=axis).T,
                 cmap="Greys",
                 vmin=0,
-                vmax=5,
+                vmax=8,
                 origin="lower",
                 extent=extent,
                 interpolation="nearest",
@@ -412,114 +426,86 @@ class TissueAnalyzer:
                 vmax=vmax,
             )
             ax.set_xlim(limits[u])
-            ax.set_ylim(limits[v])
-            ax.set_title(
-                f"{name} View ({letter} = {centre[axis] * dims[axis]:.0f} mm)",
-                fontsize=12,
-                fontweight="bold",
-            )
-            ax.set_xlabel(f"{directions[u]} (mm)")
-            ax.set_ylabel(f"{directions[v]} (mm)")
+            ax.set_ylim(vertical[axis])
+            ax.set_title(name, loc="left", fontsize=9, pad=3)
+            ax.set_axis_off()
+            for x, y, text in zip(
+                (0, 1, 0.5, 0.5), (0.5, 0.5, 0, 1), letters, strict=True
+            ):
+                ax.text(
+                    x,
+                    y,
+                    text,
+                    transform=ax.transAxes,
+                    fontsize=7,
+                    color="0.45",
+                    ha={0: "left", 1: "right"}.get(x, "center"),
+                    va={0: "bottom", 1: "top"}.get(y, "center"),
+                )
             view_axes.append(ax)
 
-        # Colorbar for the 3 views
-        cbar = fig.colorbar(im, ax=view_axes, shrink=0.85)
-        cbar.set_label("Thickness (mm)", fontweight="bold")
-
-        # D. Histogram (bottom left): one bar per distinct thickness the grid allows
-        ax4 = fig.add_subplot(bottom[0, 0])
-        ax4.hist(
-            thickness_values,
-            bins=_histogram_edges(thickness_values),
-            weights=np.full(thickness_values.shape, 100 / thickness_values.size),
-            alpha=0.7,
-            color="steelblue",
-            edgecolor="navy",
+        # A 50 mm scale bar stands in for millimetre ticks on every cut.
+        x0, y0 = limits[0][0] + 4, vertical[2][0] + 4
+        view_axes[0].plot([x0, x0 + 50], [y0, y0], color="0.25", linewidth=1)
+        view_axes[0].text(
+            x0 + 25, y0 + 2, "50 mm", fontsize=7, color="0.25", ha="center", va="bottom"
         )
 
-        # Statistical lines
+        cbar = fig.colorbar(im, ax=view_axes, shrink=0.7, aspect=25, pad=0.02)
+        cbar.outline.set_visible(False)
+        cbar.ax.tick_params(length=2, labelsize=7)
+        cbar.set_label("Thickness (mm)", fontsize=8)
+
+        # The distribution: one stem per distance the grid can measure (2*sqrt(k) mm on
+        # a 1 mm grid), at the bin's mean, coloured as in the cuts. Bars as wide as the
+        # bins would weight each value by the gap to its neighbours; between the stems
+        # lie distances no voxel can have.
+        hist = fig.add_subplot(rows[1], label="distribution")
+        edges = _histogram_edges(thickness_values)
+        counts = np.histogram(thickness_values, bins=edges)[0]
+        sums = np.histogram(thickness_values, bins=edges, weights=thickness_values)[0]
+        filled = counts > 0
+        positions = sums[filled] / counts[filled]
+        shares = 100 * counts[filled] / thickness_values.size
+        colours = im.cmap(im.norm(positions))
+        hist.vlines(positions, 0, shares, colors=colours, linewidth=1.6)
+        hist.scatter(positions, shares, s=10, c=colours, zorder=3)
+        hist.set_ylim(0, 1.2 * shares.max())  # headroom for the median's label
+
         mean, std = thickness_stats["mean"], thickness_stats["std"]
-        ax4.axvline(
-            mean,
-            color="red",
-            linestyle="-",
-            linewidth=2.5,
-            label=f"Mean: {mean:.2f} mm",
-        )
-        ax4.axvline(
-            mean + std,
-            color="red",
-            linestyle="--",
-            linewidth=1.5,
-            label=f"+1 SD: {mean + std:.2f} mm",
-        )
-        ax4.axvline(
-            mean - std,
-            color="red",
-            linestyle="--",
-            linewidth=1.5,
-            label=f"-1 SD: {mean - std:.2f} mm",
-        )
-
+        median = np.median(thickness_values)
         p25, p75 = np.percentile(thickness_values, [25, 75])
-        ax4.axvline(
-            p25,
-            color="orange",
-            linestyle=":",
-            linewidth=1.5,
-            alpha=0.8,
-            label=f"25th %ile: {p25:.2f} mm",
-        )
-        ax4.axvline(
-            p75,
-            color="orange",
-            linestyle=":",
-            linewidth=1.5,
-            alpha=0.8,
-            label=f"75th %ile: {p75:.2f} mm",
-        )
-
-        ax4.set_xlabel(
-            f"{self.tissue_name} Thickness (mm)", fontsize=11, fontweight="bold"
-        )
-        ax4.set_ylabel("Medial voxels (%)", fontsize=11, fontweight="bold")
-        ax4.set_title("D. Thickness Distribution", fontsize=12, fontweight="bold")
-        ax4.grid(True, alpha=0.3, axis="y")
-
-        # Statistics and legend (bottom right), in their own panel: never over a bar
-        side = fig.add_subplot(bottom[0, 1])
-        side.axis("off")
-        side.legend(
-            handles=ax4.get_lines(), loc="lower left", fontsize=9, framealpha=0.9
-        )
         volume_cm3 = np.sum(filtered_mask) * self.voxel_volume / 1000
-        stats_text = (
-            f"Statistics Summary:\n"
-            f"Range: {thickness_stats['min']:.2f} - {thickness_stats['max']:.2f} mm\n"
-            f"Mean ± SD: {mean:.2f} ± {std:.2f} mm\n"
-            f"Median: {np.median(thickness_values):.2f} mm\n"
-            f"IQR: {p25:.2f} - {p75:.2f} mm\n"
-            f"Voxels: {np.sum(filtered_mask):,}\n"
-            f"Volume: {volume_cm3:.1f} cm³\n"
-            f"Voxel dims: {vx:.2f}×{vy:.2f}×{vz:.2f} mm"
+        name = (
+            self.tissue_name if self.tissue_name.isupper() else self.tissue_name.lower()
         )
-        side.text(
-            0.0,
-            1.0,
-            stats_text,
-            transform=side.transAxes,
-            fontsize=9,
-            verticalalignment="top",
-            bbox=dict(
-                boxstyle="round,pad=0.4", facecolor="white", alpha=0.9, edgecolor="gray"
-            ),
+        hist.axvline(
+            median, color="0.6", linewidth=0.8, linestyle=(0, (3, 2)), zorder=0
         )
-
-        fig.suptitle(
-            f"{self.tissue_name} Thickness Analysis",
-            fontsize=16,
-            fontweight="bold",
+        hist.text(
+            median,
+            1,
+            " median",
+            transform=hist.get_xaxis_transform(),
+            fontsize=7,
+            color="0.45",
+            ha="left",
+            va="top",
         )
+        hist.set_title(
+            f"Median {median:.1f} mm, interquartile range {p25:.1f}\u2013{p75:.1f} mm, "
+            f"mean {mean:.1f} mm, SD {std:.1f} mm, range "
+            f"{thickness_stats['min']:.1f}\u2013{thickness_stats['max']:.1f} mm; "
+            f"{volume_cm3:.0f} cm\u00b3 of {name}",
+            loc="left",
+            fontsize=8,
+            color="0.35",
+            pad=4,
+        )
+        hist.set_xlim(vmin - 0.5, vmax + 0.5)
+        hist.set_xlabel("Thickness (mm)")
+        hist.set_ylabel("Medial voxels (%)")
+        hist.spines[["top", "right"]].set_visible(False)
 
         # Save
         output_png = self.output_dir / f"{self.tissue_name.lower()}_thickness.png"
@@ -538,148 +524,99 @@ class TissueAnalyzer:
         filtered_mask: np.ndarray,
         plt,
     ) -> Path | None:
-        """Create methodology figure showing brain regions and Z-cutoff."""
+        """Create the methodology figure: the brain reference regions, and the tissue
+        kept above the inferior cutoff, in mid-volume cuts."""
         if np.sum(tissue_mask) == 0:
             return None
-
-        # Layout: 2 rows x 3 columns (Row 1: brain reference, Row 2: filtered extraction)
-        fig = plt.figure(figsize=(18, 12))
-        gs = fig.add_gridspec(2, 3, height_ratios=[1, 1], width_ratios=[1, 1, 1])
-
         vx, vy, vz = self.voxel_dims
         mid = [s // 2 for s in tissue_mask.shape]
 
-        # Create separate masks for visualization
-        hemisphere_mask = np.zeros_like(brain_mask)
-        brainstem_mask = np.zeros_like(brain_mask)
-        for label in self.brain_labels:
-            if label in [3, 42]:  # Cerebral cortex labels
-                hemisphere_mask |= (self.data == label).astype(np.uint8)
-            elif label == 16:  # Brainstem
-                brainstem_mask = (self.data == label).astype(np.uint8)
+        head = (self.data > 0) & (self.data != BACKGROUND_LABEL)
+        hemisphere_mask = np.isin(
+            self.data, [b for b in self.brain_labels if b in (3, 42)]
+        )
+        brainstem_mask = np.isin(self.data, [b for b in self.brain_labels if b == 16])
 
-        # Calculate Z-cutoff parameters
         brain_z = np.where(brain_mask > 0)[2]
         brain_center_z, z_threshold = self._inferior_cutoff(
             brain_z if brain_z.size else np.array([mid[2]])
         )
-
         kept_pct = np.sum(filtered_mask) / max(np.sum(tissue_mask), 1) * 100
-        view_configs = [
+
+        tissue = np.array(self.tissue_color)
+        excluded = 0.35 * tissue + 0.65
+        head_grey, cortex_grey = [0.92] * 3, [0.62] * 3
+        brainstem = [0.36, 0.62, 0.45]
+
+        fig = plt.figure(figsize=(7.2, 5.2), layout="constrained")
+        gs = fig.add_gridspec(2, 3)
+        views = (
             ("Axial", lambda m: m[:, :, mid[2]], vy / vx),
             ("Coronal", lambda m: m[:, mid[1], :], vz / vx),
             ("Sagittal", lambda m: m[mid[0], :, :], vz / vy),
-        ]
-
-        # Row labels
-        row_labels = [
-            "A. Brain Reference Regions",
-            "B. Filtered Tissue Extraction",
-        ]
-
-        for row in range(2):
-            for col, (view_name, slice_fn, aspect) in enumerate(view_configs):
+        )
+        for row, row_name in enumerate(("Reference regions", "Kept for analysis")):
+            for col, (view_name, slice_fn, aspect) in enumerate(views):
                 ax = fig.add_subplot(gs[row, col])
-
-                # Get slices
-                tissue_slice = slice_fn(tissue_mask)
-                filtered_slice = slice_fn(filtered_mask)
-                hemisphere_slice = slice_fn(hemisphere_mask)
-                brainstem_slice = slice_fn(brainstem_mask)
-
-                # Create RGB image
-                img = np.zeros((tissue_slice.shape[1], tissue_slice.shape[0], 3))
-
-                if row == 0:  # Brain reference row
-                    img[tissue_slice.T > 0] = self.tissue_color
-                    img[hemisphere_slice.T > 0] = [0.5, 0.5, 0.5]  # Gray for cortex
-                    img[brainstem_slice.T > 0] = [0, 0.8, 0]  # Green for brainstem
-
-                else:  # Filtered extraction row
-                    # Dimmed tissue for excluded regions
-                    dimmed = [c * 0.3 for c in self.tissue_color]
-                    img[tissue_slice.T > 0] = dimmed
-                    img[filtered_slice.T > 0] = self.tissue_color
-                    img[hemisphere_slice.T > 0] = [0.5, 0.5, 0.5]
-                    img[brainstem_slice.T > 0] = [0, 0.8, 0]
-
-                    # Add Z-cutoff lines for coronal and sagittal views
-                    if col in [1, 2]:
-                        ax.axhline(
-                            y=z_threshold,
-                            color="yellow",
-                            linewidth=3,
-                            linestyle="--",
-                            alpha=0.9,
-                            label="Z-cutoff",
-                        )
-                        ax.axhline(
-                            y=brain_center_z,
-                            color="white",
-                            linewidth=2,
-                            linestyle=":",
-                            alpha=0.8,
-                            label="Brain center",
-                        )
-
-                ax.imshow(img, origin="lower", aspect=aspect)
-                ax.set_title(f"{view_name} View", fontsize=11, fontweight="bold")
+                tissue_slice = slice_fn(tissue_mask).T > 0
+                img = np.ones(tissue_slice.shape + (3,))
+                img[slice_fn(head).T] = head_grey
+                if row == 0:
+                    img[tissue_slice] = tissue
+                else:
+                    img[tissue_slice] = excluded
+                    img[slice_fn(filtered_mask).T > 0] = tissue
+                img[slice_fn(hemisphere_mask).T] = cortex_grey
+                img[slice_fn(brainstem_mask).T] = brainstem
+                ax.imshow(img, origin="lower", aspect=aspect, interpolation="nearest")
+                if row == 1 and col > 0:
+                    ax.axhline(z_threshold, color="0.15", linewidth=0.9, linestyle="--")
+                    ax.axhline(
+                        brain_center_z, color="0.15", linewidth=0.7, linestyle=":"
+                    )
+                if row == 0:
+                    ax.set_title(view_name, loc="left", fontsize=9, pad=3)
                 ax.set_xticks([])
                 ax.set_yticks([])
-
-                # Add legend on first column only
+                ax.spines[:].set_visible(False)
                 if col == 0:
-                    if row == 0:
-                        legend_text = (
-                            f"Brain Reference:\n"
-                            f"• Gray: Cerebral Cortex\n"
-                            f"• Green: Brainstem\n"
-                            f"• Colored: {self.tissue_name}"
-                        )
-                        box_color = "lightblue"
-                    else:
-                        legend_text = (
-                            f"Tissue Extraction:\n"
-                            f"• Bright: Kept ({kept_pct:.1f}%)\n"
-                            f"• Dim: Excluded\n"
-                            f"• Yellow: Z-cutoff\n"
-                            f"• White: Brain center"
-                        )
-                        box_color = "lightyellow"
+                    ax.set_ylabel(row_name, fontsize=8.5)
 
-                    ax.text(
-                        0.02,
-                        0.98,
-                        legend_text,
-                        transform=ax.transAxes,
-                        fontsize=9,
-                        verticalalignment="top",
-                        bbox=dict(
-                            boxstyle="round,pad=0.3", facecolor=box_color, alpha=0.85
-                        ),
-                    )
-
-            # Row label on left side
-            fig.text(
-                0.02,
-                0.75 - row * 0.42,
-                row_labels[row],
-                fontsize=12,
-                fontweight="bold",
-                ha="left",
-                va="center",
-                rotation=90,
-            )
-
-        fig.suptitle(
-            f"{self.tissue_name} Extraction Methodology",
-            fontsize=16,
-            fontweight="bold",
-            y=0.96,
-        )
-        plt.tight_layout()
-        plt.subplots_adjust(
-            left=0.06, right=0.98, top=0.92, bottom=0.05, wspace=0.08, hspace=0.15
+        fig.legend(
+            handles=[
+                plt.Rectangle((0, 0), 1, 1, color=cortex_grey, label="Cerebral cortex"),
+                plt.Rectangle((0, 0), 1, 1, color=brainstem, label="Brainstem"),
+                plt.Rectangle(
+                    (0, 0),
+                    1,
+                    1,
+                    color=tissue,
+                    label=f"{self.tissue_name} kept ({kept_pct:.0f}%)",
+                ),
+                plt.Rectangle((0, 0), 1, 1, color=excluded, label="Excluded"),
+                plt.Line2D(
+                    [],
+                    [],
+                    color="0.15",
+                    linewidth=0.9,
+                    linestyle="--",
+                    label="Inferior cutoff",
+                ),
+                plt.Line2D(
+                    [],
+                    [],
+                    color="0.15",
+                    linewidth=0.7,
+                    linestyle=":",
+                    label="Brain centre",
+                ),
+            ],
+            loc="outside lower center",
+            ncol=6,
+            frameon=False,
+            fontsize=7.5,
+            handlelength=1.4,
+            columnspacing=1.2,
         )
 
         # Save
@@ -709,9 +646,16 @@ class TissueAnalyzer:
         plt.style.use("default")
         plt.rcParams.update(
             {
-                "font.size": 11,
+                "font.size": 8,
                 "font.family": "DejaVu Sans",
-                "axes.linewidth": 1.2,
+                "axes.linewidth": 0.6,
+                "axes.edgecolor": "0.4",
+                "axes.labelcolor": "0.2",
+                "text.color": "0.2",
+                "xtick.color": "0.4",
+                "ytick.color": "0.4",
+                "xtick.major.size": 2.5,
+                "ytick.major.size": 2.5,
                 "figure.dpi": 150,
             }
         )

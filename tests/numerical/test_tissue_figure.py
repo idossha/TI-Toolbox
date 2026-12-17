@@ -1,17 +1,20 @@
-"""The tissue-thickness figure is readable, and drawing it changed no number (2026-10-22).
+"""The tissue-thickness figure is readable, and drawing it changed no number (2026-10-22,
+redrawn 2026-12-17).
 
 What it pins, on the authored head of ``test_tissue_geometry.py`` (concentric shells of
 CSF, bone and skin around a two-hemisphere brain):
 
-* the statistics box and the legend lie beside the histogram, never over a bar;
+* the statistics line and the median's label lie clear of every stem of the distribution;
+* the distribution has one stem per grid distance, as tall as its share of the voxels;
 * every view's colour map starts at a colour that stands out from the white background
   (the CSF figure used ``Blues``, which starts at white, so thin CSF vanished);
 * drawing raises no warning (the old layout raised matplotlib's tight_layout warning);
-* every number the analyzer writes -- the result, the text report, the statistics box and
-  the legend -- equals what the analyzer wrote before the figure change.
+* every number the analyzer writes -- the result, the text report, and the statistics the
+  figure states -- equals what the analyzer wrote before the figure changes.
 
 The last check compares with ``tests/fixtures/tissue_head_outputs.json``, captured by
-``capture`` below from the analyzer as it was before the change (commit b82a774a)::
+``capture`` below from the analyzer as it was before the change (commit b82a774a), whose
+figure held the statistics in a box and a legend::
 
     git show b82a774a:tit/pre/tissue_analyzer.py > /tmp/tissue_analyzer_b82a774a.py
     simnibs_python -m tests.numerical.test_tissue_figure /tmp/tissue_analyzer_b82a774a.py \\
@@ -27,6 +30,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import logging
+import re
 import sys
 import tempfile
 import warnings
@@ -144,15 +148,48 @@ def test_result_and_report_are_those_before_the_figure_change(ta, tmp_path):
             ), (tissue, stat)
 
 
-def test_statistics_box_and_legend_are_those_before_the_figure_change(ta, tmp_path):
-    expected = _expected()
+def _number(pattern, text):
+    return float(re.search(pattern, text).group(1).replace(",", ""))
 
-    got = capture(ta, tmp_path, _real_pyplot())
+
+def test_statistics_line_states_the_numbers_before_the_figure_change(ta, tmp_path):
+    """The old box and legend, at two decimals, against the new line at one."""
+    expected = _expected()
+    labels, affine, _ = _head(SHAPE, ZOOMS, CENTRE)
+    path = tmp_path / "labeling.nii.gz"
+    _save(path, labels, affine)
+    plt = _real_pyplot()
 
     for tissue in TISSUES:
-        assert got[tissue]["figure"] == expected[tissue]["figure"], tissue
-        assert len(got[tissue]["figure"]["stats"]) == 1, tissue
-        assert len(got[tissue]["figure"]["legend"]) == 5, tissue
+        analyzer = ta.TissueAnalyzer(
+            path, tmp_path / tissue, tissue, logging.getLogger("t")
+        )
+        fig = _draw(analyzer, plt)
+        (hist,) = [ax for ax in fig.axes if ax.get_label() == "distribution"]
+        line = hist.get_title(loc="left")
+        old = expected[tissue]["figure"]["stats"][0]
+        lo, hi = re.search(r"Range: ([\d.]+) - ([\d.]+)", old).groups()
+        q1, q3 = re.search(r"IQR: ([\d.]+) - ([\d.]+)", old).groups()
+        mean, sd = re.search(r"Mean ± SD: ([\d.]+) ± ([\d.]+)", old).groups()
+        want = {
+            r"Median ([\d.]+) mm": _number(r"Median: ([\d.]+)", old),
+            r"range ([\d.]+)\u2013([\d.]+) mm, mean": float(q1),
+            r"range [\d.]+\u2013([\d.]+) mm, mean": float(q3),
+            r"mean ([\d.]+) mm": float(mean),
+            r"SD ([\d.]+) mm": float(sd),
+            r"mm, range ([\d.]+)\u2013": float(lo),
+            r"mm, range [\d.]+\u2013([\d.]+) mm;": float(hi),
+            r"; ([\d.]+) cm": _number(r"Volume: ([\d.]+)", old),
+        }
+        for pattern, value in want.items():
+            # One decimal (whole cm³) against two: the tolerance is the rounding of both.
+            step = 0.51 if "cm" in pattern else 0.051
+            assert _number(pattern, line) == pytest.approx(value, abs=step), (
+                tissue,
+                pattern,
+                line,
+            )
+        plt.close(fig)
 
 
 @pytest.fixture
@@ -163,14 +200,21 @@ def head_path(tmp_path):
     return path
 
 
+#: The skewed case's grid distances ``2*sqrt(k)`` and how many medial voxels have each.
+SKEWED_K = (1, 2, 3, 4, 5, 9, 16, 25)
+SKEWED_N = (500, 200, 100, 150, 80, 60, 30, 10)
+
+
 def _skewed_thickness():
     """A filtered block and a thickness map shaped like ernie's bone: the thinnest value
-    (2 mm) is the commonest, so the tallest bar stands at the histogram's left edge, where
-    the old statistics box sat. Values are the 1 mm grid's ``2*sqrt(k)``."""
+    (2 mm) is the commonest, so the tallest stem stands at the distribution's left edge,
+    where the old statistics box sat."""
     rng = np.random.default_rng(0)
-    filtered = np.zeros((40, 40, 40), dtype=np.uint8)
-    filtered[5:35, 5:35, 5:35] = 1
-    k = np.repeat([1, 2, 3, 4, 5, 9, 16, 25], [500, 200, 100, 150, 80, 60, 30, 10])
+    filtered = np.zeros(
+        SHAPE, dtype=np.uint8
+    )  # the head's grid: the cuts draw the head
+    filtered[30:70, 35:75, 40:80] = 1
+    k = np.repeat(SKEWED_K, SKEWED_N)
     thickness_map = np.full(filtered.shape, np.nan)
     sites = rng.choice(np.flatnonzero(filtered), size=k.size, replace=False)
     thickness_map.flat[sites] = 2 * np.sqrt(k)
@@ -185,11 +229,34 @@ def _skewed_thickness():
     return filtered, stats
 
 
-@pytest.mark.parametrize("data", ["head", "skewed"])
-def test_statistics_and_legend_cover_no_bar(ta, head_path, data):
-    """The skewed case is the one that catches a box over the tallest, leftmost bar."""
-    from matplotlib.patches import Rectangle
+def _stems(hist):
+    """``(x, height)`` of each stem of the distribution, in data units."""
+    from matplotlib.collections import LineCollection
 
+    (stems,) = [c for c in hist.collections if isinstance(c, LineCollection)]
+    return [(seg[0][0], seg[1][1]) for seg in stems.get_segments()]
+
+
+def test_one_stem_per_grid_distance_at_its_share(ta, head_path):
+    """Equal stems, one per distance: no value is weighted by the gap to its neighbours."""
+    plt = _real_pyplot()
+    analyzer = ta.TissueAnalyzer(
+        head_path, head_path.parent / "o", "bone", logging.getLogger("t")
+    )
+    fig = _draw(analyzer, plt, *_skewed_thickness())
+    (hist,) = [ax for ax in fig.axes if ax.get_label() == "distribution"]
+
+    stems = sorted(_stems(hist))
+
+    assert [x for x, _ in stems] == pytest.approx(2 * np.sqrt(SKEWED_K))
+    share = 100 * np.asarray(SKEWED_N) / sum(SKEWED_N)
+    assert [h for _, h in stems] == pytest.approx(share)
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("data", ["head", "skewed"])
+def test_statistics_and_median_label_cover_no_stem(ta, head_path, data):
+    """The skewed case is the one that catches text over the tallest, leftmost stem."""
     plt = _real_pyplot()
     analyzer = ta.TissueAnalyzer(
         head_path, head_path.parent / "o", "bone", logging.getLogger("t")
@@ -200,26 +267,31 @@ def test_statistics_and_legend_cover_no_bar(ta, head_path, data):
         fig = _draw(analyzer, plt, *_skewed_thickness())
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
-    (hist,) = [ax for ax in fig.axes if ax.get_title() == "D. Thickness Distribution"]
-    bars = [
-        p.get_window_extent(renderer)
-        for p in hist.patches
-        if isinstance(p, Rectangle) and p.get_height() > 0
+    (hist,) = [ax for ax in fig.axes if ax.get_label() == "distribution"]
+    # Each stem as a box from the axis to its marker, in pixels (the marker's radius
+    # padded in: 10 pt² markers are about 3.6 px across at 100 dpi).
+    pad = 3
+    stems = [
+        hist.transData.transform([(x, 0), (x, h)]) for x, h in _stems(hist) if h > 0
     ]
-    (stats,) = [
-        t for ax in fig.axes for t in ax.texts if t.get_text().startswith("Statistics")
+    line = hist.get_title(loc="left")
+    (title,) = [
+        t
+        for t in hist.get_children()
+        if getattr(t, "get_text", None) and t.get_text() == line
     ]
-    (legend,) = [ax.get_legend() for ax in fig.axes if ax.get_legend() is not None]
+    (label,) = [t for t in hist.texts if "median" in t.get_text()]
     boxes = {
-        "statistics": stats.get_bbox_patch().get_window_extent(renderer),
-        "legend": legend.get_window_extent(renderer),
+        "statistics": title.get_window_extent(renderer),
+        "median": label.get_window_extent(renderer),
     }
 
-    assert bars, "the histogram drew no bar to check"
+    assert stems, "the distribution drew no stem to check"
     for name, box in boxes.items():
-        assert not any(box.overlaps(bar) for bar in bars), name
+        for (x, _), (_, y1) in stems:
+            clear = x + pad < box.x0 or x - pad > box.x1 or y1 + pad < box.y0
+            assert clear, (name, x)
         assert fig.bbox.contains(box.x0, box.y0) and fig.bbox.contains(box.x1, box.y1)
-    assert not boxes["statistics"].overlaps(boxes["legend"])
     plt.close(fig)
 
 
@@ -242,7 +314,9 @@ def test_thinnest_tissue_stands_out_from_the_background(ta, head_path, tissue):
         head_path, head_path.parent / "o", tissue, logging.getLogger("t")
     )
     fig = _draw(analyzer, plt)
-    views = [ax for ax in fig.axes if " View" in ax.get_title()]
+    views = [
+        ax for ax in fig.axes if ax.get_label() in ("axial", "coronal", "sagittal")
+    ]
     assert len(views) == 3
 
     for ax in views:
@@ -250,7 +324,7 @@ def test_thinnest_tissue_stands_out_from_the_background(ta, head_path, tissue):
         thickness = ax.images[-1]  # drawn over the faint tissue
         low, high = thickness.cmap(0.0), thickness.cmap(1.0)
         lum = sorted([_luminance(low), _luminance(background)])
-        assert (lum[1] + 0.05) / (lum[0] + 0.05) >= 3.0, (ax.get_title(), low)
+        assert (lum[1] + 0.05) / (lum[0] + 0.05) >= 3.0, (ax.get_label(), low)
         assert np.abs(np.subtract(high[:3], background[:3])).max() > 0.25, high
     plt.close(fig)
 

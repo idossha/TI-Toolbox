@@ -280,7 +280,7 @@ def test_report_states_plain_numbers_that_match_the_result(
 def test_figures_show_anatomical_views_whatever_the_storage_order(
     ta, head, tmp_path, monkeypatch
 ):
-    """Real matplotlib: each view is the named anatomical plane, labelled as such."""
+    """Real matplotlib: each view is the named anatomical plane, its edges lettered as such."""
     import matplotlib.pyplot as plt
 
     if isinstance(plt, MagicMock):
@@ -301,19 +301,21 @@ def test_figures_show_anatomical_views_whatever_the_storage_order(
     monkeypatch.setattr(plt, "close", lambda *a: keep.setdefault("fig", plt.gcf()))
     analyzer._create_thickness_figure(filtered, stats, plt)
     fig = keep["fig"]
-    # Titles carry the cut's position, "A. Axial View (z = 62 mm)".
-    views = {ax.get_title().split(" (")[0]: ax for ax in fig.axes if ax.get_title()}
+    views = {ax.get_label(): ax for ax in fig.axes}
     n_r, n_a, n_s = SHAPE  # the authored RAS extents
+    # Letters at the left, right, bottom and top edges.
     expect = {
-        "A. Axial View": ((n_a, n_r), "Left-Right", "Posterior-Anterior"),
-        "B. Coronal View": ((n_s, n_r), "Left-Right", "Inferior-Superior"),
-        "C. Sagittal View": ((n_s, n_a), "Posterior-Anterior", "Inferior-Superior"),
+        "axial": ((n_a, n_r), "LRPA"),
+        "coronal": ((n_s, n_r), "LRIS"),
+        "sagittal": ((n_s, n_a), "PAIS"),
     }
-    for title, (shape, xdir, ydir) in expect.items():
-        ax = views[title]
-        assert ax.images[0].get_array().shape == shape, title
-        assert f"{xdir} (mm)" in ax.get_xlabel(), (title, ax.get_xlabel())
-        assert f"{ydir} (mm)" in ax.get_ylabel(), (title, ax.get_ylabel())
+    for name, (shape, letters) in expect.items():
+        ax = views[name]
+        assert ax.get_title(loc="left") == name.capitalize()
+        assert ax.images[0].get_array().shape == shape, name
+        placed = {t.get_position(): t.get_text() for t in ax.texts}
+        edges = [(0, 0.5), (1, 0.5), (0.5, 0), (0.5, 1)]
+        assert "".join(placed[e] for e in edges) == letters, name
     real_close(fig)
 
 
