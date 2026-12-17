@@ -9,6 +9,9 @@
 }
 
 .pipeline__chart {
+  // The site's own font, so its words measure the same on every system: in a system font they are
+  // sized for macOS's, and a wider one (a Linux runner's) spilled past the boxes.
+  font-family: var(--font-display);
   position: relative;
   height: 516px;
   svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
