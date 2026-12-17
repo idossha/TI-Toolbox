@@ -125,6 +125,7 @@ export function OptimizerJobRows({
   onOpenViewer,
   activeBucket,
   onActiveBucketChange,
+  searchCounts = {},
 }: {
   subjects: OptimizerSubject[];
   /** `GET /api/catalog/eeg-nets` per subject — a row's own net options. */
@@ -143,6 +144,8 @@ export function OptimizerJobRows({
    *  last focused, so "the pane never holds the selection" extends to which bucket is being filled. */
   activeBucket?: string | null;
   onActiveBucketChange?: (key: string) => void;
+  /** Ex rows' combination counts from the server plan, by row id (see `exCost`). */
+  searchCounts?: Record<string, number>;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const { box, width, cols, setColumn } = useColumnWidths();
@@ -274,7 +277,7 @@ export function OptimizerJobRows({
           {rows.map((row, i) => {
             const goal = rowGoal(row);
             const target = optimizerTargetLabel(row.roi);
-            const detail = optimizerMethodSummary(row);
+            const detail = optimizerMethodSummary(row, searchCounts[row.id]);
             const line2 = `${target} · ${detail}`;
             const active = activeRowId === row.id;
             const preparation = subjects.find((s) => s.id === row.subjectId)?.blockedReason;
@@ -463,6 +466,7 @@ export function OptimizerJobRows({
         onOpenViewer={onOpenViewer}
         activeBucket={activeBucket}
         onActiveBucketChange={onActiveBucketChange}
+        searchCount={editing ? searchCounts[editing.id] : undefined}
       />
     </div>
   );
@@ -495,6 +499,7 @@ function RowEditor({
   onOpenViewer,
   activeBucket,
   onActiveBucketChange,
+  searchCount,
 }: {
   row: OptimizerRow | null;
   onClose: () => void;
@@ -506,6 +511,7 @@ function RowEditor({
   onOpenViewer?: () => void;
   activeBucket?: string | null;
   onActiveBucketChange?: (key: string) => void;
+  searchCount?: number;
 }) {
   if (!row) return null;
 
@@ -615,7 +621,7 @@ function RowEditor({
           <>
             {row.exPairs === 2 ? (
               <>
-                <ExElectrodesSection countControl={electrodeCountControl} form={row.ex} onChange={patchEx} electrodes={electrodes} disabled={!row.net} activeBucket={activeBucket} onActiveBucketChange={onActiveBucketChange} />
+                <ExElectrodesSection countControl={electrodeCountControl} form={row.ex} onChange={patchEx} electrodes={electrodes} disabled={!row.net} activeBucket={activeBucket} onActiveBucketChange={onActiveBucketChange} searchCount={searchCount} />
                 <ExCurrentSection form={row.ex} onChange={patchEx} />
               </>
             ) : (

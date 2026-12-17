@@ -87,6 +87,9 @@ export function parseExRunConfig(text: string): ExRunSummary | undefined {
 
   const combos = num(c.n_combinations);
   if (combos !== undefined) rows.push({ label: "Montages", value: combos.toLocaleString() });
+  // Recorded only when the run skipped montages with electrodes closer than this.
+  const spacing = num(c.min_electrode_distance_mm);
+  if (spacing) rows.push({ label: "Min distance", value: `${trimNumber(spacing)} mm` });
 
   const total = num(c.total_current_mA);
   const step = num(c.current_step_mA);

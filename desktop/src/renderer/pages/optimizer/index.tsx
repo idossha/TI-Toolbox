@@ -344,6 +344,18 @@ function OptimizerPage() {
   });
 
   const planResults = planQueries.map((q) => q.data?.plan as PlanResult | undefined);
+  /**
+   * Each Ex row's combination count as the server planned it — the only count that knows a
+   * minimum electrode distance, which needs the leadfield's positions. Read only while the plans
+   * are of the configs on screen, so a stale number never sits beside a new distance.
+   */
+  const exSearchCounts: Record<string, number> = {};
+  if (jobsSig === debouncedSig) {
+    debouncedJobs.forEach((job, i) => {
+      const count = planResults[i]?.resolved?.search_space?.n_combinations;
+      if (job.kind === "ex" && typeof count === "number" && !planQueries[i]?.isFetching) exSearchCounts[job.rowId] ??= count;
+    });
+  }
   const allPlanned = planResults.length > 0 && planResults.every((r) => r !== undefined) && planQueries.every((q) => q.isSuccess && !q.isFetching);
   /** The signature the derived plan objects are keyed on: which queries have answered, and when. */
   const planSig = `${debouncedSig.length}:${planQueries.map((q) => `${q.status}@${q.dataUpdatedAt}`).join("|")}`;
@@ -726,6 +738,7 @@ function OptimizerPage() {
                   activeBucket={activeBucket}
                   onActiveBucketChange={setActiveBucket}
                   onOpenViewer={openViewer}
+                  searchCounts={exSearchCounts}
                 />
               )}
             </div>

@@ -36,7 +36,7 @@ Open an Ex job's settings from its row (the settings button, or double-click the
 
 - **Leadfield**: the EEG net and its leadfield (see [above](#prerequisites-leadfield-and-eeg-net)).
 - **Target**: **Subcortical**, **Saved** or **NIfTI mask** (see [Defining the Target](#defining-the-target-roi)).
-- **Electrodes**: **Count** (**2 channels (TI)**, four electrodes, or **4 channels (mTI)**, eight), **Search space** (**Bucketed** or **All combinations**) and the electrode buckets or pool (see [Defining the Search Space](#defining-the-search-space)). The line under the section counts the electrodes, montages, current splits and iterations.
+- **Electrodes**: **Count** (**2 channels (TI)**, four electrodes, or **4 channels (mTI)**, eight), **Search space** (**Bucketed** or **All combinations**), the electrode buckets or pool (see [Defining the Search Space](#defining-the-search-space)) and, with 2 channels, **Min distance** (see [Minimum electrode distance](#minimum-electrode-distance)). The line under the section counts the electrodes, montages, current splits and iterations.
 - **Current**: **Total current**, **Step** and **Channel limit** (see [Current ratios](#current-ratios)). With 8 electrodes this section is **Carriers** instead.
 
 <div class="image-container" style="max-width: min(600px, 100%)">
@@ -84,6 +84,18 @@ Two-channel bucketed searches can be restricted to left/right-mirrored montages 
 - `symmetry_pairing: "within_pairs"` — each channel is bilateral: `E1-` must be the mirror of `E1+` and `E2-` of `E2+` (e.g. `F7_F8 <> TP7_TP8`). Write left candidates in the `+` buckets and their mirrors in the `-` buckets.
 - `symmetry_pairing: "cross_pairs"` — channel 2 is the mirror of channel 1: `E2+ = mirror(E1+)`, `E2- = mirror(E1-)` (e.g. `F5_TP7 <> F6_TP8`).
 
+### Minimum electrode distance
+
+**Electrodes ▸ Min distance** (`min_electrode_distance` in `ExConfig`, in mm; 0, the default, is off) skips every montage in which any two of the four electrodes are closer than that distance: the two electrodes of a channel and the electrodes of different channels alike. A pair exactly that far apart is kept. It applies to **Bucketed** and **All combinations**, and to the symmetric constraint.
+
+The distance is the straight line between electrode centres in the subject's head, at the positions the leadfield was computed with (recorded in the leadfield file), so it is not the distance along the scalp and not the gap between electrode edges. A leadfield that records no positions cannot be filtered: the run stops and asks you to generate the leadfield again. A distance that removes every montage stops the run before it starts and names the distance.
+
+With a distance set, the line under **Electrodes** first gives the unfiltered count ("… before the 30 mm distance filter") and then, once the server has counted with the leadfield's positions, the montages that remain ("… ≥ 30 mm apart"). The log states how many montages were skipped and how many remain, and `run_config.json` records the distance as `min_electrode_distance_mm`. mEx (4 channels) has no minimum distance.
+
+```python
+ExConfig(..., electrodes=ExConfig.PoolElectrodes(electrodes=[...]), min_electrode_distance=30)
+```
+
 ### Current ratios
 
 By default each montage runs one balanced split: the **Total current** shared equally, 1.0 / 1.0 mA at the app's 2.0 mA. The app starts at total 2.0 mA, step 0.2 mA and channel limit 1.0 mA (half the total); in `ExConfig`, `channel_limit=None` (the default) means the same balanced split at any total.
@@ -130,7 +142,7 @@ Every evaluated candidate is scored on the closed-form two-channel TI envelope (
 
 Each run writes to `derivatives/SimNIBS/sub-{id}/ex-search/{run_name}/`:
 
-- `run_config.json` — provenance snapshot of the search configuration.
+- `run_config.json` — provenance snapshot of the search configuration (with `min_electrode_distance_mm` when a minimum distance was set).
 - `final_output.csv` — one row per evaluation. The `Montage` column carries the current split as a suffix (e.g. `F7_CP5 <> AF7_P3_I1-1.0mA_I2-1.0mA`); currents are written with as many decimals as they need (up to 10), so a 0.25 mA step appears as 0.25/0.75/1.25/1.75.
 - Five PNG figures: `montage_distributions.png` (histograms of TImax, TImean, focality), `intensity_vs_focality_scatter.png`, and three EEG-map figures — `electrode_score_heatmap.png` (electrode participation across the top-50 montages: colour = summed Composite Index, size = frequency), `montage_strength_map.png` and `montage_focality_map.png` (the top-150 montages drawn as arcs on the cap, coloured by `TImean_ROI` / `Focality`, best montage highlighted). The maps need the net's EEG-position CSV (resolved like `symmetry_eeg_csv`) and are skipped with a log line otherwise; regenerate them for an existing run with `simnibs_python -m tit.opt.ex.results <run_dir> [--eeg-csv CSV]`.
 

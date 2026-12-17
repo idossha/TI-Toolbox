@@ -59,6 +59,8 @@ export interface ExFormState {
   totalCurrent: number;
   currentStep: number;
   channelLimit: number | null;
+  /** `ExConfig.min_electrode_distance`, mm centre to centre; 0 evaluates every montage. */
+  minElectrodeDistance: number;
 }
 
 export interface MExFormState {
@@ -78,6 +80,7 @@ export function defaultExFormState(): ExFormState {
     totalCurrent: d.total_current as number,
     currentStep: d.current_step as number,
     channelLimit: d.channel_limit ?? null,
+    minElectrodeDistance: d.min_electrode_distance as number,
   };
 }
 
@@ -188,6 +191,7 @@ export function buildExConfig(
     symmetric_bucket: false,
     symmetry_eeg_csv: null,
     symmetry_pairing: "within_pairs",
+    min_electrode_distance: form.minElectrodeDistance,
   };
 }
 

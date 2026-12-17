@@ -151,6 +151,7 @@ export function exFormFromConfig(c: Config): ExFormState {
     totalCurrent: num(c.total_current, d.totalCurrent),
     currentStep: num(c.current_step, d.currentStep),
     channelLimit: c.channel_limit === null ? null : num(c.channel_limit, d.channelLimit),
+    minElectrodeDistance: num(c.min_electrode_distance, d.minElectrodeDistance),
   };
 }
 

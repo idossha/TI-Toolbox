@@ -17,6 +17,8 @@ export interface SearchCost {
   montages: number;
   /** `montages × splits` — the number of candidate evaluations. */
   combinations: number;
+  /** What the montage count says about the Ex minimum electrode distance ("" when it is off). */
+  spacing?: string;
   /** Human-readable montage and evaluation counts, shared by the editor and digest. */
   line: string;
 }
@@ -135,7 +137,12 @@ function distinct(buckets: Record<string, string[]>, keys: readonly string[]): n
   return seen.size;
 }
 
-export function exCost(form: ExFormState): SearchCost {
+/**
+ * *filteredCombinations* is the server plan's `search_space.n_combinations` for this form: with a
+ * minimum electrode distance the count depends on the leadfield's electrode positions, which the
+ * client does not have. Until it arrives the line is the unfiltered ceiling and says so.
+ */
+export function exCost(form: ExFormState, filteredCombinations?: number): SearchCost {
   const splits = currentSplits(form.totalCurrent, form.currentStep, form.channelLimit);
   const bothOrders = !splitsMirrorSymmetric(form.totalCurrent, form.currentStep, form.channelLimit);
   let electrodes: number;
@@ -147,13 +154,25 @@ export function exCost(form: ExFormState): SearchCost {
     electrodes = new Set(form.pool).size;
     montages = poolMontages(form.pool, bothOrders);
   }
-  const combinations = montages * splits;
+  let combinations = montages * splits;
+  let spacing = "";
+  if (form.minElectrodeDistance > 0) {
+    const mm = `${n(form.minElectrodeDistance)} mm`;
+    if (filteredCombinations === undefined) {
+      spacing = ` before the ${mm} distance filter`;
+    } else {
+      combinations = filteredCombinations;
+      montages = splits > 0 ? filteredCombinations / splits : 0;
+      spacing = ` ≥ ${mm} apart`;
+    }
+  }
   return {
     electrodes,
     splits,
     montages,
     combinations,
-    line: `${n(electrodes)} electrodes · ${n(montages)} montage${montages === 1 ? "" : "s"} · ${n(splits)} current split${splits === 1 ? "" : "s"} · ${n(combinations)} iteration${combinations === 1 ? "" : "s"}`,
+    spacing,
+    line: `${n(electrodes)} electrodes · ${n(montages)} montage${montages === 1 ? "" : "s"}${spacing} · ${n(splits)} current split${splits === 1 ? "" : "s"} · ${n(combinations)} iteration${combinations === 1 ? "" : "s"}`,
   };
 }
 
@@ -174,18 +193,21 @@ export function mexCost(form: MExFormState): SearchCost {
 }
 
 /** A number field's accepted range, inclusive. One table feeds the input's min/max, its
- *  invalid flag and the row gate, so the three cannot disagree. */
+ *  invalid flag and the row gate, so the three cannot disagree. *unit* defaults to mA. */
 export interface Bound {
   label: string;
   min: number;
   max: number;
+  unit?: string;
 }
 
-/** Ex current fields: > 0 by physics and `ExConfig`; the upper ends are the inputs' own. */
+/** Ex current fields: > 0 by physics and `ExConfig`; the upper ends are the inputs' own. The
+ *  distance is >= 0 (`ExConfig`, 0 = off); no two scalp electrodes are 300 mm apart. */
 export const EX_BOUNDS = {
   totalCurrent: { label: "Total current", min: 0.1, max: 10 },
   currentStep: { label: "Step", min: 0.01, max: 2 },
   channelLimit: { label: "Channel limit", min: 0.1, max: 10 },
+  minElectrodeDistance: { label: "Min distance", min: 0, max: 300, unit: "mm" },
 } as const satisfies Record<string, Bound>;
 
 export const MEX_BOUNDS = {
@@ -199,7 +221,7 @@ export function outOfBounds(value: number | null | undefined, bound: Bound): boo
 
 function boundsReason(fields: Record<string, number | null | undefined>, bounds: Record<string, Bound>): string | null {
   for (const [key, bound] of Object.entries(bounds)) {
-    if (outOfBounds(fields[key], bound)) return `${bound.label} must be between ${bound.min} and ${bound.max} mA.`;
+    if (outOfBounds(fields[key], bound)) return `${bound.label} must be between ${bound.min} and ${bound.max} ${bound.unit ?? "mA"}.`;
   }
   return null;
 }
@@ -210,7 +232,7 @@ function boundsReason(fields: Record<string, number | null | undefined>, bounds:
  */
 export function exFormReason(form: ExFormState): string | null {
   const bounds = boundsReason(
-    { totalCurrent: form.totalCurrent, currentStep: form.currentStep, channelLimit: form.channelLimit },
+    { totalCurrent: form.totalCurrent, currentStep: form.currentStep, channelLimit: form.channelLimit, minElectrodeDistance: form.minElectrodeDistance },
     EX_BOUNDS,
   );
   if (bounds) return bounds;

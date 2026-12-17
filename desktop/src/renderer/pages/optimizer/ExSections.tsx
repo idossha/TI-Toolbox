@@ -226,6 +226,7 @@ export function ExElectrodesSection({
   countControl,
   activeBucket,
   onActiveBucketChange,
+  searchCount,
 }: {
   form: ExFormState;
   onChange: (patch: Partial<ExFormState>) => void;
@@ -234,8 +235,10 @@ export function ExElectrodesSection({
   countControl?: ReactNode;
   activeBucket?: string | null;
   onActiveBucketChange?: (key: string) => void;
+  /** The server plan's combination count for this form (`exCost`'s *filteredCombinations*). */
+  searchCount?: number;
 }) {
-  const cost = exCost(form);
+  const cost = exCost(form, searchCount);
   return (
     <FormSection title="Electrodes">
       {countControl && <div className="optimizer-span">{countControl}</div>}
@@ -276,6 +279,12 @@ export function ExElectrodesSection({
         </Field>
         </div>
       )}
+      <Field
+        label="Min distance"
+        help="Skip every montage with two of its four electrodes closer than this, centre to centre, at the positions the leadfield was computed with. 0 evaluates every montage."
+      >
+        <NumberInput value={form.minElectrodeDistance} onValueChange={(v) => onChange({ minElectrodeDistance: v ?? 0 })} unit="mm" min={EX_BOUNDS.minElectrodeDistance.min} max={EX_BOUNDS.minElectrodeDistance.max} invalid={outOfBounds(form.minElectrodeDistance, EX_BOUNDS.minElectrodeDistance)} step={1} />
+      </Field>
       <p className="optimizer-cost optimizer-span" data-testid="optimizer-cost-ex">
         {cost.line}
       </p>
