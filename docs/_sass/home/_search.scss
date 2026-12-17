@@ -33,7 +33,7 @@
   font-variant-numeric: tabular-nums;
   &[data-x] { top: calc(100% + 0.5rem); transform: translateX(-50%); }
   &[data-y] { right: calc(100% + 0.5rem); transform: translateY(50%); }
-  // In percent of search.js's AXIS: 0 to 0.27 V/m, and 0.3 to 2.6.
+  // Before a search, in percent of search.js's AXIS (0 to 0.27 V/m, 0.3 to 2.6); a search places its own.
   &[data-x="0.1"] { left: 37.04%; }
   &[data-x="0.2"] { left: 74.07%; }
   &[data-y="1"] { bottom: 30.43%; }

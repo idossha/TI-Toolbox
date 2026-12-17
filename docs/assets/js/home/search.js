@@ -7,8 +7,8 @@ import { envelope, load } from './field.js';
 import { createSlice, electrodeMark, stand } from './slice.js';
 import { montages } from './search-worker.js';
 
-// The same axes for every target, so that the clouds compare: V/m in the target, target over grey
-// matter. The ticks in _sass/_home.scss stand on these.
+// The axes before a search, where the still cloud and the ticks of search.html stand (_search.scss):
+// V/m in the target, target over grey matter. A search fits them to its target's cloud (fit).
 const AXIS = { x: [0, 0.27], y: [0.3, 2.6] };
 const FIELD = { range: [0.04, 0.3], fade: [0.06, 0.11] };
 // The worker sends the scores in parts of so many; the cloud takes GROW ms to arrive, in the order they
@@ -29,6 +29,8 @@ export function startSearch(root) {
   const WRITTEN = ['rank', 'pairs', 'strength', 'focality'];
   const written = WRITTEN.map((name) => says(name).textContent);
   const ringAt = ring.getAttribute('style');
+  const ticksAt = [...plot.querySelectorAll('.plot__tick')].map((t) => t.cloneNode(true));
+  let axis = AXIS;
 
   let loading = null;
   let file = null;
@@ -57,6 +59,9 @@ export function startSearch(root) {
     root.classList.remove('is-ready', 'is-live', 'has-dots');
     WRITTEN.forEach((name, i) => (says(name).textContent = written[i]));
     root.querySelectorAll('.slice-electrode').forEach((e) => e.remove());
+    axis = AXIS;
+    plot.querySelectorAll('.plot__tick').forEach((t) => t.remove());
+    ring.before(...ticksAt.map((t) => t.cloneNode(true)));
     ring.setAttribute('style', ringAt);
     ring.hidden = false;
     status.textContent = why;
@@ -88,8 +93,10 @@ export function startSearch(root) {
     function draw() {
       frame = 0;
       if (mine !== worker) return; // another target was chosen
-      // With reduced motion the cloud comes whole, when the last part has.
-      if (still.matches && !parts.some((p) => p.done === p.count)) return;
+      // The cloud starts when the last part has come (0.7 s on a laptop), on axes fitted to it; with
+      // reduced motion it comes whole.
+      if (!parts.some((p) => p.done === p.count)) return;
+      if (!first) fit(parts);
       first ||= performance.now();
       const due = still.matches ? Infinity : (parts[0].count * (performance.now() - first)) / GROW;
       while (parts.length && parts[0].done - parts[0].which.length <= due) add(parts.shift());
@@ -124,7 +131,32 @@ export function startSearch(root) {
   }
   const merit = (m) => scores[m * 2] * scores[m * 2 + 1];
 
-  const share = (x, y) => [(x - AXIS.x[0]) / (AXIS.x[1] - AXIS.x[0]), 1 - (y - AXIS.y[0]) / (AXIS.y[1] - AXIS.y[0])];
+  const share = (x, y) => [(x - axis.x[0]) / (axis.x[1] - axis.x[0]), 1 - (y - axis.y[0]) / (axis.y[1] - axis.y[0])];
+  /** Axes that hold this target's whole cloud with a little room, and ticks on round numbers. */
+  function fit(parts) {
+    let [xMax, yMin, yMax] = [0, Infinity, 0];
+    for (const { scores: s } of parts)
+      for (let i = 0; i < s.length; i += 2) [xMax, yMin, yMax] = [Math.max(xMax, s[i]), Math.min(yMin, s[i + 1]), Math.max(yMax, s[i + 1])];
+    const room = 0.06 * (yMax - yMin);
+    axis = { x: [0, xMax * 1.06], y: [Math.max(0, Math.min(0.9, yMin - room)), yMax + room] }; // focality 1 stays in view
+    plot.querySelectorAll('.plot__tick').forEach((t) => t.remove());
+    const tick = (name, v, text) => {
+      const [across, down] = share(name === 'x' ? v : axis.x[0], name === 'y' ? v : axis.y[0]);
+      const t = Object.assign(document.createElement('span'), { className: 'plot__tick', textContent: text });
+      t.dataset[name] = text;
+      if (name === 'x') t.style.left = `${across * 100}%`;
+      else t.style.bottom = `${(1 - down) * 100}%`;
+      ring.before(t);
+    };
+    const steps = (lo, hi) => {
+      const step = [0.05, 0.1, 0.2, 0.25, 0.5, 1].find((s) => (hi - lo) / s <= 5);
+      const out = [];
+      for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(+v.toFixed(2));
+      return out;
+    };
+    steps(axis.x[0] + 0.01, axis.x[1]).forEach((v) => tick('x', v, String(v)));
+    steps(axis.y[0], axis.y[1]).forEach((v) => tick('y', v, String(v)));
+  }
   const toPlot = (x, y) => {
     const [across, down] = share(x, y);
     return [across * cloud.clientWidth, down * cloud.clientHeight];
