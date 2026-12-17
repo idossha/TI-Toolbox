@@ -84,7 +84,7 @@ $$
 \mathrm{TI\_avg} = \lVert \mathbf{E}_1 \rVert + \lVert \mathbf{E}_2 \rVert - \tfrac{1}{2}\bigl( \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert + \lVert \mathbf{E}_1 - \mathbf{E}_2 \rVert \bigr)
 $$
 
-{% include figure.html src="/assets/imgs/analyzer/analyzer_fig4c_ti_normal.png" alt="Schematic of two cortical surface points with the TI_max arrow and the surface normal: TI_normal is large where TI_max runs along the normal and small where TI_max runs tangential" caption="`TI_normal` is the envelope amplitude along the local surface normal $$\hat{\mathbf{n}}$$. Where the strongest modulation runs along the normal (left) the two values are close; where it runs tangential to the cortex (right) `TI_normal` is small although `TI_max` is unchanged. The dashed drop lines are schematic: `TI_normal` is the envelope evaluated along the normal, not the projection of the `TI_max` vector onto it. Figure 4C from [Haber et al. 2026](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)." class="figure--paper" width="620" %}
+<figure class="figure">{% include ti-normal.svg %}<figcaption markdown="span">`TI_normal` is the envelope along the surface normal $$\hat{\mathbf{n}}$$: each channel's field is reduced to its normal component (dotted), and the beat of those two components is taken, twice the smaller. Where both fields run along the normal (left) it is close to `TI_max`, 0.38 against 0.40 V/m; where they run along the cortex (right) it falls to 0.06 V/m although `TI_max` hardly changes. Every length is computed by `tit.calc`.</figcaption></figure>
 
 <details markdown="1">
 <summary>Details: why <code>TI_normal</code> is not a projection, the <code>TI_avg</code> derivation, the <code>tit.calc</code> functions</summary>

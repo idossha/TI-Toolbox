@@ -124,3 +124,24 @@ td .katex-display, th .katex-display { margin: 8px 0; padding: 0; }
 .katex-error { font-family: var(--font-mono); font-size: 0.9em; color: var(--color-danger); }
 
 pre.mermaid { padding: 0; border: 0; background: none; text-align: center; svg { height: auto; } }
+
+// The TI_normal figure (field-definitions.md), drawn by dev/build_ti_normal_figure.py in the theme's colours.
+.ti-normal {
+  display: block; width: 100%; max-width: 760px; height: auto; overflow: visible;
+  font-family: var(--font-ui); font-size: 15px;
+  path, line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .tn-gm { fill: var(--color-surface); stroke: var(--color-border); }
+  .tn-surface { stroke: var(--color-border-strong); stroke-dasharray: 2 4; }
+  .tn-normal { stroke: var(--color-text-muted); stroke-dasharray: 5 5; }
+  .tn-drop { stroke: var(--color-text-muted); stroke-dasharray: 1 4; }
+  path.tn-e1 { stroke: var(--pair-a); stroke-width: 2.5; }
+  path.tn-e2 { stroke: var(--pair-b-line); stroke-width: 2.5; }
+  path.tn-max { stroke: var(--wave-envelope); stroke-width: 3.5; }
+  .tn-bar { stroke: var(--color-heading); stroke-width: 8; opacity: 0.85; }
+  text { fill: var(--color-text); stroke: none; }
+  .tn-note { fill: var(--color-text-muted); font-size: 13px; }
+  text.tn-e1 { fill: var(--pair-a); }
+  text.tn-e2 { fill: var(--pair-b-line); }
+  text.tn-max { fill: var(--wave-envelope); }
+  .tn-strong { font-weight: 600; }
+}
