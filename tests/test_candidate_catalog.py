@@ -5,7 +5,9 @@ independent of CandidateRecorder; real FEM accuracy belongs to numerical tests.
 """
 
 import csv
+import math
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -487,3 +489,101 @@ def test_historical_focality_labels_are_not_reinterpreted(history):
     candidate = catalog.list_candidates(pm, "ernie", "flex", "run")["candidates"][0]
     assert candidate["metric_labels"]["contrast"] == "roi_mean / non_roi_p95"
     assert candidate["comparison_key"] == "same"
+
+
+# ── Real runs (2026-12-17): copied from the maintainer's Dataset 000, sub-101 ─────────────────
+# tests/data/flex_intensity_only/ = the first 20 rows of flex-search/20261217_093835_784_1
+# (goal "mean", observe_background off) with its manifest and those rows' geometry lines;
+# tests/data/ex_final_output/ = the first 20 rows of ex-search/20261101_163314 and its
+# run_config.json. Expectations are read from those files with csv/json here, never from the
+# catalog: the panel was empty because the server's answer for exactly these files was never
+# rendered. Reproduce: .venv/bin/python -m pytest tests/test_candidate_catalog.py -q -k real
+DATA = Path(__file__).parent / "data"
+
+
+@pytest.fixture
+def real_runs(tmp_path, monkeypatch):
+    import shutil
+
+    monkeypatch.setattr("tit.catalog.subject_ids", lambda pm: ["101"])
+    shutil.copytree(DATA / "flex_intensity_only", tmp_path / "flex" / "mean-run")
+    shutil.copytree(DATA / "ex_final_output", tmp_path / "ex" / "ex-run")
+    (tmp_path / "ex" / "empty-run").mkdir()
+    return SimpleNamespace(
+        project_dir=str(tmp_path),
+        flex_search_run=lambda subject, run: tmp_path / "flex" / run,
+        ex_search_run=lambda subject, run: tmp_path / "ex" / run,
+        m_ex_search_run=lambda subject, run: tmp_path / "mex" / run,
+    )
+
+
+def test_real_intensity_only_flex_run_records_roi_metrics_and_no_non_roi(real_runs):
+    history = DATA / "flex_intensity_only" / "candidate_history" / "00"
+    with (history / "candidates.csv").open(newline="") as stream:
+        recorded = {row["candidate_id"]: row for row in csv.DictReader(stream)}
+    page = catalog.list_candidates(real_runs, "101", "flex", "mean-run", limit=500)
+    assert page["total"] == len(recorded) == 20
+    for row in page["candidates"]:
+        metrics, source = row["metrics"], recorded[row["id"]]
+        assert metrics["roi_mean"] == float(source["roi_mean"]) > 0
+        assert metrics["roi_p99_9"] == float(source["roi_p99_9"]) > 0
+        assert metrics["background_mean"] is None
+        assert metrics["background_p95"] is None
+        assert metrics["contrast"] is None
+        # SimNIBS minimizes; for goal "mean" its objective is the negated ROI mean.
+        assert row["objective"] == -metrics["roi_mean"]
+        assert row["goal"] == "mean"
+        # Neutral: names the goal and who minimizes, never the bare goal as if it were the value.
+        assert row["objective_label"] == (
+            "Optimizer objective (goal: mean; SimNIBS minimizes it)"
+        )
+
+
+def test_positions_put_each_channels_positive_electrode_first(history):
+    """The preview names positions E1+/E1-/E2+/E2- by index, so the list orders them as replay
+    does (by current sign), whatever order the recorder wrote the two cells in."""
+    pm, directory = history
+    path = directory / "candidate_geometry.jsonl"
+    lines = path.read_text().splitlines()
+    record = json.loads(lines[1])
+    assert record["candidate_id"] == "trial-b"
+    record["electrodes"][
+        1
+    ].reverse()  # channel 2 now lists its negative electrode first
+    lines[1] = json.dumps(record)
+    path.write_text("\n".join(lines))
+    row = catalog.list_candidates(pm, "ernie", "flex", "run", limit=1)["candidates"][0]
+    assert row["id"] == "trial-b"
+    # Authored poses: x = 10 * carrier * polarity.
+    assert [p[0] for p in row["positions"]] == [10, -10, 20, -20]
+
+
+def test_real_ex_run_metrics_are_its_csv_numbers(real_runs):
+    with (DATA / "ex_final_output" / "final_output.csv").open(newline="") as stream:
+        header, *body = list(csv.reader(stream))
+    page = catalog.list_candidates(
+        real_runs, "101", "ex", "ex-run", sort="Composite_Index", limit=500
+    )
+    assert page["total"] == len(body) == 20
+    metric_columns = [
+        c for c in header if c != "Montage" and not c.startswith("Current_")
+    ]
+    assert metric_columns == [
+        "TImax_ROI",
+        "TImean_ROI",
+        "TImean_GM",
+        "Focality",
+        "Composite_Index",
+        "HFpeak_Focality",
+        "TI_Selectivity",
+    ]
+    for row in page["candidates"]:
+        assert row["objective_label"] == "Composite index"
+        for column in metric_columns:
+            assert math.isfinite(float(row["csv"][column]))
+        assert row["metrics"]["contrast"] == float(row["csv"]["Focality"])
+
+
+def test_an_ex_run_folder_without_results_lists_no_candidates(real_runs):
+    page = catalog.list_candidates(real_runs, "101", "ex", "empty-run")
+    assert page == {"candidates": [], "total": 0, "legacy": False}

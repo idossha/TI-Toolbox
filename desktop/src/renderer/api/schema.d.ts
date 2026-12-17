@@ -5568,6 +5568,8 @@ export interface components {
             objective_label: string;
             /** @enum {string} */
             objective_direction: "minimize" | "maximize";
+            /** @description flex only -- the configured goal the run's manifest records (mean, max, focality, focality_tf); absent for ex/mEx */
+            goal?: string | null;
             metrics: {
                 [key: string]: number | null;
             };

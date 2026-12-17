@@ -1,0 +1,1154 @@
+{
+  "request": {
+    "subject": "101",
+    "kind": "flex",
+    "run": "20261217_093835_784_1",
+    "limit": 500
+  },
+  "response": {
+    "candidates": [
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:145",
+        "objective": -0.17734802498380905,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.17734802498380905,
+          "roi_p99_9": 0.5417548444743449,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -28.315540313720703,
+            11.344194412231445,
+            48.9454345703125
+          ],
+          [
+            64.48465728759766,
+            -61.47926330566406,
+            -4.942340850830078
+          ],
+          [
+            -56.830726623535156,
+            36.77968215942383,
+            16.34636878967285
+          ],
+          [
+            62.34969711303711,
+            -57.04884719848633,
+            -58.37225341796875
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:128",
+        "objective": -0.17325450923992824,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.17325450923992824,
+          "roi_p99_9": 0.4351017288905334,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -55.23659896850586,
+            51.678794860839844,
+            1.1681140661239624
+          ],
+          [
+            69.90606689453125,
+            -12.173027038574219,
+            9.50363540649414
+          ],
+          [
+            -50.748966217041016,
+            64.82989501953125,
+            -15.664163589477539
+          ],
+          [
+            71.70709991455078,
+            -48.09963607788086,
+            -12.659612655639648
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:134",
+        "objective": -0.1540242400996778,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.1540242400996778,
+          "roi_p99_9": 0.3710718186174024,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -56.878448486328125,
+            28.514787673950195,
+            22.39202880859375
+          ],
+          [
+            73.5287094116211,
+            -9.780766487121582,
+            -0.9304124116897583
+          ],
+          [
+            55.90876388549805,
+            5.173519134521484,
+            24.589046478271484
+          ],
+          [
+            -81.90836334228516,
+            -49.16878890991211,
+            -36.645164489746094
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:133",
+        "objective": -0.14262467019639777,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.14262467019639777,
+          "roi_p99_9": 0.5031508858120425,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -11.323012351989746,
+            -73.01707458496094,
+            37.31294631958008
+          ],
+          [
+            75.61398315429688,
+            -2.923753023147583,
+            -38.87696838378906
+          ],
+          [
+            72.79485321044922,
+            -44.534793853759766,
+            -10.709310531616211
+          ],
+          [
+            -13.93881607055664,
+            -22.251638412475586,
+            57.434471130371094
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:114",
+        "objective": -0.1256435604779418,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.1256435604779418,
+          "roi_p99_9": 0.3044660281123783,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -74.45735168457031,
+            29.2728271484375,
+            -9.925990104675293
+          ],
+          [
+            22.140487670898438,
+            -91.04798126220703,
+            8.729334831237793
+          ],
+          [
+            33.851585388183594,
+            -48.89152908325195,
+            44.082984924316406
+          ],
+          [
+            46.3534049987793,
+            -81.97325897216797,
+            -54.39909744262695
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:35",
+        "objective": -0.12041077276333333,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.12041077276333333,
+          "roi_p99_9": 0.3889916792031286,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            47.77127456665039,
+            14.85965633392334,
+            30.565702438354492
+          ],
+          [
+            -76.7295913696289,
+            -37.98924255371094,
+            -90.43795776367188
+          ],
+          [
+            63.36302185058594,
+            -65.01679229736328,
+            -24.908245086669922
+          ],
+          [
+            34.1156120300293,
+            -71.56161499023438,
+            -101.25811004638672
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:7",
+        "objective": -0.11558065612637733,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.11558065612637733,
+          "roi_p99_9": 0.2586647162427998,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -46.1048583984375,
+            50.73468017578125,
+            17.869169235229492
+          ],
+          [
+            -71.77045440673828,
+            48.971317291259766,
+            -76.44779968261719
+          ],
+          [
+            13.6793851852417,
+            -101.99295043945312,
+            -37.02985763549805
+          ],
+          [
+            -75.29447174072266,
+            38.578426361083984,
+            -67.82671356201172
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:17",
+        "objective": -0.11445427556552926,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.11445427556552926,
+          "roi_p99_9": 0.3630343157909554,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            8.130070686340332,
+            -18.692049026489258,
+            56.410377502441406
+          ],
+          [
+            61.71923065185547,
+            -60.578487396240234,
+            5.681881427764893
+          ],
+          [
+            21.90985679626465,
+            -97.94129943847656,
+            -51.15018844604492
+          ],
+          [
+            -87.51764678955078,
+            -1.8649414777755737,
+            -37.74947738647461
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:161",
+        "objective": -0.10670000899935761,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.10670000899935761,
+          "roi_p99_9": 0.35447828963384437,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -24.66341209411621,
+            60.056236267089844,
+            25.74712371826172
+          ],
+          [
+            55.54142761230469,
+            38.41118621826172,
+            -1.3202459812164307
+          ],
+          [
+            -55.48600387573242,
+            -37.55430221557617,
+            38.61442565917969
+          ],
+          [
+            30.175945281982422,
+            -86.79646301269531,
+            11.280534744262695
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:120",
+        "objective": -0.09580976129337286,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.09580976129337286,
+          "roi_p99_9": 0.19783747115073322,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -60.42478942871094,
+            52.75023651123047,
+            -12.009146690368652
+          ],
+          [
+            -9.379924774169922,
+            -102.21100616455078,
+            -7.207632541656494
+          ],
+          [
+            0.6280418038368225,
+            -85.21773529052734,
+            23.32888412475586
+          ],
+          [
+            63.80926513671875,
+            -33.617530822753906,
+            22.846534729003906
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:29",
+        "objective": -0.09530948157056655,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.09530948157056655,
+          "roi_p99_9": 0.21733272242709098,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -24.222185134887695,
+            -71.44086456298828,
+            37.09443283081055
+          ],
+          [
+            12.98952579498291,
+            4.074871063232422,
+            53.32971954345703
+          ],
+          [
+            72.79485321044922,
+            -44.534793853759766,
+            -10.709310531616211
+          ],
+          [
+            -13.93881607055664,
+            -22.251638412475586,
+            57.434471130371094
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:150",
+        "objective": -0.09193986682852179,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.09193986682852179,
+          "roi_p99_9": 0.2800400461979812,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -18.11624526977539,
+            -19.56505012512207,
+            56.357215881347656
+          ],
+          [
+            -2.8769664764404297,
+            -91.1346206665039,
+            15.65408706665039
+          ],
+          [
+            -48.21822738647461,
+            18.187246322631836,
+            36.06440734863281
+          ],
+          [
+            37.871097564697266,
+            58.33793258666992,
+            7.548624515533447
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:71",
+        "objective": -0.08883491398150356,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.08883491398150356,
+          "roi_p99_9": 0.21610470507218577,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -9.546865463256836,
+            3.968628406524658,
+            55.5588264465332
+          ],
+          [
+            29.798063278198242,
+            -93.21058654785156,
+            -58.1241569519043
+          ],
+          [
+            -63.46846008300781,
+            8.118075370788574,
+            25.0905818939209
+          ],
+          [
+            -11.622750282287598,
+            -32.17030334472656,
+            57.48778533935547
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:152",
+        "objective": -0.08419594594629078,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.08419594594629078,
+          "roi_p99_9": 0.18969046218551552,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -14.075848579406738,
+            -3.4813835620880127,
+            55.637203216552734
+          ],
+          [
+            75.34078216552734,
+            -19.101158142089844,
+            -4.611185073852539
+          ],
+          [
+            76.84700775146484,
+            -26.601791381835938,
+            -24.26937484741211
+          ],
+          [
+            48.71321105957031,
+            -79.10501861572266,
+            -55.739559173583984
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:139",
+        "objective": -0.08366228271112723,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.08366228271112723,
+          "roi_p99_9": 0.19055568306883156,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -3.0311789512634277,
+            83.00189971923828,
+            -19.82280921936035
+          ],
+          [
+            -50.73869705200195,
+            -91.33885192871094,
+            -12.512682914733887
+          ],
+          [
+            56.23966979980469,
+            38.780006408691406,
+            -3.332362174987793
+          ],
+          [
+            76.0521469116211,
+            -22.243648529052734,
+            -8.412413597106934
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:97",
+        "objective": -0.08277800300373174,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.08277800300373174,
+          "roi_p99_9": 0.18694247075792836,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            70.59341430664062,
+            21.631254196166992,
+            -72.80802154541016
+          ],
+          [
+            65.22895050048828,
+            -53.85673522949219,
+            -52.74712371826172
+          ],
+          [
+            -9.853865623474121,
+            25.08075714111328,
+            51.11860656738281
+          ],
+          [
+            -69.58622741699219,
+            -59.950862884521484,
+            -71.68318176269531
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:156",
+        "objective": -0.08080526044607049,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.08080526044607049,
+          "roi_p99_9": 0.2975619105714568,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            50.92131423950195,
+            -78.6958999633789,
+            -1.0441325902938843
+          ],
+          [
+            2.672579288482666,
+            -71.92737579345703,
+            39.6511344909668
+          ],
+          [
+            -82.612548828125,
+            -5.089693069458008,
+            0.26483166217803955
+          ],
+          [
+            8.008576393127441,
+            -97.61316680908203,
+            -68.45588684082031
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:111",
+        "objective": -0.07780692771343226,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.07780692771343226,
+          "roi_p99_9": 0.2116759840054935,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            54.56201934814453,
+            -34.49943923950195,
+            34.23789596557617
+          ],
+          [
+            -80.08381652832031,
+            -43.77998733520508,
+            -69.52963256835938
+          ],
+          [
+            29.50872230529785,
+            -74.66798400878906,
+            28.867107391357422
+          ],
+          [
+            6.064024448394775,
+            -102.7140121459961,
+            -15.30091381072998
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:79",
+        "objective": -0.06209403245801557,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.06209403245801557,
+          "roi_p99_9": 0.1443758594205879,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            -60.301910400390625,
+            -51.2299919128418,
+            30.771268844604492
+          ],
+          [
+            -27.627042770385742,
+            -26.89195442199707,
+            53.75738525390625
+          ],
+          [
+            12.723040580749512,
+            79.50171661376953,
+            -13.073614120483398
+          ],
+          [
+            4.127861022949219,
+            -94.25401306152344,
+            -81.49686431884766
+          ]
+        ]
+      },
+      {
+        "id": "5f6bd6406fc447338f4c6cd98d96bf51:1",
+        "objective": -0.060062601211217925,
+        "objective_label": "Optimizer objective (goal: mean; SimNIBS minimizes it)",
+        "objective_direction": "minimize",
+        "goal": "mean",
+        "metrics": {
+          "roi_mean": 0.060062601211217925,
+          "roi_p99_9": 0.14632779477415775,
+          "background_mean": null,
+          "background_p95": null,
+          "contrast": null
+        },
+        "metric_labels": {
+          "roi_mean": "unweighted mean of target samples, V/m",
+          "roi_p99_9": "target sample percentile 99.9, V/m",
+          "background_mean": "unweighted mean of background samples, V/m",
+          "background_p95": "background sample percentile 95, V/m",
+          "contrast": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+        },
+        "comparison_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "optimizer_termination": {
+          "accepted_stage": "global",
+          "global": {
+            "success": true,
+            "message": "Optimization terminated successfully.",
+            "iterations": 27,
+            "evaluations": 2912
+          }
+        },
+        "positions": [
+          [
+            66.25650787353516,
+            -19.49258041381836,
+            18.49260139465332
+          ],
+          [
+            44.86795425415039,
+            -88.31686401367188,
+            -18.203838348388672
+          ],
+          [
+            56.23966979980469,
+            38.780006408691406,
+            -3.332362174987793
+          ],
+          [
+            72.74002838134766,
+            10.256454467773438,
+            -32.77529525756836
+          ]
+        ]
+      }
+    ],
+    "total": 20,
+    "legacy": false
+  }
+}

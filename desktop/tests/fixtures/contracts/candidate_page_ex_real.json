@@ -1,0 +1,1035 @@
+{
+  "request": {
+    "subject": "101",
+    "kind": "ex",
+    "run": "20261101_163314",
+    "limit": 500,
+    "sort": "Composite_Index"
+  },
+  "response": {
+    "candidates": [
+      {
+        "id": "ex-15",
+        "objective": 0.2465,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.132,
+          "roi_p99_9": null,
+          "background_mean": 0.0707,
+          "background_p95": null,
+          "contrast": 1.8672,
+          "hf_peak_focality": 1.5435,
+          "ti_selectivity": 1.2098
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> FC3_FCz_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1651",
+          "TImean_ROI": "0.1320",
+          "TImean_GM": "0.0707",
+          "Focality": "1.8672",
+          "Composite_Index": "0.2465",
+          "HFpeak_Focality": "1.5435",
+          "TI_Selectivity": "1.2098"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "FC3",
+            "FCz"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-6",
+        "objective": 0.2349,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.1383,
+          "roi_p99_9": null,
+          "background_mean": 0.0815,
+          "background_p95": null,
+          "contrast": 1.698,
+          "hf_peak_focality": 1.3104,
+          "ti_selectivity": 1.2957
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> Fz_C3_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1767",
+          "TImean_ROI": "0.1383",
+          "TImean_GM": "0.0815",
+          "Focality": "1.6980",
+          "Composite_Index": "0.2349",
+          "HFpeak_Focality": "1.3104",
+          "TI_Selectivity": "1.2957"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "Fz",
+            "C3"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-11",
+        "objective": 0.2297,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.1318,
+          "roi_p99_9": null,
+          "background_mean": 0.0756,
+          "background_p95": null,
+          "contrast": 1.7433,
+          "hf_peak_focality": 1.5058,
+          "ti_selectivity": 1.1577
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> F3_FCz_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1560",
+          "TImean_ROI": "0.1318",
+          "TImean_GM": "0.0756",
+          "Focality": "1.7433",
+          "Composite_Index": "0.2297",
+          "HFpeak_Focality": "1.5058",
+          "TI_Selectivity": "1.1577"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "F3",
+            "FCz"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-18",
+        "objective": 0.1886,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.1306,
+          "roi_p99_9": null,
+          "background_mean": 0.0904,
+          "background_p95": null,
+          "contrast": 1.4447,
+          "hf_peak_focality": 1.2774,
+          "ti_selectivity": 1.1309
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_FT7 <> F1_C3_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1531",
+          "TImean_ROI": "0.1306",
+          "TImean_GM": "0.0904",
+          "Focality": "1.4447",
+          "Composite_Index": "0.1886",
+          "HFpeak_Focality": "1.2774",
+          "TI_Selectivity": "1.1309"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "FT7"
+          ],
+          [
+            "F1",
+            "C3"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-2",
+        "objective": 0.1875,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.1211,
+          "roi_p99_9": null,
+          "background_mean": 0.0782,
+          "background_p95": null,
+          "contrast": 1.548,
+          "hf_peak_focality": 1.2467,
+          "ti_selectivity": 1.2417
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> F1_C3_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1526",
+          "TImean_ROI": "0.1211",
+          "TImean_GM": "0.0782",
+          "Focality": "1.5480",
+          "Composite_Index": "0.1875",
+          "HFpeak_Focality": "1.2467",
+          "TI_Selectivity": "1.2417"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "F1",
+            "C3"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-9",
+        "objective": 0.1823,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.1188,
+          "roi_p99_9": null,
+          "background_mean": 0.0774,
+          "background_p95": null,
+          "contrast": 1.5353,
+          "hf_peak_focality": 1.2364,
+          "ti_selectivity": 1.2417
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> F3_C1_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1337",
+          "TImean_ROI": "0.1188",
+          "TImean_GM": "0.0774",
+          "Focality": "1.5353",
+          "Composite_Index": "0.1823",
+          "HFpeak_Focality": "1.2364",
+          "TI_Selectivity": "1.2417"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "F3",
+            "C1"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-13",
+        "objective": 0.1754,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.1018,
+          "roi_p99_9": null,
+          "background_mean": 0.0591,
+          "background_p95": null,
+          "contrast": 1.7228,
+          "hf_peak_focality": 1.4331,
+          "ti_selectivity": 1.2022
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> FC3_C1_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1258",
+          "TImean_ROI": "0.1018",
+          "TImean_GM": "0.0591",
+          "Focality": "1.7228",
+          "Composite_Index": "0.1754",
+          "HFpeak_Focality": "1.4331",
+          "TI_Selectivity": "1.2022"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "FC3",
+            "C1"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-8",
+        "objective": 0.1517,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.0988,
+          "roi_p99_9": null,
+          "background_mean": 0.0643,
+          "background_p95": null,
+          "contrast": 1.5358,
+          "hf_peak_focality": 1.456,
+          "ti_selectivity": 1.0548
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> F3_FC1_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1131",
+          "TImean_ROI": "0.0988",
+          "TImean_GM": "0.0643",
+          "Focality": "1.5358",
+          "Composite_Index": "0.1517",
+          "HFpeak_Focality": "1.4560",
+          "TI_Selectivity": "1.0548"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "F3",
+            "FC1"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-5",
+        "objective": 0.1464,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.1042,
+          "roi_p99_9": null,
+          "background_mean": 0.0742,
+          "background_p95": null,
+          "contrast": 1.4049,
+          "hf_peak_focality": 1.1072,
+          "ti_selectivity": 1.2689
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> Fz_C1_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1171",
+          "TImean_ROI": "0.1042",
+          "TImean_GM": "0.0742",
+          "Focality": "1.4049",
+          "Composite_Index": "0.1464",
+          "HFpeak_Focality": "1.1072",
+          "TI_Selectivity": "1.2689"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "Fz",
+            "C1"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-12",
+        "objective": 0.1347,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.0808,
+          "roi_p99_9": null,
+          "background_mean": 0.0485,
+          "background_p95": null,
+          "contrast": 1.6658,
+          "hf_peak_focality": 1.575,
+          "ti_selectivity": 1.0577
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> FC3_FC1_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1059",
+          "TImean_ROI": "0.0808",
+          "TImean_GM": "0.0485",
+          "Focality": "1.6658",
+          "Composite_Index": "0.1347",
+          "HFpeak_Focality": "1.5750",
+          "TI_Selectivity": "1.0577"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "FC3",
+            "FC1"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-10",
+        "objective": 0.131,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.0991,
+          "roi_p99_9": null,
+          "background_mean": 0.0749,
+          "background_p95": null,
+          "contrast": 1.3222,
+          "hf_peak_focality": 1.1019,
+          "ti_selectivity": 1.1999
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> F3_C3_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1091",
+          "TImean_ROI": "0.0991",
+          "TImean_GM": "0.0749",
+          "Focality": "1.3222",
+          "Composite_Index": "0.1310",
+          "HFpeak_Focality": "1.1019",
+          "TI_Selectivity": "1.1999"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "F3",
+            "C3"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-17",
+        "objective": 0.1262,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.1019,
+          "roi_p99_9": null,
+          "background_mean": 0.0823,
+          "background_p95": null,
+          "contrast": 1.238,
+          "hf_peak_focality": 1.0974,
+          "ti_selectivity": 1.1281
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_FT7 <> F1_C1_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.1098",
+          "TImean_ROI": "0.1019",
+          "TImean_GM": "0.0823",
+          "Focality": "1.2380",
+          "Composite_Index": "0.1262",
+          "HFpeak_Focality": "1.0974",
+          "TI_Selectivity": "1.1281"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "FT7"
+          ],
+          [
+            "F1",
+            "C1"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-1",
+        "objective": 0.113,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.091,
+          "roi_p99_9": null,
+          "background_mean": 0.0733,
+          "background_p95": null,
+          "contrast": 1.2416,
+          "hf_peak_focality": 1.0181,
+          "ti_selectivity": 1.2195
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> F1_C1_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.0995",
+          "TImean_ROI": "0.0910",
+          "TImean_GM": "0.0733",
+          "Focality": "1.2416",
+          "Composite_Index": "0.1130",
+          "HFpeak_Focality": "1.0181",
+          "TI_Selectivity": "1.2195"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "F1",
+            "C1"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-3",
+        "objective": 0.1088,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.0798,
+          "roi_p99_9": null,
+          "background_mean": 0.0585,
+          "background_p95": null,
+          "contrast": 1.3646,
+          "hf_peak_focality": 1.3404,
+          "ti_selectivity": 1.0181
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> F1_FCz_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.0982",
+          "TImean_ROI": "0.0798",
+          "TImean_GM": "0.0585",
+          "Focality": "1.3646",
+          "Composite_Index": "0.1088",
+          "HFpeak_Focality": "1.3404",
+          "TI_Selectivity": "1.0181"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "F1",
+            "FCz"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-4",
+        "objective": 0.1061,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.0787,
+          "roi_p99_9": null,
+          "background_mean": 0.0584,
+          "background_p95": null,
+          "contrast": 1.3485,
+          "hf_peak_focality": 1.2884,
+          "ti_selectivity": 1.0466
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> Fz_FC1_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.0998",
+          "TImean_ROI": "0.0787",
+          "TImean_GM": "0.0584",
+          "Focality": "1.3485",
+          "Composite_Index": "0.1061",
+          "HFpeak_Focality": "1.2884",
+          "TI_Selectivity": "1.0466"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "Fz",
+            "FC1"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-19",
+        "objective": 0.1021,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.0793,
+          "roi_p99_9": null,
+          "background_mean": 0.0616,
+          "background_p95": null,
+          "contrast": 1.2872,
+          "hf_peak_focality": 1.2674,
+          "ti_selectivity": 1.0156
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_FT7 <> F1_FCz_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.0990",
+          "TImean_ROI": "0.0793",
+          "TImean_GM": "0.0616",
+          "Focality": "1.2872",
+          "Composite_Index": "0.1021",
+          "HFpeak_Focality": "1.2674",
+          "TI_Selectivity": "1.0156"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "FT7"
+          ],
+          [
+            "F1",
+            "FCz"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-14",
+        "objective": 0.0689,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.057,
+          "roi_p99_9": null,
+          "background_mean": 0.0471,
+          "background_p95": null,
+          "contrast": 1.209,
+          "hf_peak_focality": 1.2127,
+          "ti_selectivity": 0.997
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> FC3_C3_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.0656",
+          "TImean_ROI": "0.0570",
+          "TImean_GM": "0.0471",
+          "Focality": "1.2090",
+          "Composite_Index": "0.0689",
+          "HFpeak_Focality": "1.2127",
+          "TI_Selectivity": "0.9970"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "FC3",
+            "C3"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-16",
+        "objective": 0.0644,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.0584,
+          "roi_p99_9": null,
+          "background_mean": 0.0529,
+          "background_p95": null,
+          "contrast": 1.1026,
+          "hf_peak_focality": 1.2092,
+          "ti_selectivity": 0.9119
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_FT7 <> F1_FC1_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.0615",
+          "TImean_ROI": "0.0584",
+          "TImean_GM": "0.0529",
+          "Focality": "1.1026",
+          "Composite_Index": "0.0644",
+          "HFpeak_Focality": "1.2092",
+          "TI_Selectivity": "0.9119"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "FT7"
+          ],
+          [
+            "F1",
+            "FC1"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-0",
+        "objective": 0.0627,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.0564,
+          "roi_p99_9": null,
+          "background_mean": 0.0507,
+          "background_p95": null,
+          "contrast": 1.1125,
+          "hf_peak_focality": 1.1816,
+          "ti_selectivity": 0.9415
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> F1_FC1_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.0615",
+          "TImean_ROI": "0.0564",
+          "TImean_GM": "0.0507",
+          "Focality": "1.1125",
+          "Composite_Index": "0.0627",
+          "HFpeak_Focality": "1.1816",
+          "TI_Selectivity": "0.9415"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "F1",
+            "FC1"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      },
+      {
+        "id": "ex-7",
+        "objective": 0.0516,
+        "objective_label": "Composite index",
+        "objective_direction": "maximize",
+        "metrics": {
+          "roi_mean": 0.0494,
+          "roi_p99_9": null,
+          "background_mean": 0.0473,
+          "background_p95": null,
+          "contrast": 1.0452,
+          "hf_peak_focality": 1.1908,
+          "ti_selectivity": 0.8778
+        },
+        "metric_labels": {
+          "roi_mean": "ROI mean (V/m, volume weighted)",
+          "background_mean": "Whole GM mean (V/m, includes ROI)",
+          "contrast": "ROI / whole-GM mean",
+          "hf_peak_focality": "hf_peak ROI / whole-GM mean (carrier focality)",
+          "ti_selectivity": "ROI / whole-GM ratio of the envelope over that of hf_peak"
+        },
+        "comparison_key": "/mnt/example/derivatives/SimNIBS/sub-101/ex-search/20261101_163314",
+        "csv": {
+          "Montage": "AF3_F7 <> Fz_FCz_I1-1.0mA_I2-1.0mA",
+          "Current_Ch1_mA": "1.0",
+          "Current_Ch2_mA": "1.0",
+          "TImax_ROI": "0.0544",
+          "TImean_ROI": "0.0494",
+          "TImean_GM": "0.0473",
+          "Focality": "1.0452",
+          "Composite_Index": "0.0516",
+          "HFpeak_Focality": "1.1908",
+          "TI_Selectivity": "0.8778"
+        },
+        "pairs": [
+          [
+            "AF3",
+            "F7"
+          ],
+          [
+            "Fz",
+            "FCz"
+          ]
+        ],
+        "eeg_net": "EEG10-10_UI_Jurak_2007.csv",
+        "currents_mA": [
+          1.0,
+          1.0
+        ],
+        "replay_note": "Simulator defaults for electrode geometry; Ex history records leadfield estimates, not a full-electrode model."
+      }
+    ],
+    "total": 20,
+    "legacy": false
+  }
+}

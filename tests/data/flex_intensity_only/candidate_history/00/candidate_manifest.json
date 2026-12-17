@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "run_id": "5f6bd6406fc447338f4c6cd98d96bf51",
+  "config": {
+    "subject_id": "101",
+    "goal": "mean",
+    "postproc": "max_TI",
+    "current_mA": 1.0,
+    "electrode": {
+      "shape": "ellipse",
+      "dimensions": [
+        8.0,
+        8.0
+      ],
+      "gel_thickness": 1.0
+    },
+    "roi": {
+      "_type": "SubcorticalROI",
+      "atlas_path": [
+        "/ti-toolbox/resources/atlas/HarvardOxford-sub-maxprob-thr25-1mm.nii.gz",
+        "/ti-toolbox/resources/atlas/HarvardOxford-sub-maxprob-thr25-1mm.nii.gz"
+      ],
+      "label": [
+        15,
+        4
+      ],
+      "tissues": "GM",
+      "atlas_space": "mni"
+    },
+    "anisotropy_type": "scalar",
+    "aniso_maxratio": 10,
+    "aniso_maxcond": 2,
+    "non_roi_method": null,
+    "non_roi": null,
+    "thresholds": null,
+    "intensity_weight": 0.0,
+    "optimize_current_ratio": false,
+    "ratio_total_mA": null,
+    "ratio_levels": 21,
+    "eeg_net": null,
+    "enable_mapping": false,
+    "disable_mapping_simulation": false,
+    "observe_background": false,
+    "output_folder": "/mnt/000/derivatives/SimNIBS/sub-101/flex-search/20261217_093835_784_1",
+    "run_final_electrode_simulation": false,
+    "n_multistart": 1,
+    "max_iterations": 500,
+    "population_size": 13,
+    "tolerance": 0.3,
+    "mutation": "0.3,0.5",
+    "recombination": 0.7,
+    "cpus": null,
+    "min_electrode_distance": 5.0,
+    "detailed_results": false,
+    "visualize_valid_skin_region": true,
+    "skin_visualization_net": null,
+    "skin_region_margin_mm": 0.0,
+    "avoid_landmark_regions": true,
+    "mode": "flex",
+    "adaptive": null,
+    "pareto": null,
+    "project_dir": "/mnt/000"
+  },
+  "objective": "mean",
+  "objective_direction": "minimize",
+  "definitions": {
+    "project_dir": "/mnt/000",
+    "subject_id": "101",
+    "goal": "mean",
+    "intensity_weight": 0.0,
+    "thresholds": null,
+    "anisotropy_type": "scalar",
+    "roi": {
+      "_type": "SubcorticalROI",
+      "atlas_path": [
+        "/ti-toolbox/resources/atlas/HarvardOxford-sub-maxprob-thr25-1mm.nii.gz",
+        "/ti-toolbox/resources/atlas/HarvardOxford-sub-maxprob-thr25-1mm.nii.gz"
+      ],
+      "label": [
+        15,
+        4
+      ],
+      "tissues": "GM",
+      "atlas_space": "mni"
+    },
+    "non_roi": null,
+    "non_roi_method": null,
+    "postproc": "max_TI",
+    "observe_background": false,
+    "weighting": "unweighted_sample_mean",
+    "focality_definition": "roi_mean_power_1_plus_w_over_non_roi_mean_v2",
+    "ratio_definition": "roi_mean_over_non_roi_mean_v2",
+    "head_mesh_sha256": "03810bbf04225b9991437d14175a903380e981894d12be243028df67c2a23f2f",
+    "background_domain": null
+  },
+  "metric_definitions": {
+    "roi_mean": "unweighted mean of target samples, V/m",
+    "roi_p99_9": "target sample percentile 99.9, V/m",
+    "non_roi_mean": "unweighted mean of background samples, V/m",
+    "non_roi_p95": "background sample percentile 95, V/m",
+    "target_background_ratio": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality"
+  },
+  "comparability_key": "097af0f1b9a2efb85bc911cffac94745d36b840ba2f58b0b8f9912c78c026584",
+  "evaluations": 2912,
+  "valid_candidates": 821,
+  "rejected_counts": {
+    "rejected_placement_or_field": 2091
+  },
+  "accepted_candidate_id": "5f6bd6406fc447338f4c6cd98d96bf51:2684",
+  "recording_state": "closed",
+  "optimizer_termination": {
+    "global": {
+      "success": true,
+      "message": "Optimization terminated successfully.",
+      "iterations": 27,
+      "evaluations": 2912
+    },
+    "accepted_stage": "global"
+  },
+  "geometry_file": "candidate_geometry.jsonl",
+  "head_mesh_identity": {
+    "path": "/mnt/000/derivatives/SimNIBS/sub-101/m2m_101/101.msh",
+    "sha256": "03810bbf04225b9991437d14175a903380e981894d12be243028df67c2a23f2f"
+  },
+  "effective_solver_settings": {
+    "seed": null,
+    "optimizer": "differential_evolution",
+    "polish": false,
+    "options": {
+      "len_tol": 2.7777777777777777e-10,
+      "f_min_rtol": 1e-12,
+      "maxiter": 500,
+      "disp": true,
+      "recombination": 0.7,
+      "mutation": [
+        0.3,
+        0.5
+      ],
+      "popsize": 13,
+      "tol": 0.3,
+      "locally_biased": false,
+      "seed": null,
+      "bounds": {
+        "lower": [
+          -1.5707963267948966,
+          -3.141592653589793,
+          -1.5707963267948966,
+          -3.141592653589793,
+          -1.5707963267948966,
+          -3.141592653589793,
+          -1.5707963267948966,
+          -3.141592653589793
+        ],
+        "upper": [
+          1.5707963267948966,
+          3.141592653589793,
+          1.5707963267948966,
+          3.141592653589793,
+          1.5707963267948966,
+          3.141592653589793,
+          1.5707963267948966,
+          3.141592653589793
+        ]
+      },
+      "init_vals": [
+        -1.0330209281509026,
+        -0.5615758854231894,
+        -0.7861918895709888,
+        0.8178163748546772,
+        -0.8181664675120079,
+        -1.487536678951073,
+        -1.2872401208155244,
+        -1.6958765438322367
+      ],
+      "vol_tol": 3.3333333333333334e-09
+    }
+  }
+}
