@@ -20,7 +20,7 @@ Exports are written under `derivatives/ti-toolbox/visual_exports/sub-<id>/`.
 - **Cortical regions:** preview the selected subject's atlas and click regions to update the
   same selection used by the export. The whole grey matter surface is always exported; with an
   empty selection it is the only output.
-- **Sub-cortical:** preview the selected segmentation volume; clicking a labelled region toggles
+- **Sub-cortical:** preview the selected segmentation volume; clicking a labeled region toggles
   its export selection. Selected labels are outlined in the full atlas. This is the source
   segmentation, not a preview of final mesh cleanup.
 - **Montage:** display the subject's surfaces and the EEG net recorded with the selected
@@ -33,147 +33,111 @@ Missing inputs produce a preview message; the preview does not substitute anothe
 
 ## Modes {#supported-modes}
 
+The pictures on this page are the exporter's own files for the example head ernie (a TI montage on the GSN-HydroCel-185 net aimed at the left insula), rendered in Blender in this site's colors.
+
 ### Cortical regions {#cortical-regions}
 
-This mode exports cortical surface regions defined by anatomical atlases as 3D mesh files. The exporter uses the central cortical surface mesh generated from your simulation and segments it according to the selected atlas labels.
+Cuts the simulation's central cortical surface into the regions of an atlas (DK40 by default) and writes the regions you select, and always the whole grey matter surface, as meshes.
 
 <div class="figures">
-{% include figure.html src="/assets/imgs/blender/visual_exporter_stl_sample.png" alt="A white cortical surface on black, geometry only" caption="STL: geometry only, no colour." %}
-{% include figure.html src="/assets/imgs/blender/visual_exporter_ply_sample.png" alt="A cortical surface on black, coloured by the simulated field" caption="PLY: the same surface, coloured by the field." %}
-{% include figure.html src="/assets/imgs/blender/visual_exporter_ply_sample_2.png" alt="One region of cortex on its own, beside the whole cortex with every region in its own colour" caption="Every region is its own file, so one can stand apart from the rest." %}
+{% include figure.html src="/assets/imgs/blender/regions-stl.webp" alt="ernie's left cortex in plain light gray, seen from the left" caption="STL: geometry only." %}
+{% include figure.html src="/assets/imgs/blender/regions-ply.webp" alt="The same cortex colored from purple to yellow by TI_max, strongest over the left frontal and temporal lobes" caption="PLY: the same surface, colored by `TI_max`." %}
+{% include figure.html src="/assets/imgs/blender/regions-apart.webp" alt="The gray cortex with the left insula lifted out below it, colored by TI_max" caption="Each region is its own file: here the left insula, lifted out of the rest." %}
 </div>
 
-**What is produced:**
+What is produced, under `derivatives/ti-toolbox/visual_exports/sub-<id>/<simulation>/`:
 
-- **STL files**: Binary STL format containing only geometry (no colour information). These are lightweight files suitable for CAD software, 3D printing, or any workflow that doesn't require colour mapping.
-- **PLY files**: PLY format with embedded colour information. Each region is colour-mapped according to the field values (e.g., `TI_max`) from the simulation mesh. These files preserve both geometry and field data for visualization in Blender or other 3D tools.
-
-**Output structure** (under `derivatives/ti-toolbox/visual_exports/sub-<id>/<simulation>/`):
-
-- STL: `stl/cortical_stls/regions/<region>.stl` and `stl/cortical_stls/whole_gm.stl`.
-- PLY: `ply/cortical_plys/regions/<region>.ply` and `ply/cortical_plys/whole_gm.ply`.
-- The app always keeps the intermediate `.msh` files of the PLY export for audit trails and debugging: `ply/meshes/<region>_region.msh` and `ply/whole_gm.msh`.
+- **STL**, geometry only, for CAD software and 3D printing: `stl/cortical_stls/whole_gm.stl` and `stl/cortical_stls/regions/<region>.stl`.
+- **PLY**, with each vertex colored by the field (`TI_max` by default, on the viridis scale, one range for every region): `ply/cortical_plys/whole_gm.ply` and `ply/cortical_plys/regions/<region>.ply`.
+- The PLY export's intermediate meshes, kept for checking: `ply/whole_gm.msh` and `ply/meshes/<region>_region.msh`.
 
 ### Field vectors {#field-vectors}
 
-This mode exports electric field vectors from each channel's simulation as arrow clouds in PLY format. The vectors represent the electric field direction and magnitude at sampled points in the brain.
+Draws the field at sampled points of the central cortical surface as arrows, written as PLY.
 
 <div class="figures">
-{% include figure.html src="/assets/imgs/blender/visual_exporter_vectors.png" alt="A cortical surface on black covered with field arrows" caption="The arrow cloud over the whole cortex." %}
-{% include figure.html src="/assets/imgs/blender/visual_exporter_vectors_close.png" alt="A close-up of field arrows between the lines of a mesh" caption="Close up: each arrow points along the field and is as long as it is strong." %}
+{% include figure.html src="/assets/imgs/blender/vectors.webp" alt="ernie's gray cortex from the left, dotted with short green arrows" caption="TI vectors over the whole cortex." %}
+{% include figure.html src="/assets/imgs/blender/vectors-close.webp" alt="A close-up of the cortical folds near the left insula with green arrows lying along the surface" caption="Close up: each arrow points along the field and is as long as it is strong." %}
 </div>
 
-**What is produced:**
+These two use **Length scale** 8 and **Vector width** 4; at the defaults (1 and 1) the arrows are about a tenth as long, which suits a close-up.
 
-- **CH1, CH2**: the first two channels' electric fields in V/m (red, blue), optional.
-- **TI** (`mTI` for four channels): the TI_max vector: its length is TI_max over all channels and it points along the direction of maximum modulation (green).
-- **TI_sum**: the vector sum of all channel fields (E1 + E2 for two channels) (yellow), optional.
-- **TI_normal**: the TI envelope along the cortical normal, drawn outward (cyan), optional.
+What is produced, under `<simulation>/vectors/`:
+
+- **`TI.ply`** (`mTI.ply` for an mTI simulation): the TI vector, as long as `TI_max` and pointing along the direction of maximum modulation (green).
+- **`CH1.ply`**, **`CH2.ply`**: the first two channels' fields (red, blue), optional.
+- **`TI_sum.ply`**: the vector sum of the channel fields (yellow), optional.
+- **`TI_normal.ply`**: the envelope along the cortical normal, drawn outward (cyan), optional.
+- **`combined.ply`**: every exported set in one file, from the Python API (`export_combined`).
 
 For what each field means, see [Field definitions]({{ site.baseurl }}/wiki/field-definitions/#quantities-of-interest).
 
-**Vector properties:**
+Settings:
 
-- Each arrow's direction represents the electric field direction at that point.
-- Arrow length is scaled by the field magnitude (configurable via length scale parameter).
-- Colours can be mapped using RGB mode (fixed colours per vector type: CH1=red, CH2=blue, TI=green, TI_sum=yellow, TI_normal=cyan) or magnitude-based scaling (magscale) to visualize field intensity across a blue-green-red gradient.
-- Vector width and anchor point (tail or head) are customizable for visualization clarity.
+- **Sample count**: arrows drawn (10,000 in the app, 100,000 in the Python API), or every face of the surface. Every face takes a lot of memory and can take hours. **Seed** makes the sampling repeatable.
+- **Length scale** and **Vector width** size the arrows; **Anchor** puts the arrow's tail or its head on the surface.
+- **Color**: fixed colors per set (above), or **magscale**, blue to green to red by strength at the percentiles you set.
+- From the Python API, `top_percent` keeps only the strongest arrows (for example `top_percent=10`).
 
-**TI vs mTI modes:**
-
-- **TI mode**: Uses 2 channel meshes (CH1 and CH2) to compute standard TI vectors.
-- **mTI mode**: Uses 4 channel meshes (CH1, CH2, CH3, CH4) to compute multi-channel TI vectors, enabling more complex stimulation patterns.
-
-**Sampling options:**
-
-- Configure the number of vectors to sample (default 10,000 in the app, 100,000 in the Python API) or use all nodes for maximum detail.
-- When using the maximum sample count, the script will produce a vector on every node of the given surface mesh. This is an expensive process that requires a large amount of memory and can take multiple hours for all vectors to be produced.
-- Random seed controls reproducibility of sampling patterns.
-- From the Python API, `top_percent` keeps only the strongest vectors by magnitude (for example `top_percent=10`).
+An mTI simulation is recognized by its `mTI/` folder and uses all its channels.
 
 ### Montage visualizer {#montage-visualizer}
 
-This mode creates 3D electrode placements on the scalp surface using Blender for visualization. It extracts the scalp and grey-matter surfaces from the subject's head model and places labelled electrode objects at the positions of the EEG net recorded in the simulation's `documentation/config.json`.
+Places the electrodes of the montage's EEG net, as recorded in the simulation's `documentation/config.json`, on the scalp, and builds a Blender scene with the scalp and grey matter.
 
-{% include figure.html src="/assets/imgs/blender/visual_exporter_electrodes_subcortical.png" alt="A translucent head seen from above with the brain in blue, the thalamus in pink and small electrodes around the scalp" caption="Electrodes on the scalp, with the thalamus as a sub-cortical target." width="560" %}
+<div class="figures">
+{% include figure.html src="/assets/imgs/blender/montage-only.webp" alt="ernie's head as clear glass with the gray cortex inside and four electrodes on the scalp: two blue at the forehead, two yellow over the left temple" caption="**Show only montage electrodes**: the two pairs alone." %}
+{% include figure.html src="/assets/imgs/blender/montage-net.webp" alt="The same head with every electrode of the GSN-HydroCel-185 net, the montage's four in blue and yellow" caption="The whole net, with the montage's electrodes among the rest." %}
+</div>
 
 <span id="interactive-3d-electrode-model"></span>
 <div class="frame"><model-viewer src="{{ site.baseurl }}/assets/imgs/blender/electrodes_GSN-HydroCel-185.glb" loading="lazy" reveal="auto" camera-controls alt="GSN-HydroCel-185 electrode placement on the scalp, a 3D model you can turn"><img slot="poster" src="{{ site.baseurl }}/assets/imgs/blender/electrodes_GSN-HydroCel-185_poster.webp" alt="GSN-HydroCel-185 electrode placement on the scalp, a 3D model you can turn"></model-viewer></div>
 
-The GLB of a GSN-HydroCel-185 placement on the scalp: drag to turn it, scroll to zoom.
+The GLB of a GSN-HydroCel-185 placement: drag to turn it, scroll to zoom.
 
-**What is produced** (under `derivatives/ti-toolbox/visual_exports/sub-<id>/montage_publication/`):
+What is produced, under `sub-<id>/montage_publication/`:
 
-- **`<id>_<simulation>_montage_publication.blend`**: the publication scene with scalp, grey matter, electrode objects and text labels, sensible cameras, lighting conditions and material transparency.
-- **`<id>_electrodes_<net>.blend`** and **`<id>_electrodes_<net>.glb`**: the electrode placement on the scalp; the GLB (GLTF binary) is for web-based 3D viewers or other applications.
-- **`scalp.stl`** and **`gm.stl`**: the extracted scalp and grey-matter surfaces, for reference.
+- **`<id>_<simulation>_montage_publication.blend`**: the scene, with the scalp, the grey matter, the electrodes and their labels, lights, five cameras (top, left, right, front, back) and a three-quarter one.
+- **`<id>_electrodes_<net>.blend`** and **`<id>_electrodes_<net>.glb`**: the electrodes on the scalp alone; the GLB is for web viewers and other 3D programs.
+- **`scalp.stl`** and **`gm.stl`**: the scalp and grey matter surfaces.
 
-**Electrode configuration:**
+Settings:
 
-- The EEG net and the montage's channels come from the selected simulation.
-- **Show only montage electrodes** places only the montage's electrodes; otherwise the whole net is placed.
-- **Electrode diameter** and **Electrode height** size the electrode cylinders (defaults 10 mm and 6 mm).
+- **Show only montage electrodes** places the montage's electrodes; otherwise the whole net is placed. Each pair has its own color.
+- **Electrode diameter** and **Electrode height** size the electrode cylinders (10 mm and 6 mm by default).
+
+A simulation placed by coordinates has no net, so it cannot be exported in this mode.
 
 ### Sub-cortical extraction {#sub-cortical-extraction}
 
-This mode extracts sub-cortical structures from NIfTI segmentation files and converts them to 3D mesh formats. It can extract specific anatomical regions by label or export the entire segmentation volume.
+Meshes labeled structures of a segmentation volume: the labels you choose, or the whole volume.
 
-**What is produced** (under `derivatives/ti-toolbox/visual_exports/sub-<id>/sub-cortical/`):
+{% include figure.html src="/assets/imgs/blender/subcortical.webp" alt="Seen from above and in front through the glass head: both thalami in red between the caudates in blue, the putamens in green beside them and the hippocampi in yellow behind, with the montage's electrodes on the scalp" caption="Thalamus, caudate, putamen and hippocampus on both sides, each exported on its own and given its own color here, with the montage's electrodes." width="560" %}
 
-- **STL files**: Binary STL format geometry files suitable for CAD software and 3D printing
-- **MSH files**: SimNIBS mesh format for compatibility with simulation workflows
-- **PLY files**: the same mesh coloured by a simulation field (`TI_max` by default), written when a simulation is selected; its subject-space field volume is written from the simulation's field mesh first if the simulation did not save it
-- **NIfTI files**: Copied segmentation files for reference
+What is produced, under `sub-<id>/sub-cortical/`, named `subcortical_labels_<ids>_<clean|raw>` (or `subcortical_full_…`):
 
-**Segmentation options:**
+- **STL**: the surface, for CAD software and 3D printing.
+- **MSH**: the same surface as a SimNIBS mesh.
+- **PLY**: the surface colored by a field of the selected simulation (`TI_max` by default). If the simulation did not save that field as a volume, it is written first from the field mesh.
+- **NIfTI**: a copy of the volume that was meshed.
 
-- Extract specific anatomical labels (e.g., thalamus: 10,49) or export the entire volume
-- Optional cleaning of small disconnected components to reduce mesh complexity
-- Automatic label extraction from FreeSurfer or other segmentation atlases
+Settings:
 
-**Input sources:**
+- **Labels**: click structures in the preview, or type their ids (for example `10, 49` for the left and right thalamus in a FreeSurfer segmentation). None means the whole volume.
+- **Remove small disconnected components** drops stray islands.
+- The volume is `m2m_<subject>/segmentation/labeling.nii.gz` unless you choose another labeled NIfTI.
 
-- Default: `m2m_<subject>/segmentation/labeling.nii.gz` (the charm segmentation)
-- Custom: Any NIfTI file containing labeled anatomical regions
-
-The same files combine with other exports into renders and animations, such as electrodes with sub-cortical structures:
+Exports combine in Blender or a web viewer, such as this model of a GSN-HydroCel-256 net with sub-cortical structures:
 
 <div class="frame"><model-viewer src="{{ site.baseurl }}/assets/imgs/blender/ernie_electrodes_GSN-HydroCel-256_subcor.glb" loading="lazy" reveal="auto" camera-controls alt="GSN-HydroCel-256 electrodes on ernie's scalp with sub-cortical structures, a 3D model you can turn"><img slot="poster" src="{{ site.baseurl }}/assets/imgs/blender/ernie_electrodes_GSN-HydroCel-256_subcor_poster.webp" alt="GSN-HydroCel-256 electrodes on ernie's scalp with sub-cortical structures, a 3D model you can turn"></model-viewer></div>
 
-## Rendered examples
-
-<div class="figures">
-{% include figure.html src="/assets/imgs/blender/blender_overview.png" alt="A cap diagram and six renders of a head with its montage, from three sides, with and without the whole net" caption="A montage from the cap diagram to the rendered head, with only its electrodes or the whole net." %}
-{% include figure.html src="/assets/imgs/blender/blender_closeup.png" alt="Close-up render of net electrodes on a translucent scalp, the montage's electrodes ringed in red and blue" caption="Close up: the montage's electrodes stand out from the rest of the net." %}
-</div>
-
-<div class="figures">
-{% include figure.html src="/assets/imgs/blender/blender_HF_side.png" alt="Side view of a translucent head with the high-frequency field vectors drawn inside the brain" caption="A high-frequency field, from the side." %}
-{% include figure.html src="/assets/imgs/blender/blender_HF_top.png" alt="Top view of the same head and field" caption="The same field from above." %}
-</div>
-
-<div class="figures">
-{% include figure.html src="/assets/imgs/blender/4_channel_HF_high_vector_density.png" alt="Top view of a translucent head with dense field arrows in four colours, one per channel" caption="A four-channel simulation: each channel's field in its own colour." %}
-{% include figure.html src="/assets/imgs/blender/4_channel_mTI_field.png" alt="Top view of the same head with the mTI vectors, coloured from red to green by strength" caption="The mTI vectors the four channels produce together." %}
-</div>
-
 ## Python API
 
-The blender module exposes typed dataclass configs and runner functions for programmatic use:
+Each mode has a config dataclass and a runner; paths come from the project, so a subject and a simulation are enough:
 
 ```python
-from tit.blender import (
-    RegionConfig,
-    VectorConfig,
-    MontageConfig,
-    MontageResult,
-    run_regions,
-    run_vectors,
-    run_montage,
-)
+from tit.blender import RegionConfig, run_regions
 
-# Example: export cortical regions as PLY
-# Paths (mesh, m2m, output dir) are resolved from the project via PathManager
 config = RegionConfig(
     subject_id="001",
     simulation_name="HIPP_L",
@@ -184,67 +148,44 @@ config = RegionConfig(
 run_regions(config)
 ```
 
+The others are `VectorConfig` with `run_vectors`, `MontageConfig` with `run_montage`, and `SubcorticalConfig` with `run_subcortical`.
+
 ## Good to know {#tips-and-troubleshooting}
 
-- **Environment**: Run Python API scripts with `simnibs_python` inside the TI-Toolbox container. A saved JSON config runs with `simnibs_python -m tit.blender config.json`.
-- **Large vector clouds**: Start with a smaller **Sample count** (`count` in the Python API), or set `top_percent` from the Python API, to reduce file sizes before ramping up density.
-- **Label extraction**: When extracting specific labels, use comma-separated values (e.g., "10,49" for left/right thalamus). Check FreeSurfer's label lookup table for anatomical region codes.
-- **Error logs**: The job's **Terminal** shows the export's output; see [Where are the logs]({{ site.baseurl }}/wiki/troubleshooting/#where-are-the-logs) for the saved log files.
-
+- **Where to run it**: run Python API scripts with `simnibs_python` in the TI-Toolbox container. A saved JSON config runs with `simnibs_python -m tit.blender config.json`.
+- **Memory**: a montage job reserves 16 GiB, because a whole net's electrodes take more than 12 GiB in Blender; the other modes reserve 2 GiB.
+- **Large vector clouds**: start with a smaller **Sample count** (or `top_percent` from the Python API) before raising it.
+- **Labels**: FreeSurfer's lookup table lists the ids of a FreeSurfer segmentation.
+- **Logs**: the job's **Terminal** shows the export's output; see [Where are the logs]({{ site.baseurl }}/wiki/troubleshooting/#where-are-the-logs) for the saved log files.
 
 ## Blender tutorial: visualizing PLY files {#blender-tutorial-visualizing-ply-files}
 
-This tutorial walks you through importing and visualizing PLY files exported from TI-Toolbox in Blender, including how to display the embedded colour attributes.
+How to open an exported PLY in Blender and show its colors. Checked with Blender 5.1.
 
 ### Step 1: import the PLY file {#step-1-importing-ply-files}
 
-1. Open Blender and start with the default scene (or create a new project).
-2. Go to **File ▸ Import ▸ Stanford (.ply)**.
-3. Navigate to your exported PLY file location: cortical regions are in `derivatives/ti-toolbox/visual_exports/sub-<id>/<simulation>/ply/cortical_plys/` (`whole_gm.ply` and `regions/`), field vectors in `<simulation>/vectors/`, and sub-cortical meshes in `sub-<id>/sub-cortical/`.
-4. Select your PLY file and click **Import Stanford (.ply)**.
-
-The mesh will appear in your viewport. If the mesh appears very small or very large, you may need to adjust the view or scale the object.
-
-{% include figure.html src="/assets/imgs/blender/visual_exporter_blender_1.png" alt="Blender: import ply file" caption="The imported PLY mesh in the viewport." class="figure--wide" %}
+1. Choose **File ▸ Import ▸ Stanford PLY (.ply)**.
+2. Pick the file and press **Import PLY**. Cortical regions are in `sub-<id>/<simulation>/ply/cortical_plys/` (`whole_gm.ply` and `regions/`), field vectors in `<simulation>/vectors/`, and sub-cortical meshes in `sub-<id>/sub-cortical/`.
+3. The file is in millimetres and Blender reads them as metres, so the mesh is about 200 m across: press **Home** (**View ▸ Frame All**) to bring it into view.
 
 ### Step 2: switch to Material Preview {#step-2-switching-to-material-preview}
 
-To see materials and colours properly, switch the viewport shading mode:
+Press **Z** over the 3D viewport and choose **Material Preview**, or click the third of the four shading buttons at its top right.
 
-1. In the 3D viewport, locate the viewport shading buttons in the top-right corner (or press `Z` to open the viewport shading menu).
-2. Select **Material Preview** mode (or press `Z` then `2`).
-
-Material Preview mode provides a quick preview of how materials will look with basic lighting, making it ideal for checking colour attributes.
-
-{% include figure.html src="/assets/imgs/blender/visual_exporter_blender_2.png" alt="Blender: material preview mode" caption="**Material Preview**: materials and colours with basic lighting." class="figure--wide" %}
+For a quick look without a material, stay in **Solid** shading, open the menu beside the shading buttons and set **Color** to **Attribute**.
 
 ### Step 3: add a material {#step-3-adding-a-material}
 
-To display the colour attributes from your PLY file, you need to create and assign a material:
+With the mesh selected, open the **Material** tab of the Properties editor (the red sphere) and press **New**.
 
-1. Select your imported PLY mesh object in the viewport.
-2. In the **Material Properties** panel (right sidebar, indicated by a sphere icon), click **New** to create a new material.
-3. The material will be automatically assigned to your selected object.
+### Step 4: set the color to the Col attribute {#step-4-setting-color-to-the-col-attribute}
 
-{% include figure.html src="/assets/imgs/blender/visual_exporter_blender_3.png" alt="Blender: adding a material" caption="A new material on the selected mesh." class="figure--wide" %}
+Blender imports the PLY's vertex colors as a color attribute named **`Col`**, which is also the mesh's active one.
 
-### Step 4: set the colour to the Col attribute {#step-4-setting-color-to-the-col-attribute}
+1. In the **Surface** panel, click the small circle to the left of **Base Color** and choose **Color Attribute**.
+2. Leave its name empty to use the active attribute, or type `Col` (capital C).
 
-To use the colour data embedded in your PLY file, set it as the material's base colour. Blender 4.4 imports the PLY's vertex colours as a colour attribute named **`Col`** (case-sensitive), which is also the mesh's active colour attribute:
-
-1. With your object still selected, in the **Material Properties** panel, locate the **Base Color** field (under the **Surface** section).
-2. Click on the **Base Color** field.
-3. Select **Color Attribute** from the dropdown menu.
-4. In the attribute name field that appears, enter `Col` (capital C). Leaving the name blank also works, because it then uses the active colour attribute.
-
-Your mesh should now display the colour-mapped field data from your simulation. The colours represent the field values (e.g., `TI_max`) that were exported with the mesh.
-
-<div class="figures">
-{% include figure.html src="/assets/imgs/blender/visual_exporter_blender_4.png" alt="Blender: the Base Color set to a Color Attribute named Col" caption="The Base Color set to the `Col` attribute." %}
-{% include figure.html src="/assets/imgs/blender/visual_exporter_blender_5.png" alt="Blender: the mesh coloured by its field values" caption="The mesh in the colours of its field." %}
-</div>
-
-**Note**: If your PLY file uses a different attribute name for colours, replace `Col` in step 4 with the appropriate attribute name. You can check available attributes by selecting the mesh and viewing the **Geometry Nodes** or **Mesh Data** properties.
+The mesh now shows its field colors, as in the PLY picture above. The **Data** tab (the green triangle) lists a mesh's color attributes under **Color Attributes**.
 
 <script>
 // Fetch the 3D viewer only when a model comes near the view.
