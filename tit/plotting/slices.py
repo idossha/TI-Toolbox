@@ -8,8 +8,11 @@ Convention (stated in every caption that uses it):
   panels and to the right in sagittal panels;
 * slices are picked by coordinate, normally MNI through charm's ``Conform2MNI_nonl`` warp, and
   never where the brain is (nearly) absent, so a mosaic has no empty panels;
+* panels are drawn to scale: every panel is resampled to square pixels of the volume's smallest
+  voxel size (:func:`oriented`), so an anisotropic grid (0.8 x 0.5 x 0.5 mm, 1 x 1 x 3 mm) is not
+  stretched and all panels of a mosaic share one mm-per-pixel;
 * panels are never cropped: each shows its whole slice of the volume, framed by a black margin of
-  :data:`MARGIN` voxels (a brain-mask crop cut the scalp, and the brain where it reached the grid edge).
+  :data:`MARGIN` pixels (a brain-mask crop cut the scalp, and the brain where it reached the grid edge).
 
 Rendering needs matplotlib and Pillow (WebP); everything else is numpy.
 """
@@ -22,7 +25,8 @@ import numpy as np
 
 #: Brain voxels a slice needs before it can be chosen; below this a panel reads as empty.
 MIN_SLICE_VOXELS = 200
-#: Black voxels framing every mosaic panel, so the head never touches a panel edge.
+#: Black pixels (of the resampled panel grid) framing every mosaic panel, so the head never touches
+#: a panel edge.
 MARGIN = 8
 
 
@@ -62,13 +66,39 @@ def pick_slice(axis: int, target: float, coord: np.ndarray, mask: np.ndarray) ->
     return best_i
 
 
-def oriented(vol: np.ndarray, axis: int, i: int) -> np.ndarray:
-    """The whole 2-D slice (rows top to bottom) of RAS *vol* at index *i* along *axis*, neurological.
+def oriented(vol: np.ndarray, affine: np.ndarray, axis: int, i: int) -> np.ndarray:
+    """The whole 2-D slice (rows top to bottom) of RAS *vol* at index *i* along *axis*, neurological,
+    with square pixels of the smallest voxel size in *affine*.
 
     Axial (axis 2): anterior up, left on the left. Coronal (1): superior up, left on the left.
     Sagittal (0): superior up, anterior on the right. Trailing channel axes are kept.
+
+    Voxel sizes are *affine*'s column norms; each in-plane direction is stretched by linear
+    interpolation from its voxel size to ``min`` of all three, so every panel of one volume has the
+    same mm per pixel. An isotropic grid is returned as sliced. An oblique grid is drawn in its
+    closest-canonical voxel axes at the right scale; the residual rotation is not drawn.
     """
-    return np.rot90(np.take(vol, i, axis=axis))
+    zooms = np.linalg.norm(np.asarray(affine, float)[:3, :3], axis=0)
+    u, v = (a for a in range(3) if a != axis)
+    panel = np.rot90(np.take(vol, i, axis=axis))  # rows run along v, columns along u
+    step = zooms.min()
+    for dim, zoom in ((0, zooms[v]), (1, zooms[u])):
+        if not np.isclose(zoom, step, rtol=1e-4):
+            panel = _stretch(panel, dim, zoom / step)
+    return panel
+
+
+def _stretch(a: np.ndarray, dim: int, factor: float) -> np.ndarray:
+    """*a* resampled along *dim* to ``round(n * factor)`` samples spanning the same extent
+    (linear interpolation between voxel centres, edges held); booleans become float."""
+    n = a.shape[dim]
+    m = max(1, round(n * factor))
+    x = np.clip((np.arange(m) + 0.5) * n / m - 0.5, 0, n - 1)
+    lo = np.floor(x).astype(int)
+    hi = np.minimum(lo + 1, n - 1)
+    t = (x - lo).reshape([-1 if d == dim else 1 for d in range(a.ndim)])
+    a = a.astype(np.float32) if a.dtype.kind in "biu" else a
+    return np.take(a, lo, axis=dim) * (1 - t) + np.take(a, hi, axis=dim) * t
 
 
 def mosaic(
@@ -122,7 +152,7 @@ def colour_stops(cmap: str = "inferno", n: int = 9) -> list[str]:
 
 
 def render(img: np.ndarray, contours=(), quality: int = 82) -> bytes:
-    """Draw a grey (2-D) or RGB (H, W, 3) panel at 2 px per voxel, with outline contours, as WebP.
+    """Draw a grey (2-D) or RGB (H, W, 3) panel at 2 px per panel pixel, with outline contours, as WebP.
 
     *contours* are ``(mask, colour, line width)``; every outline is drawn on the same grid as the
     image.

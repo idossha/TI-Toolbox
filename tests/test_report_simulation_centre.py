@@ -123,7 +123,7 @@ def t1_gradient() -> np.ndarray:
     ).copy()
 
 
-def figure(tmp_path: Path, grey, white=None, t1=None, affine=AFFINE):
+def figure(tmp_path: Path, grey, white=None, t1=None, affine=AFFINE, t1_affine=None):
     """``collect`` then ``field_images`` on a simulation folder holding these subject volumes."""
     montage = Montage(
         name="M",
@@ -141,6 +141,8 @@ def figure(tmp_path: Path, grey, white=None, t1=None, affine=AFFINE):
         (nd / name).touch()
     vols["T1.nii.gz"] = t1_gradient() if t1 is None else t1
     imgs = {n: SimpleNamespace(dataobj=v, affine=affine) for n, v in vols.items()}
+    if t1_affine is not None:
+        imgs["T1.nii.gz"].affine = t1_affine
     with patch("nibabel.load", side_effect=lambda p: imgs[Path(p).name]):
         rec = sim.collect(d)
         return rec, sim.field_images(rec, tmp_path / "T1.nii.gz")
@@ -180,3 +182,16 @@ def test_labels_follow_the_affine(tmp_path, drawn):
         "coronal y = +43 mm",
         "sagittal x = +73 mm",
     ]
+
+
+def test_an_envelope_off_the_t1_grid_is_refused_not_drawn(tmp_path, drawn):
+    """(2026-12-17) Panels are drawn on the T1's grid and scale, so an envelope with the T1's shape
+    but another affine (here 1 mm shifted) raises; the report turns that into "No envelope figure".
+    """
+    g = cortex()
+    cube(g, (10, 15, 15), 2, 1.0)
+    shifted = AFFINE.copy()
+    shifted[0, 3] += 1.0
+    with pytest.raises(ValueError, match="not on the T1's voxel grid"):
+        figure(tmp_path, g, t1_affine=shifted)
+    assert drawn == []
