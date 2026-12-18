@@ -138,6 +138,10 @@ REQUESTS: dict[str, tuple[str, Callable[[Any], list] | None]] = {
         _items("rows"),
     ),
     "/api/catalog/reports": (f"/api/catalog/reports?subject={SID}", _items()),
+    "/api/catalog/tissue-analysis": (
+        f"/api/catalog/tissue-analysis?subject={SID}",
+        lambda body: body["record"]["tissues"],
+    ),
     "/api/catalog/freehand": (f"/api/catalog/freehand?subject={SID}", _items()),
     "/api/catalog/group": ("/api/catalog/group", _items("stats")),
     "/api/catalog/notes": ("/api/catalog/notes", None),

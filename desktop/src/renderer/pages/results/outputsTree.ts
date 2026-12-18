@@ -10,9 +10,9 @@
  * returns.
  */
 import type { ViewerLink } from "../../app/openInViewer";
-import type { Analysis, Artifact, ExRun, FlexRun, GroupCatalog, Report, SimulationDetail } from "./api";
+import type { Analysis, Artifact, ExRun, FlexRun, GroupCatalog, Report, SimulationDetail, TissueAnalysis } from "./api";
 
-export type OutputKind = "simulation" | "flex" | "ex" | "mex" | "analysis" | "report";
+export type OutputKind = "simulation" | "flex" | "ex" | "mex" | "analysis" | "report" | "tissue";
 
 /** How the preview pane renders the selected node. One variant per catalog read. */
 export type PreviewRef =
@@ -21,6 +21,8 @@ export type PreviewRef =
   | { type: "exRun"; subject: string; run: string; kind: "ex" | "mex" }
   /** One `derivatives/ti-toolbox/stats/<statsType>/<name>/` run, read by `getGroupStats`. */
   | { type: "groupStats"; statsType: string; name: string }
+  /** The subject's one tissue analysis, read by `getTissueAnalysis`. */
+  | { type: "tissue"; subject: string }
   | { type: "artifacts"; artifacts: Artifact[] };
 
 export interface OutputNode {
@@ -28,7 +30,7 @@ export interface OutputNode {
   id: string;
   kind: OutputKind;
   label: string;
-  /** Chip text, from the fixed vocabulary: TI · mTI · flex · ex · mex · analysis · report. */
+  /** Chip text, from the fixed vocabulary: TI · mTI · flex · ex · mex · analysis · report · tissue. */
   badges: string[];
   /** Absolute container path. Rendered mono and truncated from the left (checklist item 4). */
   path: string;
@@ -68,12 +70,15 @@ export interface SubjectCatalog {
   /** Keyed by simulation name — `GET /api/catalog/analyses?subject=&simulation=` is per simulation. */
   analyses: Record<string, Analysis[]>;
   reports: Report[];
+  /** `GET /api/catalog/tissue-analysis`; absent or never analysed gives no node. */
+  tissue?: TissueAnalysis;
 }
 
 /** The `Group` pseudo-subject's id. Pinned under a rule at the bottom of the subject list. */
 export const GROUP_SUBJECT = "Group";
 
-/** The filter segments over the tree; `all` is the default. */
+/** The filter segments over the tree; `all` is the default. A tissue analysis has no segment of its
+ * own (one node per subject at most), so it shows under `all` only. */
 export type OutputFilter = "all" | "simulation" | "flex" | "exmex" | "analysis" | "report";
 
 function nifti(path: string, label: string): Artifact {
@@ -181,7 +186,8 @@ function analysisNode(subject: string, simulation: string, a: Analysis): OutputN
 export function viewerLinkFor(subject: string, node: OutputNode): ViewerLink | undefined {
   if (subject === GROUP_SUBJECT) return undefined;
   if (node.kind === "simulation") return { subject, simulation: node.label, open: true };
-  if (node.kind === "analysis") {
+  // A tissue analysis opens its thickness map the same way: one file, no scene of its own.
+  if (node.kind === "analysis" || node.kind === "tissue") {
     return node.viewTarget ? { subject, kind: "custom", path: node.viewTarget, open: true } : undefined;
   }
   return { subject, open: true };
@@ -199,12 +205,29 @@ function reportNode(subject: string, r: Report): OutputNode {
   };
 }
 
+/** The subject's tissue analysis, when it wrote anything this pane can show: the record, the
+ * figure, or the PNGs of the older one-folder-per-tissue layout. */
+function tissueNode(subject: string, t: TissueAnalysis | undefined): OutputNode | undefined {
+  if (!t || (!t.record && !t.figure && t.legacy_figures.length === 0)) return undefined;
+  return {
+    id: `tissue:${subject}`,
+    kind: "tissue",
+    label: "Tissue analysis",
+    badges: ["tissue"],
+    path: t.path,
+    ...(t.record?.created ? { created: t.record.created } : {}),
+    preview: { type: "tissue", subject },
+    ...(t.thickness_map ? { viewTarget: t.thickness_map } : {}),
+  };
+}
+
 function group(kind: OutputGroup["kind"], label: string, nodes: OutputNode[]): OutputGroup {
   return { kind, label, count: nodes.length, nodes };
 }
 
 /**
- * The five groups of one subject's outputs, in the wireframe's order. Empty groups are dropped —
+ * The six groups of one subject's outputs, in the wireframe's order, then the head model's tissue
+ * analysis last (so a subject still opens on its first simulation). Empty groups are dropped —
  * a heading reading "Flex runs 0" is a row of chrome carrying no output (U1).
  */
 export function outputsTreeFor(subject: string, data: SubjectCatalog): SubjectOutputs {
@@ -215,6 +238,7 @@ export function outputsTreeFor(subject: string, data: SubjectCatalog): SubjectOu
     list.map((a) => analysisNode(subject, simulation, a)),
   );
   const reports = data.reports.map((r) => reportNode(subject, r));
+  const tissue = tissueNode(subject, data.tissue);
 
   const groups = [
     group("simulation", "Simulations", simulations),
@@ -222,6 +246,7 @@ export function outputsTreeFor(subject: string, data: SubjectCatalog): SubjectOu
     group("ex", "Ex / mEx runs", exmex),
     group("analysis", "Analyses", analyses),
     group("report", "Reports", reports),
+    group("tissue", "Head model", tissue ? [tissue] : []),
   ].filter((g) => g.count > 0);
 
   return { subject, total: groups.reduce((n, g) => n + g.count, 0), groups };
@@ -326,6 +351,7 @@ export function outputsStatusValue(outputs: SubjectOutputs | undefined): string 
     else if (g.kind === "ex" || g.kind === "mex") parts.push(plural(g.count, "search run"));
     else if (g.kind === "analysis") parts.push(plural(g.count, "analysis", "analyses"));
     else if (g.kind === "report") parts.push(plural(g.count, "report"));
+    else if (g.kind === "tissue") parts.push(plural(g.count, "tissue analysis", "tissue analyses"));
     else parts.push(plural(g.count, "group output"));
   }
   return parts.length ? [outputs.subject, ...parts].join(" · ") : `${outputs.subject} · no outputs`;

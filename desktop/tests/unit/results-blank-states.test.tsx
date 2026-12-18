@@ -2,8 +2,8 @@
 /**
  * Results never renders a blank tree (p32, `pages/results/useOutputs.ts`, `pages/results/index.tsx`).
  *
- * A subject's tree is built once all five of its list reads (simulations, flex, ex, mEx, reports)
- * have landed. Before this fix a failed read left the subject `undefined` with `pending` false, so
+ * A subject's tree is built once all six of its list reads (simulations, flex, ex, mEx, reports,
+ * tissue analysis) have landed. Before this fix a failed read left the subject `undefined` with `pending` false, so
  * the tree showed no skeleton, no empty state and no error. That always happened for a subject
  * known only from `sourcedata/`: `/api/catalog/subjects` lists it (`tit.catalog.list_subjects`),
  * but every per-subject route answers 404 "Unknown subject" because `tit.catalog.subject_ids`
@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   getFlexRuns: vi.fn(),
   getExRuns: vi.fn(),
   getReports: vi.fn(),
+  getTissueAnalysis: vi.fn(),
   getAnalyses: vi.fn(),
   getGroupCatalog: vi.fn(),
 }));
@@ -108,6 +109,7 @@ beforeEach(() => {
   });
   api.getExRuns.mockImplementation(async (s: string) => (known(s), []));
   api.getReports.mockImplementation(async (s: string) => (known(s), []));
+  api.getTissueAnalysis.mockImplementation(async (s: string) => (known(s), { path: `/mnt/p/derivatives/ti-toolbox/tissue_analysis/sub-${s}`, record: null, figure: null, thickness_map: null, legacy_figures: [] }));
   api.getAnalyses.mockImplementation(async (s: string) => (known(s), []));
   api.getGroupCatalog.mockResolvedValue({ stats: [], nilearn: [], group_analyses: [] });
   subjects.list = [ERNIE, S101, S102];
@@ -126,7 +128,7 @@ afterEach(() => {
 
 /** Every subject id any per-subject read was called with. */
 function subjectsRead(): string[] {
-  const calls = [api.getSimulationsFor, api.getFlexRuns, api.getExRuns, api.getReports, api.getAnalyses].flatMap((fn) => fn.mock.calls);
+  const calls = [api.getSimulationsFor, api.getFlexRuns, api.getExRuns, api.getReports, api.getTissueAnalysis, api.getAnalyses].flatMap((fn) => fn.mock.calls);
   return [...new Set(calls.map((c) => c[0] as string))].sort();
 }
 
@@ -152,7 +154,7 @@ describe("useSubjectOutputs", () => {
     expect(state.bySubject.ernie?.total).toBe(1);
   });
 
-  // The five list reads a subject's tree waits on. Whichever one fails, its reason is the subject's
+  // The six list reads a subject's tree waits on. Whichever one fails, its reason is the subject's
   // error: a scan that skipped one would leave that failure as the old silent blank.
   /** Fails `getExRuns` for one of its two kinds only; the other kind still answers. */
   const failExKind = (failing: string, message: string) =>
@@ -166,6 +168,7 @@ describe("useSubjectOutputs", () => {
     { read: "ex runs", message: "ex-search/ is unreadable", fail: (m: string) => failExKind("ex", m) },
     { read: "mex runs", message: "mex-search/ is unreadable", fail: (m: string) => failExKind("mex", m) },
     { read: "reports", message: "reports/ is unreadable", fail: (m: string) => api.getReports.mockRejectedValueOnce(new ApiError(500, "/api/catalog/reports", m)) },
+    { read: "tissue analysis", message: "tissue_analysis/ is unreadable", fail: (m: string) => api.getTissueAnalysis.mockRejectedValueOnce(new ApiError(500, "/api/catalog/tissue-analysis", m)) },
   ])("exposes a failed $read read as the subject's error", async ({ message, fail }) => {
     fail(message);
     const state = await run([ERNIE], "ernie");

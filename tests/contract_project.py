@@ -45,6 +45,11 @@ STATS_COMPARISON = "responders_vs_non"
 STATS_CORRELATION = "efield_vs_improvement"
 NIFTI_AVERAGE = "cohort_mean"
 NILEARN_VISUAL = "L_Insula_glass_brain"
+#: tissue_analysis.json as tit.pre.tissue_analyzer wrote it for Dataset 000 sub-LA (only its
+#: input path changed); the desktop mock serves the same file.
+TISSUE_RECORD = (
+    Path(__file__).resolve().parents[1] / "desktop/tests/fixtures/tissue_analysis.json"
+)
 
 
 @dataclass(frozen=True)
@@ -433,5 +438,11 @@ def build_contract_project(root: Path) -> ContractProject:
         b"\x89PNG\r\n\x1a\n",
     )
     _write(os.path.join(pm.ti_toolbox(), "notes.txt"), "Pilot cohort.\n")
+
+    # -- tissue analysis: the record the analyzer wrote for Dataset 000 sub-LA ------
+    tissue = pm.tissue_analysis_output(sid)
+    _write(os.path.join(tissue, "tissue_analysis.json"), TISSUE_RECORD.read_bytes())
+    _write(os.path.join(tissue, "tissue_thickness.png"), b"\x89PNG\r\n\x1a\n")
+    _write(os.path.join(tissue, "tissue_thickness.nii.gz"))
 
     return ContractProject(root=Path(root))

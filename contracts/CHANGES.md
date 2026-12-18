@@ -1363,3 +1363,13 @@ leaves no montage answers 200 with `n_combinations: 0` and the runner's refusal 
 ex runner's `run_config.json` always records `min_electrode_distance_mm` (`0.0` when off).
 Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
 `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-12-17 — `GET /api/catalog/tissue-analysis`
+
+New path `GET /api/catalog/tissue-analysis?subject=<id>` (`tit/catalog.py::tissue_analysis`):
+`TissueAnalysis` with the subject's tissue-analysis folder, `record` (`tissue_analysis.json` as
+`tit/pre/tissue_analyzer.py` writes it, `TissueRecord`; `null` when absent or unreadable),
+`figure`, `thickness_map` (absolute paths or `null`) and `legacy_figures` (`Artifact[]`, the PNGs of
+the earlier one-folder-per-tissue layout). 404 for an unknown subject. New schemas
+`TissueAnalysis`, `TissueRecord`, `TissueResult`, `TissueThickness`. Additive; no existing path
+changes. Regenerated `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.

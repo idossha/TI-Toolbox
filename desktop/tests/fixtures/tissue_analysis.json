@@ -1,0 +1,348 @@
+{
+ "format_version": 1,
+ "toolbox_version": "3.1.3",
+ "created": "2026-12-18T05:12:25+00:00",
+ "input": "/mnt/example/derivatives/SimNIBS/sub-ernie/m2m_ernie/segmentation/labeling.nii.gz",
+ "voxel_size_mm": [
+  1.0,
+  1.0,
+  1.0
+ ],
+ "units": {
+  "voxel_size_mm": "mm",
+  "volume_cm3": "cm^3",
+  "thickness_mm": "mm",
+  "inferior_limit_z_mm": "mm (scanner z of the lowest analysed slice)",
+  "histogram.edges_mm": "mm",
+  "histogram.counts": "medial voxels"
+ },
+ "method": {
+  "thickness": "Twice the distance from a voxel to the nearest voxel outside the tissue, on the tissue's medial surface (voxels no 26-neighbour exceeds); the statistics and the histogram pool those medial voxels.",
+  "reference": "Hildebrand T, Rüegsegger P (1997) J Microsc 185:67-75",
+  "region": "Tissue inside the bounding box of the brain (labels 3, 42, 16) grown by the tissue's padding, from the inferior limit (the brain's centre slice minus the padding) upwards; volumes and thickness count only this tissue.",
+  "brain_labels": [
+   3,
+   42,
+   16
+  ],
+  "map": "tissue_thickness.nii.gz: each analysed tissue voxel carries the thickness of its nearest medial voxel (display); 0 elsewhere."
+ },
+ "tissues": [
+  {
+   "tissue": "bone",
+   "name": "Bone",
+   "labels": [
+    {
+     "label": 515,
+     "name": "Bone-Cortical",
+     "voxels": 547594
+    },
+    {
+     "label": 516,
+     "name": "Bone-Cancellous",
+     "voxels": 89556
+    }
+   ],
+   "padding_voxels": 30,
+   "inferior_limit_z_mm": -16.15625,
+   "voxels_total": 637150,
+   "voxels_kept": 378651,
+   "volume_cm3": 378.651,
+   "thickness_mm": {
+    "n": 25931,
+    "mean": 4.0986059251807445,
+    "sd": 2.392772107467948,
+    "median": 2.8284271247461903,
+    "q1": 2.0,
+    "q3": 6.0,
+    "min": 2.0,
+    "max": 15.362291495737216,
+    "p5": 2.0,
+    "p95": 8.246211251235321
+   },
+   "histogram": {
+    "edges_mm": [
+     1.585786437626905,
+     2.414213562373095,
+     3.1462643699419726,
+     3.732050807568877,
+     4.23606797749979,
+     4.685557720282968,
+     5.277916867529369,
+     5.82842712474619,
+     6.16227766016838,
+     6.47890245052378,
+     6.780726405493154,
+     7.069652890601743,
+     7.3472086622379305,
+     7.741657386773941,
+     8.123105625617661,
+     8.365746312736945,
+     8.601539630659959,
+     8.831034898540253,
+     9.054711649955419,
+     9.27299145477927,
+     9.589395245389785,
+     9.898979485566356,
+     10.099019513592784,
+     10.295171936299417,
+     10.581317229841137,
+     10.862390382186165,
+     11.134079824544042,
+     11.401416896030408,
+     11.57551454138333,
+     11.747031677944918,
+     11.916079783099615,
+     12.082762530298218,
+     12.247176533267195,
+     12.488969323305735,
+     12.727679557769608,
+     12.883864935840709,
+     13.03817922270986,
+     13.1906881050128,
+     13.341453513210169,
+     13.490533915624638,
+     13.710533213400776,
+     13.928203230275509,
+     14.071067811865476,
+     14.212496240408326,
+     14.42153831782337,
+     14.628579117630053,
+     15.029614976218141,
+     15.69496801525629
+    ],
+    "counts": [
+     10662,
+     2638,
+     290,
+     2697,
+     1339,
+     269,
+     797,
+     1718,
+     600,
+     271,
+     131,
+     1265,
+     370,
+     1194,
+     703,
+     220,
+     51,
+     78,
+     83,
+     23,
+     43,
+     114,
+     80,
+     30,
+     74,
+     9,
+     4,
+     33,
+     23,
+     3,
+     2,
+     1,
+     32,
+     6,
+     37,
+     4,
+     6,
+     1,
+     9,
+     1,
+     2,
+     6,
+     7,
+     2,
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "tissue": "csf",
+   "name": "CSF",
+   "labels": [
+    {
+     "label": 4,
+     "name": "Left-Lateral-Ventricle",
+     "voxels": 7815
+    },
+    {
+     "label": 5,
+     "name": "Left-Inf-Lat-Vent",
+     "voxels": 316
+    },
+    {
+     "label": 14,
+     "name": "3rd-Ventricle",
+     "voxels": 1027
+    },
+    {
+     "label": 15,
+     "name": "4th-Ventricle",
+     "voxels": 2424
+    },
+    {
+     "label": 43,
+     "name": "Right-Lateral-Ventricle",
+     "voxels": 9781
+    },
+    {
+     "label": 44,
+     "name": "Right-Inf-Lat-Vent",
+     "voxels": 210
+    },
+    {
+     "label": 72,
+     "name": "5th-Ventricle",
+     "voxels": 3
+    },
+    {
+     "label": 24,
+     "name": "CSF",
+     "voxels": 1037
+    },
+    {
+     "label": 520,
+     "name": "Cortical-CSF",
+     "voxels": 273336
+    }
+   ],
+   "padding_voxels": 40,
+   "inferior_limit_z_mm": -26.15625,
+   "voxels_total": 295949,
+   "voxels_kept": 266301,
+   "volume_cm3": 266.301,
+   "thickness_mm": {
+    "n": 57370,
+    "mean": 2.323311861744379,
+    "sd": 0.8525354708178237,
+    "median": 2.0,
+    "q1": 2.0,
+    "q3": 2.0,
+    "min": 2.0,
+    "max": 10.770329614269007,
+    "p5": 2.0,
+    "p95": 4.47213595499958
+   },
+   "histogram": {
+    "edges_mm": [
+     1.585786437626905,
+     2.414213562373095,
+     3.1462643699419726,
+     3.732050807568877,
+     4.23606797749979,
+     4.685557720282968,
+     5.277916867529369,
+     5.82842712474619,
+     6.16227766016838,
+     6.47890245052378,
+     6.780726405493154,
+     7.069652890601743,
+     7.3472086622379305,
+     7.741657386773941,
+     8.123105625617661,
+     8.365746312736945,
+     8.601539630659959,
+     8.831034898540253,
+     9.054711649955419,
+     9.27299145477927,
+     9.589395245389785,
+     9.898979485566356,
+     10.099019513592784,
+     10.295171936299417,
+     10.581317229841137,
+     10.959341998696878
+    ],
+    "counts": [
+     46333,
+     6154,
+     643,
+     1112,
+     1586,
+     291,
+     303,
+     508,
+     109,
+     46,
+     14,
+     88,
+     41,
+     22,
+     55,
+     20,
+     6,
+     10,
+     3,
+     6,
+     2,
+     7,
+     8,
+     2,
+     1
+    ]
+   }
+  },
+  {
+   "tissue": "skin",
+   "name": "Skin",
+   "labels": [
+    {
+     "label": 511,
+     "name": "Skin",
+     "voxels": 316533
+    }
+   ],
+   "padding_voxels": 35,
+   "inferior_limit_z_mm": -21.15625,
+   "voxels_total": 316533,
+   "voxels_kept": 162945,
+   "volume_cm3": 162.945,
+   "thickness_mm": {
+    "n": 49094,
+    "mean": 2.528418230135644,
+    "sd": 0.8212438480886044,
+    "median": 2.0,
+    "q1": 2.0,
+    "q3": 2.8284271247461903,
+    "min": 2.0,
+    "max": 6.928203230275509,
+    "p5": 2.0,
+    "p95": 4.47213595499958
+   },
+   "histogram": {
+    "edges_mm": [
+     1.585786437626905,
+     2.414213562373095,
+     3.1462643699419726,
+     3.732050807568877,
+     4.23606797749979,
+     4.685557720282968,
+     5.277916867529369,
+     5.82842712474619,
+     6.464101615137754,
+     7.392304845413263
+    ],
+    "counts": [
+     31833,
+     7983,
+     1168,
+     5390,
+     2519,
+     167,
+     28,
+     5,
+     1
+    ]
+   }
+  }
+ ],
+ "files": {
+  "figure": "tissue_thickness.png",
+  "thickness_map": "tissue_thickness.nii.gz"
+ }
+}
