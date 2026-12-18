@@ -101,7 +101,7 @@ $$
 
 The `TI_avg` closed form follows because $$E_{\mathrm{AM}} = 2\lvert a \rvert + 2\lvert b \rvert - \lvert a + b \rvert - \lvert a - b \rvert$$ and the mean of $$\lvert \mathbf{v} \cdot \hat{\mathbf{n}} \rvert$$ over the sphere is $$\lVert \mathbf{v} \rVert / 2$$.
 
-`tit.calc` has five functions: `envelope`, `envelope_max` and `envelope_mean` for the envelope, and `hf_peak` and `hf_power` for the carriers ([Carrier fields](#safety-metrics)). The envelope functions take `fields = [E_1, E_2, ..., E_2K]`, one `(N, 3)` array per channel, with each two consecutive channels forming a beating pair. `envelope_max(fields, return_direction=True)` also returns the unit direction of the maximum; `TI_max` times that direction is the TI vector the [Blender export]({{ site.baseurl }}/wiki/blender/) draws. Every simulation, ex-search and mex-search computes its envelope fields with these functions.
+`tit.calc` has seven functions: `envelope`, `envelope_max` and `envelope_mean` for the envelope, `hf_peak` and `hf_power` for the carriers ([Carrier fields](#safety-metrics)), and `mix` and `mix_max` for the square-law mixing amplitude along a direction and its maximum over direction (two channels only). The envelope functions take `fields = [E_1, E_2, ..., E_2K]`, one `(N, 3)` array per channel, with each two consecutive channels forming a beating pair. `envelope_max(fields, return_direction=True)` also returns the unit direction of the maximum; `TI_max` times that direction is the TI vector the [Blender export]({{ site.baseurl }}/wiki/blender/) draws. Every simulation, ex-search and mex-search computes its envelope fields with these functions.
 
 </details>
 
