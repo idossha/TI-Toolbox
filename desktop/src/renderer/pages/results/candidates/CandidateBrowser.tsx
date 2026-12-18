@@ -40,6 +40,7 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
   const tableElement = useRef<HTMLDivElement>(null);
   const currentSelection = useRef<string | undefined>(undefined);
   const [axis, setAxis] = useState<string | null>(null);
+  const [allColumns, setAllColumns] = useState(false);
   const [handoffError, setHandoffError] = useState<string | null>(null);
   const [transferring, setTransferring] = useState(false);
   const source = { subject, kind, run };
@@ -75,16 +76,18 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
   const label = (key: string) => csvMode ? key : labels[key as Metric];
   const direction = axisDirection(yAxis);
   const markers = useMemo(() => selected?.positions?.map((world, index) => ({ id: `${selected.id}-${index}`, world, channel: Math.floor(index / 2), label: autoLabel(index), color: positionColor(index) })), [selected]);
+  // The narrow pane fits the montage, its currents, the sort column and the plotted axes; every other recorded column is one click away.
+  const csvColumns = useMemo(() => Object.keys(candidates[0]?.csv ?? {}), [candidates]);
   const columns = useMemo<DataTableColumn<Candidate>[]>(() => {
     const pick = (candidate: Candidate) => <button type="button" className="candidate-pick" title={candidate.id} aria-pressed={candidate.id === selected?.id} onClick={() => setPicked(candidate.id)}>{nameOf(candidate)}</button>;
     // The CSV's own columns, headers and cells as written; a header (a button, for the keyboard) sorts on the server.
-    if (csvMode) return Object.keys(candidates[0]?.csv ?? {}).map((column) => ({ id: column, accessorFn: (c: Candidate) => c.csv?.[column], header: () => <button type="button" className="candidate-sort">{column}</button>, numeric: column !== "Montage", cell: ({ row }: { row: { original: Candidate } }) => column === "Montage" ? pick(row.original) : row.original.csv?.[column] }));
+    if (csvMode) return csvColumns.filter((column) => allColumns || column === "Montage" || column.startsWith("Current_") || [sort, xAxis, yAxis].includes(column)).map((column) => ({ id: column, accessorFn: (c: Candidate) => c.csv?.[column], header: () => <button type="button" className="candidate-sort">{column}</button>, numeric: column !== "Montage", cell: ({ row }: { row: { original: Candidate } }) => column === "Montage" ? pick(row.original) : row.original.csv?.[column] }));
     return [
       { id: "candidate", header: "Candidate", cell: ({ row }) => pick(row.original) },
       { accessorKey: "objective", header: "Objective", numeric: true, enableSorting: false, cell: ({ row }) => <span title={`${row.original.objective_label}; ${row.original.objective_direction}`}>{format(row.original.objective)}</span> },
       ...flexMetrics.map((metric) => ({ id: metric, header: () => <span title={metricDefinition(selected?.metric_labels[metric] ?? plainLabel(labels[metric]))}><Subscripted text={labels[metric]} /></span>, numeric: true, enableSorting: false, cell: ({ row }: { row: { original: Candidate } }) => <span title={metricDefinition(row.original.metric_labels[metric] ?? plainLabel(METRIC_LABELS[metric]))}>{format(row.original.metrics[metric])}</span> })),
     ];
-  }, [csvMode, candidates, flexMetrics, selected?.id, selected?.metric_labels, labels]);
+  }, [csvMode, csvColumns, allColumns, sort, xAxis, yAxis, flexMetrics, selected?.id, selected?.metric_labels, labels]);
   function sortBy(next: SortingState) {
     // A click on the sorted column flips it (TanStack's third click would drop the sort); a new column starts high to low, Montage A to Z.
     const column = next.at(-1)?.id ?? sort;
@@ -118,6 +121,9 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
     {!csvMode && <div className="candidate-toolbar">
       <Select aria-label="Sort candidates" value={sort} options={[{ value: "objective", label: "Objective" }, ...flexMetrics.map((value) => ({ value, label: labels[value] }))]} onValueChange={(value) => { setSort(value); setOffset(0); setPicked(null); }} />
       <Button onClick={() => { setDescending(!descending); setOffset(0); setPicked(null); }}>{descending ? "Descending" : "Ascending"}</Button>
+    </div>}
+    {csvMode && (allColumns || columns.length < csvColumns.length) && <div className="candidate-toolbar">
+      <Button onClick={() => setAllColumns(!allColumns)}>{allColumns ? "Fewer columns" : `All columns (${csvColumns.length})`}</Button>
     </div>}
     {unrecorded.length > 0 && <p className="field-help">Not recorded in this run: {unrecorded.map((metric) => plainLabel(labels[metric])).join(", ")}.</p>}
     <div className="candidate-table" data-csv={csvMode || undefined} ref={tableElement}><DataTable data={candidates} columns={columns} getRowId={(c) => c.id} selected={selected ? { [selected.id]: true } : {}} onRowClick={(c) => setPicked(c.id)} sorting={csvMode ? [{ id: sort, desc: descending }] : undefined} onSortingChange={csvMode ? sortBy : undefined} /></div>
@@ -162,7 +168,7 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
       {selected.currents_mA && <span>Channel currents: {selected.currents_mA.map((current, i) => `Ch${i + 1} ${format(current)} mA`).join(" · ")}</span>}
       {(selected.positions?.length ?? 0) || (selected.pairs?.length && selected.eeg_net) ? (!manifest.data || manifest.data.building || manifest.error) ? <p role="status">Subject montage preview unavailable{manifest.data?.building ? " while subject geometry is building" : " until subject geometry is available"}. Recorded electrode coordinates remain available below.</p> : <div className="candidate-scene"><ScenePane mode="montage" subject={subject} net={selected.eeg_net ?? null} pairs={selected.pairs} placedMarkers={markers?.length ? markers : undefined} note={`Candidate ${selected.id} · ${subject} · optimization estimate`} /></div> : <p>Montage geometry is unavailable for this candidate.</p>}
       {!!selected.positions?.length && <details><summary>Electrode coordinates (subject mm)</summary><ElectrodePositionTable electrodes={selected.positions!.map(([x, y, z], index) => ({ channel: Math.floor(index / 2), array: index % 2, x, y, z }))} /></details>}
-      {termination && <p>{termination.success ? "Solver stopping criterion reached" : "Solver did not converge"}: {termination.message}. This describes solver termination, not proof of a global optimum.</p>}
+      {termination && <p>{termination.success ? "Solver stopping criterion reached" : "Solver did not converge"}: {termination.message.replace(/\.+$/, "")}. This describes solver termination, not proof of a global optimum.</p>}
       {selected.replay_note && <Callout kind="info">{selected.replay_note}</Callout>}
       <Button disabled={transferring} onClick={() => void prepareSimulation()}>{transferring ? "Preparing…" : "Use in Simulator"}</Button>
       <p className="field-help">Creates a draft; nothing runs until you press Run simulation.</p>

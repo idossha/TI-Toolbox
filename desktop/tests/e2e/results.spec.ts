@@ -193,6 +193,9 @@ test("an ex run previews its search config and paginated evaluated candidates", 
   // the file's order (fixtures/contracts/candidate_detail_ex.json), ranked by Composite_Index.
   const columns = Object.keys(JSON.parse(readFileSync(join(__dirname, "../fixtures/contracts/candidate_detail_ex.json"), "utf8")).response.candidate.csv);
   const table = page.getByTestId("candidate-browser").locator(".candidate-table");
+  // Compact by default (montage, currents, sort column, plotted axes); every column one click away.
+  await expect(table.locator("thead th")).toHaveText(columns.filter((column) => column === "Montage" || column.startsWith("Current_") || ["Composite_Index", "TImean_ROI", "Focality"].includes(column)));
+  await page.getByTestId("candidate-browser").getByRole("button", { name: `All columns (${columns.length})`, exact: true }).click();
   await expect(table.locator("thead th")).toHaveText(columns);
   await expect(table.locator('th[aria-sort="descending"]')).toHaveText("Composite_Index");
   await expect(table.getByRole("row")).toHaveCount(51); // header + one page

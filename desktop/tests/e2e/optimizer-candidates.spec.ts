@@ -163,10 +163,35 @@ test("real intensity-only flex and ex recordings plot every candidate", async ()
   // Every number is whole: no table cell is clipped by its column or the pane.
   const clipped = await browser.locator(".candidate-table td.data-table-numeric").evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length);
   expect(clipped).toBe(0);
-  const table = await browser.locator(".candidate-table").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  // DataTable's own container is the element that scrolls sideways.
+  const width = () => browser.locator(".candidate-table .data-table-container").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  const table = await width();
   expect(table.scroll).toBeLessThanOrEqual(table.client);
 
   await page.getByTestId("results-node-ex:ernie:ex_L_Insula_20260812_090000").click();
   await expect(browser.locator(".candidate-point")).toHaveCount(pages.ex.candidates.length);
   await expect(browser.getByLabel("Vertical axis")).toHaveText("Focality");
+  // By default the table shows the montage, its currents, the sort column and the plotted axes;
+  // every other recorded column is one click away.
+  const exColumns = Object.keys(pages.ex.candidates[0]!.csv!);
+  const header = browser.locator(".candidate-table thead th");
+  const compactColumns = exColumns.filter((column) => column === "Montage" || column.startsWith("Current_") || ["Composite_Index", "TImean_ROI", "Focality"].includes(column));
+  await expect(header).toHaveText(compactColumns);
+  const compact = await width();
+  await browser.locator(".candidate-list-panel").screenshot({ path: join(__dirname, "artifacts", "ex-table-compact-narrow.png") });
+  await browser.locator(".candidate-table .data-table-container").evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await browser.locator(".candidate-list-panel").screenshot({ path: join(__dirname, "artifacts", "ex-table-compact-narrow-scrolled-right.png") });
+  await browser.getByRole("button", { name: `All columns (${exColumns.length})`, exact: true }).click();
+  await expect(header).toHaveText(exColumns);
+  // At ~450 px even the compact set (a whole montage name and five numbers) scrolls a little; it is
+  // the narrower table, and no number is clipped in either.
+  const full = await width();
+  expect(compact.scroll).toBeLessThan(full.scroll);
+  console.log(`EX-TABLE-WIDTH client=${compact.client} compact=${compact.scroll} all=${full.scroll}`);
+  expect(await browser.locator(".candidate-table td.data-table-numeric").evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length)).toBe(0);
+  await browser.locator(".candidate-list-panel").screenshot({ path: join(__dirname, "artifacts", "ex-table-all-columns-narrow.png") });
+  await browser.locator(".candidate-table .data-table-container").evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await browser.locator(".candidate-list-panel").screenshot({ path: join(__dirname, "artifacts", "ex-table-all-columns-narrow-scrolled-right.png") });
+  await browser.getByRole("button", { name: "Fewer columns", exact: true }).click();
+  await expect(header).toHaveText(compactColumns);
 });
