@@ -2,7 +2,7 @@
 
 Two figures: the registration flicker (T1w and FA mosaics with the same charm contours) and the
 direction-encoded colour (DEC) stack with its orientation legend. Every panel follows
-:mod:`tit.plotting.slices`: canonical RAS, neurological (subject left on image left), slices chosen
+:mod:`tit.plotting.slices`: canonical RAS, drawn to scale, neurological (subject left on image left), slices chosen
 by MNI coordinate through charm's warp, each the whole slice in a black frame. DEC is ``|V1|`` in world RAS
 (red L–R, green A–P, blue S–I) scaled by FA.
 """
@@ -84,7 +84,7 @@ def render_all(vols) -> dict:
         idx = [pick(axis, t) for t in targets]
 
         def mosaic(vol, idx=idx, axis=axis):
-            return sl.mosaic([sl.oriented(vol, axis, i) for i in idx], 3)
+            return sl.mosaic([sl.oriented(vol, vols.affine, axis, i) for i in idx], 3)
 
         t1_m, tile = mosaic(t1n)
         contours = [
@@ -104,7 +104,10 @@ def render_all(vols) -> dict:
     frames = [
         sl.render(
             np.clip(
-                sl.mosaic([sl.oriented(rgb, 2, pick(2, z))], 1)[0] * DEC_GAIN, 0, 1
+                sl.mosaic([sl.oriented(rgb, vols.affine, 2, pick(2, z))], 1)[0]
+                * DEC_GAIN,
+                0,
+                1,
             ),
             quality=80,
         )

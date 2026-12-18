@@ -328,3 +328,22 @@ def test_extract_writes_record_and_report_then_raises(tmp_path, ncc, passes):
         reset_path_manager()
     assert json.loads((m2m / "DTI_coregT1_qc.json").read_text())["passed"] is passes
     assert order == (["tensor", "advisories", ("report", ())] if passes else ["advisories", ("report", ("ncc_chain",))])
+
+
+def test_load_volumes_refuses_a_t1_off_the_tensor_grid(tmp_path):
+    """(2026-12-17) Every volume is read with the tensor's affine, so a T1 on another grid (same
+    shape, 0.5 mm voxels) raises instead of being drawn on the wrong scale."""
+    from tit.pre.qsi.dti_advisories import load_volumes
+
+    shape = (6, 6, 6)
+
+    def fake_load(path):
+        img = MagicMock()
+        img.affine = np.diag([0.5, 0.5, 0.5, 1.0]) if path.endswith("T1.nii.gz") else np.eye(4)
+        img.shape = shape + (6,) if "tensor" in path else shape
+        img.dataobj = np.zeros(img.shape, np.float32)
+        return img
+
+    with patch("nibabel.load", side_effect=fake_load):
+        with pytest.raises(ValueError, match="T1.nii.gz is not on the DTI tensor's voxel grid"):
+            load_volumes(tmp_path)

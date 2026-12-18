@@ -396,7 +396,12 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   `cond2elmdata` (subprocess; skips without SimNIBS, so run it with `simnibs_python` in the image).
   `tests/test_reporting_dti_qc.py` checks the report's structure without pixels (sections, links, alt
   text, offline, rows vs `failures`, roles, citations) and that a failed gate still writes the record and
-  report; `tests/test_plotting_slices.py` pins the neurological panel convention. Rebuild CHN's report,
+  report; `tests/test_plotting_slices.py` pins the neurological panel convention and that panels are
+  drawn to scale (a world sphere stays round on 2 × 1 × 1, 1 × 1 × 3 and 0.8 × 0.5 × 0.5 mm grids);
+  `tests/numerical/test_slices_anisotropic.py` (`host_numerical`) repeats that through real `canonical` on
+  LPS, PSR and 10° oblique grids, `test_report_simulation_figure.py` and `test_dti_advisories.py` on the
+  composed report figures, and `tests/test_no_raw_slice_rendering.py` fails on any other function in
+  `tit/` that calls `rot90`, `imshow` or `fromarray` outside its allowlist. Rebuild CHN's report,
   read-only on the dataset, with `python -m tit.reporting.generators.dti_qc <root> CHN --out /tmp/x`.
 - `tests/test_reporting_runs.py` checks the simulator, flex-search and ex-search reports the same way
   (sections, links, alt text, offline, no checks or advisories, the simulator's grey-matter headline and

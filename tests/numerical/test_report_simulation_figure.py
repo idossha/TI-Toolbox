@@ -12,7 +12,11 @@ Pins (2026-10-22, package p03):
   overlay's 0.85 opacity over a grey value in [0, 1];
 * the WebP is 2 px per voxel of the composed image;
 * (2026-10-31) no panel is cropped: each reaches every face of the grid, in a black frame of
-  ``tit.plotting.slices.MARGIN`` voxels, with the panel sizes worked out from the grid by hand.
+  ``tit.plotting.slices.MARGIN`` voxels, with the panel sizes worked out from the grid by hand;
+* (2026-12-17) on an anisotropic grid (``AFFINE_ANISO``: 0.8 mm in x, 0.5 mm in y and z, like
+  sub-101's T1) a hot spot that is a 10 mm ball in world mm is round in all three panels, the
+  panels are 0.5 mm per pixel (sizes worked out by hand) and the labels keep their mm values.
+  Before, the axial and coronal panels drew one pixel per voxel and squashed the ball left-right.
 
 Every expected number is placed by hand: the grid's affine maps voxel (i, j, k) to world
 (k - 20, 30 - i, j - 10) mm, so the hot spot at voxel (12, 15, 30) is world (10, 18, 5).
@@ -31,10 +35,15 @@ import numpy as np
 SHAPE = (40, 30, 50)  # i: posterior, j: superior, k: right
 AFFINE = np.array([[0.0, 0, 1, -20], [-1.0, 0, 0, 30], [0.0, 1, 0, -10], [0, 0, 0, 1]])
 LABELS = ["axial z = +5 mm", "coronal y = +18 mm", "sagittal x = +10 mm"]
+# The same storage order with voxels of 0.5 mm (i, -> -y), 0.5 mm (j -> z) and 0.8 mm (k -> x):
+# voxel (20, 15, 25) is world (0.8 * 25 - 20, 30 - 0.5 * 20, 0.5 * 15 - 9.5) = (0, 20, -2).
+AFFINE_ANISO = np.array(
+    [[0.0, 0, 0.8, -20], [-0.5, 0, 0, 30], [0.0, 0.5, 0, -9.5], [0, 0, 0, 1]]
+)
 ALPHA = 0.85  # tit.plotting.slices.overlay's default opacity
 
 
-def _sim(tmp_path: Path, grey, white, t1) -> tuple[dict, Path]:
+def _sim(tmp_path: Path, grey, white, t1, affine=AFFINE) -> tuple[dict, Path]:
     import nibabel as nib
 
     d = tmp_path / "Simulations" / "M"
@@ -48,7 +57,7 @@ def _sim(tmp_path: Path, grey, white, t1) -> tuple[dict, Path]:
         ("TI/niftis/white_M_TI_subject_TI_max.nii.gz", white),
         ("T1.nii.gz", t1),
     ):
-        nib.save(nib.Nifti1Image(np.asarray(data, np.float32), AFFINE), str(d / name))
+        nib.save(nib.Nifti1Image(np.asarray(data, np.float32), affine), str(d / name))
     from tit.reporting.generators import simulation as sim
 
     return sim.collect(d), d / "T1.nii.gz"
@@ -171,3 +180,31 @@ def test_every_panel_shows_the_whole_head_in_a_black_frame(tmp_path, monkeypatch
         edge = np.ones((ph, pw), bool)
         edge[1:-1, 1:-1] = False
         assert np.allclose(panel[edge], 1.0), n  # the scalp at every face of the grid
+
+
+def test_an_anisotropic_grid_is_drawn_to_scale(tmp_path, monkeypatch):
+    from tit.plotting.slices import MARGIN
+
+    grey = np.zeros(SHAPE, np.float32)
+    grey[:, 5:25, :] = 0.1
+    ijk = np.indices(SHAPE, dtype=float).reshape(3, -1)
+    world = (AFFINE_ANISO[:3, :3] @ ijk).T + AFFINE_ANISO[:3, 3]
+    ball = (np.linalg.norm(world - [0.0, 20.0, -2.0], axis=1) <= 5.0).reshape(SHAPE)
+    grey[ball] = 1.0  # about 2600 voxels: the whole grey top 0.1 %, centred on voxel (20, 15, 25)
+    _, _, t1 = _volumes()
+    rec, t1_path = _sim(tmp_path, grey, np.zeros(SHAPE), t1, AFFINE_ANISO)
+    out, img = _draw(monkeypatch, rec, t1_path)
+    assert out["labels"] == ["axial z = -2 mm", "coronal y = +20 mm", "sagittal x = +0 mm"]
+    _check_pixels(out, img)
+    # At 0.5 mm per pixel: axial 20 mm (y) x 40 mm (x), coronal 15 (z) x 40, sagittal 15 x 20.
+    h, w = out["tile"]
+    assert (h, w) == (40 + 2 * MARGIN, 80 + 2 * MARGIN)
+    import matplotlib
+
+    top = ALPHA * np.array(matplotlib.colormaps["inferno"](1.0)[:3])
+    hot = np.all((img >= top - 1e-6) & (img <= top + (1 - ALPHA) + 1e-6), axis=-1)
+    for n in range(3):
+        rows, cols = np.nonzero(hot[:, n * (w + 4) : n * (w + 4) + w])
+        bh, bw = rows.max() - rows.min() + 1, cols.max() - cols.min() + 1
+        # A 10 mm ball is 20 pixels across; one 0.8 mm voxel (1.6 px) quantises each edge.
+        assert abs(bh - bw) <= 3 and abs(bw - 20) <= 3, (n, bh, bw)

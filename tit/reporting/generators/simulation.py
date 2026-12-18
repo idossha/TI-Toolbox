@@ -272,9 +272,12 @@ def field_images(rec: dict, t1_path: str | Path) -> dict | None:
     tissues = {}
     for tissue, path in rec["niftis"].items():
         img = nib.load(path)
-        f, _ = s.canonical(_volume(img), img.affine)
-        if f.shape != t1.shape:
-            return None
+        f, f_affine = s.canonical(_volume(img), img.affine)
+        # Panels are drawn on the T1's grid and scale, so the envelope must share it.
+        if f.shape != t1.shape or not np.allclose(f_affine, affine, atol=1e-3):
+            raise ValueError(
+                f"the {tissue}-matter envelope is not on the T1's voxel grid"
+            )
         field = np.maximum(field, f)
         tissues[tissue] = f
     brain = field > 0  # grey and white matter: the T1 window, not a crop
@@ -294,8 +297,8 @@ def field_images(rec: dict, t1_path: str | Path) -> dict | None:
     tiles, labels = [], []
     for axis in (2, 1, 0):
         rgb = s.overlay(
-            s.oriented(grey, axis, centre[axis]),
-            s.oriented(field, axis, centre[axis]),
+            s.oriented(grey, affine, axis, centre[axis]),
+            s.oriented(field, affine, axis, centre[axis]),
             draw_lo,
             hi,
         )

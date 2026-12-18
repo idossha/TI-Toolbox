@@ -1319,8 +1319,15 @@ record predates them.
 **Slice figures share one convention.** `tit/plotting/slices.py` reorders every volume to the closest
 RAS voxel order, draws neurological panels (subject left on image left, anterior up in axial,
 superior up in coronal and sagittal, anterior right in sagittal), and picks slices by MNI coordinate
-through charm's `Conform2MNI_nonl` warp, never on a slice with under 200 brain voxels. A panel is never cropped:
-it is the whole slice of the volume in a black frame of `MARGIN` voxels (a brain crop cut the scalp). Without the warp,
+through charm's `Conform2MNI_nonl` warp, never on a slice with under 200 brain voxels. Panels are drawn to
+scale: `oriented(vol, affine, axis, i)` takes the affine (required) and resamples each panel by linear
+interpolation to square pixels of the volume's smallest voxel size, so an anisotropic grid
+(0.8 × 0.5 × 0.5 mm, 1 × 1 × 3 mm) is not stretched and every panel of a mosaic shares one mm per pixel;
+an oblique grid is drawn in its closest-canonical axes at that scale. A volume drawn over another must
+share its grid (shape and affine), or the figure is not drawn and the report says why. Only
+`tit/plotting/slices.py` turns a volume slice into pixels; `tests/test_no_raw_slice_rendering.py` holds
+the allowlist of other drawing functions. A panel is never cropped:
+it is the whole slice of the volume in a black frame of `MARGIN` pixels (a brain crop cut the scalp). Without the warp,
 coordinates are approximate and captions say so.
 
 **Simulator, flex-search and ex-search reports are written by their pipelines and read only the run's
