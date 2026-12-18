@@ -5,7 +5,7 @@ h5py and SimNIBS, on every Dataset 000 leadfield (``derivatives/SimNIBS/sub-*/le
 *.hdf5``), opened read-only and never loaded:
 
 * The names in the ``tdcs_leadfield`` dataset's ``electrode_names`` attribute, as the
-  runner reads them (``tit.opt.ex.ex.leadfield_electrode_names``), are distinct and are
+  runner reads them (``tit.opt.leadfield.leadfield_electrodes``), are distinct and are
   exactly the ``Electrode`` rows plus the ``ReferenceElectrode`` row of the leadfield's net
   CSV (``eeg_positions/<net>.csv``) as SimNIBS's own CSV reader
   (``simnibs.utils.csv_reader.read_csv_positions``) reads it, and the attribute
@@ -18,6 +18,13 @@ h5py and SimNIBS, on every Dataset 000 leadfield (``derivatives/SimNIBS/sub-*/le
   ``load_leadfield`` builds from these names.
 * ``refuse_electrodes_off_leadfield`` on the real file refuses an off-net label naming the net and
   accepts every label of the net, the reference included (an off-net label: ``X_ON_NO_NET``).
+* The positions the same reader returns (the ``electrode_pos`` attribute, which ex-search's
+  ``min_electrode_distance`` measures between) equal, for every label, the x, y, z of that
+  label's ``Electrode`` or ``ReferenceElectrode`` row of the net CSV, read here with the
+  standard library's ``csv`` module (2026-12-17), so neither SimNIBS's reader nor tit's
+  produces the expected value. Exact equality: both are float64 parses of the same decimal
+  text (SimNIBS 4.6 ``TDCSLEADFIELD._add_electrodes_from_cap`` copies the row into
+  ``el.centre``; ``run`` writes ``[el.centre for el in self.electrode]``).
 * The files read keep their mtimes (read-only).
 
 The checks run in a subprocess: ``tests/conftest.py`` replaces h5py and SimNIBS with mocks
@@ -68,7 +75,9 @@ except ImportError as exc:
     print(json.dumps({"skip": f"real h5py/SimNIBS not importable here: {exc}"}))
     sys.exit(0)
 from tit.jobs.preflight import _leadfield_labels
-from tit.opt.ex.ex import leadfield_electrode_names, refuse_electrodes_off_leadfield
+import csv
+from tit.opt.ex.ex import refuse_electrodes_off_leadfield
+from tit.opt.leadfield import leadfield_electrodes
 from tit.opt.ex.symmetry import net_name_from_leadfield
 
 OFF_NET = "X_ON_NO_NET"  # no SimNIBS or TI-Toolbox net has this label
@@ -79,7 +88,13 @@ for path in sys.argv[1:]:
     net = net_name_from_leadfield(path)
     csv_path = path.parent.parent / f"m2m_{sid}" / "eeg_positions" / f"{net}.csv"
     types, _, _, labels, _, _ = read_csv_positions(str(csv_path))
-    names = leadfield_electrode_names(str(path))
+    names, positions = leadfield_electrodes(str(path))
+    with open(csv_path, newline="") as f:
+        csv_coords = {
+            row[4]: [float(v) for v in row[1:4]]
+            for row in csv.reader(f)
+            if row and row[0] in ("Electrode", "ReferenceElectrode")
+        }
     with h5py.File(path, "r") as handle:
         lf = handle["mesh_leadfield"]["leadfields"]["tdcs_leadfield"]
         reference = lf.attrs["reference_electrode"]
@@ -111,6 +126,8 @@ for path in sys.argv[1:]:
         "net": net,
         "csv": str(csv_path),
         "names": names,
+        "positions": positions,
+        "csv_coords": csv_coords,
         "reference_attr": reference,
         "n_rows": n_rows,
         "csv_electrodes": [l for t, l in zip(types, labels) if t == "Electrode"],
@@ -174,6 +191,15 @@ def test_simnibs_takes_the_reference_and_fails_an_unknown_label_late(checked) ->
         assert lf["reference_field_shape"] == [1, 3]
         # What a run died of before the runner check: a bare KeyError, after the load.
         assert lf["unknown_error"] == "KeyError: 'X_ON_NO_NET'", lf["unknown_error"]
+
+
+def test_leadfield_positions_are_the_net_csv_coordinates(checked) -> None:
+    for lf in checked["leadfields"]:
+        positions, coords = lf["positions"], lf["csv_coords"]
+        assert sorted(positions) == sorted(lf["names"]), lf["leadfield"]
+        assert lf["csv_references"][0] in positions  # the reference row has a position
+        for label in lf["names"]:
+            assert positions[label] == coords[label], (lf["leadfield"], label)
 
 
 def test_runner_check_refuses_off_net_labels_on_the_real_file(checked) -> None:

@@ -35,6 +35,7 @@ import type { EegNet, Leadfield, LeadfieldElectrode } from "./api";
 import { GOAL_OPTIONS, ElectrodesSection, ObjectiveSection, PostRunSection, SolverSection } from "./FlexSections";
 import { ExCurrentSection, ExElectrodesSection, LeadfieldStrip, MExCarrierSection, MExElectrodesSection } from "./ExSections";
 import { formatBytes } from "./exConfig";
+import type { ExPlanCount } from "./cost";
 import { electrodesForNet, leadfieldElectrodeLabel, leadfieldPathFor, netKey, netOptions } from "./nets";
 import { isFlexMethod, OPT_METHODS, optimizerMethodSummary, optimizerTargetLabel, roiModesFor, rowGoal, rowJobKind, withMethod, emptyOptimizerRow, newOptimizerRowId, readStoredOptColumns, resolveOptColumnWidths, writeStoredOptColumns, type OptColumnKey, type OptColumnWidths, type OptimizerRow, type OptMethod, type StoredOptColumns } from "./rows";
 import type { OptGoal } from "./flexConfig";
@@ -125,6 +126,7 @@ export function OptimizerJobRows({
   onOpenViewer,
   activeBucket,
   onActiveBucketChange,
+  exPlanCounts = {},
 }: {
   subjects: OptimizerSubject[];
   /** `GET /api/catalog/eeg-nets` per subject — a row's own net options. */
@@ -143,6 +145,8 @@ export function OptimizerJobRows({
    *  last focused, so "the pane never holds the selection" extends to which bucket is being filled. */
   activeBucket?: string | null;
   onActiveBucketChange?: (key: string) => void;
+  /** What the server plan says about each Ex row's count, by row id (see `exCost`). */
+  exPlanCounts?: Record<string, ExPlanCount>;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const { box, width, cols, setColumn } = useColumnWidths();
@@ -274,7 +278,7 @@ export function OptimizerJobRows({
           {rows.map((row, i) => {
             const goal = rowGoal(row);
             const target = optimizerTargetLabel(row.roi);
-            const detail = optimizerMethodSummary(row);
+            const detail = optimizerMethodSummary(row, exPlanCounts[row.id]);
             const line2 = `${target} · ${detail}`;
             const active = activeRowId === row.id;
             const preparation = subjects.find((s) => s.id === row.subjectId)?.blockedReason;
@@ -463,6 +467,7 @@ export function OptimizerJobRows({
         onOpenViewer={onOpenViewer}
         activeBucket={activeBucket}
         onActiveBucketChange={onActiveBucketChange}
+        exPlanCount={editing ? exPlanCounts[editing.id] : undefined}
       />
     </div>
   );
@@ -495,6 +500,7 @@ function RowEditor({
   onOpenViewer,
   activeBucket,
   onActiveBucketChange,
+  exPlanCount,
 }: {
   row: OptimizerRow | null;
   onClose: () => void;
@@ -506,6 +512,7 @@ function RowEditor({
   onOpenViewer?: () => void;
   activeBucket?: string | null;
   onActiveBucketChange?: (key: string) => void;
+  exPlanCount?: ExPlanCount;
 }) {
   if (!row) return null;
 
@@ -615,7 +622,7 @@ function RowEditor({
           <>
             {row.exPairs === 2 ? (
               <>
-                <ExElectrodesSection countControl={electrodeCountControl} form={row.ex} onChange={patchEx} electrodes={electrodes} disabled={!row.net} activeBucket={activeBucket} onActiveBucketChange={onActiveBucketChange} />
+                <ExElectrodesSection countControl={electrodeCountControl} form={row.ex} onChange={patchEx} electrodes={electrodes} disabled={!row.net} activeBucket={activeBucket} onActiveBucketChange={onActiveBucketChange} plan={exPlanCount} />
                 <ExCurrentSection form={row.ex} onChange={patchEx} />
               </>
             ) : (

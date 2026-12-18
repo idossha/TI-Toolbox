@@ -759,6 +759,13 @@ Ex runs one balanced split by default: `ExConfig.channel_limit=None` is `[(total
 2.0 mA total; only an explicit limit above half the total sweeps. `run_config.json` records the
 limit enumerated (`total/2` when unset); a null there is a run from before 2026-10-24, which swept
 to `total - step`.
+`ExConfig.min_electrode_distance` (mm, 0 = off) is applied inside the enumeration
+(`_electrode_combinations`), from the leadfield HDF5's own `electrode_pos`
+(`tit.opt.leadfield.leadfield_electrodes`, read once per run with the names). The client has no
+positions, so with a distance set the Ex count shown is `POST /api/plan/ex`'s
+`search_space.n_combinations` only when `search_space.min_electrode_distance_applied`; otherwise,
+and until the row's own plan arrives, the line is the unfiltered count marked as an upper bound.
+The plan never fails on an unreadable leadfield (a dependent step's leadfield does not exist yet).
 A leadfield is the field of one electrode placed at every position of its net, so that electrode
 is part of what the leadfield is. `LeadfieldConfig` carries `SimulationConfig`'s
 `electrode_shape`, `electrode_dimensions`, `gel_thickness` and `rubber_thickness` (defaults: ellipse
