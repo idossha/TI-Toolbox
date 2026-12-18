@@ -35,12 +35,8 @@ ALLOWED = {
     ("tit/plotting/ti_metrics.py", "_draw_layout_background"): "a 2-D cap template PNG",
     (
         "tit/pre/tissue_analyzer.py",
-        "_create_thickness_figure",
-    ): "imshow with an mm extent",
-    (
-        "tit/pre/tissue_analyzer.py",
-        "_create_methodology_figure",
-    ): "aspect from voxel sizes",
+        "_draw_figure",
+    ): "draws mosaics of panels oriented() already put to scale",
 }
 
 

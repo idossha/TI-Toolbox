@@ -204,12 +204,13 @@ export const STEP_INFO: Record<string, StepInfo> = {
     title: "Tissue analyzer",
     text:
       "Measures **CSF**, **bone** and **skin** from charm's labelling: per-tissue volume and thickness, " +
-      "plus a thickness map and a methodology figure. Needs charm's segmentation, so it runs after it.",
+      "one summary figure and a thickness map. Needs charm's segmentation, so it runs after it.",
     inputs: [{ label: "Tissue labels", path: "m2m_<id>/segmentation/labeling.nii.gz" }],
     process: [{ label: "tissue analyzer" }],
     outputs: [
-      { label: "Volumes report", path: "derivatives/ti-toolbox/tissue_analysis/sub-<id>/<tissue>_analysis/<tissue>_analysis.txt" },
-      { label: "Thickness map", path: "derivatives/ti-toolbox/tissue_analysis/sub-<id>/<tissue>_analysis/<tissue>_thickness.png" },
+      { label: "Volumes and thickness", path: "derivatives/ti-toolbox/tissue_analysis/sub-<id>/tissue_analysis.json" },
+      { label: "Summary figure", path: "derivatives/ti-toolbox/tissue_analysis/sub-<id>/tissue_thickness.png" },
+      { label: "Thickness map", path: "derivatives/ti-toolbox/tissue_analysis/sub-<id>/tissue_thickness.nii.gz" },
     ],
     nativeMinutes: native("G3"),
     docsHref: TISSUE_DOCS,

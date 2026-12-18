@@ -109,9 +109,11 @@ def _build(step: str, state: str, project: Path) -> None:
         out = project / "derivatives" / "ti-toolbox" / "tissue_analysis" / f"sub-{SID}"
         if state != "absent":
             out.mkdir(parents=True)
-        tissues = {"partial": ("bone",), "complete": ("bone", "csf", "skin")}
-        for tissue in tissues.get(state, ()):
-            _touch(out / f"{tissue}_analysis" / f"{tissue}_analysis.txt")
+        # The figure and map come before tissue_analysis.json, which is written last.
+        if state in ("partial", "complete"):
+            _touch(out / "tissue_thickness.png")
+        if state == "complete":
+            _touch(out / "tissue_analysis.json")
     elif step == "qsiprep":
         subject = project / "derivatives" / "qsiprep" / f"sub-{SID}"
         if state != "absent":
@@ -180,7 +182,7 @@ def _call_runner(step: str, project: Path) -> str:
         ),
         "tissue": (
             "tit.pre.tissue_analyzer.run_tissue_analysis",
-            [("tit.pre.tissue_analyzer.TissueAnalyzer", {"side_effect": _PastGuard})],
+            [("tit.pre.tissue_analyzer.nib.load", {"side_effect": _PastGuard})],
             lambda f: f(p, SID, logger=LOGGER),
         ),
         "qsiprep": (

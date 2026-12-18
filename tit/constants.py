@@ -60,6 +60,10 @@ FILE_MONTAGE_LIST = "montage_list.json"
 FILE_T1 = "T1.nii.gz"
 FILE_DTI_TENSOR = "DTI_coregT1_tensor.nii.gz"
 FILE_DTI_QC = "DTI_coregT1_qc.json"
+# Tissue analysis, in PathManager.tissue_analysis_output(sid); the record is written last
+FILE_TISSUE_RECORD = "tissue_analysis.json"
+FILE_TISSUE_FIGURE = "tissue_thickness.png"
+FILE_TISSUE_MAP = "tissue_thickness.nii.gz"
 
 # File extensions
 EXT_CSV = ".csv"

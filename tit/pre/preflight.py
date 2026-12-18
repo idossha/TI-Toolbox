@@ -718,17 +718,19 @@ def existing_outputs_for_step(
             else []
         )
     if step == STEP_TISSUE:
-        # One report per tissue, written by TissueAnalyzer once its analysis is done.
+        # tissue_analysis.json is written last. Releases before it wrote one
+        # <tissue>_analysis/<tissue>_analysis.txt per tissue; all three are a finished run too.
         root = Path(pm.tissue_analysis_output(subject_id))
+        legacy = all(
+            (root / f"{tissue}_analysis" / f"{tissue}_analysis.txt").is_file()
+            for tissue in DEFAULT_TISSUES
+        )
         return _single_path_output(
             project_dir,
             subject_id,
             step,
             root,
-            tuple(
-                root / f"{tissue}_analysis" / f"{tissue}_analysis.txt"
-                for tissue in DEFAULT_TISSUES
-            ),
+            () if legacy else (root / const.FILE_TISSUE_RECORD,),
         )
     if step == STEP_QSIPREP:
         outputs = _single_path_output(
@@ -774,7 +776,7 @@ def step_output_complete(project_dir: str, subject_id: str, step: str) -> bool:
     A folder an interrupted run left behind is an existing output (replace can clear
     it) but not a complete one: FastSurfer without its segmentation, charm without its
     mesh and final segmentation, QSIPrep without a preprocessed DWI, tissue analysis
-    without every tissue's report, a zero-byte DTI tensor. Callers that show whether a
+    without its tissue_analysis.json, a zero-byte DTI tensor. Callers that show whether a
     stage is done use this, not the folder's existence. FreeSurfer recon-all and QSIRecon
     have no completion marker, so any non-empty output of theirs counts as complete.
     """
