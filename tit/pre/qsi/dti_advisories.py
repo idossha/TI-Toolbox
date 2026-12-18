@@ -120,10 +120,21 @@ def load_volumes(m2m_dir: Path, tensor_path: Path | None = None) -> DtiVolumes:
         tm.simnibs_to_world(stored[valid].astype(np.float64), img.affine)
     )
     del stored
-    t1 = np.asanyarray(nib.load(str(m2m_dir / const.FILE_T1)).dataobj)
+
+    def on_grid(path: Path) -> np.ndarray:
+        # Every volume is read with the tensor's affine, so it must share the tensor's grid.
+        other = nib.load(str(path))
+        if other.shape[:3] != img.shape[:3] or not np.allclose(
+            other.affine, img.affine, atol=1e-3
+        ):
+            raise ValueError(f"{path.name} is not on the DTI tensor's voxel grid")
+        return np.asanyarray(other.dataobj)
+
+    t1 = on_grid(m2m_dir / const.FILE_T1)
     warp = m2m_dir / "toMNI" / "Conform2MNI_nonl.nii.gz"
-    mni = np.asanyarray(nib.load(str(warp)).dataobj) if warp.is_file() else None
-    labels = _labels(m2m_dir / "final_tissues.nii.gz")
+    mni = on_grid(warp) if warp.is_file() else None
+    labels = on_grid(m2m_dir / "final_tissues.nii.gz")
+    labels = labels[..., 0] if labels.ndim == 4 else labels
     return DtiVolumes.from_arrays(img.affine, t1, labels, t6w, mni)
 
 

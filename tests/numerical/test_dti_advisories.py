@@ -55,7 +55,7 @@ def test_marker_at_world_left_lands_on_image_left(codes):
     canon, canon_aff = sl.canonical(data, affine)
     i, j, k = np.argwhere(canon)[0]
     assert (canon_aff @ [i, j, k, 1])[:3].tolist() == [-15.0, 15.0, 0.0]
-    row, col = np.argwhere(sl.oriented(canon, 2, k))[0]
+    row, col = np.argwhere(sl.oriented(canon, canon_aff, 2, k))[0]
     assert col < canon.shape[0] / 2 and row < canon.shape[1] / 2  # left on the left, anterior up
 
 
@@ -170,25 +170,29 @@ def test_vn_conductivity_equals_simnibs():
     print(result.stdout)
 
 
-def test_phantom_report_is_under_budget(tmp_path):
-    pytest.importorskip("matplotlib")
-    pytest.importorskip("PIL")
-    from tit.pre.qsi.dti_advisories import DtiVolumes, tissue_stats
-    from tit.reporting.generators import dti_qc as gen
-    from tit.plotting.dti_qc import render_all
+def _phantom(zooms=(1.0, 1.0, 1.0), radii=(60, 72, 60)):
+    """A nested-ellipsoid head (WM, GM, CSF) over a 130 x 150 x 130 mm box with voxel sizes *zooms*;
+    random tensors in the head. Returns (DtiVolumes, t6w, labels)."""
+    from tit.pre.qsi.dti_advisories import DtiVolumes
 
-    shape = (130, 150, 130)
-    affine = np.eye(4)
+    zooms = np.asarray(zooms, float)
+    shape = tuple(np.round(np.array([130, 150, 130]) / zooms).astype(int))
+    affine = np.diag([*zooms, 1.0])
     affine[:3, 3] = [-65, -85, -55]
     mni = _world(shape, affine).astype(np.float32)
-    r = np.linalg.norm(mni / [60, 72, 60], axis=-1)
+    r = np.linalg.norm(mni / radii, axis=-1)
     labels = np.select([r < 0.6, r < 0.85, r < 1.0], [1, 2, 3], 0).astype(np.uint8)
     rng = np.random.default_rng(0)
     v = rng.standard_normal(shape + (3,))
     t6w = np.where((labels > 0)[..., None], tm.unsym(_prolate(v)), 0).astype(np.float32)
     t1 = np.select([labels == 1, labels == 2, labels == 3], [1.0, 0.6, 0.2], 0.0).astype(np.float32)
-    vols = DtiVolumes.from_arrays(affine, t1, labels, t6w, mni)
-    images = render_all(vols)
+    return DtiVolumes.from_arrays(affine, t1, labels, t6w, mni), t6w, labels
+
+
+def _report(images, t6w, labels) -> str:
+    from tit.pre.qsi.dti_advisories import tissue_stats
+    from tit.reporting.generators import dti_qc as gen
+
     w, _ = tm.eig_desc(tm.sym(t6w[labels > 0]))
     fa, md = tm.fa_md(w)
     qc = {"ncc_chain": 0.98, "chain_vs_ncc_mm": 0.04, "pct_pd": 100.0, "pct_wm_covered": 100.0, "pct_gm_covered": 100.0,
@@ -197,6 +201,57 @@ def test_phantom_report_is_under_budget(tmp_path):
                          "wm_md_range": [0.5e-3, 1.1e-3], "max_out_of_brain": 0},
           "metrics": {"fa_bins": np.linspace(0, 1, 51).tolist(), "md_bins": np.linspace(0, 3e-3, 61).tolist(),
                       "tissue": tissue_stats(fa, md, labels[labels > 0])}}
-    html = gen.build_html(qc, images, "phantom")
+    return gen.build_html(qc, images, "phantom")
+
+
+def test_phantom_report_is_under_budget(tmp_path):
+    pytest.importorskip("matplotlib")
+    pytest.importorskip("PIL")
+    from tit.reporting.generators import dti_qc as gen
+    from tit.plotting.dti_qc import render_all
+
+    vols, t6w, labels = _phantom()
+    html = _report(render_all(vols), t6w, labels)
     assert "Quality gate passed" in html
     assert len(html.encode()) < gen.SIZE_BUDGET
+
+
+@pytest.mark.parametrize("zooms", [(2.0, 1.0, 1.0), (1.0, 1.0, 3.0)])
+def test_registration_panels_of_an_anisotropic_grid_are_to_scale(zooms, monkeypatch):
+    """(2026-12-17) A spherical head stored in 2 x 1 x 1 or 1 x 1 x 3 mm voxels: the brain (WM + GM,
+    the T1 above the CSF window) is round in every registration panel, and the thick-slice report
+    still fits its budget. Before, panels were one pixel per voxel: the 1 x 1 x 3 mm coronal and
+    sagittal panels were a third of their height."""
+    pytest.importorskip("matplotlib")
+    pytest.importorskip("PIL")
+    from tit.plotting import slices as sl
+    from tit.plotting.dti_qc import REG_PLANES, render_all
+    from tit.reporting.generators import dti_qc as gen
+
+    drawn, real = [], sl.render
+
+    def render(img, contours=(), **kw):
+        drawn.append((np.array(img), len(contours)))
+        return real(img, contours, **kw)
+
+    monkeypatch.setattr(sl, "render", render)
+    vols, t6w, labels = _phantom(zooms, radii=(60, 60, 60))
+    images = render_all(vols)
+    t1_mosaics = [img for img, n in drawn if n == 2][::2]  # per plane: T1 then FA
+    assert len(t1_mosaics) == len(REG_PLANES)
+    # Edge at half the grey-matter level (GM 0.5 over CSF 0 after the T1 window), where linear
+    # interpolation puts the midpoint between voxel centres; one coarse voxel quantises each edge.
+    tol = max(zooms) / min(zooms) + 1
+    checked = 0
+    for plane, img in zip(REG_PLANES, t1_mosaics):
+        h, w = images["registration"][plane]["tile"]
+        for n in range(6):
+            r, c = divmod(n, 3)
+            rows, cols = np.nonzero(img[r * (h + 4) : r * (h + 4) + h, c * (w + 4) : c * (w + 4) + w] > 0.25)
+            if rows.size == 0 or np.ptp(cols) < 20:  # a slice past the grey matter shows no brain
+                continue
+            bh, bw = np.ptp(rows), np.ptp(cols)
+            assert abs(bh - bw) <= tol, (plane, n, bh, bw)
+            checked += 1
+    assert checked >= 12
+    assert len(_report(images, t6w, labels).encode()) < gen.SIZE_BUDGET
