@@ -10,7 +10,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from tit import constants as const
 from tit.bids import BidsInputError, select_anat
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, has_real_entries
 
 from .dicom2nifti import (
     MODALITIES,
@@ -603,8 +603,8 @@ def _single_path_output(
     markers: Sequence[Path] = (),
 ) -> list[PreprocessingOutput]:
     # An empty directory is not a real output (older releases pre-created
-    # empty per-subject derivative dirs in existing projects).
-    if not path.exists() or (path.is_dir() and not any(path.iterdir())):
+    # empty per-subject derivative dirs in existing projects); OS junk files do not count.
+    if not path.exists() or (path.is_dir() and not has_real_entries(path)):
         return []
     missing = tuple(
         str(marker.relative_to(path)) for marker in markers if not marker.is_file()
@@ -922,6 +922,7 @@ def user_content(project_dir: str, subject_id: str, path: Path) -> list[str]:
     from tit.caps import CapError, has_electrodes, simnibs_caps_dir
 
     try:
+        # junk-ok: SimNIBS's own caps folder inside the image
         charm_caps = {cap.name for cap in simnibs_caps_dir().glob("*.csv")}
     except (CapError, ValueError):  # no SimNIBS (ValueError: find_spec of a stub)
         return found

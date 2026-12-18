@@ -266,7 +266,7 @@ def prune_stale(
     removed: list[Path] = []
     if not root.is_dir():
         return removed
-    for path in root.iterdir():
+    for path in root.iterdir():  # junk-ok: only <key>.* cache files are read
         name = path.name
         if not name.startswith(f"{key}."):
             continue

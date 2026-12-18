@@ -34,7 +34,7 @@ from pathlib import Path
 import numpy as np
 
 from tit import constants as const
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, is_junk
 from tit.bids import BidsInputError, select_anat
 from tit.pre.utils import PreprocessError
 
@@ -320,10 +320,15 @@ def _one(paths: list[Path], what: str, where: Path) -> Path:
     return paths[0]
 
 
+def _glob(directory: Path, pattern: str) -> list[Path]:
+    """*directory*'s *pattern* matches, sorted, skipping OS junk files (``._<name>``)."""
+    return sorted(p for p in directory.glob(pattern) if not is_junk(p.name))
+
+
 def qsiprep_inputs(qsiprep_sub: Path) -> dict[str, Path]:
     """Locate the QSIPrep files the DTI step reads, or raise naming the missing one."""
     dwi = _one(
-        sorted(qsiprep_sub.glob("**/dwi/*_space-ACPC_desc-preproc_dwi.nii.gz")),
+        _glob(qsiprep_sub, "**/dwi/*_space-ACPC_desc-preproc_dwi.nii.gz"),
         "preprocessed DWI",
         qsiprep_sub,
     )
@@ -334,17 +339,17 @@ def qsiprep_inputs(qsiprep_sub: Path) -> dict[str, Path]:
         "grad": dwi.with_name(f"{stem}_desc-preproc_dwi.b"),
         "dwi_mask": dwi.with_name(f"{stem}_desc-brain_mask.nii.gz"),
         "xfm": _one(
-            sorted(anat.glob("*_from-ACPC_to-anat_mode-image_xfm.mat")),
+            _glob(anat, "*_from-ACPC_to-anat_mode-image_xfm.mat"),
             "ACPC-to-anat transform",
             anat,
         ),
         "acpc_t1": _one(
-            sorted(anat.glob("*_space-ACPC_desc-preproc_T1w.nii.gz")),
+            _glob(anat, "*_space-ACPC_desc-preproc_T1w.nii.gz"),
             "ACPC T1w",
             anat,
         ),
         "acpc_mask": _one(
-            sorted(anat.glob("*_space-ACPC_desc-brain_mask.nii.gz")),
+            _glob(anat, "*_space-ACPC_desc-brain_mask.nii.gz"),
             "ACPC brain mask",
             anat,
         ),
@@ -400,9 +405,7 @@ def record_advisories(
             adv.compute(vols, qsiprep_sub, Path(pm.bids_subject(subject_id)), ref_fa)
         )
         dwi = next(
-            iter(
-                sorted(qsiprep_sub.glob("**/dwi/*_space-ACPC_desc-preproc_dwi.nii.gz"))
-            ),
+            iter(_glob(qsiprep_sub, "**/dwi/*_space-ACPC_desc-preproc_dwi.nii.gz")),
             None,
         )
         inputs = {

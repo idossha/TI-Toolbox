@@ -234,7 +234,7 @@ def install_desktop_executable() -> str:
         raise
     except (OSError, urllib.error.URLError, subprocess.CalledProcessError) as err:
         raise LaunchError(f"could not download the desktop app ({err})") from err
-    for stale in root.iterdir():
+    for stale in root.iterdir():  # junk-ok: the app's own download folder
         if stale.is_dir() and stale.name != version:
             shutil.rmtree(stale, ignore_errors=True)
     return str(managed_executable(root / version))
@@ -565,7 +565,7 @@ def ensure_dev_bundle(root: Path) -> None:
     index = desktop / "out" / "renderer" / "index.html"
     stale = index.is_file() and any(
         path.stat().st_mtime > index.stat().st_mtime
-        for path in (desktop / "src").rglob("*")
+        for path in (desktop / "src").rglob("*")  # junk-ok: staleness over source
         if path.is_file()
     )
     if not index.is_file() or stale:

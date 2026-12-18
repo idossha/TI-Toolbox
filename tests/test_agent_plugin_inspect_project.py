@@ -309,6 +309,14 @@ def test_the_copied_subject_rule_is_the_catalogs(srv):
         assert srv._natural_key(sid) == natural_key(sid), sid
 
 
+def test_the_copied_junk_rule_is_the_paths_one(srv):
+    from tit.paths import is_junk
+    from tests.test_junk_names import JUNK, REAL
+
+    for name in JUNK + REAL:
+        assert srv._is_junk(name) == is_junk(name), name
+
+
 def _listing(root: str) -> dict[str, tuple[int, int]]:
     out = {}
     for dirpath, dirnames, filenames in os.walk(root):

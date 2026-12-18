@@ -57,6 +57,7 @@ from pathlib import Path
 import numpy as np
 
 from tit import constants as const
+from tit.paths import is_junk
 from tit.calc import (
     envelope,
     envelope_max,
@@ -478,6 +479,7 @@ def _producing(sim: _Simulation):
     with open(sim.dir / ".on-demand.lock", "w") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         try:
+            # junk-ok: our own .on-demand- staging folders
             for stale in (sim.dir / sim.mode).glob(_STAGE_PREFIX + "*"):
                 shutil.rmtree(stale, ignore_errors=True)
             yield
@@ -506,7 +508,7 @@ def _move_all(src: Path, dst: Path) -> None:
     if not src.is_dir():
         return
     dst.mkdir(parents=True, exist_ok=True)
-    for path in sorted(src.iterdir()):
+    for path in sorted(src.iterdir()):  # junk-ok: our own staging folder
         os.replace(path, dst / path.name)
 
 
@@ -949,7 +951,7 @@ def check_niftis_match_meshes(volume_mesh, niftis_dir, *, mni: bool) -> None:
             f"Cannot read the fields of {volume_mesh} to check its NIfTIs."
         )
     carried &= _REGISTERED  # a retired field on an old mesh has no NIfTI to match
-    written = [p.name for p in niftis_dir.glob("*.nii*")]
+    written = [p.name for p in niftis_dir.glob("*.nii*") if not is_junk(p.name)]
     problems = []
     for base in (f"{t}{volume_mesh.stem}" for t in ("", "grey_", "white_")):
         for token in ("subject", "MNI_MNI") if mni else ("subject",):

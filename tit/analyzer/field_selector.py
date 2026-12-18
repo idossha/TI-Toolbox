@@ -19,7 +19,7 @@ import logging
 import re
 from pathlib import Path
 
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, iter_real
 from tit import constants as const
 
 logger = logging.getLogger(__name__)
@@ -293,11 +293,7 @@ def _select_voxel(
             )
         raise FileNotFoundError(f"NIfTI directory not found: {nifti_dir}.{hint}")
 
-    niftis = sorted(
-        p
-        for p in nifti_dir.iterdir()
-        if p.name.endswith(".nii.gz") or p.name.endswith(".nii")
-    )
+    niftis = [p for p in iter_real(nifti_dir) if p.name.endswith((".nii.gz", ".nii"))]
 
     if not niftis:
         raise FileNotFoundError(f"No NIfTI files found in {nifti_dir}")

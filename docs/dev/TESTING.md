@@ -424,6 +424,12 @@ without source/UI mounts. A later source fix invalidates claims based only on an
 
 ## Gotchas
 
+- Directory scans in `tit/` go through `tit.paths.iter_real`, `is_junk` or `has_real_entries`, so
+  `.DS_Store`, `._*` AppleDouble files, `Thumbs.db` and the like are never listed or counted.
+  `tests/test_no_raw_dir_scans.py` fails on a raw `iterdir`/`listdir`/`scandir`/`glob` scan;
+  `# junk-ok: <reason>` on the line is the escape. `agent-plugin/mcp/server.py` keeps a copy of
+  `is_junk` that `tests/test_agent_plugin_inspect_project.py` pins.
+
 - A script that works on the host can fail in the container, or the reverse: the image runs SimNIBS
   Python with NumPy 2.3.5 on a case-sensitive filesystem. Verify in the container.
 - `pytest` INTERNALERROR `Read-only file system: tests/logs/pytest.log`: `pytest.ini` writes that

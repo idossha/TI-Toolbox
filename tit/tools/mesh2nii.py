@@ -28,6 +28,8 @@ from copy import deepcopy
 
 from simnibs import mesh_io, transformations
 
+from tit.paths import is_junk
+
 logger = logging.getLogger(__name__)
 
 #: The tissue crops a field mesh's NIfTIs are written for, as SimNIBS tissue tags: the
@@ -306,7 +308,7 @@ def _collect_tasks(
         f
         for f in os.listdir(mesh_dir)
         if f.endswith(".msh")
-        and not f.startswith("._")  # AppleDouble metadata is not a mesh.
+        and not is_junk(f)  # AppleDouble metadata is not a mesh.
         and os.path.isfile(os.path.join(mesh_dir, f))
     )
     if not msh_files:

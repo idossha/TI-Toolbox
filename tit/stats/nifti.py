@@ -31,6 +31,7 @@ import nibabel as nib
 
 # Import TI-Toolbox core modules
 from tit.analyzer.field_selector import simulation_nifti_path
+from tit.paths import is_junk
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +103,7 @@ def load_subject_nifti_ti_toolbox(
         # Provide extra context to make debugging path/layout issues easier
         if os.path.isdir(nifti_dir):
             try:
-                existing = sorted(os.listdir(nifti_dir))
+                existing = sorted(n for n in os.listdir(nifti_dir) if not is_junk(n))
             except OSError:
                 existing = []
             preview = existing[:20]

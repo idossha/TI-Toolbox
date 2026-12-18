@@ -255,6 +255,7 @@ def _resolve(parent: Path, name: str) -> Path:
     if not parent.is_dir():
         return parent / name
     try:
+        # junk-ok: matched against one requested real name
         names = [entry.name for entry in parent.iterdir()]
     except PermissionError:
         return parent / name

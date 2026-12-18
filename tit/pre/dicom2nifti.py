@@ -34,7 +34,7 @@ import zipfile
 from pathlib import Path
 from typing import Iterator
 
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, is_junk
 from .utils import CommandRunner, PreprocessError
 
 _ARCHIVE_SUFFIXES = (".zip", ".tar", ".tar.gz", ".tgz")
@@ -93,6 +93,7 @@ def bids_outputs(output_dir: Path, subject_id: str, modality: str) -> list[Path]
         path
         for extension in _SERIES_SUFFIXES
         for stem in stems
+        # junk-ok: stem starts sub-<id>
         for path in sorted(Path(output_dir).glob(f"{stem}{extension}"))
     ]
 
@@ -207,7 +208,7 @@ def _iter_files(directory: Path) -> Iterator[Path]:
         except OSError:
             continue
         for entry in entries:
-            if entry.name.startswith("."):
+            if is_junk(entry.name):  # before any stat: an AppleDouble stat can EPERM
                 continue
             try:
                 if entry.is_dir():
@@ -360,7 +361,7 @@ def _modality_source_dir(sourcedata_dir: Path, modality: str) -> Path:
     except OSError:
         return sourcedata_dir / modality
     for entry in entries:
-        if entry.name.startswith(".") or entry.name.lower() != modality.lower():
+        if is_junk(entry.name) or entry.name.lower() != modality.lower():
             continue
         try:
             if entry.is_dir():
@@ -386,6 +387,7 @@ def _collision_stems(output_dir: Path, base: str) -> list[str]:
     return sorted(
         {
             _nifti_stem(path)
+            # junk-ok: base starts sub-<id>
             for path in output_dir.glob(f"{base}*.nii*")
             if _nifti_stem(path)[len(base) :].isalpha() or _nifti_stem(path) == base
         }
@@ -474,7 +476,10 @@ def _check_dcm2niix_outputs(
     output_dir: Path, bids_name: str, modality: str, logger
 ) -> bool:
     """Confirm dcm2niix produced the expected NIfTI and flag extra series."""
-    produced = sorted(path.name for path in output_dir.glob(f"{bids_name}*"))
+    produced = sorted(
+        path.name
+        for path in output_dir.glob(f"{bids_name}*")  # junk-ok: starts sub-<id>
+    )
     expected = f"{bids_name}.nii.gz"
     if expected not in produced:
         logger.warning(
@@ -660,7 +665,7 @@ def _name_fieldmap(
     dwi_names = sorted(
         path.name
         for path in (dwi_dir or output_dir.parent / "dwi").glob("*_dwi.nii*")
-        if not path.name.startswith(".")
+        if not is_junk(path.name)
     )
     for stem, label in zip(stems, labels):
         new_stem = f"sub-{subject_id}_dir-{label}_epi"
@@ -725,6 +730,7 @@ def _swap_in(staged: Path, output_dir: Path, old: list[Path], logger) -> None:
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     moved = set()
+    # junk-ok: the staging folder holds only dcm2niix's output
     for path in sorted(staged.iterdir()) if staged.is_dir() else []:
         target = output_dir / path.name
         if target.exists():
@@ -844,7 +850,7 @@ def run_dicom_to_nifti(
         subject_dir = Path(pm.bids_datatype(subject_id, "anat")).parent
         # A kill -9 skips the cleanup below. Two conversions of one subject never run at
         # once (the job's write lock on subject:<id>:bids), so any staging left is stale.
-        for stale in subject_dir.glob(".tit-convert-*"):
+        for stale in subject_dir.glob(".tit-convert-*"):  # junk-ok: our own staging
             shutil.rmtree(stale, ignore_errors=True)
         staging: Path | None = None
         try:

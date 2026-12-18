@@ -143,6 +143,7 @@ class TISimulation(BaseSimulation):
         cond = self.config.conductivity
         for pattern in ("TDCS_1", "TDCS_2"):
             for ext in (".geo", f"{cond}.msh", f"{cond}.msh.opt"):
+                # junk-ok: module glob skips dot-names; moves SimNIBS's own output
                 for f in glob.glob(os.path.join(hf, f"*{pattern}*{ext}")):
                     safe_move(
                         f,
@@ -155,7 +156,7 @@ class TISimulation(BaseSimulation):
         )
 
         for pattern in ("simnibs_simulation_*.log", "simnibs_simulation_*.mat"):
-            for f in glob.glob(os.path.join(hf, pattern)):
+            for f in glob.glob(os.path.join(hf, pattern)):  # junk-ok: simnibs_*
                 safe_move(
                     f,
                     os.path.join(dirs["documentation"], os.path.basename(f)),
