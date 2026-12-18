@@ -47,7 +47,8 @@ export function viewableKind(path: string): "mesh" | "volume" | "surface" | "sce
  * The folder the job's registered artifacts point at, or null when it has registered none: the
  * `dir` artifact itself (a simulation registers `Simulations/<montage>/`, a flex search its run
  * folder — that path IS the folder, not a file inside it), else the directory of the first file.
- * The same rule `JobManager.get_outputs` applies to build the Artifacts tab's list.
+ * The tab's own fallback for when the server lists no folder; the server lists the job's
+ * `output_dir` first, which also covers a pre-processing stage that registers nothing.
  *
  * It is never the folder of `log_path` (`code/ti-toolbox/jobs/<id>/`, the job's bookkeeping
  * record), and it is empty until the runner reports something, so it is not what a folder button

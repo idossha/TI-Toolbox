@@ -74,7 +74,7 @@ The algorithm uses scipy's `distance_transform_edt()` with voxel spacing samplin
 ### Analysis Results
 
 Results are written to `derivatives/ti-toolbox/tissue_analysis/sub-<id>/`, one folder per tissue.
-They do not appear on the **Results** page or among the job's artifacts; open the folder on disk.
+They do not appear on the **Results** page; the job's **Artifacts** tab lists them.
 
 ```
 derivatives/ti-toolbox/tissue_analysis/sub-<id>/

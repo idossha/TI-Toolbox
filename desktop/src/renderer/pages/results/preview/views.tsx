@@ -167,8 +167,8 @@ function FilePreview({ file }: { file: Artifact }) {
 }
 
 /**
- * The artifact rows of every result kind: a kind badge, the file's label, and its name. No trailing
- * control at all.
+ * The artifact rows of every result kind: a kind badge, the file's label, and its name (once when
+ * the label is the name). No trailing control at all.
  *
  * The maintainer, on the version that had one folder icon per row: *"instead of having multiple
  * icons of the folder to open the same folder, let us just have a centralized folder icon in this
@@ -211,11 +211,14 @@ export function FileList({
           base && f.path.startsWith(base) ? f.path.slice(base.length) : (f.path.split("/").pop() ?? f.path);
         const previewable = isPreviewable(f.kind);
         const open = openPath === f.path;
+        // The name column says which file a label stands for; a row whose label IS its name (a
+        // job's Artifacts tab, which lists files by path) says it once.
+        const label = f.label ?? name;
         const body = (
           <>
             <Chip kind="neutral">{FIELD_KINDS[f.kind] ?? f.kind}</Chip>
-            <span className="results-file-label">{f.label ?? name}</span>
-            <span className="results-file-name mono">{name}</span>
+            <span className="results-file-label">{label}</span>
+            {label !== name && <span className="results-file-name mono">{name}</span>}
           </>
         );
         return (

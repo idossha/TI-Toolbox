@@ -1,6 +1,7 @@
 """The one folder a job's results live in (``JobDetail.output_dir``).
 
-The desktop's folder buttons (the run pages' Terminal pane, the Jobs page) open this folder. It
+The desktop's folder buttons (the run pages' Terminal pane, the Jobs page) open this folder, and
+the job page's Artifacts tab (``GET /api/jobs/{id}/artifacts``) lists it. It
 used to be guessed from the job's registered artifacts, which a runner reports only when it
 finishes: while a job ran, the button fell back to ``code/ti-toolbox/jobs/<id>/`` (the job's own
 bookkeeping record), and a finished simulation or search, whose first artifact is the run folder

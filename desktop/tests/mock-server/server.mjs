@@ -955,12 +955,12 @@ function distinctTuples(buckets, keys) {
   }
   return ways.get((1 << keys.length) - 1) ?? 0;
 }
-/** Where each pre-processing stage writes, mirroring `tit/jobs/plans.py::_pre_stage_output_dir`. */
+/** Where each pre-processing stage writes, mirroring `tit/server/routes/plan.py::_pre_stage_output_dir`. */
 function preStageOutputDir(tag, subject) {
   const derivs = `${PROJECT_ROOT}/derivatives`;
   switch (tag) {
     case "G1":
-      return `${PROJECT_ROOT}/sub-${subject}/anat`;
+      return `${PROJECT_ROOT}/sub-${subject}`;
     case "G2a":
       return `${derivs}/SimNIBS/sub-${subject}/m2m_${subject}`;
     case "G2b":
