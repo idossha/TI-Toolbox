@@ -53,8 +53,7 @@ from numpy.typing import ArrayLike, NDArray
 from tit._calc_kernel import max_sphere as _sphere_kernel
 from tit.constants import is_valid_pair_count
 
-# mix / mix_max back the opt-in TI_mix output field; they stay off the pinned scripting surface.
-__all__ = ["envelope", "envelope_max", "envelope_mean", "hf_peak", "hf_power"]
+__all__ = ["envelope", "envelope_max", "envelope_mean", "hf_peak", "hf_power", "mix", "mix_max"]
 
 # Elements per chunk: bounds peak memory independently of the mesh size.
 _CHUNK = 16384
