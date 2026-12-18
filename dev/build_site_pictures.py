@@ -17,9 +17,8 @@ from ``tit.calc``)::
         --work /tmp/site-pictures  [group or picture ...]
 
 Groups: ``numbers`` (the study numbers, no pictures), ``pipeline`` (or one of ``scan-t1`` ...
-``viewer``, see ``PIPELINE``), ``nets`` (the two net pictures), ``buckets`` (the ex-search buckets
-on a flat map of the cap), ``skin`` (the skin-region margins), ``mti`` (the two drawn mTI figures,
-plain numbers only). No argument builds them all; the home page's story is a film and has its own
+``viewer``, see ``PIPELINE``), ``nets`` (the two net pictures), ``skin`` (the skin-region
+margins), ``mti`` (the two drawn mTI figures, plain numbers only). No argument builds them all; the home page's story is a film and has its own
 script, ``build_site_films.py story``. ``tractogram`` builds the tracts picture's tractogram and
 needs DIPY, which SimNIBS's Python lacks: run that group once with any Python that has dipy and
 nibabel (``python dev/build_site_pictures.py <same arguments> tractogram``); the rest reuses its file.
@@ -1030,9 +1029,6 @@ def save_png(png, dest, size=None):
 
 NETS = ("EEG10-20_Okamoto_2004", "ex-search_EEG10-20_Okamoto_2004_net"), ("GSN-HydroCel-256", "ex-search_GSN256_net")
 NET_RGB = (0.40, 0.42, 0.45)  # a dark grey: 3:1 against the light skin
-#: The ex-search dialog's example buckets (its settings picture): E1+ F3, F7; E1- P3, P7;
-#: E2+ F4, F8; E2- P4, P8, on the study's cap.
-BUCKETS = ((("F3", "F7"), ("P3", "P7")), (("F4", "F8"), ("P4", "P8")))
 
 
 def nets(args, work: Path, numbers: dict):
@@ -1051,79 +1047,6 @@ def nets(args, work: Path, numbers: dict):
         save_png(png, IMGS / "ex-search" / f"{png.stem}.png")
     numbers["nets"] = {"camera": cam,
                        "electrodes": {n: len(cap_positions(args.m2m, None, n)) for n, _ in NETS}}
-
-
-def buckets_map(args, work: Path, numbers: dict):
-    """The ex-search buckets as a flat map of the study's cap on ernie, for the paper style of the
-    guide's figures (white page, ``figure--paper``).
-
-    Every position of EEG10-10_UI_Jurak_2007 on ernie is projected azimuthal-equidistantly about the
-    line from the head's centre (the centre of the sphere fitted to the positions) through Cz: the distance from the centre is the angle from that line,
-    the nose (the anterior direction, projected) points up and the head's left is on the left. The
-    eight sites of ``BUCKETS`` are large, in the pair colours, named, and each bucket's name stands
-    once beside its two sites. The outline is a circle just outside the lowest position, with a nose.
-    """
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    rows = [r.split(",") for r in (args.m2m / "eeg_positions" / f"{STUDY_NET}.csv").read_text().splitlines()]
-    names = [r[-1] for r in rows if r[0] in ("Electrode", "ReferenceElectrode")]
-    pos = np.array(cap_positions(args.m2m, names))
-    # sphere fit: |p|^2 = 2 p.c + (r^2 - |c|^2), linear in c
-    sol = np.linalg.lstsq(np.c_[2 * pos, np.ones(len(pos))], (pos ** 2).sum(1), rcond=None)[0]
-    v = pos - sol[:3]
-    up = v[names.index("Cz")] / np.linalg.norm(v[names.index("Cz")])
-    north = np.array([0.0, 1.0, 0.0]) - up[1] * up
-    north /= np.linalg.norm(north)
-    east = np.cross(north, up)  # the head's right in RAS
-    unit = v / np.linalg.norm(v, axis=1, keepdims=True)
-    theta = np.degrees(np.arccos(np.clip(unit @ up, -1, 1)))
-    phi = np.arctan2(unit @ east, unit @ north)
-    xy = {n: (t * np.sin(f), t * np.cos(f)) for n, t, f in zip(names, theta, phi)}
-    ink, quiet = "#16191d", "#9aa1a9"
-    fig = _paper_fig(plt, 5, 5)
-    ax = fig.add_axes((0, 0, 1, 1))
-    ax.set_aspect("equal")
-    ax.set_axis_off()
-    head = theta.max() + 8
-    ring = np.linspace(0, 2 * np.pi, 361)
-    ax.plot(head * np.sin(ring), head * np.cos(ring), color=quiet, lw=0.8)
-    ax.plot([-9, 0, 9], [head - 0.6, head + 11, head - 0.6], color=quiet, lw=0.8)  # the nose
-    sites = {lab for pair in BUCKETS for b in pair for lab in b}
-    rest = [xy[n] for n in names if n not in sites]
-    ax.scatter(*zip(*rest), s=9, color=quiet, linewidths=0)
-    for k, (pair, rgb) in enumerate(zip(BUCKETS, PAIR_RGB)):
-        for sign, bucket in zip("+-", pair):
-            pts = np.array([xy[n] for n in bucket])
-            ax.scatter(*pts.T, s=170, color=rgb, edgecolors=ink, linewidths=0.7, zorder=3)
-            for n, (x, y) in zip(bucket, pts):
-                ax.annotate(n, (x, y), xytext=(0, 10), textcoords="offset points", ha="center", va="bottom",
-                            fontsize=14, color=ink)
-            mid = pts.mean(0)
-            out = np.sign(mid[0]) or 1
-            ax.annotate(f"E{k + 1}{sign}", (pts[:, 0].min() if out < 0 else pts[:, 0].max(), mid[1]),
-                        xytext=(-14 * (out < 0) + 14 * (out > 0), 0), textcoords="offset points",
-                        ha="right" if out < 0 else "left", va="center", fontsize=15, color=ink, weight="bold")
-    for side, sx in (("L", -1), ("R", 1)):
-        ax.text(sx * (head + 11), 0, side, ha="center", va="center", fontsize=15, color=quiet)
-    lim = head + 19
-    ax.set_xlim(-lim, lim)
-    ax.set_ylim(-lim, lim)
-    png = work / "render" / "ex-search_buckets.png"
-    png.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(png, facecolor="white")
-    plt.close(fig)
-    from PIL import Image
-
-    im = Image.open(png).convert("RGB")
-    im = im.resize((1280, round(1280 * im.height / im.width)), Image.LANCZOS)
-    dest = IMGS / "ex-search" / "ex-search_buckets.webp"
-    im.save(dest, "WEBP", lossless=True, method=6)
-    print(f"  -> {dest.name} {im.size} {dest.stat().st_size // 1024} KB")
-    numbers["buckets_map"] = {"net": STUDY_NET, "electrodes": len(names), "projection": "azimuthal equidistant about Cz",
-                              "max_angle_deg": float(theta.max())}
 
 
 #: flex-search's skin region margins compared on one head (mm); positive margins add the
@@ -1359,7 +1282,7 @@ def main() -> None:
     args.work.mkdir(parents=True, exist_ok=True)
     numbers_path = args.work / "numbers.json"
     numbers = json.loads(numbers_path.read_text()) if numbers_path.exists() else {}
-    want = set(args.only) or {"numbers", "pipeline", "nets", "buckets", "skin", "mti"}
+    want = set(args.only) or {"numbers", "pipeline", "nets", "skin", "mti"}
     if "pipeline" in want:
         want |= set(PIPELINE)
     if "tractogram" in want:  # DIPY only: the one step SimNIBS's Python cannot run
@@ -1370,8 +1293,6 @@ def main() -> None:
         pipeline(args, args.work, numbers, want)
     if "nets" in want:
         nets(args, args.work, numbers)
-    if "buckets" in want:
-        buckets_map(args, args.work, numbers)
     if "skin" in want:
         skin(args, args.work, numbers)
     if "mti" in want:

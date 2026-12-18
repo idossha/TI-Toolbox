@@ -67,6 +67,11 @@ Under the hood, ROI resolution OR-folds a mixed list of CSV centers, whole NIfTI
 
 **Combinations**: at most $$N_1 \times N_2 \times N_3 \times N_4$$, where $$N_i$$ is the number of electrodes in bucket $$i$$ (a choice that uses one electrode twice is skipped, and physically identical montages are evaluated once: TI ignores which electrode of a channel is + or − and, when the current splits are symmetric, which channel is which, so overlapping buckets give fewer combinations).
 
+<div class="figures figures--wide">
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-buckets-map-light.webp" dark="/assets/imgs/ex-search/search-buckets-map-dark.webp" alt="A flat head seen from above, nose up, with the 10-10 positions as dots. Four outlined buckets: E1+ holds F7 and F3, E1- holds P7 and P3, E2+ holds F8 and F4, E2- holds P8 and P4. Lines join each + site to each - site of its channel." caption="Bucketed: each electrode has its own bucket of candidate sites. Sites of the EEG10-10 Jurak net on the example head ernie." %}
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-buckets-montages-light.webp" dark="/assets/imgs/ex-search/search-buckets-montages-dark.webp" alt="Sixteen small heads, one for each montage the four buckets make, channel 1 in blue and channel 2 in yellow." caption="Two sites in each of the four buckets make 2 × 2 × 2 × 2 = 16 montages, times the current splits." %}
+</div>
+
 ### All combinations
 
 **Electrodes ▸ Search space ▸ All combinations** pools the electrodes: any of them can be assigned to any channel position, with each electrode used only once per montage.
@@ -74,6 +79,11 @@ Under the hood, ROI resolution OR-folds a mixed list of CSV centers, whole NIfTI
 **Combinations**: $$\binom{N}{4} \times 3$$, where $$N$$ is the total number of electrodes — every 4-electrode subset split into two pairs in its three ways (a pair's polarity and the channel order do not change the envelope); ×2 when the current splits are not mirror-symmetric, because the channel order then matters.
 
 **Trade-off**: a larger search space and a longer run, in exchange for the best montage over every combination of the electrodes you give it.
+
+<div class="figures figures--wide">
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-pool-map-light.webp" dark="/assets/imgs/ex-search/search-pool-map-dark.webp" alt="The same head with the same eight sites in one colour, every site joined to every other." caption="All combinations: the same eight sites in one pool. Any of them can take any position." %}
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-pool-montages-light.webp" dark="/assets/imgs/ex-search/search-pool-montages-dark.webp" alt="210 tiny heads, one for each montage of the pool. The 16 that the buckets make are ringed." caption="The pool makes 210 montages, times the current splits. The 16 from the buckets are ringed." %}
+</div>
 
 ### Symmetric (bilateral) constraint {#symmetric-bilateral-constraint}
 
@@ -118,8 +128,6 @@ Total 2.0 mA, step 0.2 mA, limit 1.6 mA:
 The balanced default is there because an exhaustive search over every 10-10 montage found the best montage almost always best at 1:1 (at most 0.8 % gain from another split for the mean goal): the weaker channel caps the envelope, and the best montages already balance the two channels at the target. See [Current-ratio search]({{ site.baseurl }}/wiki/flex-search/#current-ratio-search). The line under **Electrodes** shows the montage count, the current splits and the total iterations; with one split, iterations equal montages.
 
 **Total evaluations** = electrode combinations × current ratios. Each montage's two unit-current channel fields are computed once and rescaled per split — the FEM is linear, so a split costs almost nothing extra.
-
-{% include figure.html src="/assets/imgs/ex-search/ex-search_buckets.webp" alt="A flat map of a 76-position cap seen from above, the nose at the top: grey dots for the positions, F7 and F3 in blue marked E1+, P7 and P3 in blue marked E1-, F8 and F4 in yellow marked E2+, P8 and P4 in yellow marked E2-" caption="Buckets: each electrode has a few candidate sites, and every pairing is tried. Two sites in each of the four buckets make 2 × 2 × 2 × 2 = 16 montages, times the current splits." class="figure--paper" width="480" %}
 
 ## Outputs
 
