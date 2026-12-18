@@ -361,6 +361,49 @@ class TestSimulationConfig:
                 output_fields=["hf_peak"],
             )
 
+    def test_ti_mix_is_opt_in_and_two_channel_only(self):
+        # 2026-12-01: TI_mix is off by default, accepted for a 2-pair montage, refused for mTI.
+        assert (
+            "TI_mix"
+            not in SimulationConfig(subject_id="001", montages=[]).output_fields
+        )
+        ti = Montage(
+            name="ti",
+            mode=Montage.Mode.NET,
+            electrode_pairs=[("C3", "C4"), ("F3", "F4")],
+            eeg_net="net.csv",
+        )
+        config = SimulationConfig(
+            subject_id="001", montages=[ti], output_fields=["TI_max", "TI_mix"]
+        )
+        assert config.output_fields == ["TI_max", "TI_mix"]
+        mti = Montage(
+            name="mti",
+            mode=Montage.Mode.NET,
+            electrode_pairs=[("C3", "C4"), ("F3", "F4"), ("P3", "P4"), ("O1", "O2")],
+            eeg_net="net.csv",
+        )
+        with pytest.raises(
+            ValueError, match="TI_mix is defined for two-channel TI only"
+        ):
+            SimulationConfig(
+                subject_id="001",
+                montages=[mti],
+                intensities=[1.0] * 4,
+                output_fields=["TI_max", "TI_mix"],
+            )
+        with pytest.raises(ValueError, match="carrier_only has no envelope"):
+            SimulationConfig(
+                subject_id="001",
+                montages=[ti],
+                carrier_only=True,
+                output_fields=["TI_mix"],
+            )
+        with pytest.raises(ValueError, match="Invalid output field"):
+            SimulationConfig(
+                subject_id="001", montages=[], output_fields=["TI_mix_normal"]
+            )
+
     def test_carrier_only_accepts_carrier_fields(self):
         config = SimulationConfig(
             subject_id="001",
