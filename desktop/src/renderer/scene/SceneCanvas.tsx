@@ -52,6 +52,7 @@ import {
 } from "./glScene";
 import { computeBounds, unionBounds } from "./normals";
 import { EXPLODE_DURATION_MS, explodeStage, explodedPositions } from "./explode";
+import { layoutLabels } from "./labelLayout";
 import { samePickTarget, type PickTarget } from "./pickId";
 import { DEFAULT_OPACITY } from "./palette";
 import {
@@ -471,6 +472,8 @@ export function SceneCanvas({
   const connectionDataRef = useRef(connections);
   const namesRef = useRef<HTMLDivElement | null>(null);
   const nameDataRef = useRef<{ world: Vec3[]; center: Vec3; hidden: boolean[] }>({ world: [], center: [0, 0, 0], hidden: [] });
+  // Each name's box, measured the first frame it shows: its text only changes with the markers.
+  const nameSizeRef = useRef<({ w: number; h: number } | undefined)[]>([]);
   const positionNames = useCallback((camera: OrbitCamera) => {
     const overlay = connectionsRef.current;
     const annotations = connectionDataRef.current ?? [];
@@ -500,6 +503,7 @@ export function SceneCanvas({
     const size = sizeRef.current;
     const { eye } = cameraBasis(camera);
     const children = host.children;
+    const shown: { el: HTMLElement; i: number; x: number; y: number }[] = [];
     for (let i = 0; i < children.length && i < world.length; i += 1) {
       const el = children[i] as HTMLElement;
       const anchor = anchors?.[i];
@@ -516,8 +520,20 @@ export function SceneCanvas({
         continue;
       }
       el.hidden = false;
-      el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      shown.push({ el, i, x: p.x, y: p.y });
     }
+    // Close electrodes would stack their names: nudge each clear of the ones already placed.
+    const sizes = nameSizeRef.current;
+    const boxes = shown.map(({ el, i, x, y }) => {
+      let size = sizes[i];
+      if (!size) {
+        size = { w: el.offsetWidth, h: el.offsetHeight };
+        if (size.w > 0) sizes[i] = size;
+      }
+      return { x, y, ...size };
+    });
+    const offsets = layoutLabels(boxes);
+    shown.forEach(({ el, x, y }, k) => { el.style.transform = `translate(${x}px, ${y + offsets[k]!}px)`; });
   }, []);
 
   const requestFrame = useCallback(() => {
@@ -584,6 +600,7 @@ export function SceneCanvas({
     ];
     connectionDataRef.current = connections;
     nameDataRef.current = { world: markers.map((m) => m.world), center, hidden: markers.map((m) => !!m.hidden) };
+    nameSizeRef.current = [];
     const camera = cameraRef.current;
     if (camera) positionNames(camera);
   }, [markers, sceneBounds, showNames, positionNames, connections]);

@@ -495,6 +495,37 @@ test("the Electrode names switch shows a name for every electrode the eye can se
   expect(visible).toBeGreaterThan(0);
   expect(visible).toBeLessThan(total);
 
+  // Zoomed out, neighbouring electrodes sit closer on screen than a name is tall: their names are
+  // nudged apart, so no two visible names overlap (2026-12-17: E1+/E1- used to stack).
+  const box = await canvasBox(page);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 500);
+  await page.waitForFunction(() => window.__scene?.camera.settled === true, null, { timeout: 10_000 });
+  const state = await readScene(page);
+  const shown = await names.locator(".scene-name:not([hidden])").evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { id: (el as HTMLElement).dataset.name!, x: r.x, y: r.y, w: r.width, h: r.height };
+  }));
+  expect(shown.length).toBeGreaterThan(1);
+  // The CPU projection of the electrodes themselves (camera.ts, not the overlay) proves the case is
+  // a close one: some pair of shown electrodes is nearer than one name's height.
+  const at = new Map(state.markers.map((m) => [m.id, projectToCanvas(state.camera, m.world, state.canvas.widthCss, state.canvas.heightCss)]));
+  let nearest = Infinity;
+  for (let i = 0; i < shown.length; i += 1)
+    for (let j = i + 1; j < shown.length; j += 1) {
+      const a = at.get(shown[i]!.id)!, b = at.get(shown[j]!.id)!;
+      nearest = Math.min(nearest, Math.hypot(a.x - b.x, a.y - b.y));
+    }
+  expect(nearest).toBeLessThan(shown[0]!.h);
+  const overlaps: string[] = [];
+  for (let i = 0; i < shown.length; i += 1)
+    for (let j = i + 1; j < shown.length; j += 1) {
+      const a = shown[i]!, b = shown[j]!;
+      if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) overlaps.push(`${a.id}/${b.id}`);
+    }
+  expect(overlaps).toEqual([]);
+  await pane.screenshot({ path: join(__dirname, "artifacts", "scene-names-decluttered.png") });
+
   await toggle.getByRole("switch", { name: "Electrode names" }).click();
   await expect(pane.getByTestId("scene-names")).toHaveCount(0);
 });
