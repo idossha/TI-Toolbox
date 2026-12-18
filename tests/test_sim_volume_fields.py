@@ -174,6 +174,15 @@ def test_ti_writes_each_selected_field_from_its_calc_function():
     np.testing.assert_allclose(got["TI_max"], envelope_max(kept), rtol=1e-12)
     np.testing.assert_allclose(got["TI_avg"], envelope_mean(kept), rtol=1e-12)
     e1, e2 = kept
+    # max_n 2 sqrt(|(E1.n)(E2.n)|) by hand (tests/numerical/test_calc_mix.py checks it by search)
+    by_hand_mix = np.sqrt(
+        2
+        * (
+            np.linalg.norm(e1, axis=1) * np.linalg.norm(e2, axis=1)
+            + np.abs(np.sum(e1 * e2, axis=1))
+        )
+    )
+    np.testing.assert_allclose(got["TI_mix"], by_hand_mix, rtol=1e-12)
     by_hand_peak = np.maximum(
         np.linalg.norm(e1 + e2, axis=1), np.linalg.norm(e1 - e2, axis=1)
     )
@@ -210,13 +219,15 @@ def test_ti_carrier_only_adds_the_carriers_coherently():
     )
 
 
+#: Every selectable field an mTI run defines: TI_mix is two-channel only (SimulationConfig refuses it).
+_MTI_FIELDS = [f for f in const.SELECTABLE_OUTPUT_FIELDS if f != const.FIELD_TI_MIX]
+
+
 @pytest.mark.parametrize("n_channels", [4, 6])
 def test_mti_writes_each_selected_field_over_all_channels(n_channels):
-    written, kept = _post_process(
-        tit.sim.mTI.mTISimulation, n_channels, const.SELECTABLE_OUTPUT_FIELDS
-    )
+    written, kept = _post_process(tit.sim.mTI.mTISimulation, n_channels, _MTI_FIELDS)
     got = _fields(written["m_mTI.msh"])
-    assert list(got) == [const.FIELD_MTI_MAX, *const.SELECTABLE_OUTPUT_FIELDS[1:]]
+    assert list(got) == [const.FIELD_MTI_MAX, *_MTI_FIELDS[1:]]
     np.testing.assert_allclose(got["mTI_max"], envelope_max(kept), rtol=1e-12)
     np.testing.assert_allclose(got["TI_avg"], envelope_mean(kept), rtol=1e-12)
     np.testing.assert_allclose(got["hf_peak"], hf_peak(kept), rtol=1e-12)

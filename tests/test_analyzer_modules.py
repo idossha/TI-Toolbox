@@ -345,6 +345,24 @@ class TestSelectFieldFileExplicitField:
         assert field_name == "TI_normal"
 
     @pytest.mark.unit
+    def test_ti_mix_normal_resolves_the_central_surface(self, tmp_path):
+        """TI_mix_normal is a surface field like TI_normal: node data on the central surface."""
+        sim_dir = tmp_path / "Simulations" / "montage1"
+        mesh_dir = sim_dir / "TI" / "mesh"
+        (mesh_dir / "surfaces").mkdir(parents=True)
+        (mesh_dir / "montage1_TI.msh").touch()
+        central = mesh_dir / "surfaces" / "montage1_TI_central.msh"
+        central.touch()
+
+        with patch("tit.analyzer.field_selector.get_path_manager") as mock_gpm:
+            mock_gpm.return_value.simulation.return_value = str(sim_dir)
+            assert select_field_file(
+                "001", "montage1", "mesh", field="TI_mix_normal"
+            ) == (central, "TI_mix_normal")
+            with pytest.raises(ValueError, match="TI_mix_normal.*mesh"):
+                select_field_file("001", "montage1", "voxel", field="TI_mix_normal")
+
+    @pytest.mark.unit
     def test_mti_normal_resolves_mti_mesh(self, tmp_path):
         """For an mTI simulation, TI_normal resolves to the mTI central surface."""
         sim_dir = tmp_path / "Simulations" / "montage1"

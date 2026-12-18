@@ -74,8 +74,8 @@ const ERNIE_BOTH = fixture("analysis_results_voxel_mask_both.csv");
 describe("field units come from FIELD_REGISTRY", () => {
   const units = registryUnits();
 
-  it("reads the seven registry fields from tit/constants.py", () => {
-    expect([...units.keys()].sort()).toEqual(["TI_avg", "TI_max", "TI_normal", "hf_peak", "hf_power_density", "hf_rms", "mTI_max"]);
+  it("reads the nine registry fields from tit/constants.py", () => {
+    expect([...units.keys()].sort()).toEqual(["TI_avg", "TI_max", "TI_mix", "TI_mix_normal", "TI_normal", "hf_peak", "hf_power_density", "hf_rms", "mTI_max"]);
   });
 
   it.each([...registryUnits()])("labels %s values in %s", (field, unit) => {

@@ -394,6 +394,7 @@ test("a carrier-only job sends carrier_only with carrier fields only, and an mTI
   await mti.locator('td[data-cell="actions"]').getByRole("button", { name: /^Job settings/ }).click();
   let dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("checkbox", { name: "Carrier-only control" })).toBeDisabled();
+  await expect(dialog.getByRole("checkbox", { name: "TI_mix" })).toBeDisabled(); // 2-channel TI only
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -441,7 +442,7 @@ test("Output fields link to the wiki's field definitions, with no tooltip on any
   await row.locator('td[data-cell="actions"]').getByRole("button", { name: /^Job settings/ }).click();
   const dialog = page.getByRole("dialog");
   const outputs = dialog.locator("section").filter({ has: page.locator("h4", { hasText: "Output fields" }) });
-  await expect(outputs.getByRole("checkbox")).toHaveCount(6); // carrier-only + five fields
+  await expect(outputs.getByRole("checkbox")).toHaveCount(7); // carrier-only + six fields
   await expect(outputs.locator("[title]")).toHaveCount(0);
   await outputs.screenshot({ path: "tests/e2e/artifacts/simulator-output-fields-docs-link.png" });
 
