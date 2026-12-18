@@ -1363,3 +1363,12 @@ leaves no montage answers 200 with `n_combinations: 0` and the runner's refusal 
 ex runner's `run_config.json` always records `min_electrode_distance_mm` (`0.0` when off).
 Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
 `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-12-17 — `GET /api/jobs/{id}/artifacts` lists the job's `output_dir`
+
+`JobOutputs.folder` is the job's `output_dir` (the folder `GET /api/jobs/{id}` names) when there is
+one, else the folder of the registered artifacts as before. A pre-processing stage registers no
+artifact, so its Artifacts tab listed nothing; it now lists its stage folder, and DICOM conversion's
+stage folder (`PlanJob.output_dir`, G1) is `sub-<id>/`, which holds the `anat/`, `dwi/` and `fmap/`
+it writes. No schema changes; the operation description in `contracts/generated/openapi.json` and
+`desktop/src/renderer/api/schema.d.ts` was regenerated.

@@ -755,7 +755,8 @@ def _analysis_dir(pm: PathManager, sid: str, config: Any) -> str:
 #: section for the caveat: several stages share a directory with other content).
 def _pre_stage_output_dir(pm: PathManager, sid: str, stage: str) -> str:
     return {
-        "G1": pm.bids_anat(sid),
+        # Conversion writes anat/, dwi/ and fmap/ (tit.pre.dicom2nifti.MODALITIES).
+        "G1": pm.bids_subject(sid),
         "G2a": pm.m2m(sid),
         "G2b": pm.fastsurfer_subject(sid),
         "G2c": pm.freesurfer_subject(sid),
