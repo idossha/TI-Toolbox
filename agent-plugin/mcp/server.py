@@ -826,7 +826,9 @@ def tool_inspect_project(args: Dict[str, Any]) -> Dict[str, Any]:
         }
         for sim in ls(sims, dirs_only=True):
             sd = sims / sim
-            if not ls(sd):  # empty or junk-only: not a simulation
+            # Empty or junk-only: not a simulation. Unjailed names, as tit.paths counts them:
+            # a folder holding only a link out is still listed, with the link left out.
+            if not _ls(sd):
                 continue
             entry["simulations"][sim] = {
                 "contents": ls(sd),

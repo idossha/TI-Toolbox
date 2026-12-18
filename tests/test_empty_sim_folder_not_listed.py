@@ -31,3 +31,18 @@ def test_junk_and_empty_sim_folders_are_not_listed(pm):
     assert catalog._simulation_names(pm, "ernie") == ["real"]
     assert [s["name"] for s in catalog.list_simulations(pm, "ernie")] == ["real"]
     assert catalog.subject_detail(pm, "ernie")["n_simulations"] == 1
+
+
+def test_an_unreadable_sim_folder_stays_listed_and_hides_no_other(pm, monkeypatch):
+    locked = pm.simulation("ernie", "locked")
+    os.makedirs(locked)
+    scandir = os.scandir
+
+    def deny(path="."):
+        if os.fspath(path) == locked:
+            raise PermissionError(13, "Permission denied", locked)
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", deny)
+    assert pm.list_simulations("ernie") == ["locked", "real"]
+    assert catalog._simulation_names(pm, "ernie") == ["locked", "real"]

@@ -190,10 +190,14 @@ def iter_real(directory: str | os.PathLike[str]) -> list["Path"]:
 def has_real_entries(directory: str | os.PathLike[str]) -> bool:
     """``True`` if *directory* holds anything but :func:`is_junk` entries.
 
-    A folder holding only ``.DS_Store`` or ``Thumbs.db`` counts as empty.
+    A folder holding only ``.DS_Store`` or ``Thumbs.db`` counts as empty. One that
+    cannot be read counts as holding something: callers hide or replace empty folders.
     """
-    with os.scandir(directory) as entries:
-        return any(not is_junk(entry.name) for entry in entries)
+    try:
+        with os.scandir(directory) as entries:
+            return any(not is_junk(entry.name) for entry in entries)
+    except PermissionError:
+        return True
 
 
 #: The grammar of every other user-supplied name that becomes one path component:
