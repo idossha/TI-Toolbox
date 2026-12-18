@@ -276,6 +276,8 @@ it("an ex table is its final_output.csv: compact by default, and one click shows
   expect(headerCell("Composite_Index").getAttribute("aria-sort")).toBe("descending");
   expect(container.textContent).toContain(`Selected: ${csvRows[0]![0]}`);
   expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe(csvRows[0]![0]);
+  // The montage cell may be ellipsised in a narrow pane; its full name is the tooltip.
+  expect(container.querySelector('button[aria-pressed="true"]')?.getAttribute("title")).toBe(csvRows[0]![0]);
 });
 
 it("an ex header click sorts every row on the server, a second click flips it, and the sorted column shows its arrow", async () => {

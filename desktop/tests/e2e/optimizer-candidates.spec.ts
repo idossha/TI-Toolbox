@@ -178,13 +178,14 @@ test("real intensity-only flex and ex recordings plot every candidate", async ()
   const compactColumns = exColumns.filter((column) => column === "Montage" || column.startsWith("Current_") || ["Composite_Index", "TImean_ROI", "Focality"].includes(column));
   await expect(header).toHaveText(compactColumns);
   const compact = await width();
+  // It fits the narrow pane: only the montage name is ellipsised (its full name is the tooltip).
+  expect(compact.scroll).toBeLessThanOrEqual(compact.client);
+  const firstMontage = browser.locator(".candidate-table tbody .candidate-pick").first();
+  await expect(firstMontage).toHaveAttribute("title", (await firstMontage.textContent())!);
   await browser.locator(".candidate-list-panel").screenshot({ path: join(__dirname, "artifacts", "ex-table-compact-narrow.png") });
-  await browser.locator(".candidate-table .data-table-container").evaluate((el) => { el.scrollLeft = el.scrollWidth; });
-  await browser.locator(".candidate-list-panel").screenshot({ path: join(__dirname, "artifacts", "ex-table-compact-narrow-scrolled-right.png") });
   await browser.getByRole("button", { name: `All columns (${exColumns.length})`, exact: true }).click();
   await expect(header).toHaveText(exColumns);
-  // At ~450 px even the compact set (a whole montage name and five numbers) scrolls a little; it is
-  // the narrower table, and no number is clipped in either.
+  // Every column scrolls sideways; no number is clipped in either view.
   const full = await width();
   expect(compact.scroll).toBeLessThan(full.scroll);
   console.log(`EX-TABLE-WIDTH client=${compact.client} compact=${compact.scroll} all=${full.scroll}`);

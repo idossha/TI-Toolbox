@@ -1,5 +1,5 @@
 import { autoLabel, positionColor } from "../../simulator/freehandPlacement";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { SortingState } from "@tanstack/react-table";
 import { useNavigate } from "react-router-dom";
@@ -19,6 +19,8 @@ const FLEX_METRICS = Object.keys(METRIC_LABELS) as Metric[];
 /** An ex/mEx row is named by its CSV montage, a flex row by its recorded id, whose 32-hex run prefix
  *  (`<run uuid>:<evaluation>`) is shortened so rows differ at a glance; the full id stays in the title. */
 const nameOf = (candidate: Candidate) => candidate.csv?.Montage ?? candidate.id.replace(/^([0-9a-f]{6})[0-9a-f]{26}:/, "$1…:");
+/** A CSV column name may wrap after an underscore (`Current_` / `Ch1_mA`), so its column is as narrow as its numbers. */
+const wrapAtUnderscores = (name: string) => name.split("_").map((part, i, parts) => <Fragment key={i}>{part}{i < parts.length - 1 && <>_<wbr /></>}</Fragment>);
 export function CandidateBrowser(props: CandidateRun) {
   return <CandidateBrowserContent key={`${props.subject}:${props.kind}:${props.run}`} {...props} />;
 }
@@ -79,9 +81,9 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
   // The narrow pane fits the montage, its currents, the sort column and the plotted axes; every other recorded column is one click away.
   const csvColumns = useMemo(() => Object.keys(candidates[0]?.csv ?? {}), [candidates]);
   const columns = useMemo<DataTableColumn<Candidate>[]>(() => {
-    const pick = (candidate: Candidate) => <button type="button" className="candidate-pick" title={candidate.id} aria-pressed={candidate.id === selected?.id} onClick={() => setPicked(candidate.id)}>{nameOf(candidate)}</button>;
+    const pick = (candidate: Candidate) => <button type="button" className="candidate-pick" title={candidate.csv?.Montage ?? candidate.id} aria-pressed={candidate.id === selected?.id} onClick={() => setPicked(candidate.id)}>{nameOf(candidate)}</button>;
     // The CSV's own columns, headers and cells as written; a header (a button, for the keyboard) sorts on the server.
-    if (csvMode) return csvColumns.filter((column) => allColumns || column === "Montage" || column.startsWith("Current_") || [sort, xAxis, yAxis].includes(column)).map((column) => ({ id: column, accessorFn: (c: Candidate) => c.csv?.[column], header: () => <button type="button" className="candidate-sort">{column}</button>, numeric: column !== "Montage", cell: ({ row }: { row: { original: Candidate } }) => column === "Montage" ? pick(row.original) : row.original.csv?.[column] }));
+    if (csvMode) return csvColumns.filter((column) => allColumns || column === "Montage" || column.startsWith("Current_") || [sort, xAxis, yAxis].includes(column)).map((column) => ({ id: column, accessorFn: (c: Candidate) => c.csv?.[column], header: () => <button type="button" className="candidate-sort">{wrapAtUnderscores(column)}</button>, numeric: column !== "Montage", cell: ({ row }: { row: { original: Candidate } }) => column === "Montage" ? pick(row.original) : row.original.csv?.[column] }));
     return [
       { id: "candidate", header: "Candidate", cell: ({ row }) => pick(row.original) },
       { accessorKey: "objective", header: "Objective", numeric: true, enableSorting: false, cell: ({ row }) => <span title={`${row.original.objective_label}; ${row.original.objective_direction}`}>{format(row.original.objective)}</span> },
