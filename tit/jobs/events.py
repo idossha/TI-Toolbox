@@ -171,15 +171,21 @@ def emit_new_artifacts(root: str, since: float, *, limit: int = 200) -> list[str
 
     Runners whose output directory is decided deep inside a pipeline (the analyzer, for one)
     call this after the pipeline returns, so the Jobs panel lists what was written without the
-    science code having to know about events. Returns the emitted paths (sorted).
+    science code having to know about events. Hidden files and folders (Finder's ``.DS_Store``,
+    ``._*`` AppleDouble files) are not outputs and are skipped. Returns the emitted paths (sorted).
     """
     import os
+
+    from tit.paths import is_hidden
 
     found: list[str] = []
     if not root or not os.path.isdir(root):
         return found
-    for dirpath, _dirs, files in os.walk(root):
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if not is_hidden(d)]
         for name in files:
+            if is_hidden(name):
+                continue
             path = os.path.join(dirpath, name)
             try:
                 if os.path.getmtime(path) + 1.0 < since:
