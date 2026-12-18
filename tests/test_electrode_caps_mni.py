@@ -10,6 +10,7 @@ Cz is near SimNIBS's EEG10-10_UI_Jurak_2007 Cz (0.0, -8.2, 97.3) mm.
 from __future__ import annotations
 
 import csv
+import json
 import re
 from pathlib import Path
 
@@ -60,8 +61,6 @@ JURAK = (
 
 @pytest.mark.parametrize("net", ["128", "256"])
 def test_egi_10_10_sensors_sit_on_their_10_10_site(net):
-    import json
-
     sites = {
         e["name"]: np.array(e["world"])
         for e in json.loads(JURAK.read_text())["electrodes"]
@@ -176,3 +175,25 @@ def test_biosemi_abc_layout_starts_at_the_vertex(net):
 def test_net_has_the_electrode_count_in_its_name(net, count):
     rows = _rows(CAPS[0].parent / f"{net}.csv")
     assert sum(r[0] == "Electrode" for r in rows) == count
+
+
+def test_gsn128_leaves_the_com_gap_in_front_of_pz():
+    """E62 (Pz) sits behind the COM gap, as on EGI's maps.
+
+    EGI's 128-channel map (8403486-52) and the GSN Technical Manual (01-31-07, Figure B-3)
+    run E55, COM, E62, E72 down the midline, and COM has no row in the cap. Brainstorm's
+    template, the source of this file, has E62 in the COM position (26 mm from E55, 56 mm
+    from E72). EGI's 10-10 note puts E62 0.74 cm of arc from Pz; 15 mm allows for the
+    template head.
+    """
+    rows = _rows(CAPS[0].parent / "GSN-HydroCel-128.csv")
+    pos = {r[4]: np.array(r[1:4], float) for r in rows}
+    to_e55 = np.linalg.norm(pos["E062"] - pos["E055"])
+    to_e72 = np.linalg.norm(pos["E062"] - pos["E072"])
+    assert to_e55 > 1.5 * to_e72, (to_e55, to_e72)
+    pz = next(
+        e["world"]
+        for e in json.loads(JURAK.read_text())["electrodes"]
+        if e["name"] == "Pz"
+    )
+    assert np.linalg.norm(pos["E062"] - pz) < 15
