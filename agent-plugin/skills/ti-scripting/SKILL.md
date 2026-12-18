@@ -58,12 +58,12 @@ from tit.opt import (FlexConfig, run_flex_search,
 from tit.analyzer import Analyzer, run_group_analysis, select_field_file
 from tit.stats import run_group_comparison, GroupComparisonConfig, run_correlation
 from tit.pre import run_pipeline
-from tit.calc import envelope, envelope_max, envelope_mean, hf_peak, hf_power
+from tit.calc import envelope, envelope_max, envelope_mean, hf_peak, hf_power, mix, mix_max
 ```
 
-## The envelope API — exactly five functions
+## The envelope API — exactly seven functions
 
-`tit.calc` has **five** public functions. The three envelope functions take a
+`tit.calc` has **seven** public functions. The three envelope functions take a
 **list** of `2K` arrays of shape `(N, 3)`, **paired positionally**: each two
 consecutive fields are the two channels of one beating pair (carriers `f_k` and
 `f_k + Δf`, beating at the common Δf). The two carrier
@@ -77,6 +77,8 @@ envelope_max(fields, return_direction=True)    # (amp, unit direction): amp * di
 envelope_mean(fields)                          # (N,) mean over all directions -> TI_avg
 hf_peak(fields)                                # (N,) peak carrier field max_s |sum s_c E_c|
 hf_power(fields)                               # (N,) (1/2) sum |E_c|^2 = hf_rms^2, (V/m)^2
+mix(fields, direction)                         # (N,) square-law mixing amplitude along direction (two channels only)
+mix_max(fields)                                # (N,) its maximum over direction (two channels only)
 
 envelope_max([E1, E2])                         # K = 1: exact closed form
 envelope_max([E1, E2, E3, E4])                 # K = 2 beating pairs, 4 channels (mTI)
@@ -90,7 +92,7 @@ in `hf_peak`/`hf_power`. `hf_peak(coherent=True)` is `|sum E_c|`, the phase-alig
 `sigma * hf_power` in W/m^3 with the solve's own conductivity (absorbed Joule power density,
 not SAR).
 
-**Removed — do not emit these.** Any `tit.calc` name other than the five above
+**Removed — do not emit these.** Any `tit.calc` name other than the seven above
 (the older vector/average/direction functions, their `psi` argument, and the
 separate carrier-fields module with its sum-of-squares function), `get_nTI_vectors`, `get_mTI_vectors`, `get_mTI_dir`,
 `get_magnitude_am`, and the `channels=` carrier-regrouping parameter. There is no
