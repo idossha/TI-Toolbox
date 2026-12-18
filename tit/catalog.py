@@ -42,6 +42,7 @@ from tit.constants import (
     FILE_TISSUE_FIGURE,
     FILE_TISSUE_MAP,
     FILE_TISSUE_RECORD,
+    FILE_TISSUE_TABLE,
     get_field_names,
 )
 from tit.tools.msh_fields import msh_field_names
@@ -2366,7 +2367,7 @@ def tissue_analysis(pm: PathManager, sid: str) -> dict | None:
     """*sid*'s tissue analysis for the Results page; ``None`` if the subject is unknown.
 
     ``record`` is ``tissue_analysis.json`` as written (``None`` when absent or unreadable),
-    ``figure`` and ``thickness_map`` the files beside it, and ``legacy_figures`` the PNGs of
+    ``figure``, ``thickness_map`` and ``table`` the files beside it, and ``legacy_figures`` the PNGs of
     the older one-folder-per-tissue layout, which a newer run leaves in place. A subject
     with neither layout gets ``record: None`` and no files.
     """
@@ -2392,6 +2393,7 @@ def tissue_analysis(pm: PathManager, sid: str) -> dict | None:
         "record": _read_json(record_path) if record_path else None,
         "figure": file(FILE_TISSUE_FIGURE),
         "thickness_map": file(FILE_TISSUE_MAP),
+        "table": file(FILE_TISSUE_TABLE),
         "legacy_figures": legacy,
     }
 

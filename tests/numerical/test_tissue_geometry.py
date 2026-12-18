@@ -27,6 +27,8 @@ The figure, and the check that no number moved since the analyzer before this re
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import logging
 from pathlib import Path
@@ -208,7 +210,8 @@ def test_ras_head_volume_and_thickness_follow_the_geometry(head, ras_run, tissue
     assert th["median"] <= th["q3"] <= th["p95"] <= th["max"] <= t + 1.0
     assert th["mean"] == pytest.approx(t, abs=0.75)
     assert th["sd"] < 0.5
-    assert sum(res["histogram"]["counts"]) == th["n"] > 0
+    hist = res["histogram"]
+    assert sum(hist["counts"]) + hist["beyond"] == th["n"] > 0
 
 
 def test_record_states_its_units_method_and_files(ras_run):
@@ -218,12 +221,14 @@ def test_record_states_its_units_method_and_files(ras_run):
     assert record["units"]["volume_cm3"] == "cm^3"
     assert record["units"]["thickness_mm"] == "mm"
     assert record["units"]["histogram.counts"] == "medial voxels"
+    assert record["units"]["histogram.beyond"] == "medial voxels above the last edge"
     assert record["voxel_size_mm"] == [1.0, 1.0, 1.0]
     assert record["method"]["brain_labels"] == [3, 42, 16]
     assert "Hildebrand" in record["method"]["reference"]
     assert Path(record["input"]).name == "labeling.nii.gz"
     assert [t["tissue"] for t in record["tissues"]] == ["bone", "csf", "skin"]
     assert record["files"]["thickness_map"] == "tissue_thickness.nii.gz"
+    assert record["files"]["table"] == "tissue_analysis.csv"
 
     def refuse(constant):
         raise AssertionError(f"non-finite {constant} in the record")
@@ -378,6 +383,7 @@ def test_float32_voxel_sizes_are_recorded_as_plain_numbers(
     bone = _tissue(record, "bone")
 
     assert record["voxel_size_mm"] == [0.8, 1.0, 1.0]
+    assert {r["voxel_size_mm"] for r in _table(project)} == {"0.8x1x1"}
     assert bone["volume_cm3"] == pytest.approx(bone["voxels_kept"] * 0.8 / 1000)
 
 
@@ -393,6 +399,9 @@ def test_a_missing_tissue_is_recorded_without_thickness(ta, tmp_path, monkeypatc
     assert (skin["voxels_total"], skin["voxels_kept"], skin["volume_cm3"]) == (0, 0, 0)
     assert skin["thickness_mm"] is None and skin["histogram"] is None
     assert _tissue(record, "bone")["thickness_mm"]["n"] > 0
+    (row,) = [r for r in _table(project) if r["tissue"] == "skin"]
+    assert (row["voxels_kept"], row["volume_cm3"]) == ("0", "0.0")
+    assert all(row[c] == "" for c in TABLE_COLUMNS if c.startswith("thickness_"))
 
 
 def test_one_load_one_line_per_tissue_and_old_layout_left_in_place(
@@ -457,33 +466,138 @@ def _distances(sampling, radius=7):
     return d[blob]
 
 
-def test_histogram_gives_each_grid_distance_its_own_bin(ta):
-    """A 1 mm grid: the distances are ``2*sqrt(k)`` mm, a bin each, none empty."""
+def test_histogram_gives_each_grid_distance_its_own_bar(ta):
+    """A 1 mm grid: the distances are ``2*sqrt(k)`` mm, further apart than a bin below 20
+    mm, so each one drawn has a 0.1 mm bin of its own; the top 0.5 % is counted apart.
+    """
     values = _distances(1.0)
     levels = np.unique(values)
     k = (levels / 2) ** 2
     assert np.allclose(k, np.round(k)), "not the quantised lattice this test is about"
     assert levels.size > 20, "too few distinct distances to check"
-    # What drew spikes: equal-width bins over these values leave some bins empty.
-    assert (np.histogram(values, bins=50)[0] == 0).any()
 
-    edges = ta._histogram_edges(values)
+    h = ta._histogram(values)
+    edges, counts = np.asarray(h["edges_mm"]), np.asarray(h["counts"])
 
-    assert np.all(np.diff(edges) > 0)
-    assert edges[0] < levels[0] and levels[-1] < edges[-1]
-    # Every bin holds exactly one distinct distance: an edge between every pair of
-    # neighbours, and no empty bin.
-    assert np.histogram(levels, bins=edges)[0].tolist() == [1] * levels.size
+    assert np.allclose(np.diff(edges), 0.1)
+    assert edges[0] == pytest.approx(levels[0] - 0.05)
+    drawn = levels[levels <= edges[-1]]
+    assert np.histogram(drawn, bins=edges)[0].max() == 1, "two distances share a bin"
+    assert np.count_nonzero(counts) == drawn.size
+    assert counts.sum() + h["beyond"] == values.size
+    assert h["beyond"] == np.count_nonzero(values > edges[-1])
+    assert h["beyond"] <= 0.005 * values.size
+    assert edges[-1] >= np.percentile(values, 99.5) > edges[-2]
 
 
-def test_histogram_on_an_anisotropic_grid_has_no_empty_bin(ta):
-    """Many distinct distances: neighbours share bins, at most MAX_HISTOGRAM_BINS of them."""
+def test_histogram_on_an_anisotropic_grid_keeps_equal_bins(ta):
+    """Many distinct distances: neighbours share bins of one width, and none is lost."""
     values = _distances((0.8, 1.0, 1.25), radius=13)
     assert np.unique(values).size > ta.MAX_HISTOGRAM_BINS
 
-    edges = ta._histogram_edges(values)
+    h = ta._histogram(values)
 
-    counts = np.histogram(values, bins=edges)[0]
-    assert counts.sum() == values.size
-    assert np.all(counts > 0)
-    assert len(counts) <= ta.MAX_HISTOGRAM_BINS + 1
+    widths = np.diff(h["edges_mm"])
+    assert np.allclose(widths, widths[0]) and widths[0] >= 0.1
+    assert len(h["counts"]) <= ta.MAX_HISTOGRAM_BINS
+    assert sum(h["counts"]) + h["beyond"] == values.size
+    assert h["beyond"] <= 0.005 * values.size
+
+
+# ── tissue_analysis.csv ──────────────────────────────────────────────────────
+
+#: The table's columns, in order, as the wiki documents them.
+TABLE_COLUMNS = [
+    "subject_id",
+    "tissue",
+    "labels",
+    "voxels_total",
+    "voxels_kept",
+    "volume_cm3",
+    "thickness_mean_mm",
+    "thickness_sd_mm",
+    "thickness_median_mm",
+    "thickness_q1_mm",
+    "thickness_q3_mm",
+    "thickness_min_mm",
+    "thickness_max_mm",
+    "thickness_p5_mm",
+    "thickness_p95_mm",
+    "voxel_size_mm",
+    "toolbox_version",
+]
+
+
+def _table(project: Path, sid: str = SID) -> list[dict]:
+    path = project / "derivatives/ti-toolbox/tissue_analysis" / f"sub-{sid}"
+    with open(path / "tissue_analysis.csv", newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        assert reader.fieldnames == TABLE_COLUMNS
+        return list(reader)
+
+
+def test_the_table_is_the_record_one_row_per_tissue(ras_run):
+    project, record = ras_run
+    text = (_out(project) / "tissue_analysis.csv").read_text(encoding="utf-8")
+    assert not text.startswith("#") and "\r" not in text
+    assert text.count("\n") == 1 + len(record["tissues"])
+
+    rows = _table(project)
+
+    assert [r["tissue"] for r in rows] == [t["tissue"] for t in record["tissues"]]
+    for row, res in zip(rows, record["tissues"]):
+        assert row["subject_id"] == SID
+        assert row["labels"] == ";".join(str(lab["label"]) for lab in res["labels"])
+        assert int(row["voxels_total"]) == res["voxels_total"]
+        assert int(row["voxels_kept"]) == res["voxels_kept"]
+        assert float(row["volume_cm3"]) == res["volume_cm3"]
+        for stat in ("mean", "sd", "median", "q1", "q3", "min", "max", "p5", "p95"):
+            assert float(row[f"thickness_{stat}_mm"]) == res["thickness_mm"][stat], stat
+        assert row["voxel_size_mm"] == "1x1x1"
+        assert row["toolbox_version"] == record["toolbox_version"]
+
+
+def test_two_subjects_tables_concatenate_under_one_header(
+    ta, head, tmp_path, monkeypatch
+):
+    labels, affine, _ = head
+    project = _project(tmp_path, labels, affine)
+    other = project / "derivatives/SimNIBS/sub-other/m2m_other/segmentation"
+    _save(other / "labeling.nii.gz", labels, affine)
+    _run(ta, project, monkeypatch)
+    ta.run_tissue_analysis(str(project), "other", logger=logging.getLogger("t"))
+
+    first, second = (
+        (
+            project
+            / "derivatives/ti-toolbox/tissue_analysis"
+            / f"sub-{sid}"
+            / "tissue_analysis.csv"
+        )
+        .read_text(encoding="utf-8")
+        .splitlines(keepends=True)
+        for sid in (SID, "other")
+    )
+    assert first[0] == second[0]
+    rows = list(csv.DictReader(io.StringIO("".join(first + second[1:]))))
+
+    assert [(r["subject_id"], r["tissue"]) for r in rows] == [
+        (sid, t) for sid in (SID, "other") for t in ("bone", "csf", "skin")
+    ]
+    assert [r["volume_cm3"] for r in rows[:3]] == [r["volume_cm3"] for r in rows[3:]]
+
+
+def test_the_table_is_written_before_the_record(ta, head, tmp_path, monkeypatch):
+    """The record still marks a finished run: when it lands, the table is already there."""
+    labels, affine, _ = head
+    project = _project(tmp_path, labels, affine)
+    seen, replace = [], ta.os.replace
+
+    def spy(src, dst):
+        seen.append((Path(dst).name, (_out(project) / "tissue_analysis.csv").is_file()))
+        return replace(src, dst)
+
+    monkeypatch.setattr(ta.os, "replace", spy)
+    _run(ta, project, monkeypatch)
+
+    assert seen == [("tissue_analysis.json", True)]

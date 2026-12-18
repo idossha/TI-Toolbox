@@ -1,7 +1,7 @@
 """tit.pre.tissue_analyzer's pure helpers and its refusals, on the host (scipy/nibabel mocked).
 
 What this pins (2026-12-17): the parts of the analysis that need only numpy -- the analysis
-box and inferior limit, the thickness statistics, the LUT reader -- and what
+box and inferior limit, the thickness statistics, the histogram's bins, the LUT reader -- and what
 ``run_tissue_analysis`` does before it reads any voxel (no label volume: an error; no known
 tissue: nothing written). Expected values are worked out by hand in each test from the
 definitions in the module docstrings (bounding box plus padding, upper bound exclusive as in
@@ -86,15 +86,41 @@ def test_thickness_statistics_of_five_known_values():
     assert all(type(v) in (int, float) for v in stats.values()), "plain JSON numbers"
 
 
-def test_a_single_thickness_value_gets_one_bin_around_it():
-    assert ta._histogram_edges(np.array([3.0, 3.0])).tolist() == [2.5, 3.5]
+def test_the_histogram_has_0_1_mm_bins_from_half_a_bin_below_the_thinnest_value():
+    # Worked by hand: the 99.5th percentile of [2, 2, 2, 4, 6] is 4 + 0.98 * 2 = 5.96, so 41
+    # bins of 0.1 mm from 1.95 reach 6.05; 2, 4 and 6 sit at the centres of bins 0, 20, 40.
+    h = ta._histogram(np.array([2.0, 2.0, 2.0, 4.0, 6.0]))
+
+    assert len(h["edges_mm"]) == 42
+    assert h["edges_mm"][0] == pytest.approx(1.95)
+    assert h["edges_mm"][-1] == pytest.approx(6.05)
+    assert np.allclose(np.diff(h["edges_mm"]), 0.1)
+    assert [(i, c) for i, c in enumerate(h["counts"]) if c] == [
+        (0, 3),
+        (20, 1),
+        (40, 1),
+    ]
+    assert h["beyond"] == 0
 
 
-def test_histogram_edges_fall_halfway_between_distinct_values():
-    edges = ta._histogram_edges(np.array([2.0, 2.0, 3.0, 5.0]))
+def test_the_histogram_ends_at_the_99_5th_percentile_and_counts_the_rest():
+    # 199 values of 2 mm and one of 10 mm: the 99.5th percentile is 2 + 0.005 * 8 = 2.04,
+    # inside the first bin, so the 10 mm outlier does not stretch the axis.
+    h = ta._histogram(np.array([2.0] * 199 + [10.0]))
 
-    # Midpoints 2.5 and 4.0; the outer edges mirror them about the end values.
-    assert edges.tolist() == [1.5, 2.5, 4.0, 6.0]
+    assert h["edges_mm"] == pytest.approx([1.95, 2.05])
+    assert (h["counts"], h["beyond"]) == ([199], 1)
+
+
+def test_a_wide_range_gets_wider_equal_bins_not_more_of_them():
+    values = np.linspace(0.0, 50.0, 1001)
+    h = ta._histogram(values)
+
+    widths = np.diff(h["edges_mm"])
+    assert len(h["counts"]) <= ta.MAX_HISTOGRAM_BINS
+    assert np.allclose(widths, widths[0]) and widths[0] > ta.HISTOGRAM_BIN_MM
+    assert sum(h["counts"]) + h["beyond"] == values.size
+    assert all(type(c) is int for c in h["counts"]) and type(h["beyond"]) is int
 
 
 def test_views_cut_through_the_centre_of_mass():

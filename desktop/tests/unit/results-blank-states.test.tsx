@@ -109,7 +109,7 @@ beforeEach(() => {
   });
   api.getExRuns.mockImplementation(async (s: string) => (known(s), []));
   api.getReports.mockImplementation(async (s: string) => (known(s), []));
-  api.getTissueAnalysis.mockImplementation(async (s: string) => (known(s), { path: `/mnt/p/derivatives/ti-toolbox/tissue_analysis/sub-${s}`, record: null, figure: null, thickness_map: null, legacy_figures: [] }));
+  api.getTissueAnalysis.mockImplementation(async (s: string) => (known(s), { path: `/mnt/p/derivatives/ti-toolbox/tissue_analysis/sub-${s}`, record: null, figure: null, thickness_map: null, table: null, legacy_figures: [] }));
   api.getAnalyses.mockImplementation(async (s: string) => (known(s), []));
   api.getGroupCatalog.mockResolvedValue({ stats: [], nilearn: [], group_analyses: [] });
   subjects.list = [ERNIE, S101, S102];

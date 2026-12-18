@@ -444,5 +444,9 @@ def build_contract_project(root: Path) -> ContractProject:
     _write(os.path.join(tissue, "tissue_analysis.json"), TISSUE_RECORD.read_bytes())
     _write(os.path.join(tissue, "tissue_thickness.png"), b"\x89PNG\r\n\x1a\n")
     _write(os.path.join(tissue, "tissue_thickness.nii.gz"))
+    _write(
+        os.path.join(tissue, "tissue_analysis.csv"),
+        (TISSUE_RECORD.parent / "tissue_analysis.csv").read_bytes(),
+    )
 
     return ContractProject(root=Path(root))

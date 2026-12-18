@@ -6365,6 +6365,8 @@ export interface components {
             figure: string | null;
             /** @description tissue_thickness.nii.gz */
             thickness_map: string | null;
+            /** @description tissue_analysis.csv */
+            table: string | null;
             /** @description PNGs of the older layout (one <tissue>_analysis/ folder per tissue) */
             legacy_figures: components["schemas"]["Artifact"][];
         };
@@ -6407,6 +6409,7 @@ export interface components {
             histogram: {
                 edges_mm: number[];
                 counts: number[];
+                beyond: number;
             } | null;
         };
         TissueThickness: {

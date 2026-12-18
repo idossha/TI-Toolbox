@@ -58,6 +58,7 @@ def _new_layout(pm) -> None:
     (root / "tissue_analysis.json").write_bytes(TISSUE_RECORD.read_bytes())
     (root / "tissue_thickness.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     (root / "tissue_thickness.nii.gz").write_bytes(b"\x1f\x8b")
+    (root / "tissue_analysis.csv").write_bytes(b"subject_id,tissue\n")
 
 
 def _old_layout(pm) -> None:
@@ -68,7 +69,7 @@ def _old_layout(pm) -> None:
             (folder / f"{tissue}_{suffix}").write_bytes(b"old")
 
 
-def test_new_layout_gives_the_record_and_both_files(project):
+def test_new_layout_gives_the_record_and_its_files(project):
     _new_layout(project)
 
     found = catalog.tissue_analysis(project, SID)
@@ -78,6 +79,7 @@ def test_new_layout_gives_the_record_and_both_files(project):
     assert found["record"] == json.loads(TISSUE_RECORD.read_text(encoding="utf-8"))
     assert Path(found["figure"]) == (root / "tissue_thickness.png").resolve()
     assert Path(found["thickness_map"]) == (root / "tissue_thickness.nii.gz").resolve()
+    assert Path(found["table"]) == (root / "tissue_analysis.csv").resolve()
     assert found["legacy_figures"] == []
 
 
@@ -88,6 +90,7 @@ def test_old_layout_alone_gives_its_pngs_and_no_record(project):
 
     assert found["record"] is None
     assert found["figure"] is None and found["thickness_map"] is None
+    assert found["table"] is None
     names = sorted(Path(a["path"]).name for a in found["legacy_figures"])
     assert names == sorted(
         f"{tissue}_{suffix}"
@@ -116,6 +119,7 @@ def test_a_subject_never_analysed_has_nothing(project):
         "record": None,
         "figure": None,
         "thickness_map": None,
+        "table": None,
         "legacy_figures": [],
     }
 

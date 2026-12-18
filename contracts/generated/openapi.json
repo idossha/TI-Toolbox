@@ -10168,6 +10168,7 @@
           "record",
           "figure",
           "thickness_map",
+          "table",
           "legacy_figures"
         ],
         "properties": {
@@ -10199,6 +10200,13 @@
               "null"
             ],
             "description": "tissue_thickness.nii.gz"
+          },
+          "table": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "tissue_analysis.csv"
           },
           "legacy_figures": {
             "description": "PNGs of the older layout (one <tissue>_analysis/ folder per tissue)",
@@ -10348,9 +10356,11 @@
             "oneOf": [
               {
                 "type": "object",
+                "description": "Equal bins from half a bin below the thinnest value to the 99.5th percentile; `beyond` counts the medial voxels above the last edge.\n",
                 "required": [
                   "edges_mm",
-                  "counts"
+                  "counts",
+                  "beyond"
                 ],
                 "properties": {
                   "edges_mm": {
@@ -10364,6 +10374,9 @@
                     "items": {
                       "type": "integer"
                     }
+                  },
+                  "beyond": {
+                    "type": "integer"
                   }
                 }
               },

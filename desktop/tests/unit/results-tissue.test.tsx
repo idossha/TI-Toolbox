@@ -45,6 +45,7 @@ const ANALYSED: TissueAnalysis = {
   record,
   figure: `${DIR}/tissue_thickness.png`,
   thickness_map: `${DIR}/tissue_thickness.nii.gz`,
+  table: `${DIR}/tissue_analysis.csv`,
   legacy_figures: [],
 };
 const LEGACY: TissueAnalysis = {
@@ -52,12 +53,13 @@ const LEGACY: TissueAnalysis = {
   record: null,
   figure: null,
   thickness_map: null,
+  table: null,
   legacy_figures: [
     { path: `${DIR}/bone_analysis/bone_thickness_analysis.png`, kind: "image", label: "bone_thickness_analysis.png" },
     { path: `${DIR}/skin_analysis/skin_thickness_analysis.png`, kind: "image", label: "skin_thickness_analysis.png" },
   ],
 };
-const NEVER: TissueAnalysis = { path: DIR, record: null, figure: null, thickness_map: null, legacy_figures: [] };
+const NEVER: TissueAnalysis = { path: DIR, record: null, figure: null, thickness_map: null, table: null, legacy_figures: [] };
 const NO_OUTPUTS: SubjectCatalog = { simulations: [], flexRuns: [], exRuns: [], mexRuns: [], analyses: {}, reports: [] };
 
 /** The rendered number is the source value to within half a unit of its last printed decimal. */
@@ -254,6 +256,7 @@ describe("the card", () => {
     expect(pane().querySelector('[data-testid="results-tissue-method"]')?.textContent).toBe(tissueMethodNote(record));
     expect(pane().querySelector('[data-testid="results-figure-tissue_thickness.png"]')).not.toBeNull();
     const files = pane().querySelector('[data-testid="results-files"]')?.textContent ?? "";
+    expect(files).toContain("tissue_analysis.csv");
     expect(files).toContain("tissue_analysis.json");
     expect(files).toContain("tissue_thickness.nii.gz");
     // The figure is a thumbnail; listing it again as a file row would say it twice.

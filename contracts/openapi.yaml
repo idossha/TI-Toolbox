@@ -4910,7 +4910,7 @@ components:
       description: >
         One subject's tissue analysis, from `PathManager.tissue_analysis_output(sid)`
         (`tit/catalog.py::tissue_analysis`). Paths are absolute container paths.
-      required: [path, record, figure, thickness_map, legacy_figures]
+      required: [path, record, figure, thickness_map, table, legacy_figures]
       properties:
         path: { type: string, description: the subject's tissue-analysis folder }
         record:
@@ -4920,6 +4920,7 @@ components:
             - type: "null"
         figure: { type: [string, "null"], description: tissue_thickness.png }
         thickness_map: { type: [string, "null"], description: tissue_thickness.nii.gz }
+        table: { type: [string, "null"], description: tissue_analysis.csv }
         legacy_figures:
           description: PNGs of the older layout (one <tissue>_analysis/ folder per tissue)
           type: array
@@ -4981,7 +4982,10 @@ components:
         histogram:
           oneOf:
             - type: object
-              required: [edges_mm, counts]
+              description: >
+                Equal bins from half a bin below the thinnest value to the 99.5th percentile;
+                `beyond` counts the medial voxels above the last edge.
+              required: [edges_mm, counts, beyond]
               properties:
                 edges_mm:
                   type: array
@@ -4989,6 +4993,7 @@ components:
                 counts:
                   type: array
                   items: { type: integer }
+                beyond: { type: integer }
             - type: "null"
     TissueThickness:
       type: object

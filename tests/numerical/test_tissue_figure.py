@@ -8,6 +8,9 @@ CSF, bone and skin around a two-hemisphere brain):
 * ``tissue_thickness.png`` is 11 in wide at 180 dpi (read from the PNG's own IHDR and pHYs
   chunks with the standard library), with one row per tissue whose title and summary line
   carry the record's values;
+* each histogram draws the record's ``histogram`` bar for bar (heights in % of the medial
+  voxels, x limits the first and last edge), coloured on its row's colour bar, with an IQR
+  strip at least one bin wide and the clipped tail stated when ``beyond`` is not zero;
 * drawing raises no warning.
 
 The regression compares with ``tests/fixtures/tissue_head_outputs.json``, captured on
@@ -160,3 +163,40 @@ def test_one_row_per_tissue_states_the_record(drawn):
         assert f"mean {th['mean']:.2f} ± {th['sd']:.2f} mm" in summary
     # Per row: the slice strip, its colour bar and the histogram.
     assert len(fig.axes) == 3 * len(record["tissues"])
+
+
+def test_each_histogram_draws_the_record_bar_for_bar(drawn):
+    import numpy as np
+    from matplotlib.patches import Rectangle
+
+    _, fig, record = drawn
+    for i, res in enumerate(record["tissues"]):
+        cax, hax = fig.axes[3 * i + 1], fig.axes[3 * i + 2]
+        hist, th = res["histogram"], res["thickness_mm"]
+        edges = np.asarray(hist["edges_mm"])
+        (bars,) = hax.containers
+        x = np.array([b.get_x() + b.get_width() / 2 for b in bars])
+        np.testing.assert_allclose(x, (edges[:-1] + edges[1:]) / 2)
+        np.testing.assert_allclose(
+            [b.get_height() for b in bars], 100 * np.asarray(hist["counts"]) / th["n"]
+        )
+        assert hax.get_xlim()[1] == pytest.approx(edges[-1])
+        # Coloured on the same scale as the slices: the row's colour bar.
+        cbar = cax._colorbar
+        for b, centre in zip(bars, x):
+            np.testing.assert_allclose(b.get_facecolor(), cbar.cmap(cbar.norm(centre)))
+        # The IQR strip: the one patch that is not a bar, never narrower than a bin.
+        (strip,) = [p for p in hax.patches if p not in bars.patches]
+        assert isinstance(strip, Rectangle)
+        assert strip.get_width() >= edges[1] - edges[0] - 1e-9
+        assert (
+            strip.get_x() <= th["q1"] and strip.get_x() + strip.get_width() >= th["q3"]
+        )
+        tail = [t.get_text() for t in hax.texts if "beyond" in t.get_text()]
+        if hist["beyond"]:
+            assert tail == [
+                f"max {th['max']:.1f} mm\n"
+                f"{100 * hist['beyond'] / th['n']:.1f} % beyond"
+            ]
+        else:
+            assert tail == []

@@ -3,12 +3,15 @@
 Tissue analysis for TI-Toolbox: volume and thickness of bone, CSF and skin.
 
 One pass over charm's label volume (``m2m_<id>/segmentation/labeling.nii.gz``) writes
-three files to ``PathManager.tissue_analysis_output(sid)``:
+four files to ``PathManager.tissue_analysis_output(sid)``:
 
 ``tissue_analysis.json``
     The record: input, voxel size, method and, per tissue, its labels, voxel counts,
     volume (cm^3), thickness statistics and histogram (mm). Written last, so a folder
     without it holds an unfinished run.
+``tissue_analysis.csv``
+    The record's numbers as a table, one row per tissue with the subject id in every row,
+    so the tables of many subjects concatenate.
 ``tissue_thickness.png``
     One row per tissue: axial, coronal and sagittal slices of the thickness over the T1,
     drawn to scale through :mod:`tit.plotting.slices`, and the thickness histogram.
@@ -22,7 +25,7 @@ place.
 Public API
 ----------
 run_tissue_analysis
-    Analyse a subject's tissues and write the three files.
+    Analyse a subject's tissues and write the four files.
 
 See Also
 --------
@@ -30,6 +33,7 @@ tit.pre.structural.run_pipeline : Full preprocessing pipeline.
 tit.pre.charm : CHARM head-mesh generation (produces the label volume read here).
 """
 
+import csv
 import gzip
 import json
 import logging
@@ -43,7 +47,12 @@ import nibabel as nib
 import numpy as np
 from scipy import ndimage
 
-from tit.constants import FILE_TISSUE_FIGURE, FILE_TISSUE_MAP, FILE_TISSUE_RECORD
+from tit.constants import (
+    FILE_TISSUE_FIGURE,
+    FILE_TISSUE_MAP,
+    FILE_TISSUE_RECORD,
+    FILE_TISSUE_TABLE,
+)
 from tit.paths import get_path_manager
 from .utils import PreprocessError
 
@@ -63,8 +72,13 @@ DEFAULT_TISSUES = ("bone", "csf", "skin")
 #: Bumped when a reader of tissue_analysis.json would misread the new shape.
 FORMAT_VERSION = 1
 
-#: The thickness histogram never splits the range finer than this many bins.
-MAX_HISTOGRAM_BINS = 100
+#: Histogram bin width (mm): finer than the gaps between the thickness values a 1 mm grid
+#: can measure (2*sqrt(k) mm) below 20 mm, so each of them keeps a bar of its own.
+HISTOGRAM_BIN_MM = 0.1
+#: Wider bins once the drawn range would need more than this many.
+MAX_HISTOGRAM_BINS = 200
+#: The histogram's range ends at this percentile; the rest is counted as ``beyond``.
+HISTOGRAM_TOP_PERCENTILE = 99.5
 #: Black pixels between the views of a figure row (``tit.plotting.slices.mosaic``'s default).
 MOSAIC_GAP = 4
 FIGURE_DPI = 180
@@ -94,7 +108,21 @@ UNITS = {
     "inferior_limit_z_mm": "mm (scanner z of the lowest analysed slice)",
     "histogram.edges_mm": "mm",
     "histogram.counts": "medial voxels",
+    "histogram.beyond": "medial voxels above the last edge",
 }
+#: tissue_analysis.csv's columns, in order (the thickness ones from ``thickness_mm``).
+TABLE_STATS = ("mean", "sd", "median", "q1", "q3", "min", "max", "p5", "p95")
+TABLE_COLUMNS = (
+    "subject_id",
+    "tissue",
+    "labels",
+    "voxels_total",
+    "voxels_kept",
+    "volume_cm3",
+    *(f"thickness_{stat}_mm" for stat in TABLE_STATS),
+    "voxel_size_mm",
+    "toolbox_version",
+)
 
 
 def _centre_slices(mask: np.ndarray) -> list[int]:
@@ -102,24 +130,22 @@ def _centre_slices(mask: np.ndarray) -> list[int]:
     return [int(round(float(np.mean(c)))) for c in np.nonzero(mask)]
 
 
-def _histogram_edges(values: np.ndarray) -> np.ndarray:
-    """Histogram bin edges halfway between neighbouring distinct values.
+def _histogram(values: np.ndarray) -> dict:
+    """Equal bins of ``HISTOGRAM_BIN_MM`` from half a bin below the thinnest value to the
+    ``HISTOGRAM_TOP_PERCENTILE``; values above the last edge are counted as ``beyond``.
 
-    Distances on a voxel grid take few distinct values (``2*sqrt(k)`` mm on a 1 mm
-    grid), so equal-width bins leave some bins empty and give others two values, which
-    draws spikes. Here each value gets a bin of its own; only where neighbours lie
-    closer than 1/``MAX_HISTOGRAM_BINS`` of the range (a fine or anisotropic grid) do
-    several share one.
+    A bar per distinct value a 1 mm grid can measure, so the quantised shape is not
+    flattened, and the axis is not stretched to a few far outliers.
     """
-    levels = np.unique(values)
-    if levels.size == 1:
-        return levels[0] + np.array([-0.5, 0.5])
-    step = (levels[-1] - levels[0]) / MAX_HISTOGRAM_BINS
-    inner = []
-    for mid in (levels[1:] + levels[:-1]) / 2:
-        if not inner or mid - inner[-1] >= step:
-            inner.append(mid)
-    return np.array([2 * levels[0] - inner[0], *inner, 2 * levels[-1] - inner[-1]])
+    lo = float(values.min()) - HISTOGRAM_BIN_MM / 2
+    span = float(np.percentile(values, HISTOGRAM_TOP_PERCENTILE)) - lo
+    width = max(HISTOGRAM_BIN_MM, span / MAX_HISTOGRAM_BINS)
+    edges = lo + width * np.arange(max(1, int(np.ceil(span / width))) + 1)
+    return {
+        "edges_mm": edges.tolist(),
+        "counts": np.histogram(values, bins=edges)[0].tolist(),
+        "beyond": int(np.count_nonzero(values > edges[-1])),
+    }
 
 
 def _analysis_box(brain: np.ndarray, padding: int) -> tuple[tuple, int | None]:
@@ -261,6 +287,54 @@ def _write_nifti_gz(data: np.ndarray, affine: np.ndarray, like, path: Path) -> N
         f.write(img.to_bytes())
 
 
+def _draw_histogram(ax, histogram: dict, t: dict, cmap, norm) -> None:
+    """The thickness histogram exactly as the record stores it, in % of all medial voxels.
+
+    When the tallest bar is over 2.5 times the next (the grid's thinnest value often holds
+    most voxels), the axis is fitted to the others and that bar is cut and labelled with its
+    value, so the rest of the distribution keeps a readable height.
+    """
+    edges = np.asarray(histogram["edges_mm"])
+    width = edges[1] - edges[0]
+    pct = 100 * np.asarray(histogram["counts"], float) / t["n"]
+    centres = edges[:-1] + width / 2
+    ax.bar(centres, pct, width=width * 0.85, color=cmap(norm(centres)), zorder=2)
+    ranked = np.sort(pct)[::-1]
+    second = ranked[1] if ranked.size > 1 else 0.0
+    if second > 0 and ranked[0] > 2.5 * second:
+        top = 1.3 * second
+        ax.text(
+            centres[int(np.argmax(pct))],
+            top,
+            f"{ranked[0]:.0f} %",
+            fontsize=6.5,
+            ha="center",
+            va="bottom",
+            clip_on=False,
+        )
+    else:
+        top = 1.12 * ranked[0]
+    ax.set_ylim(0, top)
+    # The IQR as a bar along the top, never narrower than one bin (q1 == q3 is common).
+    half = max((t["q3"] - t["q1"]) / 2, width / 2)
+    mid = (t["q1"] + t["q3"]) / 2
+    ax.axvspan(mid - half, mid + half, ymin=0.95, color="#bdbdbd", lw=0, zorder=4)
+    ax.axvline(t["median"], color="#222222", lw=1, zorder=3)
+    ax.set_xlim(edges[0] - width / 2, edges[-1])
+    if histogram["beyond"]:
+        ax.text(
+            0.99,
+            0.9,
+            f"max {t['max']:.1f} mm\n{100 * histogram['beyond'] / t['n']:.1f} % beyond",
+            transform=ax.transAxes,
+            ha="right",
+            va="top",
+            fontsize=6,
+            color="#555555",
+        )
+    ax.tick_params(labelsize=6.5, length=2)
+
+
 def _draw_figure(path: Path, rows: list[dict], grey: np.ndarray, affine: np.ndarray):
     """One row per tissue: three to-scale slices of its thickness over *grey*, its colour
     bar, then its histogram. ``rows`` items carry ``result`` (the record entry plus
@@ -303,7 +377,7 @@ def _draw_figure(path: Path, rows: list[dict], grey: np.ndarray, affine: np.ndar
     cbar_x, hist_x = left + image_w + 0.1, left + image_w + 1.05
     strip = sl.mosaic([sl.oriented(grey, affine, a, cut[a]) for _, a, _ in views], 3)[0]
     image_h = image_w * strip.shape[0] / strip.shape[1]
-    row_h, foot = image_h + 0.45, 0.55
+    row_h, foot = image_h + 0.45, 0.65
     height = row_h * len(rows) + foot + 0.1
     fig = plt.figure(figsize=(width, height), dpi=FIGURE_DPI, facecolor="white")
 
@@ -377,26 +451,16 @@ def _draw_figure(path: Path, rows: list[dict], grey: np.ndarray, affine: np.ndar
         cbar.ax.tick_params(labelsize=6.5, length=2)
         cbar.ax.set_title("mm", fontsize=6.5, pad=3)
 
-        hax = fig.add_axes(box(hist_x, y0 + 0.3, width - hist_x - 0.2, image_h - 0.3))
-        edges = np.asarray(res["histogram"]["edges_mm"])
-        counts = np.asarray(res["histogram"]["counts"], dtype=float)
-        centres = (edges[1:] + edges[:-1]) / 2
-        hax.axvspan(t["q1"], t["q3"], color="#e8e8e8", lw=0, zorder=0)
-        hax.bar(
-            centres,
-            100 * counts / counts.sum(),
-            width=np.diff(edges) * 0.88,
-            color=cmap(norm(centres)),
-            zorder=2,
-        )
-        hax.axvline(t["median"], color="#222222", lw=1, zorder=3)
-        hax.set_xlim(edges[0], edges[-1])
-        hax.tick_params(labelsize=6.5, length=2)
+        hax = fig.add_axes(box(hist_x, y0 + 0.3, width - hist_x - 0.2, image_h - 0.45))
+        _draw_histogram(hax, res["histogram"], t, cmap, norm)
         hax.set_ylabel("medial voxels (%)", fontsize=7)
         hax.set_xlabel("thickness (mm)", fontsize=7, labelpad=2)
         for side in ("top", "right"):
             hax.spines[side].set_visible(False)
 
+    edges = [r["result"]["histogram"]["edges_mm"] for r in rows]
+    widths = {round(e[1] - e[0], 6) for e in edges}
+    bins = f"{widths.pop():g} mm bins" if len(widths) == 1 else "equal bins"
     fig.text(
         left / width,
         0.12 / height,
@@ -404,7 +468,9 @@ def _draw_figure(path: Path, rows: list[dict], grey: np.ndarray, affine: np.ndar
         "of all analysed tissue. Colour: thickness (twice the distance to the nearest voxel "
         "outside the tissue,\nread on its medial surface; every voxel shows its nearest "
         "medial voxel). Light: tissue outside the analysed region; dashed: its inferior "
-        "limit. Histograms: median (line), IQR (grey band).",
+        f"limit.\nHistograms: % of medial voxels in {bins} up to the 99.5th percentile, "
+        "coloured as the slices; line: median; grey bar along the top: IQR; a bar cut at "
+        "the top carries its value.",
         fontsize=6.5,
         color="#555555",
         va="bottom",
@@ -421,7 +487,7 @@ def run_tissue_analysis(
     logger: logging.Logger,
 ) -> dict:
     """Measure the volume and thickness of *tissues* for a subject and write the record,
-    the figure and the thickness map.
+    its table, the figure and the thickness map.
 
     Parameters
     ----------
@@ -510,11 +576,7 @@ def run_tissue_analysis(
             "histogram": None,
         }
         if values.size:
-            edges = _histogram_edges(values)
-            result["histogram"] = {
-                "edges_mm": edges.tolist(),
-                "counts": np.histogram(values, bins=edges)[0].tolist(),
-            }
+            result["histogram"] = _histogram(values)
             t = result["thickness_mm"]
             logger.info(
                 f"{cfg['name']}: {result['volume_cm3']:.1f} cm³, thickness median "
@@ -551,17 +613,44 @@ def run_tissue_analysis(
         "files": {
             "figure": FILE_TISSUE_FIGURE if rows else None,
             "thickness_map": FILE_TISSUE_MAP,
+            "table": FILE_TISSUE_TABLE,
         },
     }
+    _write_table(out / FILE_TISSUE_TABLE, subject_id, record)
     tmp = out / f".{FILE_TISSUE_RECORD}.tmp"
     tmp.write_text(json.dumps(record, indent=1, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp, out / FILE_TISSUE_RECORD)
     logger.info(
         f"Tissue analysis finished in {time.perf_counter() - started:.1f} s: "
-        f"{FILE_TISSUE_RECORD}, {FILE_TISSUE_FIGURE if rows else 'no figure'}, "
-        f"{FILE_TISSUE_MAP} in {out}"
+        f"{FILE_TISSUE_RECORD}, {FILE_TISSUE_TABLE}, "
+        f"{FILE_TISSUE_FIGURE if rows else 'no figure'}, {FILE_TISSUE_MAP} in {out}"
     )
     return record
+
+
+def _write_table(path: Path, subject_id: str, record: dict) -> None:
+    """The record's numbers as ``tissue_analysis.csv``: one header line, one row per tissue,
+    the subject in every row so the tables of many subjects concatenate. Floats are written
+    in full (``repr``), so they read back equal to the JSON; lines end in ``\\n``."""
+    voxel = "x".join(f"{z:g}" for z in record["voxel_size_mm"])
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(TABLE_COLUMNS)
+        for res in record["tissues"]:
+            th = res["thickness_mm"] or {}
+            writer.writerow(
+                [
+                    subject_id,
+                    res["tissue"],
+                    ";".join(str(lab["label"]) for lab in res["labels"]),
+                    res["voxels_total"],
+                    res["voxels_kept"],
+                    repr(res["volume_cm3"]),
+                    *(repr(th[stat]) if stat in th else "" for stat in TABLE_STATS),
+                    voxel,
+                    record["toolbox_version"],
+                ]
+            )
 
 
 def _toolbox_version() -> str:

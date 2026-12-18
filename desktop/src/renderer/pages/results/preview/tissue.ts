@@ -61,6 +61,7 @@ export function tissueFigures(t: TissueAnalysis): Artifact[] {
 /** The file rows. The figure is a thumbnail already, so it is not listed twice. */
 export function tissueFiles(t: TissueAnalysis): Artifact[] {
   const out: Artifact[] = [];
+  if (t.table) out.push({ path: t.table, kind: "csv", label: "Summary table" });
   if (t.record) out.push({ path: `${t.path.replace(/\/+$/, "")}/tissue_analysis.json`, kind: "json", label: "Summary JSON" });
   if (t.thickness_map) out.push({ path: t.thickness_map, kind: "nifti", label: "Thickness map" });
   return out;

@@ -352,6 +352,7 @@ class TissueLabel(BaseModel):
 class TissueHistogram(BaseModel):
     edges_mm: list[float]
     counts: list[int]
+    beyond: int = Field(description="medial voxels above the last edge")
 
 
 class TissueResult(BaseModel):
@@ -391,6 +392,7 @@ class TissueAnalysis(BaseModel):
     )
     figure: str | None
     thickness_map: str | None
+    table: str | None
     legacy_figures: list[Artifact]
 
 
