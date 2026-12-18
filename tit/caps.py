@@ -34,7 +34,7 @@ from typing import Any
 
 import numpy as np
 
-from tit.paths import PathManager, is_hidden
+from tit.paths import PathManager, is_junk
 
 #: charm's skin surface tag (``charm.ini`` ``[mesh] skin_tag = 1005``), the
 #: tag ``tit.scene.build`` crops the served skin from.
@@ -147,7 +147,7 @@ def source_caps(pm: PathManager) -> dict[str, tuple[str, Path]]:
         if not directory.is_dir():
             continue
         for path in directory.glob("*.csv"):
-            if not is_hidden(path.name) and has_electrodes(path):
+            if not is_junk(path.name) and has_electrodes(path):
                 tit = source == "simnibs" and path.name in TIT_CAPS
                 found[path.name] = ("ti-toolbox" if tit else source, path)
     return found

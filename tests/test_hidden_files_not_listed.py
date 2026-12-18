@@ -8,13 +8,14 @@ What this pins (2026-12-17)
     called ``._roi``, ``._x.hdf5`` a leadfield, ``._x.nii.gz`` a custom atlas and a Viewer layer, a
     ``.hidden/`` folder an analysis or a group run, and a ``sourcedata/sub-<id>/T1w/`` folder
     holding only ``.DS_Store`` made a subject appear with raw data staged. Every listing now skips
-    names that start with ``.`` (:func:`tit.paths.is_hidden`).
+    names that start with ``.``, and (2026-12-18) Windows/macOS junk names too: ``Thumbs.db``,
+    ``desktop.ini``, ``__MACOSX/`` and ``~$`` Office lock files (:func:`tit.paths.is_junk`).
 
 How
     One project: subject ``ernie`` with one real entry in every listed folder, and beside it
-    ``.DS_Store``, ``._x<suffix>`` (with the same content as the real entry, so only its name can
-    keep it out) and a ``.hidden<suffix>/`` folder holding another copy (so walks and folder
-    listings are covered). Each row of the table is one route the desktop draws a list from. The
+    ``.DS_Store``, ``Thumbs.db``, ``desktop.ini``, ``._x<suffix>`` and ``~$x<suffix>`` (with the
+    same content as the real entry, so only its name can keep it out) and ``.hidden<suffix>/``
+    and ``__MACOSX/`` folders holding another copy (so walks and folder listings are covered). Each row of the table is one route the desktop draws a list from. The
     route must answer, must name the real entry, and must name no hidden one. The last rows
     (simulations, EEG nets, notebooks) already skipped hidden names and stay here as guards.
 
@@ -40,18 +41,25 @@ from tit.server.settings import ServerSettings  # noqa: E402
 
 TOKEN = "test-token-hidden"
 BEARER = {"Authorization": f"Bearer {TOKEN}"}
-HIDDEN = (".DS_Store", "._x", ".hidden")
+HIDDEN = (".DS_Store", "._x", ".hidden", "Thumbs.db", "desktop.ini", "__MACOSX", "~$x")
 
 
 def _plant(directory: str | Path, suffix: str, content: bytes | str) -> None:
-    """``.DS_Store``, ``._x<suffix>`` and ``.hidden<suffix>/x<suffix>`` beside the real entry."""
+    """OS junk beside the real entry: dot-files and Windows/macOS names (see :data:`HIDDEN`).
+
+    ``.DS_Store``, ``Thumbs.db``, ``desktop.ini``, ``._x<suffix>`` and ``~$x<suffix>`` (an Office
+    lock file), plus ``.hidden<suffix>/x<suffix>`` and ``__MACOSX/x<suffix>`` folders.
+    """
     directory = Path(directory)
     data = content.encode() if isinstance(content, str) else content
     (directory / ".DS_Store").write_bytes(b"\x00\x00\x00\x01Bud1")
+    (directory / "Thumbs.db").write_bytes(b"\xd0\xcf\x11\xe0")
+    (directory / "desktop.ini").write_text("[.ShellClassInfo]\n")
     (directory / f"._x{suffix}").write_bytes(data)
-    folder = directory / f".hidden{suffix}"
-    folder.mkdir()
-    (folder / f"x{suffix}").write_bytes(data)
+    (directory / f"~$x{suffix}").write_bytes(data)
+    for folder in (directory / f".hidden{suffix}", directory / "__MACOSX"):
+        folder.mkdir()
+        (folder / f"x{suffix}").write_bytes(data)
 
 
 def _write(path: str | Path, content: bytes | str) -> Path:

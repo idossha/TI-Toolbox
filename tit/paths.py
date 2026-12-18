@@ -147,14 +147,53 @@ def is_within(root: str, path: str) -> bool:
     )
 
 
-def is_hidden(name: str) -> bool:
-    """``True`` for a dot-name, which no listing the app shows includes.
+#: Names operating systems and file servers write into folders on their own, compared
+#: case-insensitively (Windows and default macOS volumes are case-insensitive). Dot-names
+#: and ``~$`` Office lock files are matched by prefix in :func:`is_junk`.
+_JUNK_NAMES = frozenset(
+    {
+        "icon\r",  # macOS custom folder icon
+        "__macosx",  # macOS resource forks inside a zip
+        "network trash folder",  # macOS AFP server
+        "temporary items",  # macOS AFP server
+        "thumbs.db",  # Windows thumbnail cache
+        "ehthumbs.db",  # Windows Media Center
+        "ehthumbs_vista.db",
+        "desktop.ini",  # Windows folder settings
+        "$recycle.bin",  # Windows recycle bin on a removable drive
+        "system volume information",  # Windows volume metadata
+        "@eadir",  # Synology NAS thumbnails
+    }
+)
 
-    That is Finder's ``.DS_Store``, the ``._<name>`` AppleDouble files macOS writes beside
-    every file on a network share, exFAT drive or Docker bind mount, and dot-folders such
-    as ``.git`` and ``.ipynb_checkpoints``. *name* is one path component, not a path.
+
+def is_junk(name: str) -> bool:
+    """``True`` for a file the OS wrote, not the user, which nothing the app reads or shows includes.
+
+    Any dot-name -- Finder's ``.DS_Store``, the ``._<name>`` AppleDouble files macOS writes
+    beside every file on a network share, exFAT drive or Docker bind mount, ``.Spotlight-V100``,
+    ``.Trashes``, ``.fseventsd``, Linux ``.Trash-1000``, ``.nfs*``, ``.fuse_hidden*``, and
+    dot-folders such as ``.git`` -- plus ``~$`` Office lock files and :data:`_JUNK_NAMES`.
+    Editor backups (``*~``) are not matched: they can be real user files. *name* is one
+    path component, not a path.
     """
-    return name.startswith(".")
+    return name.startswith((".", "~$")) or name.lower() in _JUNK_NAMES
+
+
+def iter_real(directory: str | os.PathLike[str]) -> list["Path"]:
+    """The entries of *directory* that are not :func:`is_junk`, sorted by name."""
+    from pathlib import Path
+
+    return sorted(p for p in Path(directory).iterdir() if not is_junk(p.name))
+
+
+def has_real_entries(directory: str | os.PathLike[str]) -> bool:
+    """``True`` if *directory* holds anything but :func:`is_junk` entries.
+
+    A folder holding only ``.DS_Store`` or ``Thumbs.db`` counts as empty.
+    """
+    with os.scandir(directory) as entries:
+        return any(not is_junk(entry.name) for entry in entries)
 
 
 #: The grammar of every other user-supplied name that becomes one path component:
@@ -1031,7 +1070,7 @@ class PathManager:
             simulations: list[str] = []
             with os.scandir(sim_root) as it:
                 for entry in it:
-                    if entry.is_dir() and not is_hidden(entry.name):
+                    if entry.is_dir() and not is_junk(entry.name):
                         simulations.append(entry.name)
             simulations.sort()
             return simulations
@@ -1058,7 +1097,7 @@ class PathManager:
         caps = [
             f
             for f in os.listdir(eeg_pos_dir)
-            if f.endswith(const.EXT_CSV) and not is_hidden(f)
+            if f.endswith(const.EXT_CSV) and not is_junk(f)
         ]
         caps.sort()
         return caps
@@ -1091,7 +1130,7 @@ class PathManager:
             out: list[str] = []
             with os.scandir(root) as it:
                 for entry in it:
-                    if not entry.is_dir() or is_hidden(entry.name):
+                    if not entry.is_dir() or is_junk(entry.name):
                         continue
                     if not (
                         os.path.isfile(os.path.join(entry.path, "flex_meta.json"))
