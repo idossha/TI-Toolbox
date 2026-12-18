@@ -171,7 +171,7 @@ def list_repo_dir(path: str, *, max_age_s: float = CACHE_TTL_S) -> List[str]:
         return sorted(
             e.name + ("/" if e.is_dir() else "")
             for e in local.iterdir()
-            if not e.name.startswith(".") and e.name not in _SKIP_DIRS
+            if not _is_junk(e.name) and e.name not in _SKIP_DIRS
         )
 
     cached = _cache_path(rel + "/.listing.json")
@@ -185,10 +185,33 @@ def list_repo_dir(path: str, *, max_age_s: float = CACHE_TTL_S) -> List[str]:
     names = sorted(
         e["name"] + ("/" if e.get("type") == "dir" else "")
         for e in entries
-        if not e["name"].startswith(".") and e["name"] not in _SKIP_DIRS
+        if not _is_junk(e["name"]) and e["name"] not in _SKIP_DIRS
     )
     _write_cache(cached, json.dumps(names).encode("utf-8"))
     return names
+
+
+#: Copy of tit.paths._JUNK_NAMES and is_junk (this server cannot import tit);
+#: tests/test_agent_plugin_inspect_project.py pins it.
+_JUNK_NAMES = frozenset(
+    {
+        "icon\r",
+        "__macosx",
+        "network trash folder",
+        "temporary items",
+        "thumbs.db",
+        "ehthumbs.db",
+        "ehthumbs_vista.db",
+        "desktop.ini",
+        "$recycle.bin",
+        "system volume information",
+        "@eadir",
+    }
+)
+
+
+def _is_junk(name: str) -> bool:
+    return name.startswith((".", "~$")) or name.lower() in _JUNK_NAMES
 
 
 def _truncate(text: str, limit: int = MAX_CHARS) -> str:
@@ -669,7 +692,7 @@ def _ls(p: Path, *, dirs_only: bool = False, jail: Optional[Path] = None) -> Lis
     return sorted(
         e.name
         for e in p.iterdir()
-        if not e.name.startswith(".")
+        if not _is_junk(e.name)
         and (e.is_dir() or not dirs_only)
         and (jail is None or _inside(jail, e))
     )
