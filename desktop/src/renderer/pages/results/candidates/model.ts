@@ -6,6 +6,8 @@ export interface Candidate {
   objective: number | null;
   objective_label: string;
   objective_direction: "minimize" | "maximize";
+  /** Flex: the goal the run's manifest records ("mean", "max", "focality", "focality_tf"). */
+  goal?: string | null;
   metrics: Partial<Record<Metric, number | null>>;
   metric_labels: Partial<Record<Metric, string>>;
   comparison_key: string | null;
@@ -38,33 +40,45 @@ export function axisValue(candidate: Candidate, axis: string): number | null | u
   const cell = candidate.csv[axis]?.trim();
   return cell ? Number(cell) : null;
 }
-const roiMean = (candidate: Candidate) => axisValue(candidate, candidate.csv ? EX_X_COLUMN : "roi_mean");
+/** The plot's horizontal coordinate: `x`, or by default the ROI mean (ex/mEx: its CSV column). */
+const xOf = (candidate: Candidate, x?: string) => axisValue(candidate, x ?? (candidate.csv ? EX_X_COLUMN : "roi_mean"));
+/** The ROI intensity a flex goal maximises: "max" its 99.9th percentile, otherwise its mean. */
+export const optimizedMetric = (goal?: string | null): Metric => goal === "max" ? "roi_p99_9" : "roi_mean";
+/** Flex columns and vertical axes: the metrics some row has a number for, except the x axis. */
+export function flexMetricColumns(candidates: Candidate[], x?: string): Metric[] {
+  return (Object.keys(METRIC_LABELS) as Metric[]).filter((metric) => metric !== x && candidates.some((c) => finite(c.metrics[metric])));
+}
+/** A recorded ROI / non-ROI comparison first; with none recorded, the other ROI intensity. */
+export function defaultFlexAxis(options: string[], x: string): string | undefined {
+  return ["contrast", "background_mean", "background_p95", x === "roi_mean" ? "roi_p99_9" : "roi_mean"].find((axis) => options.includes(axis)) ?? options[0];
+}
 /** Ex/mEx vertical axes: the CSV's metric columns some row has a number for (not its montage, currents or x axis). */
 export function csvMetricColumns(candidates: Candidate[]): string[] {
   return Object.keys(candidates[0]?.csv ?? {}).filter((column) => column !== EX_X_COLUMN && !column.startsWith("Current_") && candidates.some((c) => finite(axisValue(c, column))));
 }
 /** Which way an axis is better: 1 higher, -1 lower; 0 (e.g. HFpeak_Focality) records no preference, so no frontier. */
-const AXIS_DIRECTION = new Map<string, 1 | -1>([["contrast", 1], ["background_mean", -1], ["background_p95", -1], ["TImax_ROI", 1], ["TImean_GM", -1], ["Focality", 1], ["Composite_Index", 1], ["TI_Selectivity", 1]]);
+const AXIS_DIRECTION = new Map<string, 1 | -1>([["roi_mean", 1], ["roi_p99_9", 1], ["contrast", 1], ["background_mean", -1], ["background_p95", -1], ["TImax_ROI", 1], ["TImean_GM", -1], ["Focality", 1], ["Composite_Index", 1], ["TI_Selectivity", 1]]);
 export const axisDirection = (axis: string): -1 | 0 | 1 => AXIS_DIRECTION.get(axis) ?? 0;
-export function tradeoffCandidates(candidates: Candidate[], key: string | null, axis: string): Candidate[] {
-  return key ? candidates.filter((c) => c.comparison_key === key && finite(roiMean(c)) && finite(axisValue(c, axis))) : [];
+export function tradeoffCandidates(candidates: Candidate[], key: string | null, axis: string, x?: string): Candidate[] {
+  return key ? candidates.filter((c) => c.comparison_key === key && finite(xOf(c, x)) && finite(axisValue(c, axis))) : [];
 }
 /** Nondominance among the displayed candidates; never compare raw optimization objectives. */
-export function frontierIds(candidates: Candidate[], axis: string): Set<string> {
+export function frontierIds(candidates: Candidate[], axis: string, x?: string): Set<string> {
   const direction = axisDirection(axis);
   if (!direction) return new Set();
   const y = (c: Candidate) => axisValue(c, axis)!;
-  const ordered = candidates.filter((c) => finite(roiMean(c)) && finite(axisValue(c, axis)))
-    .toSorted((a, b) => -direction * (y(a) - y(b)) || roiMean(b)! - roiMean(a)!);
+  const along = (c: Candidate) => xOf(c, x);
+  const ordered = candidates.filter((c) => finite(along(c)) && finite(axisValue(c, axis)))
+    .toSorted((a, b) => -direction * (y(a) - y(b)) || along(b)! - along(a)!);
   const ids = new Set<string>();
   let best = -Infinity;
   for (let i = 0; i < ordered.length;) {
     const first = ordered[i]!;
-    const target = roiMean(first)!;
+    const target = along(first)!;
     let end = i + 1;
     while (end < ordered.length && y(ordered[end]!) === y(first)) end++;
     if (target > best) {
-      for (let j = i; j < end && roiMean(ordered[j]!) === target; j++) ids.add(ordered[j]!.id);
+      for (let j = i; j < end && along(ordered[j]!) === target; j++) ids.add(ordered[j]!.id);
     }
     best = Math.max(best, target);
     i = end;
