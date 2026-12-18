@@ -178,6 +178,8 @@ run_simulation(cfg)
 
 `scalar` needs nothing and is what runs without DTI data; the other three need the subject's DTI tensor.
 
+[Tissue conductivity]({{ site.baseurl }}/wiki/tissue-conductivity/) lists the default value of each tissue beside published ones.
+
 The anisotropic models account for fiber orientation, giving more realistic modeling of white matter tracts. Two bounds apply to them, shown in the job's settings once an anisotropic model is chosen: **Max ratio** (`aniso_maxratio`, default 10, maximum ratio between eigenvalues) and **Max conductivity** (`aniso_maxcond`, default 2 S/m).
 
 ### DTI data preparation {#dti-data-preparation}
