@@ -28,5 +28,9 @@ container/blueprint/*.def
 **/__pycache__
 **/*.pyc
 **/.DS_Store
+**/._*
+**/Thumbs.db
+**/desktop.ini
+**/__MACOSX
 **/.pytest_cache
 **/.mypy_cache
