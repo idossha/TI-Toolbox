@@ -110,6 +110,7 @@ def _best_rows(run_dir: Path, meta: dict) -> list[dict]:
     """
     root = _history_root(run_dir, meta)
     dirs = (
+        # junk-ok: only all-digit names are read
         {int(p.name): p for p in root.iterdir() if p.is_dir() and p.name.isdigit()}
         if root.is_dir()
         else {}

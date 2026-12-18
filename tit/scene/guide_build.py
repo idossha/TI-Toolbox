@@ -555,6 +555,7 @@ def generate(
     }
     # The legends were written before the manifest, so their own urls are
     # re-tagged on disk rather than only in memory.
+    # junk-ok: this build wrote the legends folder a moment ago
     for legend_path in sorted((out / "legends").glob("*.json")):
         body = json.loads(legend_path.read_text(encoding="utf-8"))
         _write_json(legend_path, _tag_urls(body, guide_id))

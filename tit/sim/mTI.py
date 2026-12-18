@@ -156,6 +156,7 @@ class mTISimulation(BaseSimulation):
             ltr = letters[i - 1]
             for ext in (".geo", f"{cond}.msh", f"{cond}.msh.opt"):
                 # "TDCS_1_", not "TDCS_1": channel 1 must not take channels 10..19.
+                # junk-ok: module glob skips dot-names; moves SimNIBS's own output
                 for f in glob.glob(os.path.join(hf, f"*TDCS_{i}_*{ext}")):
                     new_name = os.path.basename(f).replace(f"TDCS_{i}", f"TDCS_{ltr}")
                     safe_move(f, os.path.join(dirs["hf_mesh"], new_name))
@@ -166,7 +167,7 @@ class mTISimulation(BaseSimulation):
         )
 
         for pattern in ("simnibs_simulation_*.log", "simnibs_simulation_*.mat"):
-            for f in glob.glob(os.path.join(hf, pattern)):
+            for f in glob.glob(os.path.join(hf, pattern)):  # junk-ok: simnibs_*
                 safe_move(
                     f,
                     os.path.join(dirs["documentation"], os.path.basename(f)),
