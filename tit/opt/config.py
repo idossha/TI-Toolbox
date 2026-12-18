@@ -1194,6 +1194,13 @@ class ExConfig:
         ``"within_pairs"``: each channel's minus electrode is the mirror of
         its plus electrode (e.g. F7-F8).  ``"cross_pairs"``: channel 2 is the
         mirror image of channel 1 (``e2+ = mirror(e1+)``, ``e2- = mirror(e1-)``).
+    min_electrode_distance : float
+        Minimum distance in mm between any two of a montage's four
+        electrodes, within a channel and across the two.  A montage with a
+        closer pair is not evaluated; a pair exactly this far apart is kept.
+        The distance is the straight line between electrode centres, at the
+        subject-space positions the leadfield was computed with.  ``0.0``
+        (default) evaluates every montage.
 
     Raises
     ------
@@ -1201,7 +1208,8 @@ class ExConfig:
         If *current_step*, *total_current*, *channel_limit* or
         *roi_radius* is not a finite number above 0, if *symmetric_bucket* is set with pool electrodes,
         if *symmetry_pairing* is not ``"within_pairs"``/``"cross_pairs"``,
-        or if *roi_coordinate_space* is not ``"subject"`` or ``"mni"``.
+        if *roi_coordinate_space* is not ``"subject"`` or ``"mni"``, or if
+        *min_electrode_distance* is negative or not a finite number.
 
     Examples
     --------
@@ -1329,6 +1337,9 @@ class ExConfig:
     symmetry_eeg_csv: str | None = None
     symmetry_pairing: str = "within_pairs"
 
+    # ── Electrode spacing (0 = off) ─────────────────────────────────────
+    min_electrode_distance: float = 0.0
+
     def __post_init__(self):
         if isinstance(self.electrodes, dict):
             if "electrodes" in self.electrodes:
@@ -1382,6 +1393,14 @@ class ExConfig:
             raise ValueError("symmetric_bucket is only supported for bucket electrodes")
         if self.symmetry_pairing not in ("within_pairs", "cross_pairs"):
             raise ValueError("symmetry_pairing must be 'within_pairs' or 'cross_pairs'")
+        self.min_electrode_distance = _finite(
+            self.min_electrode_distance, "min_electrode_distance (mm)"
+        )
+        if self.min_electrode_distance < 0:
+            raise ValueError(
+                "min_electrode_distance (mm) must be 0 (off) or more "
+                f"(was {self.min_electrode_distance:g})"
+            )
 
 
 @dataclass

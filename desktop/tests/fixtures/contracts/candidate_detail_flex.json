@@ -9,8 +9,9 @@
     "candidate": {
       "id": "trial-2",
       "objective": -1.8,
-      "objective_label": "focality_tf",
+      "objective_label": "Optimizer objective (goal: focality_tf; SimNIBS minimizes it)",
       "objective_direction": "minimize",
+      "goal": "focality_tf",
       "metrics": {
         "roi_mean": 0.04,
         "roi_p99_9": 0.08,

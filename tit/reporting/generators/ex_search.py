@@ -418,6 +418,14 @@ def build_html(rec: dict, subject_id: str, generated: datetime | None = None) ->
             + (f", {cond}" if cond else ""),
         ),
     ]
+    spacing = cfg.get("min_electrode_distance_mm") or 0
+    if spacing:
+        dose.append(
+            (
+                "Electrode spacing",
+                f"at least {fmt(spacing)} mm between any two electrodes; closer montages were not searched",
+            )
+        )
     d = RULES["opt"]["dose_record"]
     winner = (
         c.kv(

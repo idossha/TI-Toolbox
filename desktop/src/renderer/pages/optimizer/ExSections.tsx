@@ -36,7 +36,7 @@ import {
 import { leadfieldElectrodeLabel, leadfieldFor, netOptions } from "./nets";
 import { ElectrodeHelp } from "../_shared/electrodes/ElectrodeSettings";
 import { POOL_KEY } from "./buckets";
-import { EX_BOUNDS, MEX_BOUNDS, exCost, mexCost, outOfBounds } from "./cost";
+import { EX_BOUNDS, MEX_BOUNDS, boundError, exCost, mexCost, outOfBounds, type ExPlanCount } from "./cost";
 
 /** A `?` popover for the two mTI options whose consequences a label cannot carry. */
 function HelpButton({ label, text }: { label: string; text: string }) {
@@ -226,6 +226,7 @@ export function ExElectrodesSection({
   countControl,
   activeBucket,
   onActiveBucketChange,
+  plan,
 }: {
   form: ExFormState;
   onChange: (patch: Partial<ExFormState>) => void;
@@ -234,8 +235,11 @@ export function ExElectrodesSection({
   countControl?: ReactNode;
   activeBucket?: string | null;
   onActiveBucketChange?: (key: string) => void;
+  /** What the server plan says about this form's count (`exCost`). */
+  plan?: ExPlanCount;
 }) {
-  const cost = exCost(form);
+  const cost = exCost(form, plan);
+  const distanceError = boundError(form.minElectrodeDistance, EX_BOUNDS.minElectrodeDistance);
   return (
     <FormSection title="Electrodes">
       {countControl && <div className="optimizer-span">{countControl}</div>}
@@ -276,6 +280,13 @@ export function ExElectrodesSection({
         </Field>
         </div>
       )}
+      <Field
+        label="Min distance"
+        help="Skip every montage with two of its four electrodes closer than this, centre to centre, at the positions the leadfield was computed with. 0 evaluates every montage."
+        error={distanceError}
+      >
+        <NumberInput value={form.minElectrodeDistance} onValueChange={(v) => onChange({ minElectrodeDistance: v ?? 0 })} unit="mm" min={EX_BOUNDS.minElectrodeDistance.min} max={EX_BOUNDS.minElectrodeDistance.max} invalid={distanceError !== undefined} step={1} />
+      </Field>
       <p className="optimizer-cost optimizer-span" data-testid="optimizer-cost-ex">
         {cost.line}
       </p>

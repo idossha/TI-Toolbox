@@ -3797,6 +3797,10 @@ components:
         objective: { type: number, nullable: true }
         objective_label: { type: string }
         objective_direction: { type: string, enum: [minimize, maximize] }
+        goal:
+          type: string
+          nullable: true
+          description: flex only -- the configured goal the run's manifest records (mean, max, focality, focality_tf); absent for ex/mEx
         metrics:
           type: object
           additionalProperties: { type: [number, 'null'] }

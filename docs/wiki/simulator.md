@@ -128,7 +128,7 @@ The carrier fields `hf_peak`/`hf_rms`/`hf_power_density` include every channel f
 
 ## Output fields {#output-fields}
 
-The **Output fields** in a job's settings choose which volume-mesh fields are computed and written into the simulation's field mesh, for TI and mTI alike: `TI_max`, `hf_peak` and `hf_rms` (ticked by default), `TI_avg` and `hf_power_density`. At least one must be ticked ("Select at least one output field."). From Python the same choice is `SimulationConfig.output_fields`; left out (`None`), it is `["TI_max", "hf_peak", "hf_rms"]`, or `["hf_peak", "hf_rms"]` for a [carrier-only control](#carrier-only-control). `hf_peak` and `hf_rms` are what an analysis's carrier metrics read.
+The **Output fields** in a job's settings choose which volume-mesh fields are computed and written into the simulation's field mesh, for TI and mTI alike: `TI_max`, `hf_peak` and `hf_rms` (ticked by default), `TI_avg`, `TI_mix` and `hf_power_density`. `TI_mix` is defined for two-channel TI only: it cannot be ticked for an mTI job, and a script that asks for it with an mTI montage is refused. A simulation that saves `TI_mix` also writes `TI_mix_normal` on its central surface ([Square-law mixing]({{ site.baseurl }}/wiki/field-definitions/#mixing-ti)). At least one must be ticked ("Select at least one output field."). From Python the same choice is `SimulationConfig.output_fields`; left out (`None`), it is `["TI_max", "hf_peak", "hf_rms"]`, or `["hf_peak", "hf_rms"]` for a [carrier-only control](#carrier-only-control). `hf_peak` and `hf_rms` are what an analysis's carrier metrics read.
 
 ### Fields computed on demand
 

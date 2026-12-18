@@ -1,0 +1,51 @@
+{
+  "subject_id": "101",
+  "roi_name": "CIT168_labeling_lateralized_MNI152NLin2009cAsym.nii.gz_1region.csv",
+  "roi_radius": 3,
+  "roi_names": [],
+  "roi_atlas": [
+    {
+      "atlas_path": "/ti-toolbox/resources/atlas/CIT168_labeling_lateralized_MNI152NLin2009cAsym.nii.gz",
+      "label": 11,
+      "atlas_space": "mni"
+    }
+  ],
+  "roi_coordinate_space": "mni",
+  "leadfield_hdf": "/mnt/000/derivatives/SimNIBS/sub-101/leadfields/101_leadfield_EEG10-10_UI_Jurak_2007.hdf5",
+  "leadfield_electrode": null,
+  "electrode_mode": "bucket",
+  "electrodes": {
+    "e1_plus": [
+      "AF3",
+      "AFz",
+      "Fp1",
+      "AF7"
+    ],
+    "e1_minus": [
+      "F7",
+      "FT7",
+      "FC5",
+      "F5"
+    ],
+    "e2_plus": [
+      "F1",
+      "Fz",
+      "F3",
+      "FC3"
+    ],
+    "e2_minus": [
+      "FC1",
+      "C1",
+      "C3",
+      "FCz"
+    ]
+  },
+  "n_combinations": 256,
+  "run_name": null,
+  "total_current_mA": 2,
+  "current_step_mA": 0.2,
+  "channel_limit_mA": 1,
+  "symmetric_bucket": false,
+  "symmetry_pairing": null,
+  "symmetry_eeg_csv": null
+}

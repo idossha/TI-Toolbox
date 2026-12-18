@@ -35,11 +35,11 @@ const SITE = "https://idossha.github.io/TI-Toolbox/";
 const FORBIDDEN = ["complian", "exposure", "icnirp", "limit"];
 
 let root: Root | undefined;
-function render(): HTMLElement {
+function render(carrierOnlyAllowed = true): HTMLElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => root!.render(createElement(SimulationSettings, { value: defaultJobSettings(), onChange: () => {} })));
+  act(() => root!.render(createElement(SimulationSettings, { value: defaultJobSettings(), onChange: () => {}, carrierOnlyAllowed })));
   return host;
 }
 afterEach(() => {
@@ -74,6 +74,19 @@ describe("Output fields", () => {
       expect(box!.closest("label")!.hasAttribute("title"), f.name).toBe(false);
     }
     expect(FIELD_REGISTRY.filter((f) => "description" in f)).toEqual([]);
+  });
+
+  it("offer TI_mix unticked for a TI job and disabled for an mTI job; TI_mix_normal is no choice", () => {
+    // 2026-12-01: TI_mix is opt-in and 2-channel only; its surface twin comes with it.
+    const box = (host: HTMLElement, name: string) => host.querySelector(`[aria-label="${name}"]`);
+    const ti = render();
+    expect(box(ti, "TI_mix")?.getAttribute("aria-checked")).toBe("false");
+    expect(box(ti, "TI_mix")?.hasAttribute("disabled")).toBe(false);
+    expect(box(ti, "TI_mix_normal")).toBeNull();
+    act(() => root!.unmount());
+    const mti = render(false);
+    expect(box(mti, "TI_mix")?.hasAttribute("disabled")).toBe(true);
+    expect(box(mti, "TI_avg")?.hasAttribute("disabled")).toBe(false);
   });
 
   it("make no compliance or exposure-limit claim", () => {

@@ -117,6 +117,27 @@ Job `fce5d3e9307d48b5` used the isolated `tit-native-acceptance` container and t
 
 Reproduce with the opt-in script in [TESTING](TESTING.md#native-fastsurfer-acceptance), a new test subject and `TIT_NATIVE_TEST_INPUT` set to the same resampled fixture. Test inputs and receipts are retained in the project. A separate full-resolution cancellation run verified termination of the native process group after the Docker requester stopped.
 
+## 2026-12-17 — Flex non-ROI observation re-measured, ernie volume smoke
+
+The same `dev/flex_candidate_benchmark.py` configuration as 2026-09-13 below (ernie, subject-space
+sphere (-35, -20, 50) mm r 15 mm GM volume, `max_TI`, 2 mA, 10 mm electrodes, two CPUs, one warm-up
+plus three trials, the observed leg reusing the baseline's parameters), on branch
+`fix/candidate-panel` (e9efeafd), in `idossha/ti-toolbox:pre-test` as `linux/amd64` emulated on the
+maintainer's Apple Silicon Mac, legs run one after the other with nothing else running.
+14,303 target samples; the observed leg added 1,323,264 complementary GM samples.
+
+| Measurement | Target only | Non-ROI observed | Change |
+|---|---:|---:|---:|
+| Median warm evaluation | 1.162 s | 1.652 s | +42% |
+| Setup | 310.9 s | 284.5 s | −8% (order/emulation noise) |
+| Process peak RSS | 5,274,088 KiB | 5,777,440 KiB | +9.5% |
+| Potential solves per evaluation | 2 | 2 | unchanged |
+
+All four objectives were identical (−0.237644) and every candidate valid. Per-evaluation cost again
+exceeds the 20% bar set for a Flex form control, so `observe_background` stays a scripting option.
+Three samples under emulation: the size of the increase is uncertain, its sign is not.
+Receipts: project `000` → `code/ti-toolbox/observe-background-overhead-20261217/{baseline,observed}/benchmark.json`.
+
 ## 2026-09-13 — Flex non-ROI observation, ernie volume smoke
 
 Explicitly invoked `dev/flex_candidate_benchmark.py` in the existing Linux development container

@@ -1,5 +1,5 @@
 import { autoLabel, positionColor } from "../../simulator/freehandPlacement";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { SortingState } from "@tanstack/react-table";
 import { useNavigate } from "react-router-dom";
@@ -11,13 +11,16 @@ import { plainLabel, Subscripted } from "../../../ui/Subscripted";
 import { ElectrodePositionTable } from "../preview/views";
 import { ScenePane, useSceneManifest } from "../../_shared/scene";
 import { getCandidate, getCandidateHistory, getCandidates } from "./api";
-import { axisDirection, axisValue, csvMetricColumns, EX_X_COLUMN, finite, frontierIds, intensityColor, metricDefinition, METRIC_LABELS, niceTicks, tradeoffCandidates, type Candidate, type CandidateRun, type Metric } from "./model";
+import { axisDirection, axisValue, csvMetricColumns, defaultFlexAxis, EX_X_COLUMN, finite, flexMetricColumns, frontierIds, intensityColor, metricDefinition, METRIC_LABELS, niceTicks, optimizedMetric, tradeoffCandidates, type Candidate, type CandidateRun, type Metric } from "./model";
 import "./candidates.css";
 
 const format = (value: unknown) => finite(value) ? value.toPrecision(4) : "Unavailable";
 const FLEX_METRICS = Object.keys(METRIC_LABELS) as Metric[];
-/** A flex row is named by its recorded id, an ex/mEx row by its CSV montage. */
-const nameOf = (candidate: Candidate) => candidate.csv?.Montage ?? candidate.id;
+/** An ex/mEx row is named by its CSV montage, a flex row by its recorded id, whose 32-hex run prefix
+ *  (`<run uuid>:<evaluation>`) is shortened so rows differ at a glance; the full id stays in the title. */
+const nameOf = (candidate: Candidate) => candidate.csv?.Montage ?? candidate.id.replace(/^([0-9a-f]{6})[0-9a-f]{26}:/, "$1…:");
+/** A CSV column name may wrap after an underscore (`Current_` / `Ch1_mA`), so its column is as narrow as its numbers. */
+const wrapAtUnderscores = (name: string) => name.split("_").map((part, i, parts) => <Fragment key={i}>{part}{i < parts.length - 1 && <>_<wbr /></>}</Fragment>);
 export function CandidateBrowser(props: CandidateRun) {
   return <CandidateBrowserContent key={`${props.subject}:${props.kind}:${props.run}`} {...props} />;
 }
@@ -29,21 +32,30 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
   // Ex/mEx review their `final_output.csv` itself: its columns, its cells, ranked by its Composite_Index.
   const csvMode = kind !== "flex";
   const [offset, setOffset] = useState(0);
-  const [sort, setSort] = useState(csvMode ? "Composite_Index" : "roi_mean");
+  // Flex defaults to the ROI intensity its goal optimised, best first; the goal arrives with the first page.
+  const [goal, setGoal] = useState<string | null>(null);
+  const xAxis = csvMode ? EX_X_COLUMN : optimizedMetric(goal);
+  const [sortChoice, setSort] = useState<string | null>(null);
+  const sort = sortChoice ?? (csvMode ? "Composite_Index" : xAxis);
   const [descending, setDescending] = useState(true);
   const [picked, setPicked] = useState<string | null>(null);
   const tableElement = useRef<HTMLDivElement>(null);
   const currentSelection = useRef<string | undefined>(undefined);
-  const [axis, setAxis] = useState(csvMode ? "Focality" : "contrast");
+  const [axis, setAxis] = useState<string | null>(null);
+  const [allColumns, setAllColumns] = useState(false);
   const [handoffError, setHandoffError] = useState<string | null>(null);
   const [transferring, setTransferring] = useState(false);
   const source = { subject, kind, run };
   const query = useQuery({ queryKey: ["optimization-candidates", subject, kind, run, offset, sort, descending], queryFn: () => getCandidates(source, offset, sort, descending), placeholderData: keepPreviousData });
   const history = useQuery({ queryKey: ["optimization-candidate-history", subject, kind, run, sort, descending], queryFn: ({ signal }) => getCandidateHistory(source, sort, descending, signal) });
   const candidates = useMemo(() => query.data?.candidates ?? [], [query.data]);
-  const axisOptions = useMemo(() => csvMode ? csvMetricColumns(history.data?.candidates ?? candidates) : ["background_p95", "background_mean", "contrast"], [csvMode, history.data, candidates]);
-  const yAxis = csvMode && !axisOptions.includes(axis) ? axisOptions[0] ?? axis : axis;
-  const xAxis = csvMode ? EX_X_COLUMN : "roi_mean";
+  const pageGoal = candidates[0]?.goal;
+  if (pageGoal && pageGoal !== goal) setGoal(pageGoal); // React's adjust-state-while-rendering pattern
+  const recorded = history.data?.candidates ?? candidates;
+  // Only what the run recorded becomes a column, a sort or an axis; the rest is named once below the table.
+  const flexMetrics = useMemo(() => csvMode ? [] : flexMetricColumns(recorded), [csvMode, recorded]);
+  const axisOptions = useMemo(() => csvMode ? csvMetricColumns(recorded) : flexMetrics.filter((metric) => metric !== xAxis), [csvMode, recorded, flexMetrics, xAxis]);
+  const yAxis = [axis, csvMode ? "Focality" : defaultFlexAxis(axisOptions, xAxis)].find((value) => value && axisOptions.includes(value)) ?? axisOptions[0] ?? "";
   const selected = history.data?.candidates.find((candidate) => candidate.id === picked) ?? candidates.find((candidate) => candidate.id === picked) ?? candidates[0];
   function pickPoint(candidate: Candidate) {
     setPicked(candidate.id);
@@ -57,8 +69,8 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
     if (table && row) table.scrollTop = Math.max(0, row.offsetTop - table.clientHeight / 2);
   }, [selected?.id, candidates]);
   const termination = selected?.optimizer_termination?.[selected.optimizer_termination.accepted_stage];
-  const points = useMemo(() => tradeoffCandidates(history.data?.candidates ?? candidates, selected?.comparison_key ?? null, yAxis), [history.data, candidates, selected?.comparison_key, yAxis]);
-  const frontier = useMemo(() => frontierIds(points, yAxis), [points, yAxis]);
+  const points = useMemo(() => tradeoffCandidates(recorded, selected?.comparison_key ?? null, yAxis, xAxis), [recorded, selected?.comparison_key, yAxis, xAxis]);
+  const frontier = useMemo(() => frontierIds(points, yAxis, xAxis), [points, yAxis, xAxis]);
   const labels = useMemo(() => {
     const ratio = selected?.metric_labels.contrast ?? "";
     return { ...METRIC_LABELS, background_mean: /whole.GM/i.test(selected?.metric_labels.background_mean ?? "") ? "Whole-GM mean (includes ROI; V/m)" : METRIC_LABELS.background_mean, contrast: /p95|95th/i.test(ratio) ? "ROI mean / non-ROI p95 (historical)" : /whole.GM/i.test(ratio) ? "ROI / whole-GM mean" : /non_roi_mean|non-ROI mean|mean.*non.roi/i.test(ratio) ? "Focality (ROI / non-ROI mean)" : METRIC_LABELS.contrast };
@@ -66,16 +78,18 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
   const label = (key: string) => csvMode ? key : labels[key as Metric];
   const direction = axisDirection(yAxis);
   const markers = useMemo(() => selected?.positions?.map((world, index) => ({ id: `${selected.id}-${index}`, world, channel: Math.floor(index / 2), label: autoLabel(index), color: positionColor(index) })), [selected]);
+  // The narrow pane fits the montage, its currents, the sort column and the plotted axes; every other recorded column is one click away.
+  const csvColumns = useMemo(() => Object.keys(candidates[0]?.csv ?? {}), [candidates]);
   const columns = useMemo<DataTableColumn<Candidate>[]>(() => {
-    const pick = (candidate: Candidate) => <button type="button" className="candidate-pick" aria-pressed={candidate.id === selected?.id} onClick={() => setPicked(candidate.id)}>{nameOf(candidate)}</button>;
+    const pick = (candidate: Candidate) => <button type="button" className="candidate-pick" title={candidate.csv?.Montage ?? candidate.id} aria-pressed={candidate.id === selected?.id} onClick={() => setPicked(candidate.id)}>{nameOf(candidate)}</button>;
     // The CSV's own columns, headers and cells as written; a header (a button, for the keyboard) sorts on the server.
-    if (csvMode) return Object.keys(candidates[0]?.csv ?? {}).map((column) => ({ id: column, accessorFn: (c: Candidate) => c.csv?.[column], header: () => <button type="button" className="candidate-sort">{column}</button>, numeric: column !== "Montage", cell: ({ row }: { row: { original: Candidate } }) => column === "Montage" ? pick(row.original) : row.original.csv?.[column] }));
+    if (csvMode) return csvColumns.filter((column) => allColumns || column === "Montage" || column.startsWith("Current_") || [sort, xAxis, yAxis].includes(column)).map((column) => ({ id: column, accessorFn: (c: Candidate) => c.csv?.[column], header: () => <button type="button" className="candidate-sort">{wrapAtUnderscores(column)}</button>, numeric: column !== "Montage", cell: ({ row }: { row: { original: Candidate } }) => column === "Montage" ? pick(row.original) : row.original.csv?.[column] }));
     return [
       { id: "candidate", header: "Candidate", cell: ({ row }) => pick(row.original) },
       { accessorKey: "objective", header: "Objective", numeric: true, enableSorting: false, cell: ({ row }) => <span title={`${row.original.objective_label}; ${row.original.objective_direction}`}>{format(row.original.objective)}</span> },
-      ...FLEX_METRICS.map((metric) => ({ id: metric, header: () => <span title={metricDefinition(selected?.metric_labels[metric] ?? plainLabel(labels[metric]))}><Subscripted text={labels[metric]} /></span>, numeric: true, enableSorting: false, cell: ({ row }: { row: { original: Candidate } }) => <span title={metricDefinition(row.original.metric_labels[metric] ?? plainLabel(METRIC_LABELS[metric]))}>{format(row.original.metrics[metric])}</span> })),
+      ...flexMetrics.map((metric) => ({ id: metric, header: () => <span title={metricDefinition(selected?.metric_labels[metric] ?? plainLabel(labels[metric]))}><Subscripted text={labels[metric]} /></span>, numeric: true, enableSorting: false, cell: ({ row }: { row: { original: Candidate } }) => <span title={metricDefinition(row.original.metric_labels[metric] ?? plainLabel(METRIC_LABELS[metric]))}>{format(row.original.metrics[metric])}</span> })),
     ];
-  }, [csvMode, candidates, selected?.id, selected?.metric_labels, labels]);
+  }, [csvMode, csvColumns, allColumns, sort, xAxis, yAxis, flexMetrics, selected?.id, selected?.metric_labels, labels]);
   function sortBy(next: SortingState) {
     // A click on the sorted column flips it (TanStack's third click would drop the sort); a new column starts high to low, Montage A to Z.
     const column = next.at(-1)?.id ?? sort;
@@ -95,20 +109,25 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
   }
   if (query.isPending) return <p role="status">Loading evaluated candidates…</p>;
   if (query.error) return <Callout kind="danger">Could not load candidates. <Button onClick={() => void query.refetch()}>Retry</Button></Callout>;
-  if (!query.data?.total) return <div>{query.data?.legacy && <Callout kind="info">Historical Flex run: no replayable saved winner is available; no trial history was recorded.</Callout>}<p>No valid evaluated candidates were recorded for this run.</p></div>;
+  if (!query.data?.total) return <div>{query.data?.legacy && <Callout kind="info">Historical Flex run: no replayable saved winner is available; no trial history was recorded.</Callout>}<p>No candidates were recorded in this run.</p></div>;
   const xOf = (c: Candidate) => axisValue(c, xAxis) as number, yOf = (c: Candidate) => axisValue(c, yAxis) as number;
   const xValues = points.map(xOf), yValues = points.map(yOf);
   const xmin = Math.min(...xValues), xmax = Math.max(...xValues), ymin = Math.min(...yValues), ymax = Math.max(...yValues);
   const x = (value: number) => 45 + ((value - xmin) / (xmax - xmin || 1)) * 390;
   const y = (value: number) => 155 - ((value - ymin) / (ymax - ymin || 1)) * 125;
+  const unrecorded = csvMode ? [] : FLEX_METRICS.filter((metric) => !flexMetrics.includes(metric));
   return <div className="candidate-browser" data-testid="candidate-browser">
     <p className="field-help">Optimization estimates. Select a candidate to inspect its subject-space montage, then prepare an editable simulation.</p>
     {query.data.legacy && <Callout kind="info">Historical Flex run: only the saved winner is available. No trial history was recorded.</Callout>}
     <div className="candidate-review-grid"><section className="candidate-list-panel" aria-label="Candidate table">
     {!csvMode && <div className="candidate-toolbar">
-      <Select aria-label="Sort candidates" value={sort} options={[{ value: "objective", label: "Objective" }, ...FLEX_METRICS.map((value) => ({ value, label: labels[value] }))]} onValueChange={(value) => { setSort(value); setOffset(0); setPicked(null); }} />
+      <Select aria-label="Sort candidates" value={sort} options={[{ value: "objective", label: "Objective" }, ...flexMetrics.map((value) => ({ value, label: labels[value] }))]} onValueChange={(value) => { setSort(value); setOffset(0); setPicked(null); }} />
       <Button onClick={() => { setDescending(!descending); setOffset(0); setPicked(null); }}>{descending ? "Descending" : "Ascending"}</Button>
     </div>}
+    {csvMode && (allColumns || columns.length < csvColumns.length) && <div className="candidate-toolbar">
+      <Button onClick={() => setAllColumns(!allColumns)}>{allColumns ? "Fewer columns" : `All columns (${csvColumns.length})`}</Button>
+    </div>}
+    {unrecorded.length > 0 && <p className="field-help">Not recorded in this run: {unrecorded.map((metric) => plainLabel(labels[metric])).join(", ")}.</p>}
     <div className="candidate-table" data-csv={csvMode || undefined} ref={tableElement}><DataTable data={candidates} columns={columns} getRowId={(c) => c.id} selected={selected ? { [selected.id]: true } : {}} onRowClick={(c) => setPicked(c.id)} sorting={csvMode ? [{ id: sort, desc: descending }] : undefined} onSortingChange={csvMode ? sortBy : undefined} /></div>
     <div className="candidate-toolbar">
       <Button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous</Button>
@@ -117,7 +136,7 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
     </div>
     </section><section className="candidate-plot-panel" aria-label="Candidate comparison">
     <label className="candidate-axis">Vertical axis
-      <Select aria-label={csvMode ? "Vertical axis" : "Trade-off non-ROI metric"} value={yAxis} options={axisOptions.map((value) => ({ value, label: label(value) }))} onValueChange={setAxis} />
+      <Select aria-label="Vertical axis" value={yAxis} options={axisOptions.map((value) => ({ value, label: label(value) }))} onValueChange={setAxis} />
     </label>
     {selected?.metric_labels[yAxis as Metric] && <details className="field-help"><summary>Metric definition</summary>{metricDefinition(selected.metric_labels[yAxis as Metric]!)}</details>}
     {history.isPending && <p role="status">Loading recorded evaluations for the plot… Table remains available.</p>}
@@ -128,13 +147,10 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
         <path d="M45 20 V155 H450" fill="none" stroke="currentColor" />
         <text x="48" y="15">{label(yAxis)} {direction > 0 ? "↑" : direction < 0 ? "(lower is better)" : ""}</text>
         <text x="45" y="180">{label(xAxis)} →</text>
-        {csvMode ? <g className="candidate-ticks">
+        <g className="candidate-ticks">
           {niceTicks(xmin, xmax).map((tick) => <g key={`x${tick.label}`}><path d={`M${x(tick.value)} 155 v4`} stroke="currentColor" /><text x={x(tick.value)} y="168" textAnchor="middle">{tick.label}</text></g>)}
           {niceTicks(ymin, ymax).map((tick) => <g key={`y${tick.label}`}><path d={`M41 ${y(tick.value)} h4`} stroke="currentColor" /><text x="38" y={y(tick.value) + 3} textAnchor="end">{tick.label}</text></g>)}
-        </g> : <>
-          <text x="41" y="32" textAnchor="end">{format(ymax)}</text><text x="41" y="155" textAnchor="end">{format(ymin)}</text>
-          <text x="45" y="168">{format(xmin)}</text><text x="390" y="168">{format(xmax)}</text>
-        </>}
+        </g>
         {[...points.filter((candidate) => candidate.id !== selected?.id), ...points.filter((candidate) => candidate.id === selected?.id)].map((candidate) => <circle key={candidate.id} cx={x(xOf(candidate))} cy={y(yOf(candidate))} r={candidate.id === selected?.id ? 4 : 2.25} fill={intensityColor(xOf(candidate), xmin, xmax)} className="candidate-point" data-selected={candidate.id === selected?.id} aria-pressed={candidate.id === selected?.id} data-frontier={frontier.has(candidate.id)} tabIndex={0} role="button" aria-label={`Select candidate ${nameOf(candidate)}`} onClick={() => pickPoint(candidate)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pickPoint(candidate); } }}><title>{nameOf(candidate)}: {format(xOf(candidate))} {label(xAxis)}, {format(yOf(candidate))} {label(yAxis)}</title></circle>)}
       </svg>
       <div className="candidate-color-legend" aria-label={`Point colour: ${label(xAxis)}`}>
@@ -144,15 +160,17 @@ function CandidateBrowserContent({ subject, kind, run }: CandidateRun) {
         <span>High {format(xmax)}</span>
       </div>
       {direction !== 0 && <p className="field-help">Outlined points: frontier among the {points.length} displayed evaluated candidates with matching metric definitions. This is not a global optimum.</p>}
-    </> : <p className="field-help">Focality or non-ROI measurements were not recorded for this selection. No values are inferred; choose another available metric or inspect the montage directly.</p>}
+    </> : <p className="field-help">No candidate in this selection has recorded values for both axes. No values are inferred; choose another available metric or inspect the montage directly.</p>}
     </section></div>
     {selected && <section className="candidate-selected-panel" aria-label="Selected montage">
       <strong>Selected: {nameOf(selected)}</strong>
-      <span>{selected.objective_label}: {format(selected.objective)} · {selected.objective_direction}</span>
+      {!csvMode && <span>{label(xAxis)}: {format(axisValue(selected, xAxis))}</span>}
+      {/* A flex label already says who minimises the objective. */}
+      <span>{selected.objective_label}: {format(selected.objective)}{csvMode ? ` · ${selected.objective_direction}` : ""}</span>
       {selected.currents_mA && <span>Channel currents: {selected.currents_mA.map((current, i) => `Ch${i + 1} ${format(current)} mA`).join(" · ")}</span>}
       {(selected.positions?.length ?? 0) || (selected.pairs?.length && selected.eeg_net) ? (!manifest.data || manifest.data.building || manifest.error) ? <p role="status">Subject montage preview unavailable{manifest.data?.building ? " while subject geometry is building" : " until subject geometry is available"}. Recorded electrode coordinates remain available below.</p> : <div className="candidate-scene"><ScenePane mode="montage" subject={subject} net={selected.eeg_net ?? null} pairs={selected.pairs} placedMarkers={markers?.length ? markers : undefined} note={`Candidate ${selected.id} · ${subject} · optimization estimate`} /></div> : <p>Montage geometry is unavailable for this candidate.</p>}
       {!!selected.positions?.length && <details><summary>Electrode coordinates (subject mm)</summary><ElectrodePositionTable electrodes={selected.positions!.map(([x, y, z], index) => ({ channel: Math.floor(index / 2), array: index % 2, x, y, z }))} /></details>}
-      {termination && <p>{termination.success ? "Solver stopping criterion reached" : "Solver did not converge"}: {termination.message}. This describes solver termination, not proof of a global optimum.</p>}
+      {termination && <p>{termination.success ? "Solver stopping criterion reached" : "Solver did not converge"}: {termination.message.replace(/\.+$/, "")}. This describes solver termination, not proof of a global optimum.</p>}
       {selected.replay_note && <Callout kind="info">{selected.replay_note}</Callout>}
       <Button disabled={transferring} onClick={() => void prepareSimulation()}>{transferring ? "Preparing…" : "Use in Simulator"}</Button>
       <p className="field-help">Creates a draft; nothing runs until you press Run simulation.</p>

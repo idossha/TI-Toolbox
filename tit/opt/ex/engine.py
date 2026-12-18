@@ -334,6 +334,7 @@ class ExSearchEngine:
         n_jobs: int = 1,
         symmetry_mirror_map: dict[str, str] | None = None,
         symmetry_pairing: str = "within_pairs",
+        too_close: dict[str, set[str]] | None = None,
     ) -> dict[str, dict[str, float]]:
         """Run the full simulation loop. Returns {mesh_key: metrics}.
 
@@ -342,7 +343,9 @@ class ExSearchEngine:
         workers (``n_jobs < 1``: the job's CPU budget, see
         :func:`tit.opt.ex.parallel.resolve_n_jobs`; ``1``: in-process).
         A *symmetry_mirror_map* (bucket mode) restricts the enumeration to
-        left/right mirrored montages (see :mod:`tit.opt.ex.symmetry`).
+        left/right mirrored montages (see :mod:`tit.opt.ex.symmetry`);
+        *too_close* (:func:`tit.opt.ex.logic.electrodes_too_close`) skips
+        montages with two electrodes closer than the minimum distance.
 
         Signals are left to the caller: Ctrl-C raises ``KeyboardInterrupt``
         and a job cancel's SIGTERM ends the process (``tit/jobs/runner.py``),
@@ -358,6 +361,7 @@ class ExSearchEngine:
             all_combinations,
             symmetry_mirror_map,
             symmetry_pairing,
+            too_close=too_close,
         )
         n_jobs = resolve_n_jobs(n_jobs)
         self._log_config_summary(
@@ -382,6 +386,7 @@ class ExSearchEngine:
                 symmetry_mirror_map,
                 symmetry_pairing,
                 both_channel_orders=not ratios_mirror_symmetric(ratios),
+                too_close=too_close,
             )
         )
         evaluations = evaluate_ordered(

@@ -126,6 +126,8 @@ def _flex_rows(root: Path, directory: Path) -> list[dict]:
         manifest = _json(root, path.with_name("candidate_manifest.json"))
         if manifest.get("schema_version") != 1:
             raise ValueError("Unsupported candidate history version.")
+        goal = manifest.get("objective")  # the configured goal name, e.g. "mean"
+        minimized = "SimNIBS minimizes it"
         with _file(root, path).open(newline="") as stream:
             reader = csv.DictReader(stream)
             if not {"candidate_id", "objective"}.issubset(reader.fieldnames or []):
@@ -149,8 +151,13 @@ def _flex_rows(root: Path, directory: Path) -> list[dict]:
                     {
                         "id": candidate_id,
                         "objective": objective,
-                        "objective_label": manifest.get("objective", "Objective"),
+                        "objective_label": (
+                            f"Optimizer objective (goal: {goal}; {minimized})"
+                            if goal
+                            else f"Optimizer objective ({minimized})"
+                        ),
                         "objective_direction": "minimize",
+                        "goal": goal,
                         "metrics": {
                             key: _number(row.get(field))
                             for key, field in _FIELDS.items()
@@ -181,6 +188,8 @@ def _ex_rows(root: Path, directory: Path, kind: str) -> list[dict]:
     from tit.catalog import _net_from_leadfield_hdf
     from tit.opt.ex.results import parse_montage_string
 
+    if not _safe(root, directory / "final_output.csv").exists():
+        return []  # an empty or unfinished run folder recorded nothing yet
     config = _json(root, directory / "run_config.json")
     rows = []
     leadfield = config.get("leadfield_hdf")
@@ -367,10 +376,11 @@ def _rows(root: Path, directory: Path, subject: str, kind: str) -> list[dict]:
 def _public(row: dict, geometry: dict | None = None) -> dict:
     result = {key: value for key, value in row.items() if not key.startswith("_")}
     if geometry is not None:
+        # Positive electrode first in each channel, as replay orders them (E1+, E1-, ...).
         result["positions"] = [
             [cell["posmat"][i][3] for i in range(3)]
             for channel in geometry["electrodes"]
-            for cell in channel
+            for cell in sorted(channel, key=lambda e: -e["current_A"])
         ]
     return result
 

@@ -927,6 +927,13 @@ export function JobsTable({
     return own.length > 0 ? own : availableNets;
   }
 
+  /** A candidate's run, named by its folder; the full path and the candidate id are the tooltip. */
+  function candidateRunCell(candidate: NonNullable<SelectedRow["candidate"]>) {
+    return <span className="job-candidate-source" title={`${candidate.run} · Candidate ${candidate.id}`}>
+      {candidate.run.split(/[\\/]/).filter(Boolean).at(-1) || "Selected candidate"}
+    </span>;
+  }
+
   /**
    * Column 3 — **what you pick first**, whatever the source: a montage row's EEG net, a flex row's
    * run, a free-hand row's saved set. It sits next to Source because it is the choice the rest of
@@ -934,9 +941,9 @@ export function JobsTable({
    * its run two columns further right, past a gap).
    */
   function renderPickCell(row: SelectedRow) {
-    if (row.candidate) return <span className="job-candidate-source" title={`${row.candidate.run} · Candidate ${row.candidate.id}`}>
-      {row.candidate.run.split(/[\\/]/).filter(Boolean).at(-1) || "Selected candidate"}
-    </span>;
+    // An ex/mEx candidate is a net montage: its net goes here, its run in the montage column.
+    if (row.candidate && row.source !== "flex") return <span title={row.eegNet}>{row.eegNet ? netStem(row.eegNet) : ""}</span>;
+    if (row.candidate) return candidateRunCell(row.candidate);
     if (row.source === "montage") {
       const nets = netsForSubject(row.subjectId);
       return (
@@ -985,7 +992,7 @@ export function JobsTable({
    * qualify it, so the cell is empty rather than holding a control that would do nothing.
    */
   function renderQualifierCell(row: SelectedRow) {
-    if (row.candidate && row.source !== "flex") return <span className="job-candidate-source" title={row.name}>{row.eegNet}</span>;
+    if (row.candidate && row.source !== "flex") return candidateRunCell(row.candidate);
     if (row.source === "montage") {
       const options = montageOptions(row.eegNet);
       const selected = row.name && row.kind ? montageOptionValue(row.kind, row.name) : undefined;

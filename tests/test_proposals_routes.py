@@ -580,3 +580,44 @@ def test_a_multi_subject_step_never_runs_on_another_subjects_leadfield(
     ]
     refused = client.post(f"/api/proposals/{proposal['id']}/approve", headers=BEARER)
     assert refused.status_code == 409 and "sub-002's own leadfield" in refused.text
+
+
+def test_an_ex_step_after_its_leadfield_step_plans_with_a_distance(
+    client: TestClient, project: Path
+) -> None:
+    """"Leadfield, then ex with min_electrode_distance": the ex step's leadfield does not exist
+    when the proposal is planned, so its count is the unfiltered one with a warning, never a
+    plan error that blocks the approval (2026-12-17; the ex plan used to answer 422)."""
+    roi = Path(get_path_manager(str(project)).rois("001"))
+    roi.mkdir(parents=True, exist_ok=True)
+    (roi / "target.csv").write_text("0,0,0\n")
+    leadfield = {
+        "id": "lf",
+        "kind": "leadfield",
+        "config": {"subject_id": "001", "eeg_net": "GSN-HydroCel-185"},
+        "subject_ids": ["001"],
+    }
+    ex = {
+        "id": "ex",
+        "kind": "ex",
+        "after": ["lf"],
+        "config": {
+            "leadfield_hdf": "001_leadfield_GSN-HydroCel-185.hdf5",
+            "roi_name": "target",
+            "run_name": "spaced",
+            "electrodes": {
+                "_type": "PoolElectrodes",
+                "electrodes": ["E1", "E2", "E3", "E4"],
+            },
+            "min_electrode_distance": 30.0,
+        },
+        "subject_ids": ["001"],
+    }
+    proposal = propose(client, leadfield, ex)
+    plan = proposal["steps"][1]["plan"]
+    assert plan["errors"] == [] and plan["missing_inputs"] == []
+    assert any(
+        "ignores min_electrode_distance=30 mm" in w for w in plan["warnings"]
+    ), plan["warnings"]
+    approved = client.post(f"/api/proposals/{proposal['id']}/approve", headers=BEARER)
+    assert approved.status_code == 200, approved.text

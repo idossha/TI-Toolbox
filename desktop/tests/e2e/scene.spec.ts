@@ -32,6 +32,7 @@ import {
   screenRay,
   type OrbitCamera,
 } from "../../src/renderer/scene/camera";
+import { MAX_NUDGE_ROWS } from "../../src/renderer/scene/labelLayout";
 import { SCENE_PALETTE } from "../../src/renderer/scene/palette";
 
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL ?? "http://127.0.0.1:8790";
@@ -494,6 +495,49 @@ test("the Electrode names switch shows a name for every electrode the eye can se
   const visible = await names.locator(".scene-name:not([hidden])").count();
   expect(visible).toBeGreaterThan(0);
   expect(visible).toBeLessThan(total);
+
+  // Names of close electrodes are nudged apart, but never more than MAX_NUDGE_ROWS rows from their
+  // electrode (2026-12-17: E1+/E1- used to stack). Every position below is checked against the CPU
+  // projection of the electrodes (camera.ts), not against what the overlay reports about itself.
+  const box = await canvasBox(page);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const readNames = async () => {
+    await page.waitForFunction(() => window.__scene?.camera.settled === true, null, { timeout: 10_000 });
+    const state = await readScene(page);
+    const shown = await names.locator(".scene-name:not([hidden])").evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      const ty = Number(/translate\([^,]+,\s*(-?[\d.]+)px\)/.exec((el as HTMLElement).style.transform)![1]);
+      return { id: (el as HTMLElement).dataset.name!, x: r.x, y: r.y, w: r.width, h: r.height, ty };
+    }));
+    const at = new Map(state.markers.map((m) => [m.id, projectToCanvas(state.camera, m.world, state.canvas.widthCss, state.canvas.heightCss)]));
+    let nearest = Infinity;
+    const overlaps: string[] = [];
+    for (let i = 0; i < shown.length; i += 1)
+      for (let j = i + 1; j < shown.length; j += 1) {
+        const a = shown[i]!, b = shown[j]!, p = at.get(a.id)!, q = at.get(b.id)!;
+        nearest = Math.min(nearest, Math.hypot(p.x - q.x, p.y - q.y));
+        if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) overlaps.push(`${a.id}/${b.id}`);
+      }
+    // How far each name sits from its electrode, vertically, on screen.
+    const drift = Math.max(...shown.map((name) => Math.abs(name.ty - at.get(name.id)!.y)));
+    return { shown, nearest, overlaps, drift };
+  };
+  // A few close electrodes, like a candidate's E1+ and E2+ ~10 px apart: two shown electrodes are
+  // nearer than a name is tall, and every name is clear of every other.
+  await page.mouse.wheel(0, 400);
+  const sparse = await readNames();
+  expect(sparse.shown.length).toBeGreaterThan(1);
+  expect(sparse.nearest).toBeLessThan(sparse.shown[0]!.h);
+  expect(sparse.overlaps).toEqual([]);
+  await pane.screenshot({ path: join(__dirname, "artifacts", "scene-names-close-pair.png") });
+  // Zoomed all the way out the cap is a crowd that cannot be cleared within the bound: names may
+  // overlap there, but each stays on its electrode. One row is a name's height plus the 1 px gap;
+  // the extra 1 px is the name's anchor, the electrode's top, a few mm off its centre (< 1 px here).
+  await page.mouse.wheel(0, 800);
+  const dense = await readNames();
+  expect(dense.nearest).toBeLessThan(sparse.nearest);
+  expect(dense.drift).toBeLessThanOrEqual(MAX_NUDGE_ROWS * (dense.shown[0]!.h + 1) + 1);
+  await pane.screenshot({ path: join(__dirname, "artifacts", "scene-names-dense-stay.png") });
 
   await toggle.getByRole("switch", { name: "Electrode names" }).click();
   await expect(pane.getByTestId("scene-names")).toHaveCount(0);

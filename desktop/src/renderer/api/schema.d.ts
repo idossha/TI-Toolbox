@@ -5568,6 +5568,8 @@ export interface components {
             objective_label: string;
             /** @enum {string} */
             objective_direction: "minimize" | "maximize";
+            /** @description flex only -- the configured goal the run's manifest records (mean, max, focality, focality_tf); absent for ex/mEx */
+            goal?: string | null;
             metrics: {
                 [key: string]: number | null;
             };
@@ -7049,17 +7051,19 @@ export interface components {
          *     output_fields : list[str]
          *         Which volume-mesh fields to compute and write. Logical names from
          *         :data:`tit.constants.SELECTABLE_OUTPUT_FIELDS`: ``"TI_max"``,
-         *         ``"TI_avg"``, ``"hf_peak"``, ``"hf_rms"``, ``"hf_power_density"``.
-         *         ``"TI_max"`` maps to ``mTI_max`` on disk for mTI meshes. ``None``
+         *         ``"TI_avg"``, ``"TI_mix"``, ``"hf_peak"``, ``"hf_rms"``,
+         *         ``"hf_power_density"``.  ``"TI_max"`` maps to ``mTI_max`` on disk for mTI meshes. ``None``
          *         (the default) is :data:`tit.constants.DEFAULT_OUTPUT_FIELDS` --
          *         ``["TI_max", "hf_peak", "hf_rms"]``, the envelope and the carrier
          *         fields an analysis's carrier metrics read -- or, for a *carrier_only*
-         *         run, which has no envelope, ``["hf_peak", "hf_rms"]``.  ``TI_avg`` and
-         *         ``hf_power_density`` are opt-in; a field not saved here is computed
+         *         run, which has no envelope, ``["hf_peak", "hf_rms"]``.  ``TI_avg``,
+         *         ``TI_mix`` and ``hf_power_density`` are opt-in; a field not saved here is computed
          *         later, from the kept channel meshes, by the step that needs it
          *         (``hf_power_density`` excepted: its conductivity is not kept).
          *         ``hf_power_density`` (W/m^3) uses the conductivity of this run's own
-         *         solve, the full tensor under the anisotropic models.
+         *         solve, the full tensor under the anisotropic models.  ``TI_mix``
+         *         (with ``TI_mix_normal`` on the central surface) is defined for
+         *         two-channel TI only and is refused for an mTI montage.
          *     tissue_conductivities : dict[int, float] or None
          *         Per-tissue conductivity overrides (S/m), keyed by SimNIBS tissue
          *         number (1-based, matching ``tdcs.cond`` index + 1). ``None`` (the
@@ -7091,7 +7095,8 @@ export interface components {
          *         number outside 1..1000 or a non-positive value, if *electrode_shape* is not
          *         ``"ellipse"`` or ``"rect"`` or any electrode dimension, *gel_thickness*
          *         or *rubber_thickness* is not a finite number above 0, if *carrier_only* is set with an envelope
-         *         output field or a montage that is not two-channel TI.  Filesystem checks (the m2m directory, the
+         *         output field or a montage that is not two-channel TI, if ``"TI_mix"`` is selected with an
+         *         mTI montage.  Filesystem checks (the m2m directory, the
          *         EEG-net CSV) happen later, in :func:`run_simulation`.
          *
          *     Examples
@@ -7764,6 +7769,13 @@ export interface components {
          *         ``"within_pairs"``: each channel's minus electrode is the mirror of
          *         its plus electrode (e.g. F7-F8).  ``"cross_pairs"``: channel 2 is the
          *         mirror image of channel 1 (``e2+ = mirror(e1+)``, ``e2- = mirror(e1-)``).
+         *     min_electrode_distance : float
+         *         Minimum distance in mm between any two of a montage's four
+         *         electrodes, within a channel and across the two.  A montage with a
+         *         closer pair is not evaluated; a pair exactly this far apart is kept.
+         *         The distance is the straight line between electrode centres, at the
+         *         subject-space positions the leadfield was computed with.  ``0.0``
+         *         (default) evaluates every montage.
          *
          *     Raises
          *     ------
@@ -7771,7 +7783,8 @@ export interface components {
          *         If *current_step*, *total_current*, *channel_limit* or
          *         *roi_radius* is not a finite number above 0, if *symmetric_bucket* is set with pool electrodes,
          *         if *symmetry_pairing* is not ``"within_pairs"``/``"cross_pairs"``,
-         *         or if *roi_coordinate_space* is not ``"subject"`` or ``"mni"``.
+         *         if *roi_coordinate_space* is not ``"subject"`` or ``"mni"``, or if
+         *         *min_electrode_distance* is negative or not a finite number.
          *
          *     Examples
          *     --------
@@ -7872,6 +7885,11 @@ export interface components {
              * @default within_pairs
              */
             symmetry_pairing: string;
+            /**
+             * Min Electrode Distance
+             * @default 0
+             */
+            min_electrode_distance: number;
         };
         /**
          * MExConfig

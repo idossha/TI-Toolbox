@@ -1,6 +1,9 @@
 /** Authored fixture proves selection → subject preview → exact editable simulation draft.
  * Electron uses the shared hidden launch policy; run only under /tmp/tit-e2e.lock after pree2e.
  * This is UI/metadata evidence, not a numerical FEM validation.
+ * 2026-12-17: the second test serves fixtures/contracts/candidate_page_*.json — the real server's answer
+ * for a goal-"mean" sub-101 flex run with no non-ROI metric and a sub-101 ex run — through the
+ * candidates route, so the panel is held to real recordings, not to authored complete rows.
  */
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -111,4 +114,85 @@ test("candidate table and trade-off plot select one exact subject montage for a 
   await expect.poll(() => page.evaluate(() => window.__scenePane?.markers)).toBe(4);
   await expect(page.getByTestId("scene-displacements")).toHaveCount(0);
   expect(submitted).toEqual([]);
+});
+
+test("an ex candidate's Simulator draft puts its net under EEG net and its run under Montage", async () => {
+  await gotoPage(page, "results", "Results");
+  await page.getByTestId("results-subject-ernie").click();
+  await page.getByTestId("results-node-ex:ernie:ex_L_Insula_20260812_090000").click();
+  const browser = page.getByTestId("candidate-browser");
+  await expect(browser.locator(".candidate-table tbody tr").first()).toBeVisible();
+  const detailResponse = page.waitForResponse((response) => /\/api\/catalog\/optimization-candidates\/ex-\d+\?/.test(response.url()));
+  await browser.getByRole("button", { name: "Use in Simulator", exact: true }).click();
+  // The server's answer names the net and the run; the row must show each under its own header.
+  const { candidate } = await (await detailResponse).json();
+  await expectPage(page, "simulator");
+  const table = page.getByTestId("sim-jobs-table");
+  await expect(table.locator("th[data-column=net]")).toHaveText("EEG net");
+  await expect(table.locator("th[data-column=montage]")).toHaveText("Montage");
+  const row = table.locator("tbody tr").first();
+  await expect(row.locator("td[data-cell=net]")).toHaveText((candidate.eeg_net as string).replace(/\.csv$/, ""));
+  await expect(row.locator("td[data-cell=montage]")).toHaveText("ex_L_Insula_20260812_090000");
+  await expect(row.locator("td[data-cell=montage] .job-candidate-source")).toHaveAttribute("title", `ex_L_Insula_20260812_090000 · Candidate ${candidate.id}`);
+  await table.screenshot({ path: join(__dirname, "artifacts", "simulator-ex-candidate-row.png") });
+});
+
+type CandidatePage = { candidates: { objective: number; metrics: Record<string, number | null>; csv?: Record<string, string> }[]; total: number; legacy: boolean };
+const realPage = (name: string): CandidatePage => JSON.parse(readFileSync(join(__dirname, "../fixtures/contracts", `candidate_page_${name}.json`), "utf8")).response;
+
+test("real intensity-only flex and ex recordings plot every candidate", async () => {
+  const pages = { flex: realPage("flex_intensity_only"), ex: realPage("ex_real") };
+  // As `list_candidates`: sorted on the requested key over every row, then one page.
+  await page.route((url) => url.pathname === "/api/catalog/optimization-candidates", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const { candidates, legacy } = pages[query.get("kind") as "flex" | "ex"];
+    const sort = query.get("sort")!, sign = query.get("descending") === "false" ? 1 : -1;
+    const value = (row: CandidatePage["candidates"][number]) => sort === "objective" ? row.objective : row.csv ? Number(row.csv[sort]) : row.metrics[sort]!;
+    const rows = candidates.toSorted((a, b) => sign * (value(a) - value(b)));
+    const offset = Number(query.get("offset")), limit = Number(query.get("limit"));
+    return route.fulfill({ json: { candidates: rows.slice(offset, offset + limit), total: rows.length, legacy } });
+  });
+  await gotoPage(page, "results", "Results");
+  await page.getByTestId("results-subject-ernie").click();
+  await page.getByTestId("results-node-flex:ernie:flex_Thalamus_20260810_101500").click();
+  const browser = page.getByTestId("candidate-browser");
+  await expect(browser.locator(".candidate-point")).toHaveCount(pages.flex.candidates.length);
+  await expect(browser).toContainText(`${pages.flex.candidates.length} have comparable measurements`);
+  await expect(browser.getByLabel("Vertical axis")).toHaveText("ROI p99.9 (V/m)");
+  await expect(browser.locator(".candidate-table")).not.toContainText("Unavailable");
+  // Every number is whole: no table cell is clipped by its column or the pane.
+  const clipped = await browser.locator(".candidate-table td.data-table-numeric").evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length);
+  expect(clipped).toBe(0);
+  // DataTable's own container is the element that scrolls sideways.
+  const width = () => browser.locator(".candidate-table .data-table-container").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  const table = await width();
+  expect(table.scroll).toBeLessThanOrEqual(table.client);
+
+  await page.getByTestId("results-node-ex:ernie:ex_L_Insula_20260812_090000").click();
+  await expect(browser.locator(".candidate-point")).toHaveCount(pages.ex.candidates.length);
+  await expect(browser.getByLabel("Vertical axis")).toHaveText("Focality");
+  // By default the table shows the montage, its currents, the sort column and the plotted axes;
+  // every other recorded column is one click away.
+  const exColumns = Object.keys(pages.ex.candidates[0]!.csv!);
+  const header = browser.locator(".candidate-table thead th");
+  const compactColumns = exColumns.filter((column) => column === "Montage" || column.startsWith("Current_") || ["Composite_Index", "TImean_ROI", "Focality"].includes(column));
+  await expect(header).toHaveText(compactColumns);
+  const compact = await width();
+  // It fits the narrow pane: only the montage name is ellipsised (its full name is the tooltip).
+  expect(compact.scroll).toBeLessThanOrEqual(compact.client);
+  const firstMontage = browser.locator(".candidate-table tbody .candidate-pick").first();
+  await expect(firstMontage).toHaveAttribute("title", (await firstMontage.textContent())!);
+  await browser.locator(".candidate-list-panel").screenshot({ path: join(__dirname, "artifacts", "ex-table-compact-narrow.png") });
+  await browser.getByRole("button", { name: `All columns (${exColumns.length})`, exact: true }).click();
+  await expect(header).toHaveText(exColumns);
+  // Every column scrolls sideways; no number is clipped in either view.
+  const full = await width();
+  expect(compact.scroll).toBeLessThan(full.scroll);
+  console.log(`EX-TABLE-WIDTH client=${compact.client} compact=${compact.scroll} all=${full.scroll}`);
+  expect(await browser.locator(".candidate-table td.data-table-numeric").evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length)).toBe(0);
+  await browser.locator(".candidate-list-panel").screenshot({ path: join(__dirname, "artifacts", "ex-table-all-columns-narrow.png") });
+  await browser.locator(".candidate-table .data-table-container").evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await browser.locator(".candidate-list-panel").screenshot({ path: join(__dirname, "artifacts", "ex-table-all-columns-narrow-scrolled-right.png") });
+  await browser.getByRole("button", { name: "Fewer columns", exact: true }).click();
+  await expect(header).toHaveText(compactColumns);
 });
