@@ -1268,7 +1268,14 @@ keyed in the file's column order); the table renders exactly those columns and c
 `GET /api/catalog/optimization-candidates` sorts on any of them over every row (`Montage` as text,
 empty cells last; default `Composite_Index`, descending). The plot's vertical axis offers only the
 CSV's metric columns that hold a number, against `TImean_ROI`, with round-number ticks. Flex review
-keeps its recorded metric columns.
+shows only the metrics its rows recorded as columns, sort options and axes, and names the rest once.
+Each flex candidate carries its manifest's `goal`; the horizontal axis and the default sort are the
+ROI intensity that goal optimised (`roi_p99_9` for `max`, otherwise `roi_mean`, descending), and the
+default vertical axis is the recorded ROI / non-ROI ratio, else a non-ROI metric, else the other ROI
+intensity. `objective_label` says the optimizer objective is SimNIBS's minimised value and names the
+goal; it never stands in for the optimised quantity itself. Candidate `positions` list each channel's
+positive electrode first, the order replay uses. An ex/mEx run folder without `final_output.csv`
+lists no candidates rather than failing.
 
 The candidate plot loads at most 10,000 records in the selected sort order, using abortable
 500-record requests and an O(n log n) frontier calculation. The limit is displayed and does

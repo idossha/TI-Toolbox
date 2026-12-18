@@ -5,10 +5,15 @@
  * test splits it itself, so the expected header and cells are the file's text, not the component's.
  * Tick labels are hand-derived (span / 5 rounded to a 1-2-5 step). Server-side passthrough and
  * sorting are pinned by tests/test_candidate_catalog.py.
+ * 2026-12-17: fixtures/contracts/candidate_page_*.json are the real list_candidates answer for two
+ * sub-101 runs (dev/make_contract_fixtures.py over tests/data/): a goal-"mean" flex run that recorded
+ * no non-ROI metric, and an ex run. Expected counts and labels are read from those files here.
  * ScenePane is an external rendering boundary here; hidden GPU/E2E coverage belongs to the lead.
  * Run npx vitest run tests/unit/candidate-browser.test.tsx.
  */
 import React, { act } from "react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -73,7 +78,7 @@ it("labels legacy winner history and handles empty/error libraries without a fak
   vi.mocked(getCandidates).mockResolvedValue({ candidates: [], total: 0, legacy: false });
   await act(async () => { await client.invalidateQueries(); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 15)); });
-  expect(container.textContent).toContain("No valid evaluated candidates");
+  expect(container.textContent).toContain("No candidates were recorded in this run.");
   expect(container.querySelector('[data-testid="subject-preview"]')).toBeNull();
   vi.mocked(getCandidates).mockRejectedValue(new Error("unavailable"));
   await act(async () => { await client.invalidateQueries(); });
@@ -119,7 +124,7 @@ it("explains an empty historical winner without claiming a trial history", async
   vi.mocked(getCandidates).mockResolvedValue({ candidates: [], total: 0, legacy: true });
   await render();
   expect(container.textContent).toContain("no replayable saved winner");
-  expect(container.textContent).toContain("No valid evaluated candidates");
+  expect(container.textContent).toContain("No candidates were recorded in this run.");
 });
 
 
@@ -144,14 +149,55 @@ it("selecting a plotted evaluation on a later table page reveals its row and mon
   expect(container.querySelector('circle[data-selected="true"]')?.getAttribute("aria-label")).toBe("Select candidate trial-55");
 });
 
-it("does not invent focality for intensity-only recordings", async () => {
-  const unobserved = { ...a, metrics: { roi_mean: 2 } };
-  vi.mocked(getCandidateHistory).mockResolvedValue({ candidates: [unobserved], total: 1, legacy: false });
-  vi.mocked(getCandidates).mockResolvedValue({ candidates: [unobserved], total: 1, legacy: false });
-  await render();
-  expect(container.querySelectorAll("circle")).toHaveLength(0);
-  expect(container.textContent).toContain("No values are inferred");
-  expect(container.querySelector('[data-testid="subject-preview"]')).not.toBeNull();
+type Page = Awaited<ReturnType<typeof getCandidates>>;
+const realPage = (name: string): Page => (JSON.parse(readFileSync(join(__dirname, "..", "fixtures", "contracts", `candidate_page_${name}.json`), "utf8")) as { response: Page }).response;
+async function renderPage(page: Page, kind: "flex" | "ex" = "flex") {
+  vi.mocked(getCandidates).mockResolvedValue(page);
+  vi.mocked(getCandidateHistory).mockResolvedValue(page);
+  await render("run-1", kind);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 15)); });
+}
+const axisTrigger = () => container.querySelector<HTMLButtonElement>('button[aria-label="Vertical axis"]')!;
+
+it("plots a real intensity-only flex run: ROI p99.9 against the ROI mean its goal optimised", async () => {
+  const page = realPage("flex_intensity_only");
+  expect(page.candidates.every((c) => c.goal === "mean" && c.metrics.contrast === null && c.metrics.background_mean === null)).toBe(true);
+  await renderPage(page);
+  expect(container.querySelectorAll("circle.candidate-point")).toHaveLength(page.candidates.length);
+  expect(container.textContent).toMatch(new RegExp(`${page.candidates.length} have comparable measurements`));
+  expect(axisTrigger().textContent).toBe("ROI p99.9 (V/m)");
+  expect([...container.querySelectorAll("svg.candidate-plot > text")].map((text) => text.textContent)).toEqual(["ROI p99.9 (V/m) ↑", "ROI mean (V/m) →"]);
+  // Only recorded metrics are columns; the three non-ROI ones are named once instead.
+  expect([...container.querySelectorAll(".candidate-table thead th")].map((th) => th.textContent)).toEqual(["Candidate", "Objective", "ROI mean (V/m)", "ROI p99.9 (V/m)"]);
+  expect(container.textContent).not.toContain("Unavailable");
+  expect(container.textContent).toContain("Not recorded in this run: Non-ROI mean (V/m), Non-ROI p95 (V/m), Focality (ROI / non-ROI mean).");
+  expect(getCandidates).toHaveBeenLastCalledWith({ subject: "ernie", kind: "flex", run: "run-1" }, 0, "roi_mean", true);
+  const first = page.candidates[0]!;
+  expect(container.textContent).toContain(`ROI mean (V/m): ${first.metrics.roi_mean!.toPrecision(4)}`);
+  expect(container.textContent).toContain(`Optimizer objective (goal: mean; SimNIBS minimizes it): ${first.objective!.toPrecision(4)}`);
+  expect(container.textContent).not.toContain("· minimize");
+  // Rows differ at a glance: the recorder's 32-hex run prefix is shortened, the full id kept as the title.
+  const [run, evaluation] = first.id.split(":");
+  expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe(`${run!.slice(0, 6)}…:${evaluation}`);
+  expect(container.querySelector('button[aria-pressed="true"]')?.getAttribute("title")).toBe(first.id);
+});
+
+it("a max-goal run sorts and plots by ROI p99.9, the quantity it optimised", async () => {
+  const page = realPage("flex_intensity_only");
+  await renderPage({ ...page, candidates: page.candidates.map((c) => ({ ...c, goal: "max" })) });
+  expect(getCandidates).toHaveBeenLastCalledWith({ subject: "ernie", kind: "flex", run: "run-1" }, 0, "roi_p99_9", true);
+  expect(axisTrigger().textContent).toBe("ROI mean (V/m)");
+  expect([...container.querySelectorAll("svg.candidate-plot > text")].map((text) => text.textContent)).toEqual(["ROI mean (V/m) ↑", "ROI p99.9 (V/m) →"]);
+  expect(container.querySelectorAll("circle.candidate-point")).toHaveLength(page.candidates.length);
+});
+
+it("plots a real ex run against its Focality column with every row a point", async () => {
+  const page = realPage("ex_real");
+  await renderPage(page, "ex");
+  expect(container.querySelectorAll("circle.candidate-point")).toHaveLength(page.candidates.length);
+  expect(container.textContent).toMatch(new RegExp(`${page.candidates.length} have comparable measurements`));
+  expect(axisTrigger().textContent).toBe("Focality");
+  expect(container.textContent).not.toContain("Unavailable");
 });
 
 it("never draws subject coordinates on a fallback guide while subject anatomy is unavailable", async () => {
@@ -171,7 +217,7 @@ it("uses small intensity-coloured points and a labelled legend with keyboard-lin
   expect(Number(low.getAttribute("r"))).toBeGreaterThan(Number(high.getAttribute("r")));
   expect(container.querySelector('[aria-label="Point colour: ROI mean (V/m)"]')?.textContent)
     .toContain("Low 2.000High 3.000");
-  expect(container.querySelector('[aria-label="Trade-off non-ROI metric"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="Vertical axis"]')).not.toBeNull();
   expect(container.textContent).not.toMatch(/background/i);
   await act(async () => high.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   expect(high.getAttribute("aria-pressed")).toBe("true");

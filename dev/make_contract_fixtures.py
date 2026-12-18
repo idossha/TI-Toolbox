@@ -11,6 +11,13 @@ hand-written guess of it:
   poses and a head-mesh identity, an ex net 2-pair run and an mEx 4-pair run. Read by
   ``desktop/tests/unit/candidate-handoff.test.ts`` ("Use in Simulator" submits exactly what the
   server resolved) and served by the mock server's candidate-detail route.
+* ``candidate_page_flex_intensity_only.json``, ``candidate_page_ex_real.json`` --
+  ``tit.opt.candidate_catalog.list_candidates`` (the body of ``GET
+  /api/catalog/optimization-candidates``) for the two real sub-101 runs held in ``tests/data/``
+  (``flex_intensity_only/``: goal "mean", no non-ROI recorded; ``ex_final_output/``). Read by
+  ``desktop/tests/unit/candidate-browser.test.tsx`` and served by
+  ``desktop/tests/e2e/optimizer-candidates.spec.ts``, so the panel is tested on what the server
+  answers for real recordings.
 * ``overview.json`` -- ``tit.server.routes.overview.build_overview`` (the body of ``GET
   /api/catalog/overview``) for one subject of each kind the Overview page tells apart, plus the
   job list it was given. Read by ``desktop/tests/unit/overview-contract.test.ts``.
@@ -45,6 +52,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -864,7 +872,7 @@ def render(data: dict) -> str:
 def build() -> dict[str, str]:
     """``{path under desktop/tests/fixtures: text}`` for every fixture, from the real code."""
     from tit.catalog import list_subjects
-    from tit.opt.candidate_catalog import candidate_detail
+    from tit.opt.candidate_catalog import candidate_detail, list_candidates
     from tit.paths import get_path_manager, reset_path_manager
     from tit.server.routes.overview import build_overview
 
@@ -892,6 +900,32 @@ def build() -> dict[str, str]:
             }
             out[f"contracts/candidate_detail_{kind}.json"] = render(
                 {"request": request, "response": _rewrite_root(response, root)}
+            )
+        reset_path_manager()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "project"
+        root.mkdir()
+        reset_path_manager()
+        pm = get_path_manager(str(root))
+        _head_model(pm, "101")
+        data = ROOT / "tests" / "data"
+        for kind, run, source, name in (
+            (
+                "flex",
+                "20261217_093835_784_1",
+                "flex_intensity_only",
+                "flex_intensity_only",
+            ),
+            ("ex", "20261101_163314", "ex_final_output", "ex_real"),
+        ):
+            getter = pm.flex_search_run if kind == "flex" else pm.ex_search_run
+            shutil.copytree(data / source, getter("101", run))
+            request = {"subject": "101", "kind": kind, "run": run, "limit": 500}
+            sort = {"sort": "Composite_Index"} if kind == "ex" else {}
+            response = list_candidates(pm, "101", kind, run, limit=500, **sort)
+            out[f"contracts/candidate_page_{name}.json"] = render(
+                {"request": request | sort, "response": _rewrite_root(response, root)}
             )
         reset_path_manager()
 

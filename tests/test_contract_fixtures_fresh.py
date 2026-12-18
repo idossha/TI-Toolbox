@@ -62,6 +62,8 @@ def test_contract_fixtures_are_fresh(contracts: dict[str, str]) -> None:
         "contracts/candidate_detail_ex.json",
         "contracts/candidate_detail_flex.json",
         "contracts/candidate_detail_mex.json",
+        "contracts/candidate_page_ex_real.json",
+        "contracts/candidate_page_flex_intensity_only.json",
         "contracts/job_output_dirs.json",
         "contracts/overview.json",
     ]

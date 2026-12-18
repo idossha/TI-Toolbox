@@ -1,6 +1,9 @@
 /** Authored fixture proves selection → subject preview → exact editable simulation draft.
  * Electron uses the shared hidden launch policy; run only under /tmp/tit-e2e.lock after pree2e.
  * This is UI/metadata evidence, not a numerical FEM validation.
+ * 2026-12-17: the second test serves fixtures/contracts/candidate_page_*.json — the real server's answer
+ * for a goal-"mean" sub-101 flex run with no non-ROI metric and a sub-101 ex run — through the
+ * candidates route, so the panel is held to real recordings, not to authored complete rows.
  */
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -111,4 +114,38 @@ test("candidate table and trade-off plot select one exact subject montage for a 
   await expect.poll(() => page.evaluate(() => window.__scenePane?.markers)).toBe(4);
   await expect(page.getByTestId("scene-displacements")).toHaveCount(0);
   expect(submitted).toEqual([]);
+});
+
+type CandidatePage = { candidates: { objective: number; metrics: Record<string, number | null>; csv?: Record<string, string> }[]; total: number; legacy: boolean };
+const realPage = (name: string): CandidatePage => JSON.parse(readFileSync(join(__dirname, "../fixtures/contracts", `candidate_page_${name}.json`), "utf8")).response;
+
+test("real intensity-only flex and ex recordings plot every candidate", async () => {
+  const pages = { flex: realPage("flex_intensity_only"), ex: realPage("ex_real") };
+  // As `list_candidates`: sorted on the requested key over every row, then one page.
+  await page.route((url) => url.pathname === "/api/catalog/optimization-candidates", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const { candidates, legacy } = pages[query.get("kind") as "flex" | "ex"];
+    const sort = query.get("sort")!, sign = query.get("descending") === "false" ? 1 : -1;
+    const value = (row: CandidatePage["candidates"][number]) => sort === "objective" ? row.objective : row.csv ? Number(row.csv[sort]) : row.metrics[sort]!;
+    const rows = candidates.toSorted((a, b) => sign * (value(a) - value(b)));
+    const offset = Number(query.get("offset")), limit = Number(query.get("limit"));
+    return route.fulfill({ json: { candidates: rows.slice(offset, offset + limit), total: rows.length, legacy } });
+  });
+  await gotoPage(page, "results", "Results");
+  await page.getByTestId("results-subject-ernie").click();
+  await page.getByTestId("results-node-flex:ernie:flex_Thalamus_20260810_101500").click();
+  const browser = page.getByTestId("candidate-browser");
+  await expect(browser.locator(".candidate-point")).toHaveCount(pages.flex.candidates.length);
+  await expect(browser).toContainText(`${pages.flex.candidates.length} have comparable measurements`);
+  await expect(browser.getByLabel("Vertical axis")).toHaveText("ROI p99.9 (V/m)");
+  await expect(browser.locator(".candidate-table")).not.toContainText("Unavailable");
+  // Every number is whole: no table cell is clipped by its column or the pane.
+  const clipped = await browser.locator(".candidate-table td.data-table-numeric").evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length);
+  expect(clipped).toBe(0);
+  const table = await browser.locator(".candidate-table").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(table.scroll).toBeLessThanOrEqual(table.client);
+
+  await page.getByTestId("results-node-ex:ernie:ex_L_Insula_20260812_090000").click();
+  await expect(browser.locator(".candidate-point")).toHaveCount(pages.ex.candidates.length);
+  await expect(browser.getByLabel("Vertical axis")).toHaveText("Focality");
 });
