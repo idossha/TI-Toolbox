@@ -1370,5 +1370,5 @@ Regenerated `contracts/generated/config.schema.json`, `contracts/generated/opena
 one, else the folder of the registered artifacts as before. A pre-processing stage registers no
 artifact, so its Artifacts tab listed nothing; it now lists its stage folder, and DICOM conversion's
 stage folder (`PlanJob.output_dir`, G1) is `sub-<id>/`, which holds the `anat/`, `dwi/` and `fmap/`
-it writes. No schema changes; the operation description in `contracts/generated/openapi.json` and
+it writes. Hidden files (`.DS_Store`, `._*`) are no longer listed. No schema changes; the operation description in `contracts/generated/openapi.json` and
 `desktop/src/renderer/api/schema.d.ts` was regenerated.

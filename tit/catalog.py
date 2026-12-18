@@ -328,7 +328,8 @@ def _walk_files(
     Recursion is bounded because flex-search's ``detailed_results/`` and per-electrode-array
     PNGs can nest a few levels deep (see ``tit/opt/flex/builder.py``'s candidate paths);
     anything deeper is not worth surfacing as an output. With *project_root* every path is
-    jailed to the project."""
+    jailed to the project. Hidden files and folders (``.DS_Store``, ``._*`` AppleDouble files
+    a macOS share leaves) are no run's output and are skipped."""
     out: list[str] = []
     if (project_root and not is_within(project_root, root)) or not os.path.isdir(root):
         return out
@@ -337,7 +338,10 @@ def _walk_files(
         if dirpath.rstrip(os.sep).count(os.sep) - root_depth >= max_depth:
             dirnames[:] = []
             continue
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
         for name in filenames:
+            if name.startswith("."):
+                continue
             path = os.path.join(dirpath, name)
             if project_root and not is_within(project_root, path):
                 continue

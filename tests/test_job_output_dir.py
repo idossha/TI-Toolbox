@@ -14,7 +14,8 @@ What this also pins (2026-12-17)
     used to read only the registered artifacts, so a pre-processing stage, which registers
     nothing, said "This job has written no outputs" beside a folder button that opened the
     outputs: a tissue analysis on sub-LA in Dataset 000 wrote 15 files and listed none. A job
-    with no single folder (two montages) still lists the folder of what it registered.
+    with no single folder (two montages) still lists the folder of what it registered. Hidden
+    files (``.DS_Store``, ``._*``) are not listed.
 
 Where the expectations come from
     The folders are ``PathManager``'s (``simulation``, ``flex_search_run``, ``ex_search_run``,
@@ -391,7 +392,9 @@ _TISSUE_STATUS = {
 def test_a_tissue_analysis_that_registered_nothing_lists_every_file_in_its_folder(
     client: TestClient, manager: JobManager, project
 ) -> None:
-    """Whatever the tissue folder holds is listed, by what is on disk, never by expected names."""
+    """Whatever the tissue folder holds is listed, by what is on disk, never by expected names;
+    the ``.DS_Store`` Finder left in the real folder, and other hidden files, are not.
+    """
     import json
 
     record = Path(project.project_dir, "code", "ti-toolbox", "jobs", _TISSUE_SPEC["id"])
@@ -406,7 +409,8 @@ def test_a_tissue_analysis_that_registered_nothing_lists_every_file_in_its_folde
         "tissue_analysis.json",
         "tissue_thickness.png",
     ]
-    for name in written:
+    hidden = [".DS_Store", "._tissue_thickness.png", ".cache/thumbnail.png"]
+    for name in written + hidden:
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(b"x" * 7)
 
