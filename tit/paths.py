@@ -147,6 +147,16 @@ def is_within(root: str, path: str) -> bool:
     )
 
 
+def is_hidden(name: str) -> bool:
+    """``True`` for a dot-name, which no listing the app shows includes.
+
+    That is Finder's ``.DS_Store``, the ``._<name>`` AppleDouble files macOS writes beside
+    every file on a network share, exFAT drive or Docker bind mount, and dot-folders such
+    as ``.git`` and ``.ipynb_checkpoints``. *name* is one path component, not a path.
+    """
+    return name.startswith(".")
+
+
 #: The grammar of every other user-supplied name that becomes one path component:
 #: simulation, run, montage, ROI, atlas, EEG net, notebook and scene names. Wider than :data:`SUBJECT_ID_RE` -- a dot is allowed inside, so
 #: ``EEG10-10_Cutini_2011.csv`` and ``MNI_Glasser_HCP_v1.0`` pass, and so is an inner
@@ -1021,7 +1031,7 @@ class PathManager:
             simulations: list[str] = []
             with os.scandir(sim_root) as it:
                 for entry in it:
-                    if entry.is_dir() and not entry.name.startswith("."):
+                    if entry.is_dir() and not is_hidden(entry.name):
                         simulations.append(entry.name)
             simulations.sort()
             return simulations
@@ -1048,7 +1058,7 @@ class PathManager:
         caps = [
             f
             for f in os.listdir(eeg_pos_dir)
-            if f.endswith(const.EXT_CSV) and not f.startswith(".")
+            if f.endswith(const.EXT_CSV) and not is_hidden(f)
         ]
         caps.sort()
         return caps
@@ -1081,7 +1091,7 @@ class PathManager:
             out: list[str] = []
             with os.scandir(root) as it:
                 for entry in it:
-                    if not entry.is_dir() or entry.name.startswith("."):
+                    if not entry.is_dir() or is_hidden(entry.name):
                         continue
                     if not (
                         os.path.isfile(os.path.join(entry.path, "flex_meta.json"))

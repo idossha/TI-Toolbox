@@ -2937,7 +2937,7 @@
           "jobs"
         ],
         "summary": "The job's output folder as it is on disk \u2014 every file, with sizes",
-        "description": "The Artifacts tab's one source. `folder` is the directory the job's registered artifacts point at (a `dir` artifact first, else the directory of its first file artifact); `files` is read from the filesystem at request time (bounded walk, three levels, jailed to the project), so a run's outputs are listed whether or not the runner registered each one. `folder` is null and `files` empty for a job that registered nothing (failed before writing, or `project_init`).",
+        "description": "The Artifacts tab's one source. `folder` is the job's `output_dir` (`GET /api/jobs/{id}`), so a pre-processing stage, which registers nothing, lists its stage folder; when there is none (a simulation of several montages, a group analysis whose folder is named by its start time), the directory the job's registered artifacts point at (a `dir` artifact first, else the directory of its first file artifact). `files` is read from the filesystem at request time (bounded walk, three levels, hidden files skipped, jailed to the project), so a run's outputs are listed whether or not the runner registered each one. `folder` is null and `files` empty for a job with neither (failed before writing, or `project_init`).",
         "security": [
           {
             "cookieAuth": []

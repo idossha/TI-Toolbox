@@ -9,13 +9,23 @@ What this pins (2026-10-22)
     registered, else the folder the plan route names for the job's own spec, else the directory
     of its first registered file.
 
+What this also pins (2026-12-17)
+    ``GET /api/jobs/{id}/artifacts`` (the job page's Artifacts tab) lists that same folder. It
+    used to read only the registered artifacts, so a pre-processing stage, which registers
+    nothing, said "This job has written no outputs" beside a folder button that opened the
+    outputs: a tissue analysis on sub-LA in Dataset 000 wrote 15 files and listed none. A job
+    with no single folder (two montages) still lists the folder of what it registered. Hidden
+    files (``.DS_Store``, ``._*``) are not listed.
+
 Where the expectations come from
     The folders are ``PathManager``'s (``simulation``, ``flex_search_run``, ``ex_search_run``,
     ``m2m``), the runners' own artifact events (``tit/sim/__main__.py`` registers
     ``Simulations/<montage>`` as a ``dir`` first, ``tit/opt/ex/__main__.py`` registers
     ``final_output.csv`` and ``run_config.json`` inside the run folder), and, for an analysis, the
     answer ``POST /api/plan/analyzer`` gives for the same config (the resolver the Analyzer page
-    uses). Nothing is typed as a path string.
+    uses). Nothing is typed as a path string. The listed files are the ones each test writes;
+    the pre-processing stage folders are ``PathManager``'s, and the tissue job's record is the
+    real one's ``spec.json``/``status.json`` with the host measurements left out.
 
 Run: .venv/bin/python -m pytest tests/test_job_output_dir.py -q -p no:cacheprovider
 """
@@ -307,6 +317,225 @@ def test_a_pre_processing_stage_answers_with_its_subjects_stage_folder(
     assert _output_dir(client, job_id) is None  # charm has not created m2m_<id> yet
     Path(project.m2m(SUBJECT)).mkdir(parents=True)
     assert _output_dir(client, job_id) == project.m2m(SUBJECT)
+
+
+# --------------------------------------------------------------------------------------------
+# the Artifacts tab lists the same folder
+# --------------------------------------------------------------------------------------------
+
+
+def _artifacts(client: TestClient, job_id: str) -> dict:
+    response = client.get(f"/api/jobs/{job_id}/artifacts", headers=BEARER)
+    assert response.status_code == 200
+    return response.json()
+
+
+#: The tissue-analysis job whose Artifacts tab was empty (Dataset 000, sub-LA, 2026-12-17): one
+#: stage of a pre-processing group, as its ``spec.json`` and ``status.json`` hold it. It succeeded
+#: and registered no artifact, as no pre-processing stage but charm's report does.
+_TISSUE_CONFIG = {
+    "bids_filters": None,
+    "charm_options": None,
+    "charm_threads": None,
+    "convert_dicom": False,
+    "create_m2m": False,
+    "extract_dti": False,
+    "fastsurfer_threads": None,
+    "freesurfer_recon_all": True,
+    "freesurfer_subregions": ["thalamus", "hippo-amygdala"],
+    "freesurfer_threads": None,
+    "project_dir": "/mnt/000",
+    "qsi_recon_config": None,
+    "qsiprep_config": None,
+    "replace_existing_outputs": False,
+    "run_fastsurfer": False,
+    "run_freesurfer": False,
+    "run_qsiprep": False,
+    "run_qsirecon": False,
+    "run_tissue_analysis": True,
+    "skip_existing_outputs": True,
+    "subject_ids": ["LA"],
+}
+_TISSUE_SPEC = {
+    "after": [],
+    "config": _TISSUE_CONFIG,
+    "cost": {"cpus": 2, "mem_gb": 6},
+    "created_at": "2026-12-18T04:39:56.793193+00:00",
+    "created_by": "gui",
+    "env": {},
+    "group_id": "69ca9ebe37e94acc",
+    "id": "ab19b05398964458",
+    "kind": "pre",
+    "locks": ["subject:LA:stage:tissue:write"],
+    "overwrite": False,
+    "subject_ids": ["LA"],
+    "tags": ["G3", "tissue"],
+}
+_TISSUE_STATUS = {
+    "artifacts": [],
+    "created_at": "2026-12-18T04:39:56.793193+00:00",
+    "created_by": "gui",
+    "error": None,
+    "exit_code": 0,
+    "finished_at": "2026-12-18T04:40:44.730392+00:00",
+    "group_id": "69ca9ebe37e94acc",
+    "id": "ab19b05398964458",
+    "kind": "pre",
+    "progress": {"i": 0, "n": 0, "pct": 0.0, "stage": "Tissue analysis"},
+    "started_at": "2026-12-18T04:40:22.025290+00:00",
+    "state": "succeeded",
+    "subject_ids": ["LA"],
+    "waiting_on": [],
+}
+
+
+def test_a_tissue_analysis_that_registered_nothing_lists_every_file_in_its_folder(
+    client: TestClient, manager: JobManager, project
+) -> None:
+    """Whatever the tissue folder holds is listed, by what is on disk, never by expected names;
+    the ``.DS_Store`` Finder left in the real folder, and other hidden files, are not.
+    """
+    import json
+
+    record = Path(project.project_dir, "code", "ti-toolbox", "jobs", _TISSUE_SPEC["id"])
+    record.mkdir(parents=True)
+    (record / "spec.json").write_text(json.dumps(_TISSUE_SPEC))
+    (record / "status.json").write_text(json.dumps(_TISSUE_STATUS))
+    manager._load_existing()  # what a server start reads from the store
+
+    folder = Path(project.tissue_analysis_output("LA"))
+    written = [
+        "bone_analysis/bone_analysis.txt",
+        "tissue_analysis.json",
+        "tissue_thickness.png",
+    ]
+    hidden = [".DS_Store", "._tissue_thickness.png", ".cache/thumbnail.png"]
+    for name in written + hidden:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(b"x" * 7)
+
+    body = _artifacts(client, _TISSUE_SPEC["id"])
+    assert body["folder"] == str(folder)
+    assert [f["label"] for f in body["files"]] == written
+    assert all(f["bytes"] == 7 for f in body["files"])
+
+
+def test_every_pre_processing_stage_of_a_group_lists_the_folder_it_writes(
+    client: TestClient, manager: JobManager, project
+) -> None:
+    """Tissue analysis beside DICOM conversion, charm, FastSurfer, recon-all, QSIPrep, QSIRecon
+    and DTI: each stage job lists its own folder, so none of them reads as having written nothing.
+    Conversion writes ``anat/``, ``dwi/`` and ``fmap/``, so its folder is the subject's.
+    """
+    from tit.jobs.plans import plan_preprocessing
+    from tit.pre.config import PreprocessConfig
+
+    recon = Path(project.qsirecon(), "derivatives", "qsirecon-DSI", f"sub-{SUBJECT}")
+    folders = {
+        "G1": Path(project.bids_subject(SUBJECT)),
+        "G2a": Path(project.m2m(SUBJECT)),
+        "G2b": Path(project.fastsurfer_subject(SUBJECT)),
+        "G2c": Path(project.freesurfer_subject(SUBJECT)),
+        "G3": Path(project.tissue_analysis_output(SUBJECT)),
+        "G4": Path(project.qsiprep_subject(SUBJECT)),
+        "G5": recon,
+        "G6": Path(project.m2m(SUBJECT)),
+    }
+    planned = plan_preprocessing(
+        PreprocessConfig(
+            subject_ids=[SUBJECT],
+            convert_dicom=True,
+            create_m2m=True,
+            run_fastsurfer=True,
+            run_freesurfer=True,
+            run_tissue_analysis=True,
+            run_qsiprep=True,
+            run_qsirecon=True,
+            extract_dti=True,
+        ),
+        [SUBJECT],
+    )
+    assert sorted(job.tags[0] for job in planned) == sorted(folders)
+    written = {
+        "G1": "dwi/sub-ernie_dwi.nii.gz",
+        "G2a": "ernie.msh",
+        "G2b": "mri/aparc.DKTatlas+aseg.deep.mgz",
+        "G2c": "surf/lh.pial",
+        "G3": "tissue_analysis.json",
+        "G4": "dwi/sub-ernie_desc-preproc_dwi.nii.gz",
+        "G5": "dwi/sub-ernie_model-tensor_dwimap.nii.gz",
+        "G6": "DTI_coregT1_tensor.nii.gz",
+    }
+    for stage, name in written.items():
+        (folders[stage] / name).parent.mkdir(parents=True, exist_ok=True)
+        (folders[stage] / name).write_bytes(b"x")
+
+    for job in planned:
+        stage = job.tags[0]
+        job_id = manager.submit(job.kind, job.config, job.subject_ids, tags=job.tags)[
+            "id"
+        ]
+        body = _artifacts(client, job_id)
+        assert body["folder"] == str(folders[stage]), stage
+        assert written[stage] in [f["label"] for f in body["files"]], stage
+
+
+def test_a_simulation_of_two_montages_still_lists_the_first_folder_it_registered(
+    client: TestClient, manager: JobManager, project
+) -> None:
+    """No single folder to open, but the tab keeps listing what the runner reported."""
+    job_id = _sim(manager, "L_Insula", "R_Insula")
+    first = Path(project.simulation(SUBJECT, "L_Insula"))
+    second = Path(project.simulation(SUBJECT, "R_Insula"))
+    for folder in (first, second):
+        folder.mkdir(parents=True)
+        (folder / "field.msh").write_bytes(b"x")
+    _register(
+        manager,
+        job_id,
+        {"path": str(first), "kind": "dir"},
+        {"path": str(second), "kind": "dir"},
+    )
+    assert _output_dir(client, job_id) is None
+    body = _artifacts(client, job_id)
+    assert body["folder"] == str(first)
+    assert [f["label"] for f in body["files"]] == ["field.msh"]
+
+
+def test_a_group_analysis_named_by_its_start_time_lists_the_folder_of_its_summary(
+    client: TestClient, manager: JobManager, project
+) -> None:
+    """Without ``output_dir`` the plan can only preview a folder stamped now, which never exists
+    for a run that started earlier; the summary the runner registered says where it wrote.
+    """
+    config = {
+        "mode": "group",
+        "subject_id": None,
+        "subject_ids": ["001", "002"],
+        "simulation": "M1",
+        "analysis_type": "spherical",
+        "center": [1.0, 2.0, 3.0],
+        "radius": 5.0,
+        "coordinate_space": "mni",
+    }
+    job_id = manager.submit("analyzer", config, ["001", "002"])["id"]
+    folder = Path(project.project_dir, "derivatives", "ti-toolbox", "group_analysis")
+    folder = folder / "M1_20261217_090000"
+    folder.mkdir(parents=True)
+    (folder / "group_summary.csv").write_text("subject,mean\n")
+    (folder / "group_comparison.pdf").write_bytes(b"%PDF")
+    _register(
+        manager,
+        job_id,
+        {"path": str(folder / "group_summary.csv"), "kind": "csv"},
+        {"path": str(folder / "group_comparison.pdf"), "kind": "pdf"},
+    )
+    body = _artifacts(client, job_id)
+    assert body["folder"] == str(folder)
+    assert [f["label"] for f in body["files"]] == [
+        "group_comparison.pdf",
+        "group_summary.csv",
+    ]
 
 
 # --------------------------------------------------------------------------------------------
