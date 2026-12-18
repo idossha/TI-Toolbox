@@ -1,27 +1,45 @@
 #!/usr/bin/env python
 """
-Tissue analysis for TI-Toolbox.
+Tissue analysis for TI-Toolbox: volume and thickness of bone, CSF and skin.
 
-Analyzes tissue types (CSF, bone, skin) from segmented NIfTI data,
-calculating volumes, thickness, and generating visualizations (thickness
-maps and methodology figures).
+One pass over charm's label volume (``m2m_<id>/segmentation/labeling.nii.gz``) writes
+four files to ``PathManager.tissue_analysis_output(sid)``:
+
+``tissue_analysis.json``
+    The record: input, voxel size, method and, per tissue, its labels, voxel counts,
+    volume (cm^3), thickness statistics and histogram (mm). Written last, so a folder
+    without it holds an unfinished run.
+``tissue_analysis.csv``
+    The record's numbers as a table, one row per tissue with the subject id in every row,
+    so the tables of many subjects concatenate.
+``tissue_thickness.png``
+    One row per tissue: axial, coronal and sagittal slices of the thickness over the T1,
+    drawn to scale through :mod:`tit.plotting.slices`, and the thickness histogram.
+``tissue_thickness.nii.gz``
+    The thickness (mm) on the label volume's grid: every analysed tissue voxel carries
+    the thickness of its nearest medial-surface voxel; 0 elsewhere.
+
+Older releases wrote one ``<tissue>_analysis/`` folder per tissue; a run leaves them in
+place.
 
 Public API
 ----------
 run_tissue_analysis
-    Run tissue analysis for one or more tissue types for a subject.
-TissueAnalyzer
-    Low-level class that performs volume, thickness, and visualization
-    analysis on a single tissue type.
+    Analyse a subject's tissues and write the four files.
 
 See Also
 --------
 tit.pre.structural.run_pipeline : Full preprocessing pipeline.
-tit.pre.charm : CHARM head-mesh generation (produces the segmentation
-    input consumed here).
+tit.pre.charm : CHARM head-mesh generation (produces the label volume read here).
 """
 
+import csv
+import gzip
+import json
 import logging
+import os
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
@@ -29,48 +47,82 @@ import nibabel as nib
 import numpy as np
 from scipy import ndimage
 
+from tit.constants import (
+    FILE_TISSUE_FIGURE,
+    FILE_TISSUE_MAP,
+    FILE_TISSUE_RECORD,
+    FILE_TISSUE_TABLE,
+)
 from tit.paths import get_path_manager
 from .utils import PreprocessError
 
-# Tissue configurations
+#: Label IDs per tissue, and the padding (voxels) that grows the brain's box for it.
 TISSUE_CONFIGS = {
+    "bone": {"name": "Bone", "labels": (515, 516), "padding": 30},
     "csf": {
         "name": "CSF",
-        "labels": [4, 5, 14, 15, 43, 44, 72, 24, 520],
+        "labels": (4, 5, 14, 15, 43, 44, 72, 24, 520),
         "padding": 40,
-        "color_scheme": "cividis",
-        "tissue_color": [0.0, 0.23, 0.48],
-        "brain_labels": [3, 42, 16],
     },
-    "bone": {
-        "name": "Bone",
-        "labels": [515, 516],
-        "padding": 30,
-        "color_scheme": "plasma",
-        "tissue_color": [0.63, 0.11, 0.61],
-        "brain_labels": [3, 42, 16],
-    },
-    "skin": {
-        "name": "Skin",
-        "labels": [511],
-        "padding": 35,
-        "color_scheme": "viridis",
-        "tissue_color": [0.18, 0.42, 0.56],
-        "brain_labels": [3, 42, 16],
-    },
+    "skin": {"name": "Skin", "labels": (511,), "padding": 35},
 }
-
+#: Cerebral cortex (left, right) and brainstem: the box every tissue is counted in.
+BRAIN_LABELS = (3, 42, 16)
 DEFAULT_TISSUES = ("bone", "csf", "skin")
+#: Bumped when a reader of tissue_analysis.json would misread the new shape.
+FORMAT_VERSION = 1
 
-#: charm's label for the air around the head; the figures draw every other label as head.
-BACKGROUND_LABEL = 517
+#: Histogram bin width (mm): finer than the gaps between the thickness values a 1 mm grid
+#: can measure (2*sqrt(k) mm) below 20 mm, so each of them keeps a bar of its own.
+HISTOGRAM_BIN_MM = 0.1
+#: Wider bins once the drawn range would need more than this many.
+MAX_HISTOGRAM_BINS = 200
+#: The histogram's range ends at this percentile; the rest is counted as ``beyond``.
+HISTOGRAM_TOP_PERCENTILE = 99.5
+#: Black pixels between the views of a figure row (``tit.plotting.slices.mosaic``'s default).
+MOSAIC_GAP = 4
+FIGURE_DPI = 180
 
-#: Slices on either side of a view's cut whose medial voxels colour it (display only).
-VIEW_SLAB = 2
-#: Margin drawn around the tissue in the thickness views, mm.
-VIEW_MARGIN_MM = 10.0
-#: The thickness histogram never splits the range finer than this many bins.
-MAX_HISTOGRAM_BINS = 100
+METHOD = {
+    "thickness": (
+        "Twice the distance from a voxel to the nearest voxel outside the tissue, on the "
+        "tissue's medial surface (voxels no 26-neighbour exceeds); the statistics and the "
+        "histogram pool those medial voxels."
+    ),
+    "reference": "Hildebrand T, Rüegsegger P (1997) J Microsc 185:67-75",
+    "region": (
+        "Tissue inside the bounding box of the brain (labels 3, 42, 16) grown by the "
+        "tissue's padding, from the inferior limit (the brain's centre slice minus the "
+        "padding) upwards; volumes and thickness count only this tissue."
+    ),
+    "brain_labels": list(BRAIN_LABELS),
+    "map": (
+        "tissue_thickness.nii.gz: each analysed tissue voxel carries the thickness of its "
+        "nearest medial voxel (display); 0 elsewhere."
+    ),
+}
+UNITS = {
+    "voxel_size_mm": "mm",
+    "volume_cm3": "cm^3",
+    "thickness_mm": "mm",
+    "inferior_limit_z_mm": "mm (scanner z of the lowest analysed slice)",
+    "histogram.edges_mm": "mm",
+    "histogram.counts": "medial voxels",
+    "histogram.beyond": "medial voxels above the last edge",
+}
+#: tissue_analysis.csv's columns, in order (the thickness ones from ``thickness_mm``).
+TABLE_STATS = ("mean", "sd", "median", "q1", "q3", "min", "max", "p5", "p95")
+TABLE_COLUMNS = (
+    "subject_id",
+    "tissue",
+    "labels",
+    "voxels_total",
+    "voxels_kept",
+    "volume_cm3",
+    *(f"thickness_{stat}_mm" for stat in TABLE_STATS),
+    "voxel_size_mm",
+    "toolbox_version",
+)
 
 
 def _centre_slices(mask: np.ndarray) -> list[int]:
@@ -78,696 +130,353 @@ def _centre_slices(mask: np.ndarray) -> list[int]:
     return [int(round(float(np.mean(c)))) for c in np.nonzero(mask)]
 
 
-def _histogram_edges(values: np.ndarray) -> np.ndarray:
-    """Histogram bin edges halfway between neighbouring distinct values.
+def _histogram(values: np.ndarray) -> dict:
+    """Equal bins of ``HISTOGRAM_BIN_MM`` from half a bin below the thinnest value to the
+    ``HISTOGRAM_TOP_PERCENTILE``; values above the last edge are counted as ``beyond``.
 
-    Distances on a voxel grid take few distinct values (``2*sqrt(k)`` mm on a 1 mm
-    grid), so equal-width bins leave some bins empty and give others two values, which
-    draws spikes. Here each value gets a bin of its own; only where neighbours lie
-    closer than 1/``MAX_HISTOGRAM_BINS`` of the range (a fine or anisotropic grid) do
-    several share one.
+    A bar per distinct value a 1 mm grid can measure, so the quantised shape is not
+    flattened, and the axis is not stretched to a few far outliers.
     """
-    levels = np.unique(values)
-    if levels.size == 1:
-        return levels[0] + np.array([-0.5, 0.5])
-    step = (levels[-1] - levels[0]) / MAX_HISTOGRAM_BINS
-    inner = []
-    for mid in (levels[1:] + levels[:-1]) / 2:
-        if not inner or mid - inner[-1] >= step:
-            inner.append(mid)
-    return np.array([2 * levels[0] - inner[0], *inner, 2 * levels[-1] - inner[-1]])
+    lo = float(values.min()) - HISTOGRAM_BIN_MM / 2
+    span = float(np.percentile(values, HISTOGRAM_TOP_PERCENTILE)) - lo
+    width = max(HISTOGRAM_BIN_MM, span / MAX_HISTOGRAM_BINS)
+    edges = lo + width * np.arange(max(1, int(np.ceil(span / width))) + 1)
+    return {
+        "edges_mm": edges.tolist(),
+        "counts": np.histogram(values, bins=edges)[0].tolist(),
+        "beyond": int(np.count_nonzero(values > edges[-1])),
+    }
 
 
-def _thickness_view(
-    mask: np.ndarray,
-    thickness_map: np.ndarray,
-    axis: int,
-    index: int,
-    voxel_dims: tuple[float, float, float],
+def _analysis_box(brain: np.ndarray, padding: int) -> tuple[tuple, int | None]:
+    """Where a tissue is counted: the brain's bounding box grown by *padding* voxels,
+    from the inferior limit up (RAS voxel axes, axis 2 inferior to superior).
+
+    Returns the box as slices and the first slice kept along axis 2 -- the brain's
+    centre slice minus *padding*, clamped at 0 (a negative start would slice from the
+    top). With no brain voxels everything counts and there is no limit.
+    """
+    coords = np.nonzero(brain)
+    if coords[0].size == 0:
+        return (slice(None),) * 3, None
+    lo = [max(0, int(c.min()) - padding) for c in coords]
+    hi = [min(s, int(c.max()) + padding) for c, s in zip(coords, brain.shape)]
+    limit = max(0, (int(coords[2].min()) + int(coords[2].max())) // 2 - padding)
+    return (
+        slice(lo[0], hi[0]),
+        slice(lo[1], hi[1]),
+        slice(max(lo[2], limit), hi[2]),
+    ), limit
+
+
+def _medial_thickness(
+    mask: np.ndarray, kept: np.ndarray, zooms: tuple[float, float, float]
 ) -> tuple[np.ndarray, np.ndarray]:
-    """One cut through *mask* at *index* along *axis*, coloured by thickness for display.
+    """The tissue's thickness on its medial surface inside *kept*.
 
-    Thickness exists only on the medial surface, which a plane crosses in a broken
-    one-voxel line. Each tissue pixel of the cut shows instead the thickness of the
-    nearest medial voxel within ``VIEW_SLAB`` slices; a cut with none stays NaN.
+    The distance transform of *mask* gives each tissue voxel its distance ``d`` to the
+    nearest non-tissue voxel. On the medial surface (voxels no 26-neighbour exceeds)
+    ``d`` is the radius of the largest ball inscribed in the tissue there, so ``2d`` is
+    the local thickness (the maximal-sphere definition of Hildebrand & Rüegsegger, 1997,
+    J Microsc 185:67-75): a shell ``T`` mm thick reads ``T`` within one voxel.
+    Distances are measured in the whole tissue, so the box only selects where they are
+    reported.
+
+    The transform runs on the tissue's bounding box grown by one voxel: everything
+    outside is non-tissue, so that layer holds a nearest non-tissue voxel at least as
+    close as any beyond it, and the distances are those of the whole grid at a third to
+    a half of the cost.
 
     Returns:
-        ``(band, colour)``: the tissue in the cut, and the thickness drawn on it.
+        ``(medial, values)``: the medial voxels inside *kept*, and ``2d`` on them in
+        C order (empty when there are none).
     """
-    band = np.take(mask, index, axis=axis) > 0
-    slab = range(
-        max(0, index - VIEW_SLAB), min(mask.shape[axis], index + VIEW_SLAB + 1)
+    medial = np.zeros(mask.shape, dtype=bool)
+    if not kept.any():
+        return medial, np.empty(0)
+    box = tuple(
+        slice(max(int(i.min()) - 1, 0), int(i.max()) + 2) for i in np.nonzero(mask)
     )
-    seeds = np.fmax.reduce(np.take(thickness_map, slab, axis=axis), axis=axis)
-    colour = np.full(band.shape, np.nan)
-    known = np.isfinite(seeds)
-    if known.any():
-        spacing = [d for i, d in enumerate(voxel_dims) if i != axis]
-        nearest = ndimage.distance_transform_edt(
-            ~known, sampling=spacing, return_distances=False, return_indices=True
-        )
-        colour[band] = seeds[tuple(nearest)][band]
-    return band, colour
+    distance = ndimage.distance_transform_edt(mask[box], sampling=zooms)
+    medial[box] = kept[box] & (distance >= ndimage.maximum_filter(distance, size=3))
+    return medial, 2 * distance[medial[box]]
 
 
-class TissueAnalyzer:
-    """Analyze a single tissue type from segmented NIfTI data.
+def _fill_from_medial(
+    kept: np.ndarray,
+    medial: np.ndarray,
+    values: np.ndarray,
+    zooms: tuple[float, float, float],
+) -> np.ndarray:
+    """Every *kept* voxel given the thickness of its nearest *medial* voxel (float32, 0
+    elsewhere): the map the figure slices and the NIfTI holds. Display only; the
+    statistics stay on the medial voxels."""
+    out = np.zeros(kept.shape, dtype=np.float32)
+    if not medial.any():
+        return out
+    box = tuple(slice(int(i.min()), int(i.max()) + 1) for i in np.nonzero(kept))
+    seeds = np.zeros(out[box].shape, dtype=np.float32)
+    # medial lies inside kept, so inside its box, in the same C order as values
+    seeds[medial[box]] = values
+    nearest = ndimage.distance_transform_edt(
+        ~medial[box], sampling=zooms, return_distances=False, return_indices=True
+    )
+    out[box] = np.where(kept[box], seeds[tuple(nearest)], 0)
+    return out
 
-    Loads a labeling NIfTI volume, extracts the requested tissue mask,
-    filters it to the brain region, computes thickness statistics via a 3-D
-    distance transform, and writes a text report plus optional matplotlib
-    visualizations.
 
-    Parameters
-    ----------
-    nifti_path : str or pathlib.Path
-        Path to the segmented labeling NIfTI file (e.g. ``labeling.nii.gz``).
-    output_dir : str or pathlib.Path
-        Directory where reports and figures are written.
-    tissue_type : str
-        One of ``'csf'``, ``'bone'``, or ``'skin'``.
-    logger : logging.Logger
-        Logger for progress messages.
+def _thickness_stats(values: np.ndarray) -> dict:
+    p5, q1, median, q3, p95 = np.percentile(values, [5, 25, 50, 75, 95])
+    return {
+        "n": int(values.size),
+        "mean": float(np.mean(values)),
+        "sd": float(np.std(values)),
+        "median": float(median),
+        "q1": float(q1),
+        "q3": float(q3),
+        "min": float(np.min(values)),
+        "max": float(np.max(values)),
+        "p5": float(p5),
+        "p95": float(p95),
+    }
 
-    Attributes
-    ----------
-    tissue_name : str
-        Human-readable tissue name (e.g. ``'CSF'``).
-    tissue_labels : list[int]
-        Segmentation label IDs for this tissue.
-    voxel_volume : float
-        Volume of a single voxel in mm^3.
 
-    Raises
-    ------
-    PreprocessError
-        If *tissue_type* is not a recognised key in ``TISSUE_CONFIGS``.
-
-    See Also
-    --------
-    run_tissue_analysis : Convenience wrapper that analyses multiple tissues.
-    """
-
-    def __init__(
-        self,
-        nifti_path: str | Path,
-        output_dir: str | Path,
-        tissue_type: str,
-        logger: logging.Logger,
-    ):
-        self.nifti_path = Path(nifti_path)
-        self.output_dir = Path(output_dir)
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-        self.logger = logger
-
-        if tissue_type not in TISSUE_CONFIGS:
-            raise PreprocessError(f"Unknown tissue type: {tissue_type}")
-
-        config = TISSUE_CONFIGS[tissue_type]
-        self.tissue_name = config["name"]
-        self.tissue_labels = config["labels"]
-        self.padding = config["padding"]
-        self.color_scheme = config["color_scheme"]
-        self.tissue_color = config["tissue_color"]
-        self.brain_labels = config["brain_labels"]
-
-        # Load NIfTI in RAS+ voxel order (axis 0 left->right, 1 posterior->anterior,
-        # 2 inferior->superior): charm keeps its input's storage order (Dataset 000's
-        # sub-ernie is P, S, R), and the inferior cut and the figures' views and labels
-        # assume these axes. Reordering only transposes/flips; nothing is resampled.
-        self.logger.info(f"Loading NIfTI: {nifti_path}")
-        self.nii = nib.as_closest_canonical(nib.load(str(nifti_path)))
-        self.data = self.nii.get_fdata()
-        self.voxel_dims = tuple(float(z) for z in self.nii.header.get_zooms()[:3])
-        self.voxel_volume = float(np.prod(self.voxel_dims))
-
-        # Load label names
-        self.label_names = self._load_label_names()
-
-    def _load_label_names(self) -> dict[int, str]:
-        """Load label-ID-to-name mapping from ``labeling_LUT.txt``."""
-        label_names = {}
-
-        # Search for LUT file
-        search_paths = [
-            self.nifti_path.parent / "labeling_LUT.txt",
-        ]
-
-        # Check SimNIBS derivatives structure
-        if "SimNIBS" in self.nifti_path.parts:
-            for i, part in enumerate(self.nifti_path.parts):
-                if part == "SimNIBS" and i + 1 < len(self.nifti_path.parts):
-                    simnibs_dir = Path(*self.nifti_path.parts[: i + 2])
-                    for subdir in simnibs_dir.iterdir():
-                        if subdir.name.startswith("m2m_"):
-                            lut = subdir / "segmentation" / "labeling_LUT.txt"
-                            if lut.exists():
-                                search_paths.insert(0, lut)
-
-        for lut_path in search_paths:
-            if not lut_path.exists():
-                continue
+def _label_names(lut: Path) -> dict[int, str]:
+    """``labeling_LUT.txt`` (``<id> <name> R G B A`` per line) as ``{id: name}``; empty if absent."""
+    names: dict[int, str] = {}
+    try:
+        lines = lut.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        return names
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 2 and not line.lstrip().startswith("#"):
             try:
-                with open(lut_path, encoding="utf-8", errors="ignore") as f:
-                    for line in f:
-                        line = line.strip()
-                        if not line or line.startswith("#"):
-                            continue
-                        parts = line.split("\t")
-                        if len(parts) >= 2:
-                            try:
-                                label_id = int(parts[0].strip())
-                                label_name = parts[1].strip().rstrip(":")
-                                label_names[label_id] = label_name
-                            except ValueError:
-                                continue
-                self.logger.debug(f"Loaded {len(label_names)} labels from {lut_path}")
-                return label_names
-            except OSError as e:
-                self.logger.debug(f"Failed to load LUT: {e}")
+                names[int(parts[0])] = parts[1].rstrip(":")
+            except ValueError:
+                continue
+    return names
 
-        return label_names
 
-    def _create_tissue_mask(self) -> np.ndarray:
-        """Create a combined binary mask for all tissue labels."""
-        mask = np.zeros_like(self.data, dtype=np.uint8)
-        for label in self.tissue_labels:
-            mask |= (self.data == label).astype(np.uint8)
-        return mask
+def _grey_anatomy(t1_path: Path, labels: np.ndarray, affine: np.ndarray) -> np.ndarray:
+    """The T1 on the label grid as greys 0-0.7 for the figure; the head's silhouette if
+    the T1 is missing or on another grid."""
+    head = labels > 0
+    if t1_path.is_file():
+        t1 = nib.as_closest_canonical(nib.load(str(t1_path)))
+        if t1.shape[:3] == labels.shape and np.allclose(t1.affine, affine, atol=1e-3):
+            data = np.asarray(t1.dataobj, dtype=np.float32).reshape(labels.shape)
+            lo, hi = np.percentile(data[head][::7], [1, 99])
+            return np.clip((data - lo) / max(hi - lo, 1e-6), 0, 1) * 0.7
+    return head * np.float32(0.3)
 
-    def _create_brain_mask(self) -> np.ndarray:
-        """Create a binary mask for brain reference regions."""
-        mask = np.zeros_like(self.data, dtype=np.uint8)
-        for label in self.brain_labels:
-            mask |= (self.data == label).astype(np.uint8)
-        return mask
 
-    def _filter_to_brain_region(
-        self, tissue_mask: np.ndarray, brain_mask: np.ndarray
-    ) -> np.ndarray:
-        """Restrict tissue mask to the brain bounding box with padding."""
-        brain_coords = np.where(brain_mask > 0)
-        if len(brain_coords[0]) == 0:
-            return tissue_mask
-
-        # Brain bounding box with padding
-        min_coords = [max(0, c.min() - self.padding) for c in brain_coords]
-        max_coords = [
-            min(s, c.max() + self.padding)
-            for c, s in zip(brain_coords, tissue_mask.shape)
-        ]
-
-        # Create region mask
-        region_mask = np.zeros_like(tissue_mask)
-        region_mask[
-            min_coords[0] : max_coords[0],
-            min_coords[1] : max_coords[1],
-            min_coords[2] : max_coords[2],
-        ] = 1
-
-        # Exclude lower regions: slices inferior to the cut-off (RAS axis 2)
-        _, z_threshold = self._inferior_cutoff(brain_coords[2])
-        region_mask[:, :, :z_threshold] = 0
-
-        return (tissue_mask * region_mask).astype(np.uint8)
-
-    def _inferior_cutoff(self, brain_z: np.ndarray) -> tuple[int, int]:
-        """Return the brain's centre slice and the first slice kept above it.
-
-        The cut-off is ``padding`` slices below the centre, clamped at 0: a negative
-        index would slice from the top of the volume instead.
-        """
-        centre = int(brain_z.min() + brain_z.max()) // 2
-        return centre, max(0, centre - self.padding)
-
-    def _calculate_thickness(
-        self, mask: np.ndarray, region: np.ndarray | None = None
-    ) -> dict:
-        """Measure the tissue's thickness on its medial surface.
-
-        The distance transform of *mask* gives each tissue voxel its distance ``d``
-        to the nearest non-tissue voxel. On the medial surface (voxels no
-        26-neighbour exceeds) ``d`` is the radius of the largest ball inscribed in
-        the tissue there, so ``2d`` is the local thickness (the maximal-sphere
-        definition of Hildebrand & Rüegsegger, 1997, J Microsc 185:67-75): a shell
-        ``T`` mm thick reads ``T`` within one voxel. Averaging ``2d`` over every
-        voxel instead reads about two thirds of ``T`` and a minimum of two voxels.
-
-        Args:
-            mask: Binary tissue mask; the distances are measured within it.
-            region: Where thickness is reported (the filtered analysis region);
-                defaults to *mask*.
-
-        Returns:
-            ``mean``/``std``/``min``/``max`` in mm over the medial voxels inside
-            *region*, and ``thickness_map``: ``2d`` on those voxels, NaN elsewhere
-            (``None`` when there are none).
-        """
-        region = mask if region is None else region
-        medial = np.zeros(mask.shape, dtype=bool)
-        if np.any(region):
-            distance = ndimage.distance_transform_edt(mask, sampling=self.voxel_dims)
-            medial = (
-                (mask > 0)
-                & (region > 0)
-                & (distance >= ndimage.maximum_filter(distance, size=3))
-            )
-        if not medial.any():
-            return {"max": 0, "min": 0, "mean": 0, "std": 0, "thickness_map": None}
-
-        thickness_map = np.where(medial, 2 * distance, np.nan)
-        thickness_values = thickness_map[medial]
-
-        return {
-            "max": float(np.max(thickness_values)),
-            "min": float(np.min(thickness_values)),
-            "mean": float(np.mean(thickness_values)),
-            "std": float(np.std(thickness_values)),
-            "thickness_map": thickness_map,
-        }
-
-    def _create_thickness_figure(
-        self,
-        filtered_mask: np.ndarray,
-        thickness_stats: dict,
-        plt,
-    ) -> Path | None:
-        """Create the thickness figure: three cuts and the distribution.
-
-        The cuts pass through the tissue's centre of mass (the volume's middle can miss
-        it) and share one scale and one height; the head and the tissue left out of the
-        analysis are drawn in light greys beneath the thickness.
-        """
-        thickness_map = thickness_stats.get("thickness_map")
-        if thickness_map is None or np.sum(filtered_mask) == 0:
-            return None
-
-        dims = self.voxel_dims
-        # Thickness is measured on the medial surface only; the map is NaN elsewhere.
-        thickness_values = thickness_map[
-            (filtered_mask > 0) & np.isfinite(thickness_map)
-        ]
-        vmin, vmax = np.nanmin(thickness_values), np.nanmax(thickness_values)
-        centre = _centre_slices(filtered_mask)
-        # Window per RAS axis, mm (voxel centres at index * size): tissue plus a margin.
-        limits = [
-            (c.min() * d - VIEW_MARGIN_MM, c.max() * d + VIEW_MARGIN_MM)
-            for c, d in zip(np.nonzero(filtered_mask), dims)
-        ]
-        # One height for every cut: the axial window grows about its centre, the
-        # coronal and sagittal ones downwards, over the head below the tissue.
-        height = max(limits[1][1] - limits[1][0], limits[2][1] - limits[2][0])
-        middle = sum(limits[1]) / 2
-        vertical = {
-            2: (middle - height / 2, middle + height / 2),
-            1: (limits[2][1] - height, limits[2][1]),
-            0: (limits[2][1] - height, limits[2][1]),
-        }
-        # Head 1, tissue outside the analysis region 3: two light greys under the colour.
-        context = ((self.data > 0) & (self.data != BACKGROUND_LABEL)).astype(float)
-        context[(self._create_tissue_mask() > 0) & (filtered_mask == 0)] = 3
-        context[context == 0] = np.nan
-
-        fig = plt.figure(figsize=(7.2, 4.6), layout="constrained")
-        rows = fig.add_gridspec(2, 1, height_ratios=[1.5, 1])
-        widths = [limits[0][1] - limits[0][0]] * 2 + [limits[1][1] - limits[1][0]]
-        top = rows[0].subgridspec(1, 3, width_ratios=widths)
-
-        view_axes = []
-        views = (("Axial", 2, "LRPA"), ("Coronal", 1, "LRIS"), ("Sagittal", 0, "PAIS"))
-        for col, (name, axis, letters) in enumerate(views):
-            u, v = (a for a in range(3) if a != axis)
-            band, colour = _thickness_view(
-                filtered_mask, thickness_map, axis, centre[axis], dims
-            )
-            extent = (
-                -dims[u] / 2,
-                (band.shape[0] - 0.5) * dims[u],
-                -dims[v] / 2,
-                (band.shape[1] - 0.5) * dims[v],
-            )
-            ax = fig.add_subplot(top[0, col], label=name.lower())
-            ax.imshow(
-                np.take(context, centre[axis], axis=axis).T,
-                cmap="Greys",
-                vmin=0,
-                vmax=8,
-                origin="lower",
-                extent=extent,
-                interpolation="nearest",
-            )
-            im = ax.imshow(
-                colour.T,
-                cmap=self.color_scheme,
-                origin="lower",
-                extent=extent,
-                interpolation="nearest",
-                vmin=vmin,
-                vmax=vmax,
-            )
-            ax.set_xlim(limits[u])
-            ax.set_ylim(vertical[axis])
-            ax.set_title(name, loc="left", fontsize=9, pad=3)
-            ax.set_axis_off()
-            for x, y, text in zip(
-                (0, 1, 0.5, 0.5), (0.5, 0.5, 0, 1), letters, strict=True
-            ):
-                ax.text(
-                    x,
-                    y,
-                    text,
-                    transform=ax.transAxes,
-                    fontsize=7,
-                    color="0.45",
-                    ha={0: "left", 1: "right"}.get(x, "center"),
-                    va={0: "bottom", 1: "top"}.get(y, "center"),
-                )
-            view_axes.append(ax)
-
-        # A 50 mm scale bar stands in for millimetre ticks on every cut.
-        x0, y0 = limits[0][0] + 4, vertical[2][0] + 4
-        view_axes[0].plot([x0, x0 + 50], [y0, y0], color="0.25", linewidth=1)
-        view_axes[0].text(
-            x0 + 25, y0 + 2, "50 mm", fontsize=7, color="0.25", ha="center", va="bottom"
+def _write_nifti_gz(data: np.ndarray, affine: np.ndarray, like, path: Path) -> None:
+    """*data* (RAS) as a ``.nii.gz`` on the grid of *like*, gzipped with the standard
+    library (nibabel's gzip writer fails on the container's bind mounts)."""
+    img = nib.Nifti1Image(data, affine)
+    img = img.as_reoriented(
+        nib.orientations.ornt_transform(
+            nib.orientations.io_orientation(affine),
+            nib.orientations.io_orientation(like.affine),
         )
+    )
+    img.header.set_xyzt_units("mm")
+    img.header["descrip"] = b"TI-Toolbox tissue thickness (mm)"
+    with gzip.open(path, "wb", compresslevel=6) as f:
+        f.write(img.to_bytes())
 
-        cbar = fig.colorbar(im, ax=view_axes, shrink=0.7, aspect=25, pad=0.02)
-        cbar.outline.set_visible(False)
-        cbar.ax.tick_params(length=2, labelsize=7)
-        cbar.set_label("Thickness (mm)", fontsize=8)
 
-        # The distribution: one stem per distance the grid can measure (2*sqrt(k) mm on
-        # a 1 mm grid), at the bin's mean, coloured as in the cuts. Bars as wide as the
-        # bins would weight each value by the gap to its neighbours; between the stems
-        # lie distances no voxel can have.
-        hist = fig.add_subplot(rows[1], label="distribution")
-        edges = _histogram_edges(thickness_values)
-        counts = np.histogram(thickness_values, bins=edges)[0]
-        sums = np.histogram(thickness_values, bins=edges, weights=thickness_values)[0]
-        filled = counts > 0
-        positions = sums[filled] / counts[filled]
-        shares = 100 * counts[filled] / thickness_values.size
-        colours = im.cmap(im.norm(positions))
-        hist.vlines(positions, 0, shares, colors=colours, linewidth=1.6)
-        hist.scatter(positions, shares, s=10, c=colours, zorder=3)
-        hist.set_ylim(0, 1.2 * shares.max())  # headroom for the median's label
+def _draw_histogram(ax, histogram: dict, t: dict, cmap, norm) -> None:
+    """The thickness histogram exactly as the record stores it, in % of all medial voxels.
 
-        mean, std = thickness_stats["mean"], thickness_stats["std"]
-        median = np.median(thickness_values)
-        p25, p75 = np.percentile(thickness_values, [25, 75])
-        volume_cm3 = np.sum(filtered_mask) * self.voxel_volume / 1000
-        name = (
-            self.tissue_name if self.tissue_name.isupper() else self.tissue_name.lower()
+    When the tallest bar is over 2.5 times the next (the grid's thinnest value often holds
+    most voxels), the axis is fitted to the others and that bar is cut and labelled with its
+    value, so the rest of the distribution keeps a readable height.
+    """
+    edges = np.asarray(histogram["edges_mm"])
+    width = edges[1] - edges[0]
+    pct = 100 * np.asarray(histogram["counts"], float) / t["n"]
+    centres = edges[:-1] + width / 2
+    ax.bar(centres, pct, width=width * 0.85, color=cmap(norm(centres)), zorder=2)
+    ranked = np.sort(pct)[::-1]
+    second = ranked[1] if ranked.size > 1 else 0.0
+    if second > 0 and ranked[0] > 2.5 * second:
+        top = 1.3 * second
+        ax.text(
+            centres[int(np.argmax(pct))],
+            top,
+            f"{ranked[0]:.0f} %",
+            fontsize=6.5,
+            ha="center",
+            va="bottom",
+            clip_on=False,
         )
-        hist.axvline(
-            median, color="0.6", linewidth=0.8, linestyle=(0, (3, 2)), zorder=0
-        )
-        hist.text(
-            median,
-            1,
-            " median",
-            transform=hist.get_xaxis_transform(),
-            fontsize=7,
-            color="0.45",
-            ha="left",
+    else:
+        top = 1.12 * ranked[0]
+    ax.set_ylim(0, top)
+    # The IQR as a bar along the top, never narrower than one bin (q1 == q3 is common).
+    half = max((t["q3"] - t["q1"]) / 2, width / 2)
+    mid = (t["q1"] + t["q3"]) / 2
+    ax.axvspan(mid - half, mid + half, ymin=0.95, color="#bdbdbd", lw=0, zorder=4)
+    ax.axvline(t["median"], color="#222222", lw=1, zorder=3)
+    ax.set_xlim(edges[0] - width / 2, edges[-1])
+    if histogram["beyond"]:
+        ax.text(
+            0.99,
+            0.9,
+            f"max {t['max']:.1f} mm\n{100 * histogram['beyond'] / t['n']:.1f} % beyond",
+            transform=ax.transAxes,
+            ha="right",
             va="top",
+            fontsize=6,
+            color="#555555",
         )
-        hist.set_title(
-            f"Median {median:.1f} mm, interquartile range {p25:.1f}\u2013{p75:.1f} mm, "
-            f"mean {mean:.1f} mm, SD {std:.1f} mm, range "
-            f"{thickness_stats['min']:.1f}\u2013{thickness_stats['max']:.1f} mm; "
-            f"{volume_cm3:.0f} cm\u00b3 of {name}",
-            loc="left",
-            fontsize=8,
-            color="0.35",
-            pad=4,
+    ax.tick_params(labelsize=6.5, length=2)
+
+
+def _draw_figure(path: Path, rows: list[dict], grey: np.ndarray, affine: np.ndarray):
+    """One row per tissue: three to-scale slices of its thickness over *grey*, its colour
+    bar, then its histogram. ``rows`` items carry ``result`` (the record entry plus
+    ``inferior_limit_slice``), ``mask``, ``kept`` and ``thickness`` (the filled map)."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.colors import ListedColormap, Normalize
+
+    from tit.plotting import slices as sl
+
+    # viridis from a fifth up: the thinnest (and commonest) values stay visible on dark
+    # anatomy and on the air beside the skin.
+    cmap = ListedColormap(matplotlib.colormaps["viridis"](np.linspace(0.2, 1, 256)))
+    union = np.zeros(grey.shape, dtype=bool)
+    for row in rows:
+        union |= row["kept"]
+    cut = _centre_slices(union)
+    world = affine[:3, :3] @ np.asarray(cut, float) + affine[:3, 3]
+    views = (("Axial", 2, "z"), ("Coronal", 1, "y"), ("Sagittal", 0, "x"))
+
+    def tiles(row, norm):
+        out = []
+        for _, axis, _ in views:
+            g, mask, kept, thick = (
+                np.take(v, cut[axis], axis=axis)
+                for v in (grey, row["mask"], row["kept"], row["thickness"])
+            )
+            rgb = np.repeat(g[..., None], 3, axis=-1)
+            outside = mask & ~kept  # tissue outside the analysed region: light grey
+            rgb[outside] = 0.3 * rgb[outside] + 0.62
+            rgb[kept] = cmap(norm(thick[kept]))[:, :3]
+            out.append(sl.oriented(np.expand_dims(rgb, axis), affine, axis, 0))
+        return out
+
+    # Inches: the slice strip, its colour bar and the histogram side by side.
+    width, left, image_w = 11.0, 0.25, 6.7
+    cbar_x, hist_x = left + image_w + 0.1, left + image_w + 1.05
+    strip = sl.mosaic([sl.oriented(grey, affine, a, cut[a]) for _, a, _ in views], 3)[0]
+    image_h = image_w * strip.shape[0] / strip.shape[1]
+    row_h, foot = image_h + 0.45, 0.65
+    height = row_h * len(rows) + foot + 0.1
+    fig = plt.figure(figsize=(width, height), dpi=FIGURE_DPI, facecolor="white")
+
+    def box(x, y, w, h):
+        """An axes rectangle in figure fractions from inches."""
+        return [x / width, y / height, w / width, h / height]
+
+    # The coronal tile's height in strip pixels, for the inferior limit's line.
+    n_z = grey.shape[2]
+    tile_h = sl.oriented(grey[:, :1, :], affine, 1, 0).shape[0]
+
+    for r, row in enumerate(rows):
+        res, t = row["result"], row["result"]["thickness_mm"]
+        norm = Normalize(t["min"], max(t["p95"], t["min"] + 1e-3))
+        image, (cell_h, cell_w) = sl.mosaic(tiles(row, norm), 3)
+        y0 = height - 0.1 - (r + 1) * row_h
+        title_y = (y0 + image_h + 0.2) / height
+        fig.text(
+            left / width,
+            title_y,
+            res["name"],
+            fontsize=11,
+            fontweight="bold",
+            va="center",
         )
-        hist.set_xlim(vmin - 0.5, vmax + 0.5)
-        hist.set_xlabel("Thickness (mm)")
-        hist.set_ylabel("Medial voxels (%)")
-        hist.spines[["top", "right"]].set_visible(False)
-
-        # Save
-        output_png = self.output_dir / f"{self.tissue_name.lower()}_thickness.png"
-        output_pdf = self.output_dir / f"{self.tissue_name.lower()}_thickness.pdf"
-        plt.savefig(output_png, dpi=300, bbox_inches="tight", facecolor="white")
-        plt.savefig(output_pdf, bbox_inches="tight", facecolor="white")
-        plt.close()
-
-        self.logger.debug(f"Saved thickness figure: {output_png}")
-        return output_png
-
-    def _create_methodology_figure(
-        self,
-        tissue_mask: np.ndarray,
-        brain_mask: np.ndarray,
-        filtered_mask: np.ndarray,
-        plt,
-    ) -> Path | None:
-        """Create the methodology figure: the brain reference regions, and the tissue
-        kept above the inferior cutoff, in mid-volume cuts."""
-        if np.sum(tissue_mask) == 0:
-            return None
-        vx, vy, vz = self.voxel_dims
-        mid = [s // 2 for s in tissue_mask.shape]
-
-        head = (self.data > 0) & (self.data != BACKGROUND_LABEL)
-        hemisphere_mask = np.isin(
-            self.data, [b for b in self.brain_labels if b in (3, 42)]
-        )
-        brainstem_mask = np.isin(self.data, [b for b in self.brain_labels if b == 16])
-
-        brain_z = np.where(brain_mask > 0)[2]
-        brain_center_z, z_threshold = self._inferior_cutoff(
-            brain_z if brain_z.size else np.array([mid[2]])
-        )
-        kept_pct = np.sum(filtered_mask) / max(np.sum(tissue_mask), 1) * 100
-
-        tissue = np.array(self.tissue_color)
-        excluded = 0.35 * tissue + 0.65
-        head_grey, cortex_grey = [0.92] * 3, [0.62] * 3
-        brainstem = [0.36, 0.62, 0.45]
-
-        fig = plt.figure(figsize=(7.2, 5.2), layout="constrained")
-        gs = fig.add_gridspec(2, 3)
-        views = (
-            ("Axial", lambda m: m[:, :, mid[2]], vy / vx),
-            ("Coronal", lambda m: m[:, mid[1], :], vz / vx),
-            ("Sagittal", lambda m: m[mid[0], :, :], vz / vy),
-        )
-        for row, row_name in enumerate(("Reference regions", "Kept for analysis")):
-            for col, (view_name, slice_fn, aspect) in enumerate(views):
-                ax = fig.add_subplot(gs[row, col])
-                tissue_slice = slice_fn(tissue_mask).T > 0
-                img = np.ones(tissue_slice.shape + (3,))
-                img[slice_fn(head).T] = head_grey
-                if row == 0:
-                    img[tissue_slice] = tissue
-                else:
-                    img[tissue_slice] = excluded
-                    img[slice_fn(filtered_mask).T > 0] = tissue
-                img[slice_fn(hemisphere_mask).T] = cortex_grey
-                img[slice_fn(brainstem_mask).T] = brainstem
-                ax.imshow(img, origin="lower", aspect=aspect, interpolation="nearest")
-                if row == 1 and col > 0:
-                    ax.axhline(z_threshold, color="0.15", linewidth=0.9, linestyle="--")
-                    ax.axhline(
-                        brain_center_z, color="0.15", linewidth=0.7, linestyle=":"
-                    )
-                if row == 0:
-                    ax.set_title(view_name, loc="left", fontsize=9, pad=3)
-                ax.set_xticks([])
-                ax.set_yticks([])
-                ax.spines[:].set_visible(False)
-                if col == 0:
-                    ax.set_ylabel(row_name, fontsize=8.5)
-
-        fig.legend(
-            handles=[
-                plt.Rectangle((0, 0), 1, 1, color=cortex_grey, label="Cerebral cortex"),
-                plt.Rectangle((0, 0), 1, 1, color=brainstem, label="Brainstem"),
-                plt.Rectangle(
-                    (0, 0),
-                    1,
-                    1,
-                    color=tissue,
-                    label=f"{self.tissue_name} kept ({kept_pct:.0f}%)",
-                ),
-                plt.Rectangle((0, 0), 1, 1, color=excluded, label="Excluded"),
-                plt.Line2D(
-                    [],
-                    [],
-                    color="0.15",
-                    linewidth=0.9,
-                    linestyle="--",
-                    label="Inferior cutoff",
-                ),
-                plt.Line2D(
-                    [],
-                    [],
-                    color="0.15",
-                    linewidth=0.7,
-                    linestyle=":",
-                    label="Brain centre",
-                ),
-            ],
-            loc="outside lower center",
-            ncol=6,
-            frameon=False,
-            fontsize=7.5,
-            handlelength=1.4,
-            columnspacing=1.2,
+        fig.text(
+            (left + 0.72) / width,
+            title_y,
+            f"{res['volume_cm3']:.1f} cm³   ·   thickness median {t['median']:.2f} mm "
+            f"(IQR {t['q1']:.2f}–{t['q3']:.2f})   ·   mean {t['mean']:.2f} ± {t['sd']:.2f} mm",
+            fontsize=8.5,
+            color="#444444",
+            va="center",
         )
 
-        # Save
-        output_png = self.output_dir / f"{self.tissue_name.lower()}_methodology.png"
-        output_pdf = self.output_dir / f"{self.tissue_name.lower()}_methodology.pdf"
-        plt.savefig(output_png, dpi=300, bbox_inches="tight", facecolor="white")
-        plt.savefig(output_pdf, bbox_inches="tight", facecolor="white")
-        plt.close()
+        ax = fig.add_axes(box(left, y0, image_w, image_h))
+        ax.imshow(image, interpolation="bilinear")
+        ax.set_axis_off()
+        for col, (name, axis, letter) in enumerate(views):
+            ax.text(
+                col * (cell_w + MOSAIC_GAP) + 10,
+                12,
+                f"{name}   {letter} = {int(round(world[axis]))} mm",
+                color="#cfcfcf",
+                fontsize=6.5,
+                va="top",
+            )
+        limit = res["inferior_limit_slice"]
+        if limit is not None:
+            # Coronal and sagittal tiles share a height and a row: one dashed line across both.
+            y = (cell_h - tile_h) // 2 + (n_z - limit) * tile_h / n_z - 0.5
+            ax.plot(
+                [cell_w + MOSAIC_GAP + 4, image.shape[1] - 4],
+                [y, y],
+                color="white",
+                lw=0.8,
+                ls=(0, (4, 3)),
+            )
+            ax.text(
+                image.shape[1] - 8,
+                y - 3,
+                "inferior limit",
+                color="white",
+                fontsize=6,
+                ha="right",
+                va="bottom",
+            )
 
-        self.logger.debug(f"Saved methodology figure: {output_png}")
-        return output_png
+        cax = fig.add_axes(box(cbar_x, y0, 0.09, image_h))
+        cbar = fig.colorbar(ScalarMappable(norm, cmap), cax=cax, extend="max")
+        cbar.ax.tick_params(labelsize=6.5, length=2)
+        cbar.ax.set_title("mm", fontsize=6.5, pad=3)
 
-    def _create_visualizations(
-        self,
-        tissue_mask: np.ndarray,
-        brain_mask: np.ndarray,
-        filtered_mask: np.ndarray,
-        thickness_stats: dict,
-    ) -> None:
-        """Create all visualization figures (thickness + methodology)."""
-        try:
-            import matplotlib.pyplot as plt
-        except ImportError:
-            self.logger.warning("matplotlib not available, skipping visualizations")
-            return
+        hax = fig.add_axes(box(hist_x, y0 + 0.3, width - hist_x - 0.2, image_h - 0.45))
+        _draw_histogram(hax, res["histogram"], t, cmap, norm)
+        hax.set_ylabel("medial voxels (%)", fontsize=7)
+        hax.set_xlabel("thickness (mm)", fontsize=7, labelpad=2)
+        for side in ("top", "right"):
+            hax.spines[side].set_visible(False)
 
-        plt.style.use("default")
-        plt.rcParams.update(
-            {
-                "font.size": 8,
-                "font.family": "DejaVu Sans",
-                "axes.linewidth": 0.6,
-                "axes.edgecolor": "0.4",
-                "axes.labelcolor": "0.2",
-                "text.color": "0.2",
-                "xtick.color": "0.4",
-                "ytick.color": "0.4",
-                "xtick.major.size": 2.5,
-                "ytick.major.size": 2.5,
-                "figure.dpi": 150,
-            }
-        )
-
-        # Create thickness figure
-        self._create_thickness_figure(filtered_mask, thickness_stats, plt)
-
-        # Create methodology figure
-        self._create_methodology_figure(tissue_mask, brain_mask, filtered_mask, plt)
-
-    def _write_report(
-        self,
-        tissue_mask: np.ndarray,
-        filtered_mask: np.ndarray,
-        thickness_stats: dict,
-    ) -> Path:
-        """Write a plain-text analysis summary report."""
-        volume_mm3 = float(np.sum(filtered_mask)) * self.voxel_volume
-        volume_cm3 = volume_mm3 / 1000
-
-        report_path = self.output_dir / f"{self.tissue_name.lower()}_analysis.txt"
-        with open(report_path, "w") as f:
-            f.write(f"{self.tissue_name.upper()} ANALYSIS SUMMARY\n")
-            f.write("=" * 40 + "\n\n")
-            f.write(f"Input: {self.nifti_path}\n")
-            dims = " x ".join(f"{d:g}" for d in self.voxel_dims)
-            f.write(f"Voxel dimensions: {dims} mm\n\n")
-
-            f.write("VOLUME:\n")
-            f.write(f"  Total voxels: {np.sum(tissue_mask):,}\n")
-            f.write(f"  Filtered voxels: {np.sum(filtered_mask):,}\n")
-            f.write(f"  Volume: {volume_cm3:.3f} cm³\n\n")
-
-            f.write("THICKNESS:\n")
-            f.write(f"  Mean: {thickness_stats['mean']:.3f} mm\n")
-            f.write(f"  Std: {thickness_stats['std']:.3f} mm\n")
-            f.write(f"  Min: {thickness_stats['min']:.3f} mm\n")
-            f.write(f"  Max: {thickness_stats['max']:.3f} mm\n\n")
-
-            f.write("LABELS ANALYZED:\n")
-            for label in self.tissue_labels:
-                name = self.label_names.get(label, str(label))
-                count = int(np.sum(self.data == label))
-                f.write(f"  {label}: {name} ({count:,} voxels)\n")
-
-        return report_path
-
-    def analyze(self) -> dict:
-        """Run the complete tissue analysis.
-
-        Returns
-        -------
-        dict
-            Analysis results with keys ``'volume_cm3'``, ``'volume_mm3'``,
-            ``'thickness'`` (dict with mean/std/min/max), ``'voxels'``
-            (dict with total/filtered), and ``'report_path'``.
-        """
-        self.logger.info(f"Analyzing {self.tissue_name}...")
-
-        # Create masks
-        tissue_mask = self._create_tissue_mask()
-        brain_mask = self._create_brain_mask()
-
-        total_voxels = int(np.sum(tissue_mask))
-        if total_voxels == 0:
-            self.logger.warning(f"No {self.tissue_name} tissue found")
-            return {
-                "volume_cm3": 0,
-                "thickness": {"mean": 0, "std": 0, "min": 0, "max": 0},
-            }
-
-        # Filter to brain region
-        if np.sum(brain_mask) > 0:
-            filtered_mask = self._filter_to_brain_region(tissue_mask, brain_mask)
-        else:
-            filtered_mask = tissue_mask
-
-        filtered_voxels = int(np.sum(filtered_mask))
-        self.logger.debug(
-            f"Voxels: {total_voxels:,} total, {filtered_voxels:,} filtered"
-        )
-
-        # Calculate thickness
-        thickness_stats = self._calculate_thickness(tissue_mask, filtered_mask)
-
-        # Calculate volume
-        volume_mm3 = filtered_voxels * self.voxel_volume
-        volume_cm3 = volume_mm3 / 1000
-
-        # Generate outputs
-        self._create_visualizations(
-            tissue_mask, brain_mask, filtered_mask, thickness_stats
-        )
-        report_path = self._write_report(tissue_mask, filtered_mask, thickness_stats)
-
-        self.logger.info(
-            f"{self.tissue_name}: Volume={volume_cm3:.2f}cm³, "
-            f"Thickness={thickness_stats['mean']:.2f}±{thickness_stats['std']:.2f}mm"
-        )
-
-        return {
-            "volume_cm3": volume_cm3,
-            "volume_mm3": volume_mm3,
-            "thickness": {
-                "mean": thickness_stats["mean"],
-                "std": thickness_stats["std"],
-                "min": thickness_stats["min"],
-                "max": thickness_stats["max"],
-            },
-            "voxels": {"total": total_voxels, "filtered": filtered_voxels},
-            "report_path": str(report_path),
-        }
+    edges = [r["result"]["histogram"]["edges_mm"] for r in rows]
+    widths = {round(e[1] - e[0], 6) for e in edges}
+    bins = f"{widths.pop():g} mm bins" if len(widths) == 1 else "equal bins"
+    fig.text(
+        left / width,
+        0.12 / height,
+        "Neurological orientation (subject left on image left); one cut through the centre "
+        "of all analysed tissue. Colour: thickness (twice the distance to the nearest voxel "
+        "outside the tissue,\nread on its medial surface; every voxel shows its nearest "
+        "medial voxel). Light: tissue outside the analysed region; dashed: its inferior "
+        f"limit.\nHistograms: % of medial voxels in {bins} up to the 99.5th percentile, "
+        "coloured as the slices; line: median; grey bar along the top: IQR; a bar cut at "
+        "the top carries its value.",
+        fontsize=6.5,
+        color="#555555",
+        va="bottom",
+    )
+    fig.savefig(path, dpi=FIGURE_DPI, facecolor="white")
+    plt.close(fig)
 
 
 def run_tissue_analysis(
@@ -777,10 +486,8 @@ def run_tissue_analysis(
     tissues: Iterable[str] = DEFAULT_TISSUES,
     logger: logging.Logger,
 ) -> dict:
-    """Run tissue analysis for a subject.
-
-    Creates a ``TissueAnalyzer`` for each requested tissue type, computes
-    volume and thickness statistics, and writes reports and visualizations.
+    """Measure the volume and thickness of *tissues* for a subject and write the record,
+    its table, the figure and the thickness map.
 
     Parameters
     ----------
@@ -796,8 +503,7 @@ def run_tissue_analysis(
     Returns
     -------
     dict
-        Mapping of tissue name to per-tissue analysis results (volume,
-        thickness, voxel counts, report path).
+        The record written to ``tissue_analysis.json``.
 
     Raises
     ------
@@ -806,25 +512,148 @@ def run_tissue_analysis(
 
     See Also
     --------
-    TissueAnalyzer : Low-level analysis for a single tissue type.
     run_pipeline : Full preprocessing pipeline.
     """
+    started = time.perf_counter()
     pm = get_path_manager(project_dir)
-
     label_path = Path(pm.tissue_labeling(subject_id))
     if not label_path.exists():
         raise PreprocessError(f"labeling.nii.gz not found: {label_path}")
-
-    output_root = Path(pm.ensure(pm.tissue_analysis_output(subject_id)))
-    results = {}
-
+    keys = []
     for tissue in tissues:
-        if tissue not in TISSUE_CONFIGS:
+        if tissue in TISSUE_CONFIGS:
+            keys.append(tissue)
+        else:
             logger.warning(f"Unknown tissue type: {tissue}, skipping")
-            continue
+    if not keys:
+        return {}
+    out = Path(pm.ensure(pm.tissue_analysis_output(subject_id)))
 
-        output_dir = output_root / f"{tissue}_analysis"
-        analyzer = TissueAnalyzer(label_path, output_dir, tissue, logger)
-        results[tissue] = analyzer.analyze()
+    # RAS+ voxel order (axis 0 left->right, 1 posterior->anterior, 2 inferior->superior):
+    # charm keeps its input's storage order (Dataset 000's sub-ernie is P, S, R), and the
+    # inferior limit and the figure's views assume these axes. Only transposes/flips.
+    logger.info(f"Loading labels: {label_path}")
+    source = nib.load(str(label_path))
+    image = nib.as_closest_canonical(source)
+    labels = np.asarray(image.dataobj).reshape(image.shape[:3]).astype(np.int32)
+    zooms = tuple(float(z) for z in image.header.get_zooms()[:3])
+    voxel_cm3 = float(np.prod(zooms)) / 1000
+    counts = np.bincount(labels[labels > 0].ravel())
+    names = _label_names(label_path.parent / "labeling_LUT.txt")
+    brain = np.isin(labels, BRAIN_LABELS)
+    z_of = lambda k: float(
+        image.affine[2, :3] @ [0, 0, k] + image.affine[2, 3]
+    )  # noqa: E731
 
-    return results
+    thickness_map = np.zeros(labels.shape, dtype=np.float32)
+    results, rows = [], []
+    for key in keys:
+        cfg = TISSUE_CONFIGS[key]
+        mask = np.isin(labels, cfg["labels"])
+        box, limit = _analysis_box(brain, cfg["padding"])
+        kept = np.zeros_like(mask)
+        kept[box] = mask[box]
+        medial, values = _medial_thickness(mask, kept, zooms)
+        filled = _fill_from_medial(kept, medial, values, zooms)
+        thickness_map[kept] = filled[kept]
+        result = {
+            "tissue": key,
+            "name": cfg["name"],
+            "labels": [
+                {
+                    "label": label,
+                    "name": names.get(label, str(label)),
+                    "voxels": int(counts[label]) if label < counts.size else 0,
+                }
+                for label in cfg["labels"]
+            ],
+            "padding_voxels": cfg["padding"],
+            "inferior_limit_z_mm": None if limit is None else z_of(limit),
+            "voxels_total": int(mask.sum()),
+            "voxels_kept": int(kept.sum()),
+            "volume_cm3": int(kept.sum()) * voxel_cm3,
+            "thickness_mm": _thickness_stats(values) if values.size else None,
+            "histogram": None,
+        }
+        if values.size:
+            result["histogram"] = _histogram(values)
+            t = result["thickness_mm"]
+            logger.info(
+                f"{cfg['name']}: {result['volume_cm3']:.1f} cm³, thickness median "
+                f"{t['median']:.2f} mm (IQR {t['q1']:.2f}–{t['q3']:.2f}), mean "
+                f"{t['mean']:.2f} ± {t['sd']:.2f} mm"
+            )
+            rows.append(
+                {
+                    "result": {**result, "inferior_limit_slice": limit},
+                    "mask": mask,
+                    "kept": kept,
+                    "thickness": filled,
+                }
+            )
+        else:
+            logger.warning(f"{cfg['name']}: no tissue in the analysed region")
+        results.append(result)
+
+    _write_nifti_gz(thickness_map, image.affine, source, out / FILE_TISSUE_MAP)
+    del thickness_map
+    if rows:
+        grey = _grey_anatomy(Path(pm.t1(subject_id)), labels, image.affine)
+        _draw_figure(out / FILE_TISSUE_FIGURE, rows, grey, image.affine)
+
+    record = {
+        "format_version": FORMAT_VERSION,
+        "toolbox_version": _toolbox_version(),
+        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "input": str(label_path),
+        "voxel_size_mm": [round(z, 6) for z in zooms],
+        "units": UNITS,
+        "method": METHOD,
+        "tissues": results,
+        "files": {
+            "figure": FILE_TISSUE_FIGURE if rows else None,
+            "thickness_map": FILE_TISSUE_MAP,
+            "table": FILE_TISSUE_TABLE,
+        },
+    }
+    _write_table(out / FILE_TISSUE_TABLE, subject_id, record)
+    tmp = out / f".{FILE_TISSUE_RECORD}.tmp"
+    tmp.write_text(json.dumps(record, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, out / FILE_TISSUE_RECORD)
+    logger.info(
+        f"Tissue analysis finished in {time.perf_counter() - started:.1f} s: "
+        f"{FILE_TISSUE_RECORD}, {FILE_TISSUE_TABLE}, "
+        f"{FILE_TISSUE_FIGURE if rows else 'no figure'}, {FILE_TISSUE_MAP} in {out}"
+    )
+    return record
+
+
+def _write_table(path: Path, subject_id: str, record: dict) -> None:
+    """The record's numbers as ``tissue_analysis.csv``: one header line, one row per tissue,
+    the subject in every row so the tables of many subjects concatenate. Floats are written
+    in full (``repr``), so they read back equal to the JSON; lines end in ``\\n``."""
+    voxel = "x".join(f"{z:g}" for z in record["voxel_size_mm"])
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(TABLE_COLUMNS)
+        for res in record["tissues"]:
+            th = res["thickness_mm"] or {}
+            writer.writerow(
+                [
+                    subject_id,
+                    res["tissue"],
+                    ";".join(str(lab["label"]) for lab in res["labels"]),
+                    res["voxels_total"],
+                    res["voxels_kept"],
+                    repr(res["volume_cm3"]),
+                    *(repr(th[stat]) if stat in th else "" for stat in TABLE_STATS),
+                    voxel,
+                    record["toolbox_version"],
+                ]
+            )
+
+
+def _toolbox_version() -> str:
+    import tit
+
+    return str(getattr(tit, "__version__", "unknown"))

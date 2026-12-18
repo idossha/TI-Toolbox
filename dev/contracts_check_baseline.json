@@ -287,7 +287,6 @@
     "PUT /api/viewer/scenes/{name} 200: required property 'slug' missing (dump response has no declared schema -- dict/list response)",
     "PUT /api/viewer/scenes/{name} requestBody: server body is untyped (dict) -- its properties are not checked",
     "schema Analysis has no named model on the server",
-    "schema Artifact has no named model on the server",
     "schema Atlas has no named model on the server",
     "schema CapElectrode has no named model on the server",
     "schema CapInspection has no named model on the server",

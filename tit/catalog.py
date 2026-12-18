@@ -38,10 +38,17 @@ from tit.atlas.constants import VOXEL_ATLASES, mni_resources_dir
 from tit.atlas.mesh import MeshAtlasManager
 from tit.atlas.voxel import VoxelAtlasManager, parse_region_label
 from tit.bids import datatype_dirs
-from tit.constants import get_field_names
+from tit.constants import (
+    FILE_TISSUE_FIGURE,
+    FILE_TISSUE_MAP,
+    FILE_TISSUE_RECORD,
+    FILE_TISSUE_TABLE,
+    get_field_names,
+)
 from tit.tools.msh_fields import msh_field_names
 from tit.paths import (
     PathManager,
+    is_hidden,
     is_valid_subject_id,
     is_within,
     natural_key,
@@ -60,14 +67,15 @@ logger = logging.getLogger(__name__)
 
 
 def _metadata_names(root: str, project_root: str | None) -> list[str]:
-    """List only jailed children; outward links must not disclose metadata."""
+    """List only jailed, visible children; outward links must not disclose metadata."""
     if project_root and not is_within(project_root, root):
         return []
     try:
         return sorted(
             name
             for name in os.listdir(root)
-            if not project_root or is_within(project_root, os.path.join(root, name))
+            if not is_hidden(name)
+            and (not project_root or is_within(project_root, os.path.join(root, name)))
         )
     except OSError:
         return []
@@ -82,7 +90,7 @@ def _simulation_names(pm: PathManager, sid: str) -> list[str]:
     return [
         name
         for name in _metadata_names(root, pm.project_dir)
-        if not name.startswith(".") and os.path.isdir(os.path.join(root, name))
+        if os.path.isdir(os.path.join(root, name))
     ]
 
 
@@ -328,7 +336,8 @@ def _walk_files(
     Recursion is bounded because flex-search's ``detailed_results/`` and per-electrode-array
     PNGs can nest a few levels deep (see ``tit/opt/flex/builder.py``'s candidate paths);
     anything deeper is not worth surfacing as an output. With *project_root* every path is
-    jailed to the project."""
+    jailed to the project. Hidden files and folders (``.DS_Store``, ``._*`` AppleDouble files
+    a macOS share leaves) are no run's output and are skipped."""
     out: list[str] = []
     if (project_root and not is_within(project_root, root)) or not os.path.isdir(root):
         return out
@@ -337,7 +346,10 @@ def _walk_files(
         if dirpath.rstrip(os.sep).count(os.sep) - root_depth >= max_depth:
             dirnames[:] = []
             continue
+        dirnames[:] = [d for d in dirnames if not is_hidden(d)]
         for name in filenames:
+            if is_hidden(name):
+                continue
             path = os.path.join(dirpath, name)
             if project_root and not is_within(project_root, path):
                 continue
@@ -1597,8 +1609,10 @@ def list_rois(pm: PathManager, sid: str) -> list[dict] | None:
         return []
     out = []
     for name in sorted(os.listdir(roi_dir)):
-        if not name.endswith(".csv") or not _project_paths_safe(
-            pm, os.path.join(roi_dir, name)
+        if (
+            is_hidden(name)
+            or not name.endswith(".csv")
+            or not _project_paths_safe(pm, os.path.join(roi_dir, name))
         ):
             continue
         try:
@@ -1808,7 +1822,7 @@ def pair_by_channel(electrodes: list, channel_array_indices: list | None) -> lis
 
 def _read_json(path: str) -> dict | None:
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, json.JSONDecodeError):
         return None
@@ -2018,7 +2032,7 @@ def ex_runs(pm: PathManager, sid: str, kind: str = "ex") -> list[dict] | None:
             pm, entry.path, os.path.join(entry.path, "run_config.json")
         ):
             continue
-        if not entry.is_dir() or entry.name.startswith("."):
+        if not entry.is_dir() or is_hidden(entry.name):
             continue
         run_config = _read_json(os.path.join(entry.path, "run_config.json"))
         if run_config is None:  # no run_config.json: ignore, per the plan
@@ -2161,7 +2175,7 @@ def _find_analysis_dirs(
     }
     found: list[tuple[str, str, bool]] = []
     for dirpath, dirnames, filenames in os.walk(sim_dir):
-        dirnames.sort()
+        dirnames[:] = sorted(d for d in dirnames if not is_hidden(d))
         if "analysis.json" in filenames and "results.csv" in filenames:
             dirnames.clear()  # an analysis contains no analyses
             if project_root and not all(
@@ -2334,7 +2348,8 @@ def reports(pm: PathManager, sid: str) -> list[dict] | None:
         return []
     entries = []
     for name in sorted(os.listdir(root)):
-        path = _jailed(pm, os.path.join(root, name)) if name.endswith(".html") else None
+        visible = name.endswith(".html") and not is_hidden(name)
+        path = _jailed(pm, os.path.join(root, name)) if visible else None
         if path:
             entries.append(_report_entry(path, sid))
     return entries
@@ -2349,6 +2364,47 @@ def find_report_path(pm: PathManager, report_id: str) -> str | None:
         return None
     path = _jailed(pm, os.path.join(pm.reports(), f"sub-{sid}", f"{stem}.html"))
     return path if path and os.path.isfile(path) else None
+
+
+# ── tissue analysis ──────────────────────────────────────────────────────────
+
+#: The folders a tissue analysis wrote before ``tissue_analysis.json`` (one per tissue).
+LEGACY_TISSUE_DIRS = ("bone_analysis", "csf_analysis", "skin_analysis")
+
+
+def tissue_analysis(pm: PathManager, sid: str) -> dict | None:
+    """*sid*'s tissue analysis for the Results page; ``None`` if the subject is unknown.
+
+    ``record`` is ``tissue_analysis.json`` as written (``None`` when absent or unreadable),
+    ``figure``, ``thickness_map`` and ``table`` the files beside it, and ``legacy_figures`` the PNGs of
+    the older one-folder-per-tissue layout, which a newer run leaves in place. A subject
+    with neither layout gets ``record: None`` and no files.
+    """
+    if sid not in subject_ids(pm):
+        return None
+    root = pm.tissue_analysis_output(sid)
+
+    def file(name: str) -> str | None:
+        path = _jailed(pm, os.path.join(root, name))
+        return path if path and os.path.isfile(path) else None
+
+    record_path = file(FILE_TISSUE_RECORD)
+    legacy = [
+        art
+        for folder in LEGACY_TISSUE_DIRS
+        for art in _dir_artifacts(
+            os.path.join(root, folder), max_depth=1, project_root=pm.project_dir
+        )
+        if art["kind"] == "image"
+    ]
+    return {
+        "path": root,
+        "record": _read_json(record_path) if record_path else None,
+        "figure": file(FILE_TISSUE_FIGURE),
+        "thickness_map": file(FILE_TISSUE_MAP),
+        "table": file(FILE_TISSUE_TABLE),
+        "legacy_figures": legacy,
+    }
 
 
 # ── freehand (stim_configs) ──────────────────────────────────────────────────
@@ -2400,8 +2456,10 @@ def freehand_configs(pm: PathManager, sid: str) -> list[dict] | None:
         return []
     out = []
     for name in sorted(os.listdir(stim_dir)):
-        if not name.endswith(".json") or not _project_paths_safe(
-            pm, os.path.join(stim_dir, name)
+        if (
+            is_hidden(name)
+            or not name.endswith(".json")
+            or not _project_paths_safe(pm, os.path.join(stim_dir, name))
         ):
             continue
         cfg = _read_freehand_file(os.path.join(stim_dir, name))
@@ -2524,7 +2582,8 @@ def group_catalog(pm: PathManager) -> dict:
             return sorted(
                 n
                 for n in os.listdir(root)
-                if _project_paths_safe(pm, os.path.join(root, n))
+                if not is_hidden(n)
+                and _project_paths_safe(pm, os.path.join(root, n))
                 and os.path.isdir(os.path.join(root, n))
             )
         except OSError:
@@ -2738,7 +2797,9 @@ def _surface_stats_summary(run_dir: str, pm: PathManager) -> dict | None:
 def _stats_log_path(run_dir: str) -> str | None:
     """The newest ``*_analysis_<ts>.log`` in *run_dir*."""
     try:
-        logs = sorted(n for n in os.listdir(run_dir) if n.endswith(".log"))
+        logs = sorted(
+            n for n in os.listdir(run_dir) if n.endswith(".log") and not is_hidden(n)
+        )
     except OSError:
         return None
     return os.path.join(run_dir, logs[-1]) if logs else None
@@ -2835,7 +2896,7 @@ def group_stats_detail(pm: PathManager, analysis_type: str, name: str) -> dict |
         return None
 
     try:
-        names = sorted(os.listdir(run_dir))
+        names = sorted(n for n in os.listdir(run_dir) if not is_hidden(n))
     except OSError:
         names = []
 

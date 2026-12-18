@@ -7,8 +7,8 @@
  * one caller now, and here the laziness is the design — this module builds the detailed **tree**
  * for the subject the user has open, not a project-wide number.
  *
- * **Fan-out budget.** Per subject: simulations, flex, ex, mex, reports (5), plus one analyses call
- * per simulation. That is cheap for a handful of subjects and rude for a hundred, so the eager
+ * **Fan-out budget.** Per subject: simulations, flex, ex, mex, reports, tissue analysis (6), plus one
+ * analyses call per simulation. That is cheap for a handful of subjects and rude for a hundred, so the eager
  * fetch is capped at `EAGER_SUBJECT_LIMIT`; past it only the selected subject is loaded and the
  * other rows omit their count instead of printing a `0` nobody measured.
  */
@@ -22,11 +22,13 @@ import {
   getGroupCatalog,
   getReports,
   getSimulationsFor,
+  getTissueAnalysis,
   type Analysis,
   type ExRun,
   type FlexRun,
   type Report,
   type SimulationDetail,
+  type TissueAnalysis,
 } from "./api";
 import { GROUP_SUBJECT, groupOutputsFor, outputsTreeFor, type SubjectOutputs } from "./outputsTree";
 
@@ -43,6 +45,7 @@ interface SubjectQueries {
   exRuns: ExRun[] | undefined;
   mexRuns: ExRun[] | undefined;
   reports: Report[] | undefined;
+  tissue: TissueAnalysis | undefined;
 }
 
 export interface OutputsState {
@@ -102,6 +105,9 @@ export function useSubjectOutputs(subjects: readonly SubjectRow[], selected: str
   const reports = useQueries({
     queries: wanted.map((id) => ({ queryKey: ["results-reports", id], queryFn: () => getReports(id) })),
   });
+  const tissue = useQueries({
+    queries: wanted.map((id) => ({ queryKey: ["results-tissue", id], queryFn: () => getTissueAnalysis(id) })),
+  });
 
   const perSubject: Record<string, SubjectQueries> = {};
   const errors: Record<string, Error | undefined> = {};
@@ -112,8 +118,9 @@ export function useSubjectOutputs(subjects: readonly SubjectRow[], selected: str
       exRuns: ex[i]?.data,
       mexRuns: mex[i]?.data,
       reports: reports[i]?.data,
+      tissue: tissue[i]?.data,
     };
-    const failed = [simulations[i], flex[i], ex[i], mex[i], reports[i]].find((q) => q?.error);
+    const failed = [simulations[i], flex[i], ex[i], mex[i], reports[i], tissue[i]].find((q) => q?.error);
     if (failed?.error) errors[id] = failed.error;
   });
 
@@ -142,9 +149,9 @@ export function useSubjectOutputs(subjects: readonly SubjectRow[], selected: str
       continue;
     }
     const q = perSubject[id];
-    // A subject is only reported once every one of its five list reads has landed: a partial tree
+    // A subject is only reported once every one of its six list reads has landed: a partial tree
     // would print a count that shrinks as the rest arrives.
-    const ready = q && q.simulations && q.flexRuns && q.exRuns && q.mexRuns && q.reports;
+    const ready = q && q.simulations && q.flexRuns && q.exRuns && q.mexRuns && q.reports && q.tissue;
     bySubject[id] = ready
       ? outputsTreeFor(id, {
           simulations: q.simulations!,
@@ -153,12 +160,13 @@ export function useSubjectOutputs(subjects: readonly SubjectRow[], selected: str
           mexRuns: q.mexRuns!,
           analyses: analysesBySubject[id] ?? {},
           reports: q.reports!,
+          tissue: q.tissue,
         })
       : undefined;
   }
 
   const pending =
-    [...simulations, ...flex, ...ex, ...mex, ...reports, ...analyses].some((q) => q.isPending) || group.isPending;
+    [...simulations, ...flex, ...ex, ...mex, ...reports, ...tissue, ...analyses].some((q) => q.isPending) || group.isPending;
 
   return {
     bySubject,

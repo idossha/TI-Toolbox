@@ -666,10 +666,27 @@ def get_log(
 )
 async def get_artifacts(request: Request, job_id: str) -> dict[str, Any]:
     # A directory walk: keep it off the event loop.
-    outputs = await run_in_threadpool(_manager(request).get_outputs, job_id)
+    outputs = await run_in_threadpool(_job_outputs, _manager(request), job_id)
     if outputs is None:
         raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
     return outputs
+
+
+def _job_outputs(manager: JobManager, job_id: str) -> dict[str, Any] | None:
+    """The folder the header's folder button opens (``output_dir``), listed from disk.
+
+    A pre-processing stage registers no artifact, so the registered list alone left its
+    Artifacts tab empty beside a button that opened its outputs. A job with no single folder
+    (two montages) still lists the folder of what it registered (``JobManager.get_outputs``).
+    """
+    detail = manager.get_detail(job_id)
+    if detail is None:
+        return None
+    spec = detail["spec"]
+    folder = job_output_dir(
+        spec["kind"], spec["config"], spec["subject_ids"], detail["artifacts"]
+    )
+    return manager.get_outputs(job_id, folder)
 
 
 @router.post(

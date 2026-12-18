@@ -1119,12 +1119,14 @@ def tool_get_quick_facts(_: Dict[str, Any]) -> Dict[str, Any]:
             "= TI, 4 or more (even) = mTI, at most tit.constants.MAX_MTI_CHANNELS (12) "
             "channels for a simulated montage. Odd counts leave a channel with nothing to beat "
             "against; a single channel is tACS, not TI.",
-            "envelope_api": "tit.calc exposes exactly five functions: "
+            "envelope_api": "tit.calc exposes exactly seven functions: "
             "envelope(fields, direction) -> TI_normal; envelope_max(fields, *, "
             "perpendicular_to=None, return_direction=False) -> TI_max/mTI_max, or the "
             "tangential maximum within the plane perpendicular_to the normals; "
             "envelope_mean(fields) -> TI_avg; hf_peak(fields, *, coherent=False); "
-            "hf_power(fields, *, coherent=False) = (1/2) sum |E_c|^2. Envelope `fields` is "
+            "hf_power(fields, *, coherent=False) = (1/2) sum |E_c|^2; mix(fields, direction) = "
+            "square-law mixing amplitude along a direction and mix_max(fields) = its maximum over "
+            "direction (two channels only). Envelope `fields` is "
             "a LIST of 2K arrays, one per channel, paired positionally: channels 2k-1 and "
             "2k form beating pair k (carriers f_k and f_k + df, beating at the common df). "
             "No other tit.calc function or parameter exists.",

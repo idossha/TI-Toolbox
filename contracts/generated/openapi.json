@@ -1997,6 +1997,50 @@
         }
       }
     },
+    "/api/catalog/tissue-analysis": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "A subject's tissue volumes and thickness (tissue_analysis.json) and its files",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Always 200 for a known subject; a subject never analysed has `record: null`, no figure, no map and no legacy figures.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TissueAnalysis"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "unknown subject"
+          }
+        }
+      }
+    },
     "/api/catalog/freehand": {
       "get": {
         "tags": [
@@ -2893,7 +2937,7 @@
           "jobs"
         ],
         "summary": "The job's output folder as it is on disk \u2014 every file, with sizes",
-        "description": "The Artifacts tab's one source. `folder` is the directory the job's registered artifacts point at (a `dir` artifact first, else the directory of its first file artifact); `files` is read from the filesystem at request time (bounded walk, three levels, jailed to the project), so a run's outputs are listed whether or not the runner registered each one. `folder` is null and `files` empty for a job that registered nothing (failed before writing, or `project_init`).",
+        "description": "The Artifacts tab's one source. `folder` is the job's `output_dir` (`GET /api/jobs/{id}`), so a pre-processing stage, which registers nothing, lists its stage folder; when there is none (a simulation of several montages, a group analysis whose folder is named by its start time), the directory the job's registered artifacts point at (a `dir` artifact first, else the directory of its first file artifact). `files` is read from the filesystem at request time (bounded walk, three levels, hidden files skipped, jailed to the project), so a run's outputs are listed whether or not the runner registered each one. `folder` is null and `files` empty for a job with neither (failed before writing, or `project_init`).",
         "security": [
           {
             "cookieAuth": []
@@ -10113,6 +10157,281 @@
           "created": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TissueAnalysis": {
+        "type": "object",
+        "description": "One subject's tissue analysis, from `PathManager.tissue_analysis_output(sid)` (`tit/catalog.py::tissue_analysis`). Paths are absolute container paths.\n",
+        "required": [
+          "path",
+          "record",
+          "figure",
+          "thickness_map",
+          "table",
+          "legacy_figures"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "the subject's tissue-analysis folder"
+          },
+          "record": {
+            "description": "tissue_analysis.json as written; null when absent or unreadable",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TissueRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "figure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "tissue_thickness.png"
+          },
+          "thickness_map": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "tissue_thickness.nii.gz"
+          },
+          "table": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "tissue_analysis.csv"
+          },
+          "legacy_figures": {
+            "description": "PNGs of the older layout (one <tissue>_analysis/ folder per tissue)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            }
+          }
+        }
+      },
+      "TissueRecord": {
+        "type": "object",
+        "description": "tissue_analysis.json (`tit/pre/tissue_analyzer.py`), written last by a tissue analysis. Volumes in cm^3 and thickness in mm, as `units` states; thickness statistics pool the medial-surface voxels of the analysed region.\n",
+        "required": [
+          "format_version",
+          "toolbox_version",
+          "created",
+          "input",
+          "voxel_size_mm",
+          "units",
+          "method",
+          "tissues",
+          "files"
+        ],
+        "properties": {
+          "format_version": {
+            "type": "integer"
+          },
+          "toolbox_version": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          },
+          "input": {
+            "type": "string",
+            "description": "the label volume analysed"
+          },
+          "voxel_size_mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "units": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "tissues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TissueResult"
+            }
+          },
+          "files": {
+            "type": "object",
+            "description": "the figure and thickness-map file names, relative to the record's folder; the figure is null when no tissue had a thickness to draw\n",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "TissueResult": {
+        "type": "object",
+        "required": [
+          "tissue",
+          "name",
+          "labels",
+          "padding_voxels",
+          "inferior_limit_z_mm",
+          "voxels_total",
+          "voxels_kept",
+          "volume_cm3",
+          "thickness_mm",
+          "histogram"
+        ],
+        "properties": {
+          "tissue": {
+            "type": "string",
+            "description": "bone, csf or skin"
+          },
+          "name": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "name",
+                "voxels"
+              ],
+              "properties": {
+                "label": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "from labeling_LUT.txt; the label number when it is absent"
+                },
+                "voxels": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "padding_voxels": {
+            "type": "integer"
+          },
+          "inferior_limit_z_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "voxels_total": {
+            "type": "integer"
+          },
+          "voxels_kept": {
+            "type": "integer"
+          },
+          "volume_cm3": {
+            "type": "number"
+          },
+          "thickness_mm": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TissueThickness"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "histogram": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Equal bins from half a bin below the thinnest value to the 99.5th percentile; `beyond` counts the medial voxels above the last edge.\n",
+                "required": [
+                  "edges_mm",
+                  "counts",
+                  "beyond"
+                ],
+                "properties": {
+                  "edges_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "counts": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "beyond": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TissueThickness": {
+        "type": "object",
+        "required": [
+          "n",
+          "mean",
+          "sd",
+          "median",
+          "q1",
+          "q3",
+          "min",
+          "max",
+          "p5",
+          "p95"
+        ],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "description": "medial voxels pooled"
+          },
+          "mean": {
+            "type": "number"
+          },
+          "sd": {
+            "type": "number"
+          },
+          "median": {
+            "type": "number"
+          },
+          "q1": {
+            "type": "number"
+          },
+          "q3": {
+            "type": "number"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "p5": {
+            "type": "number"
+          },
+          "p95": {
+            "type": "number"
           }
         }
       },

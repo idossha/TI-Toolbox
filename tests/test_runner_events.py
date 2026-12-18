@@ -376,7 +376,9 @@ class TestEmitHelpersWriteSchemaValidEvents:
 
 
 def test_emit_new_artifacts_lists_files_written_since(tmp_path, monkeypatch):
-    """Files under the root modified after ``since`` become artifact events; older ones don't."""
+    """Files under the root modified after ``since`` become artifact events; older ones don't,
+    and neither do hidden ones (Finder's ``.DS_Store``, an AppleDouble ``._*``, a dot-folder).
+    """
     import json
     import os
     import time
@@ -398,6 +400,10 @@ def test_emit_new_artifacts_lists_files_written_since(tmp_path, monkeypatch):
     new_csv.write_text("a,b")
     (root / "sphere" / "roi_overlay.msh").write_bytes(b"\x00")
     (root / "sphere" / "histogram.pdf").write_bytes(b"%PDF")
+    (root / "sphere" / ".DS_Store").write_bytes(b"\x00")
+    (root / "sphere" / "._results.csv").write_bytes(b"\x00")
+    (root / ".hidden").mkdir()
+    (root / ".hidden" / "x.csv").write_text("a,b")
     emitted = events.emit_new_artifacts(str(root), since)
     assert [os.path.basename(p) for p in emitted] == [
         "histogram.pdf",

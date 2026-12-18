@@ -58,12 +58,12 @@ test("is a subject list, an outputs tree and a preview — no header, no subject
   // Every subject at once, with its output count, and `Group` pinned last.
   const list = page.getByTestId("results-subjects");
   await expect(list.getByRole("option")).toHaveCount(4);
-  await expect(page.getByTestId("results-subject-ernie")).toContainText("12");
+  await expect(page.getByTestId("results-subject-ernie")).toContainText("13");
   await expect(page.getByTestId("results-subject-MNI152")).toHaveText("MNI1520");
   const options = await list.getByRole("option").allInnerTexts();
   expect(options[options.length - 1]).toContain("Group");
 
-  // The five groups of ernie's outputs, with the counts the tree module computes.
+  // The six groups of ernie's outputs, with the counts the tree module computes.
   // `innerText` honours the headings' `text-transform: uppercase`, so compare on the words.
   const headings = await page.getByTestId("results-tree").getByRole("treeitem", { expanded: true }).allInnerTexts();
   expect(headings.map((t) => t.replace(/\s+/g, " ").trim().toLowerCase())).toEqual([
@@ -72,6 +72,7 @@ test("is a subject list, an outputs tree and a preview — no header, no subject
     "ex / mex runs 2",
     "analyses 3",
     "reports 3",
+    "head model 1",
   ]);
 
   // Type badges come from the shared vocabulary (checklist item 3).

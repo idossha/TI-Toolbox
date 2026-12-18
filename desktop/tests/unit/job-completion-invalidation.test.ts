@@ -35,7 +35,7 @@ describe("queriesAffectedBy", () => {
 
   it("finished preprocessing reaches every subject list and the head-model-derived pickers", () => {
     const keys = keysOf("pre");
-    for (const k of [["subjects"], ["subject-detail"], ["jobs-subjects"], ["eeg-nets"], ["atlases"], ["scene"]]) {
+    for (const k of [["subjects"], ["subject-detail"], ["jobs-subjects"], ["eeg-nets"], ["atlases"], ["scene"], ["results-tissue"]]) {
       expect(keys).toContain(JSON.stringify(k));
     }
   });
