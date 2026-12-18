@@ -1353,8 +1353,13 @@ and `desktop/src/renderer/api/schema.d.ts`.
 ## 2026-12-17 — `ExConfig.min_electrode_distance`
 
 `ExConfig` gains optional `min_electrode_distance` (mm, default `0.0` = off; finite and >= 0, else
-422 at validation). `POST /api/plan/ex` counts `resolved.search_space.n_combinations` after the
-filter, reading the electrode positions from the leadfield, and answers 422 when the positions
-cannot be read or the filter leaves no montage. Regenerated
-`contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
+422 at validation). `POST /api/plan/ex` adds `resolved.search_space.min_electrode_distance_applied`
+(bool; `PlanResolved.search_space` is an open object, so the schema does not change). When it is
+`true`, `n_combinations` counts after the filter, from the electrode positions in the leadfield.
+When the distance is set and the positions cannot be read (no file yet, being written, not in the
+subject's own `leadfields/`, no positions recorded), the plan answers 200 with the unfiltered count,
+`false` and a warning, so a pipeline whose leadfield step runs first still plans. A distance that
+leaves no montage answers 200 with `n_combinations: 0` and the runner's refusal as a warning. The
+ex runner's `run_config.json` always records `min_electrode_distance_mm` (`0.0` when off).
+Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
 `desktop/src/renderer/api/schema.d.ts`.

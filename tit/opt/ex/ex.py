@@ -10,7 +10,7 @@ import time
 
 from tit.opt.masks import validate_mask_paths
 from tit.opt.config import ExConfig, ExResult
-from tit.opt.leadfield import leadfield_electrode_positions
+from tit.opt.leadfield import leadfield_electrodes
 from tit.paths import get_path_manager
 from tit.logger import add_file_handler
 
@@ -57,13 +57,14 @@ def run_ex_search(config: ExConfig) -> ExResult:
         If no candidate montage can be enumerated (empty pool/buckets, an
         over-restrictive symmetry rule, or a ``min_electrode_distance`` no
         montage meets), an electrode is not in the leadfield (raised before it
-        is loaded), ``min_electrode_distance`` is set and the leadfield file
-        or its electrode positions are missing, a referenced ROI CSV or atlas
-        file does not exist, or the ROI selects no leadfield mesh element
-        (raised before the search; no results are written).
+        is loaded), ``min_electrode_distance`` is set and the leadfield records
+        no electrode positions, a referenced ROI CSV or atlas file does not
+        exist, or the ROI selects no leadfield mesh element (raised before the
+        search; no results are written).
     FileNotFoundError
         If ``config.leadfield_hdf`` cannot be found under the subject's
-        ``leadfields/`` directory.
+        ``leadfields/`` directory (before the search when
+        ``min_electrode_distance`` is set, which reads it first).
 
     Examples
     --------
@@ -146,18 +147,20 @@ def _ex_search(config, pm, logger):
     leadfield_path = os.path.join(
         pm.leadfields(config.subject_id), config.leadfield_hdf
     )
-    # The distance filter reads only the leadfield's attributes, never its field.
+    labels = [*e1_plus, *e1_minus, *e2_plus, *e2_minus]
+    # One read of the leadfield's attributes, never its field: the names refuse an electrode
+    # off its net, the positions feed the minimum-distance filter.
+    positions = refuse_electrodes_off_leadfield("ex-search", labels, leadfield_path)
     too_close = None
     if config.min_electrode_distance > 0:
+        if positions is None:
+            raise FileNotFoundError(f"Leadfield file not found: {leadfield_path}")
         too_close = electrodes_too_close(
-            [*e1_plus, *e1_minus, *e2_plus, *e2_minus],
-            leadfield_electrode_positions(leadfield_path),
-            config.min_electrode_distance,
+            labels, positions, config.min_electrode_distance
         )
 
-    # Enumeration is cheap and independent of the leadfield: fail before
-    # loading it (and before creating the run directory) when there is
-    # nothing to evaluate.
+    # Enumeration is cheap: fail before loading the leadfield (and before
+    # creating the run directory) when there is nothing to evaluate.
     enumeration = (
         e1_plus,
         e1_minus,
@@ -175,17 +178,11 @@ def _ex_search(config, pm, logger):
         )
         raise ValueError(f"ex-search has no candidate montages to evaluate: {reason}")
     if too_close is not None:
-        kept = n_candidates // len(ratios)
-        every = count_combinations(*enumeration) // len(ratios)
         logger.info(
             f"Minimum electrode distance {config.min_electrode_distance:g} mm: "
-            f"skipped {every - kept} of {every} montages, {kept} remain"
+            f"{n_candidates // len(ratios)} montages remain"
         )
     logger.info(f"Candidate montage x ratio combinations: {n_candidates}")
-
-    refuse_electrodes_off_leadfield(
-        "ex-search", [*e1_plus, *e1_minus, *e2_plus, *e2_minus], leadfield_path
-    )
 
     os.makedirs(output_dir, exist_ok=True)
     logger.info(f"Output: {output_dir}")
@@ -246,26 +243,9 @@ def _ex_search(config, pm, logger):
     )
 
 
-def leadfield_electrode_names(leadfield_path: str) -> list[str]:
-    """The electrode names a leadfield HDF5 holds, read from its attributes only.
-
-    The ``electrode_names`` attribute :func:`simnibs.utils.TI_utils.load_leadfield` builds
-    its electrode index from (the reference electrode included), read without loading the
-    multi-GB field.
-    """
-    import h5py
-
-    with h5py.File(leadfield_path, "r") as handle:
-        attrs = handle["mesh_leadfield"]["leadfields"]["tdcs_leadfield"].attrs
-        return [
-            name.decode() if isinstance(name, bytes) else str(name)
-            for name in attrs["electrode_names"]
-        ]
-
-
 def refuse_electrodes_off_leadfield(
     search: str, labels: list[str], leadfield_path: str
-) -> None:
+) -> dict[str, list[float]] | None:
     """Raise before the leadfield is loaded when an electrode label is not in it.
 
     Without this the engine loads the whole leadfield and the first unknown label then
@@ -274,13 +254,18 @@ def refuse_electrodes_off_leadfield(
     a file whose name list reads empty (no real leadfield has one and SimNIBS's load
     refuses it; it is what the host suite's h5py stand-in reads).
 
+    Returns:
+        The electrode positions read in the same open
+        (:func:`tit.opt.leadfield.leadfield_electrodes`), or ``None`` when there is no file.
+
     Raises:
         ValueError: Naming the leadfield's net and every label it does not hold.
     """
     if not os.path.isfile(leadfield_path):
-        return
-    names = set(leadfield_electrode_names(leadfield_path))
-    missing = [label for label in dict.fromkeys(labels) if label not in names]
+        return None
+    names, positions = leadfield_electrodes(leadfield_path)
+    known = set(names)
+    missing = [label for label in dict.fromkeys(labels) if label not in known]
     if names and missing:
         net = net_name_from_leadfield(leadfield_path)
         raise ValueError(
@@ -288,6 +273,7 @@ def refuse_electrodes_off_leadfield(
             f"{', '.join(missing)}. Pick electrodes from {net}, or the leadfield of "
             "the net these came from."
         )
+    return positions
 
 
 def _write_report(subject_id: str, run_dir: str, logger) -> None:

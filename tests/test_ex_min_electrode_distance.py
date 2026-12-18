@@ -8,16 +8,23 @@ What this pins (2026-12-17, ``ExConfig.min_electrode_distance``):
   pairings; a pair exactly the threshold apart is kept; 0 (off) is the unfiltered count.
 * ``explain_zero_combinations`` names the threshold when it removes every montage, and still
   gives the old reason when the montages are missing without it.
-* ``electrodes_too_close`` refuses an electrode with no position, naming it.
+* ``electrodes_too_close`` refuses an electrode with no position ("not in the leadfield"),
+  naming it, and a leadfield that records no positions at all.
 * ``ExConfig`` refuses a negative, NaN or infinite threshold; ``config_io`` round-trips it and
   an older config without it reads as 0.
-* ``run_ex_search`` reads the positions only when the filter is on, fails before the engine
-  (missing leadfield, missing electrode, nothing left), hands the lookup to the engine, logs
-  what it skipped and records the threshold in ``run_config.json``.
-* ``leadfield_electrode_positions`` reads SimNIBS's ``electrode_pos`` / ``electrode_names``
+* ``run_ex_search`` opens the leadfield's attributes once (names and positions), refuses an
+  electrode off the net with the off-net message before the distance lookup is built, fails
+  before the engine (missing leadfield as a plain ``FileNotFoundError``, nothing left), hands
+  the lookup to the engine, logs how many montages remain and always records the threshold in
+  ``run_config.json`` (0.0 when off, as ``symmetric_bucket`` is always written).
+* ``leadfield_electrodes`` reads SimNIBS's ``electrode_pos`` / ``electrode_names``
   attributes (layout: SimNIBS 4.6 ``sim_struct.py`` ``TDCSLEADFIELD.run``, lines 2900-2902).
-* ``POST /api/plan/ex`` reports the filtered count, and a 422 for a distance that leaves
-  nothing or a leadfield with no positions.
+* ``POST /api/plan/ex`` reports the filtered count with
+  ``search_space.min_electrode_distance_applied``; a leadfield whose positions cannot be read
+  (absent, locked, not the subject's own) gives the unfiltered count and a warning instead of
+  failing the plan, and a distance that leaves nothing counts 0 with the runner's sentence as
+  a warning. (A pipeline whose leadfield step comes first:
+  ``tests/test_proposals_routes.py::test_an_ex_step_after_its_leadfield_step_plans_with_a_distance``.)
 
 Where the numbers come from: every expected count is a brute force in this file that imports
 nothing from ``tit`` -- ``itertools.product`` over the buckets (or the pool four times), four
@@ -25,7 +32,8 @@ distinct electrodes, every pair ``math.dist``-checked against the threshold, red
 physical stimulations ``{(pair1 as a set, I1), (pair2 as a set, I2)}`` as
 ``dev/gen_ex_counts.py`` does. Positions are hand-written (a 30 mm grid, so 30, 42.4, 60, 67.1
 and 84.9 mm are the only distances) or seeded random integers. The real-file reading of the
-positions is ``tests/numerical/test_leadfield_electrode_positions_real.py``.
+positions (equal to the cap CSV's coordinates, reference included) is
+``tests/numerical/test_leadfield_electrode_names_real.py``.
 
 Reproduce: ``.venv/bin/python -m pytest tests/test_ex_min_electrode_distance.py -q -p no:cacheprovider``
 """
@@ -136,8 +144,13 @@ def test_a_pair_exactly_the_distance_apart_is_not_too_close():
 
 
 def test_an_electrode_without_a_position_is_named():
-    with pytest.raises(ValueError, match="records none for: X1, X2$"):
+    with pytest.raises(ValueError, match="not in the leadfield: X1, X2$"):
         electrodes_too_close(["G00", "X1", "G01", "X2", "X1"], GRID, 30.0)
+
+
+def test_a_leadfield_without_positions_asks_for_a_new_one():
+    with pytest.raises(ValueError, match="records no electrode positions.*generate"):
+        electrodes_too_close(["G00", "G01"], {}, 30.0)
 
 
 # ── pool mode ───────────────────────────────────────────────────────────────────────
@@ -329,6 +342,21 @@ def _pm(tmp_path: Path) -> MagicMock:
     return pm
 
 
+LEADFIELD = "001_leadfield_GRID.hdf5"
+
+
+def _leadfield_on_disk(tmp_path: Path) -> Path:
+    path = tmp_path / "leadfields" / LEADFIELD
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"")
+    return path
+
+
+def _reads(positions: dict) -> MagicMock:
+    """The single attribute reader, answering ``(names, positions)``."""
+    return MagicMock(return_value=(list(positions), dict(positions)))
+
+
 @pytest.fixture
 def runner(tmp_path):
     """``run_ex_search`` with the path manager, log file, engine and writer replaced."""
@@ -347,37 +375,34 @@ def runner(tmp_path):
         yield SimpleNamespace(run=run_ex_search, engine_cls=engine_cls, save=save)
 
 
-def test_the_runner_hands_the_engine_the_lookup_and_logs_what_it_skipped(
+def test_the_runner_hands_the_engine_the_lookup_and_logs_what_remains(
     runner, tmp_path, caplog
 ):
     pool = list(GRID)
-    with patch(
-        "tit.opt.ex.ex.leadfield_electrode_positions", return_value=GRID
-    ) as read:
+    lf = _leadfield_on_disk(tmp_path)
+    read = _reads(GRID)
+    with patch("tit.opt.ex.ex.leadfield_electrodes", read):
         with caplog.at_level(logging.INFO, logger="tit.opt.ex_search.001"):
             assert runner.run(_config(min_electrode_distance=45.0)).success
-    read.assert_called_once_with(
-        str(tmp_path / "leadfields" / "001_leadfield_GRID.hdf5")
-    )
+    read.assert_called_once_with(str(lf))  # one open: names and positions together
     close = runner.engine_cls.return_value.run.call_args.kwargs["too_close"]
     assert close == electrodes_too_close(pool, GRID, 45.0)
-    every = _brute([pool] * 4, BALANCED, GRID, 0.0)
     kept = _brute([pool] * 4, BALANCED, GRID, 45.0)
-    assert (
-        f"Minimum electrode distance 45 mm: skipped {every - kept} of {every} montages, "
-        f"{kept} remain" in caplog.text
-    )
+    assert f"Minimum electrode distance 45 mm: {kept} montages remain" in caplog.text
 
 
-def test_off_reads_no_positions_and_passes_no_lookup(runner):
-    with patch("tit.opt.ex.ex.leadfield_electrode_positions") as read:
+def test_off_reads_the_names_once_and_passes_no_lookup(runner, tmp_path):
+    _leadfield_on_disk(tmp_path)
+    read = _reads(GRID)
+    with patch("tit.opt.ex.ex.leadfield_electrodes", read):
         assert runner.run(_config()).success
-    read.assert_not_called()
+    read.assert_called_once()  # the off-net check, as before the filter existed
     assert runner.engine_cls.return_value.run.call_args.kwargs["too_close"] is None
 
 
 def test_a_distance_that_leaves_nothing_fails_before_the_engine(runner, tmp_path):
-    with patch("tit.opt.ex.ex.leadfield_electrode_positions", return_value=GRID):
+    _leadfield_on_disk(tmp_path)
+    with patch("tit.opt.ex.ex.leadfield_electrodes", _reads(GRID)):
         with pytest.raises(ValueError) as exc:
             runner.run(_config(min_electrode_distance=61.0))
     assert str(exc.value).startswith(
@@ -388,35 +413,49 @@ def test_a_distance_that_leaves_nothing_fails_before_the_engine(runner, tmp_path
     assert not (tmp_path / "output").exists()
 
 
-def test_a_missing_leadfield_fails_before_the_engine_when_the_filter_is_on(
+def test_a_missing_leadfield_is_a_plain_file_not_found_before_the_engine(
     runner, tmp_path
 ):
-    with pytest.raises(
-        ValueError, match="reads the electrode positions from the leadfield"
-    ):
+    with pytest.raises(FileNotFoundError) as exc:
         runner.run(_config(min_electrode_distance=30.0))
+    assert str(exc.value) == (
+        f"Leadfield file not found: {tmp_path / 'leadfields' / LEADFIELD}"
+    )
     runner.engine_cls.assert_not_called()
     assert not (tmp_path / "output").exists()
 
 
-def test_an_electrode_missing_from_the_leadfield_positions_is_named(runner):
+def test_an_electrode_off_the_net_gets_the_off_net_message_first(runner, tmp_path):
+    _leadfield_on_disk(tmp_path)
     without = {k: v for k, v in GRID.items() if k != "G11"}
-    with patch("tit.opt.ex.ex.leadfield_electrode_positions", return_value=without):
-        with pytest.raises(ValueError, match="records none for: G11$"):
+    with patch("tit.opt.ex.ex.leadfield_electrodes", _reads(without)):
+        with pytest.raises(ValueError) as exc:
             runner.run(_config(min_electrode_distance=30.0))
+    assert str(exc.value).startswith(
+        "ex-search electrodes not in the leadfield of GRID: G11. "
+    )
     runner.engine_cls.assert_not_called()
 
 
-def test_run_config_records_the_threshold_only_when_on(tmp_path):
+def test_a_leadfield_without_positions_stops_the_filtered_run(runner, tmp_path):
+    _leadfield_on_disk(tmp_path)
+    names_only = MagicMock(return_value=(list(GRID), {}))
+    with patch("tit.opt.ex.ex.leadfield_electrodes", names_only):
+        with pytest.raises(ValueError, match="records no electrode positions"):
+            runner.run(_config(min_electrode_distance=30.0))
+        runner.engine_cls.assert_not_called()
+        assert runner.run(_config()).success  # off: the names were all it needed
+
+
+def test_run_config_always_records_the_threshold(tmp_path):
     from tit.opt.ex.results import save_run_config
 
     on = save_run_config(
         _config(min_electrode_distance=30.0), 3, str(tmp_path), MagicMock()
     )
     assert json.loads(Path(on).read_text())["min_electrode_distance_mm"] == 30.0
-    # Off writes the run_config.json of a run from before the filter, key for key.
     off = save_run_config(_config(), 3, str(tmp_path), MagicMock())
-    assert "min_electrode_distance_mm" not in json.loads(Path(off).read_text())
+    assert json.loads(Path(off).read_text())["min_electrode_distance_mm"] == 0.0
 
 
 # ── reading the leadfield's positions ───────────────────────────────────────────────
@@ -445,30 +484,36 @@ def _fake_h5py(attrs: dict) -> SimpleNamespace:
     return SimpleNamespace(File=File)
 
 
-def test_positions_are_read_from_simnibs_attributes(tmp_path, monkeypatch):
-    from tit.opt.leadfield import leadfield_electrode_positions
+def test_names_and_positions_are_read_from_simnibs_attributes(tmp_path, monkeypatch):
+    from tit.opt.leadfield import leadfield_electrodes
 
-    hdf = tmp_path / "001_leadfield_GRID.hdf5"
+    hdf = tmp_path / LEADFIELD
     hdf.write_bytes(b"")
     attrs = {
         "electrode_names": [b"Cz", "Fp1"],  # h5py hands back bytes or str
         "electrode_pos": [[0.0, -8.0, 97.0], [-26.5, 113.1, 19.3]],
     }
     monkeypatch.setitem(sys.modules, "h5py", _fake_h5py(attrs))
-    assert leadfield_electrode_positions(hdf) == {
-        "Cz": [0.0, -8.0, 97.0],
-        "Fp1": [-26.5, 113.1, 19.3],
-    }
+    assert leadfield_electrodes(hdf) == (
+        ["Cz", "Fp1"],
+        {"Cz": [0.0, -8.0, 97.0], "Fp1": [-26.5, 113.1, 19.3]},
+    )
 
 
-def test_a_leadfield_without_positions_is_refused(tmp_path, monkeypatch):
-    from tit.opt.leadfield import leadfield_electrode_positions
+def test_a_leadfield_without_positions_reads_names_only(tmp_path, monkeypatch):
+    from tit.opt.leadfield import leadfield_electrodes
 
-    hdf = tmp_path / "001_leadfield_GRID.hdf5"
+    hdf = tmp_path / LEADFIELD
     hdf.write_bytes(b"")
     monkeypatch.setitem(sys.modules, "h5py", _fake_h5py({"electrode_names": [b"Cz"]}))
-    with pytest.raises(ValueError, match="records no electrode positions"):
-        leadfield_electrode_positions(hdf)
+    assert leadfield_electrodes(hdf) == (["Cz"], {})
+
+
+def test_a_missing_leadfield_is_file_not_found(tmp_path):
+    from tit.opt.leadfield import leadfield_electrodes
+
+    with pytest.raises(FileNotFoundError, match="Leadfield file not found"):
+        leadfield_electrodes(tmp_path / LEADFIELD)
 
 
 # ── the server plan ─────────────────────────────────────────────────────────────────
@@ -480,7 +525,7 @@ _needs_server = pytest.mark.skipif(
 
 TOKEN = "test-token-min-distance"
 BEARER = {"Authorization": f"Bearer {TOKEN}"}
-HDF = "001_leadfield_GRID.hdf5"
+HDF = LEADFIELD
 
 
 @pytest.fixture()
@@ -525,6 +570,11 @@ BUCKET = {
 PLAN_SPLITS = [(1.5, 0.5), (1.0, 1.0), (0.5, 1.5)]  # 2 mA, 0.5 mA steps, at most 1.5 mA
 
 
+def _space(r) -> dict:
+    assert r.status_code == 200, r.text
+    return r.json()["resolved"]["search_space"]
+
+
 @_needs_server
 @pytest.mark.parametrize(
     "electrodes, lists",
@@ -532,34 +582,84 @@ PLAN_SPLITS = [(1.5, 0.5), (1.0, 1.0), (0.5, 1.5)]  # 2 mA, 0.5 mA steps, at mos
     ids=["pool", "bucket"],
 )
 def test_the_plan_counts_what_the_filter_keeps(client, electrodes, lists):
-    with patch("tit.opt.leadfield.leadfield_electrode_positions", return_value=GRID):
+    with patch("tit.opt.leadfield.leadfield_electrodes", _reads(GRID)):
         r = _plan(client, electrodes, 45.0)
-    assert r.status_code == 200, r.text
     expected = _brute(lists, PLAN_SPLITS, GRID, 45.0)
     assert 0 < expected < _brute(lists, PLAN_SPLITS, GRID, 0.0)
-    assert r.json()["resolved"]["search_space"]["n_combinations"] == expected
+    assert _space(r) == {
+        "n_combinations": expected,
+        "n_current_ratios": len(PLAN_SPLITS),
+        "min_electrode_distance_applied": True,
+    }
+    assert r.json()["warnings"] == []
 
 
 @_needs_server
 def test_the_plan_off_reads_no_positions(client):
-    with patch("tit.opt.leadfield.leadfield_electrode_positions") as read:
+    read = _reads(GRID)
+    with patch("tit.opt.leadfield.leadfield_electrodes", read):
         r = _plan(client, POOL, 0.0)
-    assert r.status_code == 200, r.text
     read.assert_not_called()
-    expected = _brute([list(GRID)] * 4, PLAN_SPLITS, GRID, 0.0)
-    assert r.json()["resolved"]["search_space"]["n_combinations"] == expected
+    space = _space(r)
+    assert space["n_combinations"] == _brute([list(GRID)] * 4, PLAN_SPLITS, GRID, 0.0)
+    assert space["min_electrode_distance_applied"] is False
+    assert r.json()["warnings"] == []
 
 
 @_needs_server
-def test_the_plan_refuses_a_distance_that_leaves_nothing(client):
-    with patch("tit.opt.leadfield.leadfield_electrode_positions", return_value=GRID):
+def test_a_distance_that_leaves_nothing_plans_zero_with_the_runners_reason(client):
+    with patch("tit.opt.leadfield.leadfield_electrodes", _reads(GRID)):
         r = _plan(client, POOL, 61.0)
-    assert r.status_code == 422
-    assert "min_electrode_distance=61 mm removes every montage" in r.json()["detail"]
+    space = _space(r)
+    assert space["n_combinations"] == 0
+    assert space["min_electrode_distance_applied"] is True
+    [warning] = r.json()["warnings"]
+    assert warning.startswith(
+        "ex-search has no candidate montages to evaluate: "
+        "min_electrode_distance=61 mm removes every montage"
+    )
 
 
 @_needs_server
-def test_the_plan_refuses_a_leadfield_it_cannot_read_positions_from(client):
+@pytest.mark.parametrize(
+    "failure",
+    [
+        FileNotFoundError("Leadfield file not found: x"),
+        OSError("Unable to synchronously open file (unable to lock file)"),
+        ValueError("the leadfield records no electrode positions"),
+    ],
+    ids=["absent", "being-written", "no-positions"],
+)
+def test_an_unreadable_leadfield_plans_the_unfiltered_count_with_a_warning(
+    client, failure
+):
+    with patch("tit.opt.leadfield.leadfield_electrodes", side_effect=failure):
+        r = _plan(client, POOL, 30.0)
+    space = _space(r)
+    assert space["n_combinations"] == _brute([list(GRID)] * 4, PLAN_SPLITS, GRID, 0.0)
+    assert space["min_electrode_distance_applied"] is False
+    [warning] = r.json()["warnings"]
+    assert "ignores min_electrode_distance=30 mm" in warning and str(failure) in warning
+
+
+@_needs_server
+def test_a_leadfield_not_yet_written_plans_without_failing(client):
+    """The real reader on a missing file: no patch, the plan of a dependent step."""
     r = _plan(client, POOL, 30.0, leadfield="001_leadfield_ABSENT.hdf5")
-    assert r.status_code == 422
-    assert "reads the electrode positions from the leadfield" in r.json()["detail"]
+    assert _space(r)["min_electrode_distance_applied"] is False
+    assert "Leadfield file not found" in r.json()["warnings"][0]
+
+
+@_needs_server
+@pytest.mark.parametrize(
+    "leadfield",
+    ["/etc/hosts", "../../sub-002/leadfields/002_leadfield_GRID.hdf5"],
+    ids=["absolute", "climbing"],
+)
+def test_the_plan_never_opens_a_file_outside_the_subjects_folder(client, leadfield):
+    read = _reads(GRID)
+    with patch("tit.opt.leadfield.leadfield_electrodes", read):
+        r = _plan(client, POOL, 30.0, leadfield=leadfield)
+    read.assert_not_called()
+    assert _space(r)["min_electrode_distance_applied"] is False
+    assert "is not in sub-001's leadfields" in r.json()["warnings"][0]

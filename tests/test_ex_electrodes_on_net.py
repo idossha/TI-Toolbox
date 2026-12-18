@@ -359,7 +359,7 @@ def _run(kind: str, config, tmp_path: Path, names=LEADFIELD_NAMES):
     module = "tit.opt.ex.ex" if kind == "ex" else "tit.opt.mex.mex"
     engine_name = "ExSearchEngine" if kind == "ex" else "MExSearchEngine"
     runner_name = "run_ex_search" if kind == "ex" else "run_m_ex_search"
-    reader = MagicMock(return_value=list(names))
+    reader = MagicMock(return_value=(list(names), {}))
     with (
         patch(f"{module}.get_path_manager", return_value=_runner_pm(tmp_path)),
         patch(f"{module}.add_file_handler"),
@@ -369,7 +369,7 @@ def _run(kind: str, config, tmp_path: Path, names=LEADFIELD_NAMES):
             return_value={"config_json_path": "c.json", "csv_path": "r.csv"},
         ),
         patch(f"{module}._write_report"),
-        patch("tit.opt.ex.ex.leadfield_electrode_names", reader, create=True),
+        patch("tit.opt.ex.ex.leadfield_electrodes", reader),
     ):
         engine_cls.return_value.run.return_value = {"m1": {"v": 1.0}}
         import importlib
@@ -511,8 +511,11 @@ class _NoFieldRead:
         raise AssertionError("the leadfield field was converted to an array")
 
 
-def test_reader_takes_the_names_from_the_attributes_read_only(monkeypatch) -> None:
+def test_reader_takes_the_names_from_the_attributes_read_only(
+    monkeypatch, tmp_path: Path
+) -> None:
     opened: list[tuple[str, str]] = []
+    hdf = _leadfield_file(tmp_path)
     names = np.array([REFERENCE, b"F3", "Fp1"], dtype=object)
 
     class _File:
@@ -530,7 +533,8 @@ def test_reader_takes_the_names_from_the_attributes_read_only(monkeypatch) -> No
             return False
 
     monkeypatch.setitem(sys.modules, "h5py", types.SimpleNamespace(File=_File))
-    from tit.opt.ex.ex import leadfield_electrode_names
+    from tit.opt.leadfield import leadfield_electrodes
 
-    assert leadfield_electrode_names("/x/lf.hdf5") == [REFERENCE, "F3", "Fp1"]
-    assert opened == [("/x/lf.hdf5", "r")]
+    # No electrode_pos attribute here: the names alone, and no positions.
+    assert leadfield_electrodes(hdf) == ([REFERENCE, "F3", "Fp1"], {})
+    assert opened == [(str(hdf), "r")]

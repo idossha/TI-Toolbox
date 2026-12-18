@@ -129,8 +129,8 @@ def save_run_config(
             config.symmetry_pairing if config.symmetric_bucket else None
         )
         run_info["symmetry_eeg_csv"] = config.symmetry_eeg_csv
-    if getattr(config, "min_electrode_distance", 0) > 0:
-        # Absent = every montage was evaluated, as in every run before the filter existed.
+    if hasattr(config, "min_electrode_distance"):
+        # 0.0 = every montage was evaluated; absent = a run from before the filter existed.
         run_info["min_electrode_distance_mm"] = config.min_electrode_distance
 
     path = os.path.join(output_dir, "run_config.json")

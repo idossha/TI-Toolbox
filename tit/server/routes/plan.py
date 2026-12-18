@@ -39,8 +39,10 @@ Per-kind output-dir resolution
     ``config.run_name`` or a timestamp, under ``ex-search`` / ``m-ex-search``.
     ``resolved.search_space`` gives the exact combination count from
     :mod:`tit.opt.ex.logic` / :mod:`tit.opt.mex.logic` (never materializing the search),
-    after ex's ``min_electrode_distance`` (read from the leadfield's attributes); a distance
-    that leaves no montage, or a leadfield without positions, is a 422.
+    after ex's ``min_electrode_distance`` (read from the leadfield's attributes) when
+    ``search_space.min_electrode_distance_applied``. A leadfield whose positions cannot be read
+    yet (not generated, being written, not the subject's own) gives the unfiltered count and a
+    warning; a distance that leaves no montage counts 0 with the runner's refusal as a warning.
 ``leadfield``
     Existing leadfield lookup via ``LeadfieldGenerator.list_leadfields`` (no SimNIBS import).
 ``analyzer``
@@ -468,7 +470,7 @@ def _plan_ex(
         explain_zero_combinations,
         generate_current_ratios,
     )
-    from tit.opt.leadfield import leadfield_electrode_positions
+    from tit.opt.leadfield import leadfield_electrodes
 
     subjects = subject_ids or ([config.subject_id] if config.subject_id else [])
     jobs: list[PlanJob] = []
@@ -503,17 +505,32 @@ def _plan_ex(
         config.channel_limit,
     )
     too_close = None
-    if config.min_electrode_distance > 0:
-        # The positions the leadfield was computed with, read from its attributes as the runner does.
-        leadfield = os.path.join(pm.leadfields(config.subject_id), config.leadfield_hdf)
+    distance = config.min_electrode_distance
+    if distance > 0:
+        from tit.jobs.preflight import _not_own
+
+        # The positions the leadfield was computed with, read from its attributes as the
+        # runner does. A leadfield a pipeline has not written yet (or is writing) must not
+        # make the plan of a dependent step fail, so the count falls back to unfiltered.
         try:
+            leadfield = os.path.join(
+                pm.leadfields(config.subject_id), config.leadfield_hdf
+            )
+            if _not_own(pm, config.subject_id, leadfield):
+                raise ValueError(
+                    f"{config.leadfield_hdf!r} is not in sub-{config.subject_id}'s "
+                    "leadfields"
+                )
+            _, positions = leadfield_electrodes(leadfield)
             too_close = electrodes_too_close(
-                [*e1p, *e1m, *e2p, *e2m],
-                leadfield_electrode_positions(leadfield),
-                config.min_electrode_distance,
+                [*e1p, *e1m, *e2p, *e2m], positions, distance
             )
         except (ValueError, OSError) as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+            warnings.append(
+                f"search-space count ignores min_electrode_distance={distance:g} mm "
+                f"(the leadfield's electrode positions could not be read: {exc}); "
+                "this is an upper bound"
+            )
     n_combinations = count_combinations(
         e1p, e1m, e2p, e2m, ratios, all_combinations, too_close=too_close
     )
@@ -526,16 +543,14 @@ def _plan_ex(
             e2m,
             ratios,
             all_combinations,
-            min_electrode_distance=config.min_electrode_distance,
+            min_electrode_distance=distance,
         )
-        raise HTTPException(
-            status_code=422,
-            detail=f"ex-search has no candidate montages to evaluate: {reason}",
-        )
+        warnings.append(f"ex-search has no candidate montages to evaluate: {reason}")
     return jobs, {
         "search_space": {
             "n_combinations": n_combinations,
             "n_current_ratios": len(ratios),
+            "min_electrode_distance_applied": too_close is not None,
         }
     }
 

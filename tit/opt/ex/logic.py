@@ -6,8 +6,9 @@ electrodes, crossed with every split. Each physical montage is taken once,
 since the TI envelope ignores channel polarity (and channel order, when the
 split list is its own mirror): bucket mode keeps one tuple of the bucket
 product per montage; pool mode takes three pairings per four-electrode set,
-in both channel orders only when the split list is not its own mirror. A minimum electrode distance skips every
-montage with two of its four electrodes closer than it.
+in both channel orders only when the split list is not its own mirror. A
+minimum electrode distance skips every montage with two of its four electrodes
+closer than it.
 
 Public API
 ----------
@@ -135,14 +136,20 @@ def electrodes_too_close(labels, positions, min_distance):
     Raises
     ------
     ValueError
-        If an electrode of *labels* has no position, naming every such label.
+        If *positions* is empty (the leadfield records none), or an electrode of
+        *labels* has no position, naming every such label.
     """
+    if not positions:
+        raise ValueError(
+            "the leadfield records no electrode positions, so min_electrode_distance "
+            "cannot be applied; generate the leadfield again"
+        )
     names = list(dict.fromkeys(labels))
     missing = [name for name in names if name not in positions]
     if missing:
         raise ValueError(
-            "min_electrode_distance needs each electrode's position, and the "
-            f"leadfield records none for: {', '.join(missing)}"
+            "min_electrode_distance: electrodes not in the leadfield: "
+            f"{', '.join(missing)}"
         )
     points = np.array([positions[name] for name in names], dtype=float).reshape(-1, 3)
     close = np.linalg.norm(points[:, None] - points[None], axis=-1) < min_distance
@@ -171,12 +178,21 @@ def _far_sets_of_four(labels, too_close):
     return total
 
 
-def _distinct_product(buckets):
+def _far_apart(quads, too_close):
+    """The *quads* with no two of their four electrodes in *too_close*."""
+    for quad in quads:
+        if not any(b in too_close[a] for a, b in combinations(quad, 2)):
+            yield quad
+
+
+def _distinct_product(buckets, too_close=None):
     """``itertools.product(*buckets)`` restricted to tuples of distinct electrodes.
 
     Same order as the filtered product; a label listed twice in one bucket is
     one electrode. Backtracking skips used electrodes instead of generating and
-    discarding them.
+    discarding them, and with *too_close* (:func:`electrodes_too_close`) an
+    electrode too close to one already chosen, so each pair is tested once per
+    partial tuple rather than once per finished one.
     """
     lists = [list(dict.fromkeys(bucket)) for bucket in buckets]
     chosen = []
@@ -186,7 +202,9 @@ def _distinct_product(buckets):
             yield tuple(chosen)
             return
         for electrode in lists[level]:
-            if electrode in chosen:
+            if electrode in chosen or (
+                too_close and not too_close[electrode].isdisjoint(chosen)
+            ):
                 continue
             chosen.append(electrode)
             yield from walk(level + 1)
@@ -219,21 +237,30 @@ def _one_per_montage(quads, buckets, both_channel_orders, mirrored=None):
             yield quad
 
 
-def _bucket_montages(buckets, both_channel_orders):
-    """One tuple of the distinct bucket product per physical montage."""
-    return _one_per_montage(_distinct_product(buckets), buckets, both_channel_orders)
+def _bucket_montages(buckets, both_channel_orders, too_close=None):
+    """One tuple of the distinct bucket product per physical montage.
+
+    A montage's twins hold its four electrodes, so pruning the product by
+    *too_close* keeps or drops a montage and its twins together.
+    """
+    return _one_per_montage(
+        _distinct_product(buckets, too_close), buckets, both_channel_orders
+    )
 
 
-def _pool_montages(pool, both_channel_orders):
+def _pool_montages(pool, both_channel_orders, too_close=None):
     """One ``(e1+, e1-, e2+, e2-)`` per physical montage of a pool.
 
     TI_max is unchanged when either channel's polarity flips, so each pair is
     taken once (pool order: first-listed electrode is ``+``); four electrodes
     split into pairs three ways; the channel order matters only when the split
-    list is not its own mirror (:func:`ratios_mirror_symmetric`).
+    list is not its own mirror (:func:`ratios_mirror_symmetric`). With
+    *too_close* a set with two electrodes too close is skipped whole, its six
+    pairs tested once for all its pairings.
     """
     labels = list(dict.fromkeys(pool))
-    for a, b, c, d in combinations(labels, 4):
+    sets = combinations(labels, 4)
+    for a, b, c, d in sets if too_close is None else _far_apart(sets, too_close):
         for (p1, p2), (q1, q2) in (
             ((a, b), (c, d)),
             ((a, c), (b, d)),
@@ -294,26 +321,12 @@ def _electrode_combinations(
     With *too_close* (:func:`electrodes_too_close`) a montage is skipped when
     any two of its four electrodes are too close, within a channel or across.
     """
-    if too_close is not None:
-        for quad in _electrode_combinations(
-            e1_plus,
-            e1_minus,
-            e2_plus,
-            e2_minus,
-            all_combinations,
-            symmetry_mirror_map,
-            symmetry_pairing,
-            both_channel_orders,
-        ):
-            if not any(b in too_close[a] for a, b in combinations(quad, 2)):
-                yield quad
-        return
     if all_combinations:
-        yield from _pool_montages(e1_plus, both_channel_orders)
+        yield from _pool_montages(e1_plus, both_channel_orders, too_close)
         return
     if symmetry_mirror_map is None:
         yield from _bucket_montages(
-            (e1_plus, e1_minus, e2_plus, e2_minus), both_channel_orders
+            (e1_plus, e1_minus, e2_plus, e2_minus), both_channel_orders, too_close
         )
         return
     if symmetry_pairing not in SYMMETRY_PAIRINGS:
@@ -335,6 +348,8 @@ def _electrode_combinations(
         def mirrored(a, b, c, d):
             return mm.get(a) == b and mm.get(c) == d
 
+    if too_close is not None:
+        quads = _far_apart(quads, too_close)
     yield from _one_per_montage(
         quads,
         (e1_plus, e1_minus, e2_plus, e2_minus),
