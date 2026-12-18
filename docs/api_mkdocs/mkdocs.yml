@@ -24,19 +24,26 @@ theme:
     - content.code.copy
     - content.code.annotate
     - content.tabs.link
+  # The website's colours and type (docs/stylesheets/site.css); the system's theme decides
+  # until the visitor picks one here. No web fonts from Google: the site's own Jost is used.
+  font: false
+  logo: ../assets/imgs/icon.png
+  favicon: ../assets/imgs/icon.png
   palette:
-    - scheme: slate
-      primary: indigo
-      accent: indigo
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
-        name: Switch to light mode
-    - scheme: default
-      primary: indigo
-      accent: indigo
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
-        name: Switch to dark mode
+        name: Switch to light mode
   icon:
     repo: fontawesome/brands/github
 
@@ -58,6 +65,7 @@ nav:
     - Plotting: pipeline/plotting.md
     - Utility Tools: pipeline/tools.md
   - API Reference: reference/
+  - TI-Toolbox website: ../
 
 plugins:
   - search
@@ -122,7 +130,12 @@ extra_javascript:
   - javascripts/mathjax.js
   - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
 
+extra_css:
+  - stylesheets/site.css
+
 extra:
+  # The logo leads back to the website, which this reference is published inside (/TI-Toolbox/api/).
+  homepage: ../
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/idossha/TI-Toolbox

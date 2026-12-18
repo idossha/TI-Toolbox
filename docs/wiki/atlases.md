@@ -1,15 +1,19 @@
 ---
 layout: wiki
-title: Brain Atlases
+title: Brain atlases
 permalink: /wiki/atlases/
 ---
 
-## Overview
+An atlas names the regions you can pick as a target. This page says which atlases TI-Toolbox
+offers, where each comes from and how to cite it, and shows six of them: choose an atlas, then a
+row of its region table to move the crosshair to that region.
+
+## Two kinds of atlas {#overview}
 
 Atlases reach TI-Toolbox two different ways, and the distinction matters when you define an ROI:
 
 - **[MNI-space atlases](#mni-space-atlases)** are _shipped with the toolbox_ as ready-to-use NIfTI volumes in `resources/atlas/`. They are the same seven volumes for every user, and SimNIBS transforms a selected label into your subject's space at run time.
-- **[Subject-space atlases](#subject-space-atlases)** are _generated per subject_ during preprocessing by SimNIBS `charm`/`subject_atlas` and FastSurfer or optional FreeSurfer. Existing FreeSurfer outputs are also read. Nothing is shipped — they only exist once you have run the pipeline on a head model. The viewer above uses the `ernie` example subject so you can see what they look like.
+- **[Subject-space atlases](#subject-space-atlases)** are _generated per subject_ during preprocessing by SimNIBS `charm`/`subject_atlas` and FastSurfer or optional FreeSurfer. Existing FreeSurfer outputs are also read. Nothing is shipped — they only exist once you have run the pipeline on a head model. The viewer below uses the `ernie` example subject so you can see what they look like.
 
 Both families are queried through the same ROI picker used in flex-search, ex-search, and the analyzer.
 
@@ -19,10 +23,15 @@ Both families are queried through the same ROI picker used in flex-search, ex-se
 | Same for every user      | Yes                        | No                                       |
 | Produced by              | Bundled with TI-Toolbox    | `charm`, FastSurfer, optional FreeSurfer |
 
+## Six atlases in the viewer {#viewer}
+
+Click a slice to move the crosshair, or a row of the table to jump to that region's centre. The
+viewer shows ernie's three atlases over ernie's own T1, and three MNI atlases over the MNI152
+template.
+
 <div class="atlas-viewer">
-<div class="atlas-left">
-  <div class="atlas-controls">
-    <label for="atlas-select">Atlas:</label>
+  <p class="atlas-controls">
+    <label for="atlas-select">Atlas</label>
     <select id="atlas-select" class="atlas-select">
       <optgroup label="Subject (ernie)">
         <option value="subject:charm">CHARM tissue labeling</option>
@@ -35,29 +44,26 @@ Both families are queried through the same ROI picker used in flex-search, ex-se
         <option value="mni:massp">MASSP Subcortical</option>
       </optgroup>
     </select>
+  </p>
+  <div class="atlas-canvas-wrap">
+    <canvas id="atlas-canvas" width="640" height="640"></canvas>
+    <button type="button" class="atlas-start">Show the slices<span>Downloads the viewer and one head, about 6 MB</span></button>
   </div>
-  <div class="atlas-canvas-wrap"><canvas id="atlas-canvas" width="640" height="640"></canvas></div>
-  <p class="atlas-hint"></p>
-</div>
-<div class="atlas-right"><div class="atlas-right-inner">
+  <p class="atlas-hint" aria-live="polite"></p>
   <div id="atlas-desc"></div>
-  <div class="atlas-table-tools">
-    <input type="text" id="atlas-filter" class="atlas-filter" placeholder="Filter regions by name or id…">
+  <p class="atlas-table-tools">
+    <label class="sr-only" for="atlas-filter">Filter regions</label>
+    <input type="search" id="atlas-filter" class="atlas-filter" placeholder="Filter regions by name or id">
     <span class="atlas-count" id="atlas-count"></span>
-  </div>
+  </p>
   <div class="atlas-table-scroll">
     <table id="atlas-table"><thead></thead><tbody></tbody></table>
   </div>
-</div></div>
 </div>
 
-<div class="atlas-no-webgl" style="display:none;">
-  <p><strong>Interactive viewer unavailable.</strong> Your browser does not support WebGL2, which the viewer requires.</p>
-</div>
+<p class="atlas-no-webgl" hidden><strong>The viewer cannot start here.</strong> It needs WebGL 2, which this browser does not offer. The tables and descriptions below hold the same facts.</p>
 
----
-
-# MNI-Space Atlases
+## MNI-space atlases {#mni-space-atlases}
 
 TI-Toolbox ships seven atlases as MNI-space NIfTI volumes. With **Target space** set to MNI, the 3D pane draws them on the MNI152 template and clicking a region adds it to the target: Harvard-Oxford cortical, Schaefer and Glasser as regions on the template's central surfaces (the pane opens on Harvard-Oxford cortical), and the sub-cortical atlases as surfaces of their own volumes, which **Explode** pulls apart. A region's outline on the surface comes from 1 mm voxels. Whichever way it is drawn, the target is the label volume.
 
@@ -100,6 +106,8 @@ Glasser MF, Coalson TS, Robinson EC, et al. A multi-modal parcellation of human 
 
 31 labels, natively at 0.5mm resolution in ICBM152 2009b nonlinear-asymmetric hi-res space — the highest native resolution of the shipped atlases. It was resampled onto the 1mm template grid for the viewer.
 
+</section>
+
 ### Other shipped MNI atlases
 
 These three are not in the viewer.
@@ -110,11 +118,7 @@ These three are not in the viewer.
 
 **Schaefer 2018, 400 parcels / 7 networks** (`Schaefer2018_400Parcels_7Networks_order_FSLMNI152_1mm.nii.gz` from ThomasYeoLab/CBIG, MIT, with CBIG's own LUT; 1-200 left, 201-400 right, named by Yeo 7-network membership, e.g. `7Networks_LH_Vis_1`). Schaefer A, Kong R, Gordon EM, Laumann TO, Zuo X-N, Holmes AJ, Eickhoff SB, Yeo BTT. Local-global parcellation of the human cerebral cortex from intrinsic functional connectivity MRI. _Cerebral Cortex_ 28(9):3095-3114 (2018). doi:[10.1093/cercor/bhx179](https://doi.org/10.1093/cercor/bhx179). Like Glasser it is a cortical parcellation distributed as a label volume, so you target it through the picker's **Subcortical** mode.
 
-</section>
-
----
-
-# Subject-Space Atlases
+## Subject-space atlases {#subject-space-atlases}
 
 These are **not shipped**. They are produced for each subject during preprocessing, and live under that subject's own derivatives:
 
@@ -187,136 +191,4 @@ Every shipped atlas names **one hemisphere per label**, apart from true midline 
 the left putamen only; to target both, pick both.
 
 <script type="application/json" id="atlas-data">{{ site.data.atlases | jsonify }}</script>
-<script src="{{ '/assets/js/niivue.min.js' | relative_url }}"></script>
-<!-- ?v= is a cache buster. This page's element ids changed when the browser
-     gained a second viewer, and an older cached copy of atlas-browser.js
-     silently does nothing against the new markup (it looks for ids that no
-     longer exist), leaving both canvases black. Bump v whenever the markup
-     contract or the script changes. -->
-<script src="{{ '/assets/js/atlas-browser.js' | relative_url }}?v=6"></script>
-
-<style>
-/* long inline code paths must wrap on phones */
-.wiki-content-inner :not(pre) > code { white-space: normal; word-break: break-all; }
-.atlas-viewer {
-  margin: 1.5rem 0;
-  display: grid;
-  grid-template-columns: 11fr 9fr;
-  gap: 1.25rem;
-}
-.atlas-left, .atlas-right { min-width: 0; }
-/* The right column takes the viewer's height; the table scrolls inside it. */
-.atlas-right { position: relative; }
-.atlas-right-inner {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-}
-.atlas-right-inner #atlas-desc { overflow-y: auto; max-height: 40%; flex: 0 1 auto; }
-.atlas-right-inner .atlas-table-tools { margin-top: 0.5rem; }
-.atlas-right-inner .atlas-table-scroll { flex: 1 1 0; min-height: 0; max-height: none; }
-@media (max-width: 900px) {
-  .atlas-viewer { grid-template-columns: minmax(0, 1fr); }
-  .atlas-right-inner { position: static; }
-  .atlas-right-inner #atlas-desc { max-height: none; }
-  .atlas-right-inner .atlas-table-scroll { max-height: 320px; }
-}
-.atlas-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-}
-.atlas-controls select {
-  padding: 0.3rem 0.5rem;
-  max-width: 100%;
-}
-.atlas-canvas-wrap {
-  aspect-ratio: 1 / 1;
-  background: #000;
-  border-radius: 4px;
-  overflow: hidden;
-}
-.atlas-viewer canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.atlas-hint {
-  font-size: 0.85rem;
-  color: #666;
-  margin-top: 0.5rem;
-}
-.atlas-no-webgl {
-  padding: 1rem 1.25rem;
-  border-left: 4px solid #c0392b;
-  background: #fdf2f2;
-  margin: 1.5rem 0;
-}
-.atlas-table-tools {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 1.5rem 0 0.5rem;
-  flex-wrap: wrap;
-}
-.atlas-table-tools input {
-  flex: 1 1 260px;
-  max-width: 420px;
-  padding: 0.4rem 0.6rem;
-  box-sizing: border-box;
-}
-.atlas-count {
-  font-size: 0.85rem;
-  color: #666;
-  white-space: nowrap;
-}
-/* Show roughly seven rows, then scroll, so a 360-row table does not run away
-   with the page. The header stays put while the body scrolls. */
-.atlas-table-scroll {
-  max-height: 320px;
-  overflow-y: auto;
-  overflow-x: auto;
-  border: 1px solid #e2e2e2;
-  border-radius: 4px;
-}
-/* The global `table` rule (style.scss) makes a table a block that hugs its
-   content and scrolls on its own. Here the box above is the one scroll
-   container: the table fills it, and the sticky header sticks to it instead of
-   to a table that never scrolls vertically. */
-.atlas-table-scroll table {
-  display: table;
-  width: 100%;
-  max-width: none;
-  margin: 0;
-  border: 0;
-  overflow: visible;
-}
-.atlas-table-scroll thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--color-surface);
-  box-shadow: inset 0 -1px 0 var(--color-border);
-}
-.atlas-swatch {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  border: 1px solid rgba(0, 0, 0, 0.25);
-  vertical-align: middle;
-}
-#atlas-table tbody tr {
-  cursor: pointer;
-}
-#atlas-table tbody tr:hover {
-  background: rgba(0, 0, 0, 0.05);
-}
-#atlas-table mark {
-  background: #fff3a3;
-  padding: 0 2px;
-}
-</style>
+<script defer src="{{ '/assets/js/atlas-browser.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>

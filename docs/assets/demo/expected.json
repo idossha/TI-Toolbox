@@ -1,0 +1,109 @@
+{
+ "montages": 107880,
+ "targets": {
+  "hippocampus": {
+   "best": [
+    [
+     "FT7",
+     "T8"
+    ],
+    [
+     "T7",
+     "O2"
+    ]
+   ],
+   "strength": 0.23509,
+   "focality": 1.7959,
+   "wholeLeadfield": {
+    "strength": 0.23361,
+    "focality": 1.7874,
+    "bestShareOfTop40": 1.0,
+    "meanErrorStrength": 0.0088,
+    "meanErrorFocality": 0.0113,
+    "rankCorrelation": 0.9984
+   }
+  },
+  "thalamus": {
+   "best": [
+    [
+     "F3",
+     "O1"
+    ],
+    [
+     "Fz",
+     "P8"
+    ]
+   ],
+   "strength": 0.19578,
+   "focality": 1.3141,
+   "wholeLeadfield": {
+    "strength": 0.19824,
+    "focality": 1.3406,
+    "bestShareOfTop40": 1.0,
+    "meanErrorStrength": 0.0095,
+    "meanErrorFocality": 0.0142,
+    "rankCorrelation": 0.9988
+   }
+  },
+  "insula": {
+   "best": [
+    [
+     "F7",
+     "F8"
+    ],
+    [
+     "FT7",
+     "O2"
+    ]
+   ],
+   "strength": 0.22533,
+   "focality": 2.0737,
+   "wholeLeadfield": {
+    "strength": 0.23154,
+    "focality": 2.1149,
+    "bestShareOfTop40": 0.9978,
+    "meanErrorStrength": 0.0169,
+    "meanErrorFocality": 0.0183,
+    "rankCorrelation": 0.9988
+   }
+  }
+ },
+ "opening": [
+  {
+   "target": "thalamus",
+   "split": -0.6,
+   "strongest": 0.14182,
+   "at": [
+    -33.0,
+    -1.9,
+    16.8
+   ],
+   "label": 1034,
+   "fromTarget": 8.5
+  },
+  {
+   "target": "thalamus",
+   "split": 0.0,
+   "strongest": 0.16981,
+   "at": [
+    3.0,
+    17.5,
+    18.7
+   ],
+   "label": 49,
+   "fromTarget": 0.0
+  },
+  {
+   "target": "thalamus",
+   "split": 0.6,
+   "strongest": 0.16929,
+   "at": [
+    30.0,
+    -27.3,
+    14.3
+   ],
+   "label": 41,
+   "fromTarget": 22.8
+  }
+ ]
+}

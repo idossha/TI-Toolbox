@@ -46,17 +46,13 @@
       groups[major].appendChild(li);
     });
 
-    var headerOffset = 80;
-    list.addEventListener('click', function (e) {
-      var a = e.target.closest('a');
-      if (!a) return;
-      var target = document.getElementById(a.getAttribute('href').slice(1));
-      if (!target) return;
-      e.preventDefault();
-      var top = target.getBoundingClientRect().top + window.pageYOffset - headerOffset;
-      window.scrollTo({ top: top, behavior: 'smooth' });
-      history.pushState(null, '', '#' + target.id);
+    // Below 1240 px the list opens from a button: a choice, Escape or a click beside it closes it.
+    var toggle = toc.querySelector('.docs__toc-toggle');
+    function close() { if (toggle.getAttribute('aria-expanded') === 'true') toggle.click(); }
+    document.addEventListener('click', function (e) {
+      if (!toc.contains(e.target) || (list.contains(e.target) && e.target.closest('a'))) close();
     });
+    toc.addEventListener('keydown', function (e) { if (e.key === 'Escape') { close(); toggle.focus(); } });
 
     if (!('IntersectionObserver' in window)) return;
     var observer = new IntersectionObserver(function (entries) {

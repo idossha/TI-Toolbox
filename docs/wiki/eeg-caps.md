@@ -1,17 +1,14 @@
 ---
 layout: wiki
-title: EEG Caps
+title: EEG caps
 permalink: /wiki/eeg-caps/
 ---
 
-The **EEG caps** panel puts EEG nets on a head model that already exists, without re-running
-charm, and lets you check how a net sits on the subject's scalp. Turn it on in
-**Settings &#9656; Extensions &#9656; EEG caps**; it then has its own row under Extensions.
+The **EEG caps** panel puts EEG nets on a head model that already exists, without re-running charm, and lets you check how a net sits on the subject's scalp. You need it when a subject's head model lacks the net you want to simulate or search on.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/eeg-caps/eeg-caps-on-ernie.png" alt="The twelve shipped EEG caps, each warped onto ernie's head and drawn from the front left and above, with the electrode count and source under each cap's name" style="width: 100%; max-width: 1000px; max-height: none;">
-  <em>Every cap the image ships, warped onto ernie's head with the toolbox's own warp (what charm and <strong>Apply selected</strong> run), all seen from the same viewpoint. TI-Toolbox caps: GSN-HydroCel-128 (128 electrodes), GSN-HydroCel-185 (183), GSN-HydroCel-256 (256), BioSemi-64-10-10 (64), BioSemi-128-A1 (128) and BioSemi-256-A1 (256). SimNIBS caps: EEG10-20_Okamoto_2004 (19), EEG10-10_Cutini_2011 (61), EEG10-10_Neuroelectrics (63), easycap_BC_TMS64_X21 (64), EEG10-10_UI_Jurak_2007 (76) and EEG10-20_extended_SPM12 (343, four of them second names for T7, T8, P7 and P8). Counts include a cap's reference electrode. Only electrodes on the near side of the head are drawn; the ring marks Cz, or the electrode nearest to it.</em>
-</div>
+Turn it on in **Settings ▸ Extensions ▸ EEG caps**; it then has its own row under Extensions.
+
+{% include figure.html src="/assets/imgs/eeg-caps/eeg-caps-on-ernie.png" alt="The twelve shipped EEG caps, each warped onto ernie's head and drawn from the front left and above, with the electrode count and source under each cap's name" caption="Every cap the image ships, warped onto ernie's head with the same warp charm and **Apply selected** run, all from one viewpoint. Counts include a cap's reference electrode. Only electrodes on the near side are drawn; the ring marks Cz, or the electrode nearest to it." class="figure--wide" %}
 
 ## Apply a cap
 
@@ -21,8 +18,7 @@ charm, and lets you check how a net sits on the subject's scalp. Turn it on in
    TI-Toolbox ships), **SimNIBS** (SimNIBS's own caps), **uploaded** (added to this project), or
    **subject only** (a net on the subject with no MNI file to re-apply from). Each cap has a
    status, **not on subject** or **on subject**, and the date a cap on the subject was
-   applied. The inspection below flags a
-   cap whose electrodes collapsed.
+   applied. The inspection below flags a cap whose electrodes collapsed.
 3. Tick the caps you want and press **Apply selected**, or **Re-apply all** to refresh every cap
    already on the subject.
 
@@ -60,3 +56,12 @@ on this head.
 
 The **(i)** at the top right of the **Caps** and **Inspect** cards opens a short version of this
 page in the app.
+
+## Caps the image ships
+
+| Source     | Caps (electrodes)                                                                                                                                                       |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TI-Toolbox | GSN-HydroCel-128 (128), GSN-HydroCel-185 (183), GSN-HydroCel-256 (256), BioSemi-64-10-10 (64), BioSemi-128-A1 (128), BioSemi-256-A1 (256)                               |
+| SimNIBS    | EEG10-20_Okamoto_2004 (19), EEG10-10_Cutini_2011 (61), EEG10-10_Neuroelectrics (63), easycap_BC_TMS64_X21 (64), EEG10-10_UI_Jurak_2007 (76), EEG10-20_extended_SPM12 (343) |
+
+EEG10-20_extended_SPM12's 343 include four second names, for T7, T8, P7 and P8.

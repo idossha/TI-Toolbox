@@ -1,0 +1,256 @@
+// Pages with a layout of their own.
+
+.page { max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 24px; }
+.page__inner {
+  > :not(.people, .pubs, .page__first, .about-more), .page__first > :not(.people) { max-width: var(--text); }
+  > p, > ul, > ol { font-size: var(--size-text); }
+}
+.page__title + p { font-size: var(--size-lead); line-height: 1.6; color: var(--color-text-muted); }
+// The first screen (_layouts/about.html) is as tall as the window below the header and the 48 px above, its
+// words in the middle where there is room, as the home page's and Learn TI's are: what follows starts below
+// the window's foot, never as a heading alone there (docs/tests/check_pages.py, check_first_screen).
+.page__first { min-height: calc(100svh - var(--header-height) - 48px); align-content: center; }
+// About fits one screen of 1160 x 660 px or more (the owner's 1288 x 678 among them); in a smaller window its first part fills the window
+// and Take part starts below it.
+.page__first:has(.people) { min-height: 0; }
+@media (max-width: 1150px), (max-height: 659px) { .page__first:has(.people) { min-height: calc(100svh - var(--header-height) - 48px); } }
+
+// Search ----------------------------------------------------------------------
+
+.search-page { max-width: 860px; margin: 0 auto; padding: 48px var(--gutter) 24px; }
+.search-input-container { display: flex; gap: 10px; margin: 1.4rem 0; }
+.search-input-large {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  &:focus { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+}
+.search-stats { margin-bottom: 0.6rem; color: var(--color-text-muted); p { margin: 0; } em { font-style: normal; font-weight: 600; color: var(--color-text); } }
+.search-result-item {
+  padding: 1.3rem 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  h3 { margin: 0 0 4px; line-height: 1.35; }
+  p { margin: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
+  mark { padding: 0; border-radius: 2px; background: var(--color-mark); color: inherit; }
+}
+// The part of the page that the result opens.
+.search-result-section {
+  font-size: 0.9em;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  &::before { content: "\203A"; margin-inline: 0.25em 0.4em; }
+}
+.search-results-group { margin: 2.4rem 0 0; font-size: 1.18rem; }
+.no-results { padding: 2rem 0; color: var(--color-text-muted); p { margin: 0 0 6px; } }
+
+// Downloads and quick start -----------------------------------------------------------
+
+.download-options {
+  table { display: table; width: 100%; }
+  caption { margin-bottom: 8px; text-align: left; font-size: var(--size-note); color: var(--color-text-muted); }
+  th:first-child { padding-left: 12px; }
+  tbody th { font-weight: 600; }
+  td a { font-weight: 600; }
+  // assets/js/downloads.js marks the visitor's system; on a Mac both chips stay marked.
+  tr.is-yours > * { background: var(--color-primary-soft); }
+  tr.is-yours th::after { content: "Your system"; display: block; font-size: var(--size-note); font-weight: 400; color: var(--color-text-muted); }
+  [data-system="macos"] & tr.is-yours th::after { content: "Your system, if this is its chip"; }
+}
+.download-options-meta { font-size: var(--size-note); color: var(--color-text-muted); }
+
+.page-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 1.8rem; }
+
+@media (max-width: 640px) {
+  // Every installer stays visible on a phone instead of hiding behind a sideways scroll.
+  .download-options {
+    table, caption, tbody, tr, th, td { display: block; width: auto; }
+    thead { display: none; }
+    tr { padding: 12px; border-bottom: 1px solid var(--color-border-soft); }
+    th, td, th:first-child { padding: 0; border: 0; }
+    tr.is-yours { background: var(--color-primary-soft); > * { background: none; } }
+    td:nth-child(2) { margin: 2px 0 8px; color: var(--color-text-muted); }
+  }
+}
+
+// Releases ----------------------------------------------------------------------------
+
+.release-pill {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+.release-notes-link { font-size: 0.9rem; }
+
+// Publications ------------------------------------------------------------------------
+
+// The papers first; how to cite the toolbox stays in sight beside them, in quieter type.
+.pubs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  align-items: start;
+  gap: clamp(2rem, 5vw, 5rem);
+  margin-top: 2.2rem;
+}
+.pub-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--color-border-soft);
+  overflow-wrap: anywhere;
+  > li {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    margin: 0;
+    padding: 1.4rem 0 1.5rem;
+    border-top: 1px solid var(--color-border-soft);
+  }
+  h3 { margin: 0; font-family: var(--font-ui); font-size: 1.125rem; font-weight: 600; line-height: 1.4; letter-spacing: 0; text-wrap: pretty; }
+  p { margin: 0.45rem 0 0; font-size: 0.95rem; line-height: 1.5; color: var(--color-text-muted); }
+  .pub-list__topic { margin: 0; line-height: 1.65; }
+}
+.pubs__list > p { margin: 1.4rem 0 0; }
+.pubs__jump { display: none; }
+.cite-it {
+  position: sticky;
+  top: calc(var(--header-height) + 2rem);
+  padding-top: 1.4rem;
+  font-size: var(--size-note);
+  line-height: 1.55;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  h2 { margin: 0 0 0.5rem; font-size: 1.25rem; line-height: 1.3; }
+  p { margin: 0 0 0.9rem; }
+  pre { margin: 0 0 0.9rem; padding: 0.7rem 0.8rem; font-size: 0.75rem; }
+  .cite-it__copy { display: flex; gap: 1.2rem; }
+  button { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--color-link); cursor: pointer; &:hover { text-decoration: underline; } }
+}
+@media (max-width: 900px) {
+  .pubs { display: block; }
+  .pubs__jump { display: inline; }
+  .cite-it { position: static; max-width: 34rem; margin-top: 2.5rem; }
+}
+@media (max-width: 600px) {
+  .pub-list > li { display: block; }
+  .pub-list .pub-list__topic { margin: 0 0 0.1rem; }
+}
+
+// About -------------------------------------------------------------------------------
+
+// The whole page stands in one screen of a laptop, 1288 x 678 px without the browser's bars: the
+// introduction runs wide, each portrait stands beside its name, and Take part and Acknowledgments
+// sit side by side under the people (docs/tests/check_pages.py, check_about).
+.page__inner:has(.people) .page__title + p { max-width: none; font-size: #{"clamp(1.02rem, 0.35rem + 1.25svh, 1.28rem)"}; }
+// The page fills the window from the top, and grows with a taller window (portraits, spacing, words),
+// so the space is used and the footer is always below the fold.
+.page:has(.people) { min-height: calc(100svh - var(--header-height)); }
+.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 270px)"}, 1fr)); gap: 1.6rem 3.2rem; margin: #{"clamp(1.25rem, 12svh - 4.5rem, 7rem)"} 0 0; padding: 0; list-style: none; }
+.page__inner > .about-more {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 320px)"}, 1fr)); gap: 1rem 3.2rem;
+  max-width: none; margin-top: #{"clamp(1.1rem, 12svh - 4.7rem, 6.5rem)"}; padding-top: #{"clamp(1rem, 5svh - 1.1rem, 3rem)"}; border-top: 1px solid var(--color-border);
+  @media (min-width: 900px) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); } // the thanks is the longer
+  h2 { margin: 0 0 0.35rem; font-size: 1.1rem; }
+  p { margin: 0; font-size: #{"clamp(0.9rem, 0.2rem + 1.1svh, 1.08rem)"}; line-height: 1.48; color: var(--color-text-muted); }
+}
+.person {
+  display: grid;
+  --portrait: #{"clamp(76px, 30svh - 128px, 168px)"};
+  grid-template-columns: var(--portrait) minmax(0, 1fr);
+  column-gap: 1rem;
+  margin: 0;
+  img { grid-row: 1 / 3; display: block; width: var(--portrait); height: var(--portrait); border-radius: 50%; }
+  h3 { align-self: end; margin: 0; font-family: var(--font-display); font-size: #{"clamp(1.3rem, 0.3rem + 1.6svh, 1.85rem)"}; font-weight: 500; line-height: 1.2; }
+  p { grid-column: 1 / -1; max-width: 34em; margin: #{"clamp(0.45rem, 3svh - 1.2rem, 1.6rem)"} 0 0; font-size: #{"clamp(0.9rem, 0.2rem + 1.1svh, 1.12rem)"}; line-height: 1.48; }
+  .person__role { grid-column: 2; align-self: start; margin: 0.15rem 0 0; color: var(--color-text-muted); }
+  .person__links { display: flex; gap: 18px; font-weight: 600; }
+}
+@media (max-width: 600px) { .people { gap: 2rem; } }
+// In a tall window the portrait grows and stands above the name, so a long name keeps one line.
+@media (min-height: 860px) and (min-width: 1151px) {
+  .person { display: block; img { margin-bottom: 1.1rem; } }
+}
+
+// Brain atlases (wiki/atlases.md, assets/js/atlas-browser.js) ---------------------------
+
+// Without JavaScript the viewer would be an empty box: the tables and descriptions stay instead.
+html:not(.js) .atlas-viewer { display: none; }
+.atlas-viewer, .atlas-no-webgl, .atlas-start, .atlas-desc, .atlas-note, #atlas-table tr { &[hidden] { display: none; } }
+
+// One column: the slices, then the selected atlas's description and its region table.
+.atlas-viewer { margin: 1.8rem 0 2.4rem; }
+#atlas-desc { margin-top: 1.4rem; font-size: 0.925rem; }
+.atlas-controls, .atlas-table-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 0 0 12px; }
+.atlas-controls label { font-weight: 600; }
+.atlas-select, .atlas-filter {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.925rem;
+}
+.atlas-select { flex: 1 1 14rem; }
+.atlas-filter { flex: 1 1 12rem; }
+.atlas-count { font-size: var(--size-note); color: var(--color-text-muted); white-space: nowrap; }
+
+.atlas-canvas-wrap {
+  position: relative;
+  aspect-ratio: 5 / 4;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--stage); // the dark page's colour in both themes, as atlas-browser.js draws it
+  canvas { display: block; width: 100%; height: 100%; }
+}
+.atlas-start {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--stage-text); // the dark theme's text: the panel is dark in both themes
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  span { font-size: var(--size-note); font-weight: 400; opacity: 0.75; }
+  &:disabled { cursor: progress; }
+}
+.atlas-hint { margin: 8px 0 0; font-size: var(--size-note); color: var(--color-text-muted); }
+.atlas-no-webgl { padding: 0.9em 1.2em; border-radius: var(--radius); background: var(--color-surface); }
+
+// About seven rows, then the box scrolls; its header stays.
+.atlas-table-scroll {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  table { display: table; width: 100%; max-width: none; margin: 0; overflow: visible; }
+  th, td { padding: 8px 10px; }
+  td:not(.atlas-name) { white-space: nowrap; }
+  thead th { position: sticky; top: 0; z-index: 1; background: var(--color-surface); }
+  tbody tr { cursor: pointer; &:hover { background: var(--color-hover); } }
+  mark { padding: 0; border-radius: 2px; background: var(--color-mark); color: inherit; }
+}
+.atlas-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; }
+
+@media (max-width: 640px) { .atlas-canvas-wrap { aspect-ratio: 1 / 1; } }

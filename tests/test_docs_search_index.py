@@ -64,7 +64,8 @@ def _docs(article: str, heading: str) -> str:
     return _layout(
         '<div class="docs"><aside class="docs__sidebar"><a href="/x/">Sidebar link</a>'
         '</aside><article class="docs__article wiki-content"><div class="wiki-content-inner">'
-        f'<h1 class="docs__title">{heading}</h1>{article}</div></article>'
+        f'<h1 class="docs__title">{heading}</h1>{article}</div>'
+        '<nav class="docs__pager"><a href="/y/">Next page link</a></nav></article>'
         '<aside class="docs__toc"><p class="docs__toc-title">On this page</p></aside></div>'
     )
 
@@ -153,25 +154,31 @@ def test_titles_come_from_the_first_non_empty_h1(site, source):
 
 
 def test_article_text_is_the_rendered_body_only(site, source):
-    content = _index(site, source)["/wiki/a/"]["content"]
-    assert (
-        content
-        == "Alpha guide Use the simulator. Field The envelope peaks. first second"
-    )
+    entry = _index(site, source)["/wiki/a/"]
+    assert entry["content"] == "Use the simulator."
+    assert entry["sections"] == [
+        {"id": "field", "title": "Field", "content": "The envelope peaks. first second"}
+    ]
 
 
 def test_page_without_an_article_uses_main(site, source):
-    assert (
-        _index(site, source)["/about/"]["content"] == "About Open-source TI research."
-    )
+    entry = _index(site, source)["/about/"]
+    assert entry["content"] == "Open-source TI research."
+    assert entry["sections"] == []
 
 
 def test_no_liquid_markdown_math_or_chrome_reaches_the_index(site, source):
     for entry in _index(site, source).values():
-        text = entry["content"]
+        text = json.dumps(entry, ensure_ascii=False).replace("\\\\", "\\")
         for fragment in ("{{", "{%", "](", "\\(", "\\[", "$$", "color: red"):
             assert fragment not in text, (entry["url"], fragment)
-        for chrome in ("Sidebar link", "On this page", "Site header", "Footer text"):
+        for chrome in (
+            "Sidebar link",
+            "On this page",
+            "Site header",
+            "Footer text",
+            "Next page link",
+        ):
             assert chrome not in text, (entry["url"], chrome)
 
 
@@ -236,6 +243,8 @@ def test_check_fails_on_blank_titles_and_bad_urls(site, source, capsys):
         "no page is published": [dict(good[0], url="/wiki/gone/")] + good[1:],
         "indexes itself": [dict(good[0], url="/search/")] + good[1:],
         "4 entries for 3": good + [dict(good[0])],
+        "opens nothing": good[:-1]
+        + [dict(good[-1], sections=[{"id": "gone", "title": "Gone", "content": ""}])],
         "not JSON": "{oops",
         "not a JSON array": {"url": "/wiki/a/"},
     }

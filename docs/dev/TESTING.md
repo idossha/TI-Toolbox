@@ -93,7 +93,7 @@ a skip not on that leg's allowlist (each entry states why it may skip) fails the
 "skipped" never passes for "checked". A read-only checkout needs
 `PYTEST_ADDOPTS="-p no:cacheprovider -o log_file=/tmp/pytest.log"`, which nested pytest runs
 inherit. `dev/test_inventory_guard.py` requires every tracked `test_*.py`, `*.test.*` and
-`*.spec.ts` to match a runner read from pytest.ini, the CI file, Vitest's include globs or
+`*.spec.ts` to match a runner read from pytest.ini, the CI files, Vitest's include globs or
 Playwright's `testDir`, or a local layer it names (`tests/numerical`, real and mock Playwright,
 `tests/smoke`); `tests/test_test_inventory_guard.py` drives it red.
 
@@ -305,20 +305,23 @@ charm's tissues.
 
 ### Documentation screenshots
 
-The app screenshots in `docs/assets/imgs/v3/` come from
-`desktop/tests/e2e/real/docs-shots.spec.ts`, run offscreen against a dev container on Dataset 000.
-Close the desktop app on that project first (it owns the same container), then:
+The app pictures in `docs/assets/imgs/v3/` and the home page's window come from
+`desktop/tests/e2e/real/docs-shots.spec.ts`, run offscreen against a demo project of the SimNIBS
+examples ernie and MNI152, never a maintainer dataset. The header of
+[dev/capture_docs_screenshots.ts](../../dev/capture_docs_screenshots.ts) says how to make that
+project. Then:
 
 ```bash
 cd desktop
-TIT_DEV_IMAGE_TAG=v3.0.1 npx tsx ../dev/capture_docs_screenshots.ts            # every picture
-TIT_DEV_IMAGE_TAG=v3.0.1 npx tsx ../dev/capture_docs_screenshots.ts -g "Help"  # one picture
+npx tsx ../dev/capture_docs_screenshots.ts --project ~/ti-study --fill            # once: run the jobs the pictures show
+npx tsx ../dev/capture_docs_screenshots.ts --project ~/ti-study                   # every picture
+npx tsx ../dev/capture_docs_screenshots.ts --project ~/ti-study -g "Viewer compose"  # one picture
 ```
 
-The script starts or attaches to the container, builds with scene hooks, runs the spec under
-`/tmp/tit-e2e.lock`, restores the plain build, and stops the container only if it started it. The
-spec opens existing results and fills job rows but never submits a job or saves anything. Downscale
-new pictures with `sips --resampleWidth 1600` before committing.
+The script starts or attaches to the project's dev container (or uses your own, given
+`TIT_E2E_SERVER_URL` and `TIT_E2E_TOKEN`), builds with scene hooks, runs the spec under
+`/tmp/tit-e2e.lock`, restores the plain build, and stops the container only if it started it. Only
+`--fill` writes to the project; the picture run is read-only.
 
 ### Real-container smoke tests
 

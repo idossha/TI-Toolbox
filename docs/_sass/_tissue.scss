@@ -1,0 +1,35 @@
+// The tissue conductivity figures, drawn by dev/build_tissue_figures.py: the comparison is a ruler (_learn.scss).
+.cond__key { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; margin: 0 0 1rem; font-size: var(--size-note); color: var(--color-text-muted); }
+.cond__key span { display: inline-flex; align-items: center; gap: 0.45rem; }
+.cond__key i { position: static !important; translate: none !important; }
+.cond__range, .cond__mean, .cond__sim, .cond__gab { position: absolute; top: 0.8rem; translate: 0 -50%; box-sizing: border-box; }
+.cond__range { height: 0.6rem; border-radius: 999px; background: color-mix(in srgb, var(--color-text-muted) 38%, var(--color-bg)); }
+.cond__key .cond__range { width: 1.6rem; }
+.cond__mean, .cond__sim, .cond__gab { width: 0.8rem; height: 0.8rem; border-radius: 50%; translate: -50% -50%; box-shadow: 0 0 0 2px var(--color-bg); }
+.cond__mean { width: 0.25rem; height: 1.3rem; border-radius: 2px; background: var(--color-text); z-index: 1; }
+@media (min-width: 60rem) {
+  .cond .ruler__row { grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); }
+  .cond .ruler__axis { margin-left: 14.5rem; }
+}
+.cond__sim { background: var(--wave-envelope); }
+.cond__gab { background: var(--color-bg); border: 2px solid var(--color-link); }
+.cond__off { position: absolute; left: 0.9rem; top: 0.15rem; font-size: var(--size-note); color: var(--color-text-muted); white-space: nowrap; }
+.freq { margin: 0; }
+.freq figcaption, .freq__panel p { font-size: var(--size-note); color: var(--color-text-muted); margin: 0 0 0.6rem; }
+.freq figcaption { margin: 1rem 0 0; }
+.freq .lesson__choice { font-size: var(--size-note); margin-bottom: 1.4rem; }
+.freq__panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.6rem 2.5rem; }
+.freq__svg { display: block; width: 100%; max-width: 38rem; height: auto; }
+.freq__svg text { font: 12.5px var(--font-ui); fill: var(--color-text-muted); }
+.freq__svg .freq__name { fill: var(--color-text); }
+.freq__band { fill: var(--color-surface); }
+.freq__grid { stroke: var(--color-border-soft); }
+.freq__axis { stroke: var(--color-border-strong); }
+.freq__line, .freq__lead { fill: none; stroke: var(--color-text-muted); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.freq__lead { stroke-width: 1; }
+.freq__line--brain { stroke: var(--color-text); }
+.freq__line--bone { stroke: var(--color-link); }
+.freq__line.freq__line--skin { stroke-dasharray: 5 5; }
+.freq__zoom, .freq:has([value="zoom"]:checked) .freq__all { display: none; }
+.freq:has([value="zoom"]:checked) .freq__zoom { display: block; }
+.wiki-content .cond, .wiki-content .freq { margin: 1.4rem 0 2.2rem; }

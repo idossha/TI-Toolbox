@@ -1,6 +1,6 @@
 ---
 layout: wiki
-title: Quick Notes
+title: Quick notes
 permalink: /wiki/quick-notes/
 ---
 

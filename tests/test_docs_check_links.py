@@ -258,6 +258,22 @@ def test_heading_ids_that_differ_from_the_build_fail(site, repo, capsys):
     assert "built only: ['workflow']" in err and "computed only: ['work-flow']" in err
 
 
+def test_headings_in_an_include_are_read(site, repo, capsys):
+    md = repo / "docs/wiki/pre-processing.md"
+    md.write_text(md.read_text().replace("## Workflow", "{% include flow.html at=1 %}"))
+    _write(
+        repo,
+        {
+            "docs/_includes/flow.html": (
+                "{% comment %} {% include flow.html at=1 %} {% endcomment %}"
+                '<h2 id="workflow">Workflow</h2>\n'
+                "{% if include.row %}{% include flow.html %}{% endif %}"  # calls itself
+            )
+        },
+    )
+    assert _run(site, "--repo", str(repo)) == 0
+
+
 def test_repository_with_no_docs_urls_is_not_clean(site, repo, capsys):
     (repo / "desktop/src/help.ts").unlink()
     assert _run(site, "--repo", str(repo)) == 1

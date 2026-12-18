@@ -1,0 +1,161 @@
+# The same step twice, under the pipeline diagram (docs/_includes/home/run.html): the app's own row
+# for each step of docs/_data/pipeline.yml, and the Python that does the same.
+#   setup      the shared first lines, shown above every step's code
+#   app        picture: assets/imgs/home/<picture>-light.webp and -dark.webp, the real window at 2x,
+#              all 1280 x 348 so that choosing a step moves nothing
+#              (desktop/tests/e2e/real/docs-shots.spec.ts takes them: dev/capture_docs_screenshots.ts)
+#   code       runs as it stands after `setup`, on the demo study (ernie, both thalami, the cap
+#              EEG10-10_UI_Jurak_2007, the montage Thalamus: FT7-P7 and FT8-P8, 1 mA each)
+setup: |
+  from tit import get_path_manager
+
+  pm = get_path_manager("/path/to/your/project")
+
+steps:
+  prepare:
+    app:
+      picture: app-prepare
+      width: 1280
+      height: 348
+      alt: "Pre-processing for the head ernie: Convert DICOM to NIfTI, SimNIBS charm and FastSurfer segmentation ticked, Tissue analyzer and FreeSurfer not."
+      text: "Tick the steps a head needs; they run once per person."
+      link: { title: Prepare a head, url: /wiki/pre-processing/ }
+    code: |
+      from tit.pre import run_pipeline
+
+      run_pipeline(
+          ["ernie"],
+          convert_dicom=True,    # the scan, as NIfTI
+          create_m2m=True,       # charm: the head model and its caps
+          run_fastsurfer=True,   # the brain regions
+      )
+    code_text: "One list of subjects, and every head in the study is prepared the same way."
+    code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
+
+  flex:
+    app:
+      picture: app-flex
+      width: 1280
+      height: 348
+      alt: "A Flex-search job in the Optimizer: the head ernie, optimised positions, the goal Mean TImax, and both thalami as the target."
+      text: "Choose a head, a target and a goal, and the search places the electrodes."
+      link: { title: Flex-search, url: /wiki/flex-search/ }
+    code: |
+      from tit.opt import FlexConfig, run_flex_search
+
+      thalami = pm.fastsurfer_mri("ernie") + "/aparc.DKTatlas+aseg.deep.nii.gz"
+      result = run_flex_search(FlexConfig(
+          subject_id="ernie", goal="mean", postproc="max_TI", current_mA=1.0,
+          electrode=FlexConfig.ElectrodeConfig(),
+          roi=FlexConfig.SubcorticalROI(atlas_path=thalami, label=[10, 49]),
+      ))
+      print(result.best_value, result.output_folder)
+    code_text: "The same search from a script, where a loop can try every goal or every head."
+    code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
+
+  ex:
+    app:
+      picture: app-ex
+      width: 1280
+      height: 348
+      alt: "An Ex-search job in the Optimizer: the head ernie, the cap EEG10-10_UI_Jurak_2007, both thalami as the target, two channels, 2 mA in all and 16 montages to score."
+      text: "Choose which electrodes of a cap each pair may use, and every combination is scored and ranked. This row is a small search of 16 montages."
+      link: { title: Ex-search, url: /wiki/ex-search/ }
+    code: |
+      from tit.opt import ExConfig, run_ex_search
+
+      thalami = pm.fastsurfer_mri("ernie") + "/aparc.DKTatlas+aseg.deep.nii.gz"
+      result = run_ex_search(ExConfig(
+          subject_id="ernie",
+          leadfield_hdf="ernie_leadfield_EEG10-10_UI_Jurak_2007.hdf5",  # tit.opt.leadfield makes it
+          roi_name="thalami", roi_names=[],
+          roi_atlas=[ExConfig.AtlasROI(thalami, label=n) for n in (10, 49)],
+          electrodes=ExConfig.BucketElectrodes(  # two sites for each end of a pair: 16 montages
+              e1_plus=["FT7", "F7"], e1_minus=["P7", "TP7"],
+              e2_plus=["FT8", "F8"], e2_minus=["P8", "TP8"]),
+      ))
+      print(result.n_combinations, result.results_csv)
+    code_text: "The ranked list arrives as a CSV that your own analysis can read."
+    code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
+
+  hand:
+    app:
+      picture: app-hand
+      width: 1280
+      height: 348
+      alt: "The montage editor: channel 1 from FT7 to P7 in blue, channel 2 from FT8 to P8 in yellow, and Save montage."
+      text: "Pick each pair from the cap, by name or by clicking it on the head."
+      link: { title: Free electrode placement, url: /wiki/electrode-placement/ }
+    code: |
+      from tit.sim import upsert_montage
+
+      upsert_montage(
+          eeg_net="EEG10-10_UI_Jurak_2007.csv",
+          montage_name="Thalamus",
+          electrode_pairs=[["FT7", "P7"], ["FT8", "P8"]],
+          mode="U",
+      )
+    code_text: "A montage is saved by name, so every later step can call it."
+    code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
+
+  simulate:
+    app:
+      picture: app-simulator
+      width: 1280
+      height: 348
+      alt: "A job in the Simulator: the head ernie, the cap EEG10-10, the montage Thalamus with its pairs FT7–P7 and FT8–P8, and 1 mA for each."
+      text: "In the Simulator a row is a job: a head, a montage and its currents."
+      link: { title: Simulator, url: /wiki/simulator/ }
+    code: |
+      from tit.sim import SimulationConfig, load_montages, run_simulation
+
+      for subject in ["ernie"]:
+          run_simulation(SimulationConfig(
+              subject_id=subject,
+              montages=load_montages(["Thalamus"], "EEG10-10_UI_Jurak_2007.csv"),
+              intensities=[1.0, 1.0],
+          ))
+    code_text: "The same job in Python, where a loop can run it for everyone in the study."
+    code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
+
+  measure:
+    app:
+      picture: app-measure
+      width: 1280
+      height: 348
+      alt: "An analysis in the Analyzer: the head ernie, the simulation Thalamus in voxel space with the field chosen automatically, and both thalami of aparc.DKTatlas+aseg.deep as the target."
+      text: "Choose a simulation and a region, and the Analyzer measures the field there."
+      link: { title: Analyzer, url: /wiki/analyzer/ }
+    code: |
+      from tit.analyzer import Analyzer
+
+      # voxel space for a deep region, "mesh" for the cortex
+      analyzer = Analyzer(subject_id="ernie", simulation="Thalamus", space="voxel")
+      roi = analyzer.analyze_subcortical(
+          atlas="aparc.DKTatlas+aseg.deep.nii.gz",
+          region=["Left-Thalamus-Proper", "Right-Thalamus-Proper"],
+      )
+      print(roi.roi_mean, roi.roi_max, roi.roi_focality)
+    code_text: "The numbers come back as values, ready for a table of the whole study."
+    code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
+
+  look:
+    app:
+      picture: app-look
+      width: 1280
+      height: 348
+      alt: "The Results page for the simulation Thalamus: its field files as NIfTI volumes, the folder they are in, and Open in viewer."
+      text: "Choose a result and open its files in TetraVox."
+      link: { title: Viewer, url: /wiki/visualizers/ }
+    code: |
+      import glob
+      from tit.analyzer import Analyzer
+
+      Analyzer(subject_id="ernie", simulation="Thalamus", space="voxel").analyze_subcortical(
+          atlas="aparc.DKTatlas+aseg.deep.nii.gz",
+          region=["Left-Thalamus-Proper", "Right-Thalamus-Proper"],
+          visualize=True,  # also writes the overlay and a scene for TetraVox
+      )
+      print(*glob.glob(pm.simulation("ernie", "Thalamus") + "/Analyses/*/*/scene.tetravox.json"))
+    code_text: "Python does not open TetraVox: the analysis writes a scene file beside its results, and TetraVox opens it with a double-click."
+    code_link: { title: Viewer, url: /wiki/visualizers/ }

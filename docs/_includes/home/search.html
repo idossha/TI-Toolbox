@@ -1,0 +1,48 @@
+<section class="search" id="search" data-file="{{ '/assets/demo/search.bin' | relative_url }}?v={{ site.time | date: '%s' }}" aria-labelledby="search-title">
+  <div class="words">
+    <h2 id="search-title">Which four electrodes? Try them all</h2>
+    <p>The head above shows one montage. 32 positions of an EEG10-10 cap make 107,880 to choose from. Your browser scores every one of them on this head, the way the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex-search</a> does.</p>
+  </div>
+  <div class="search__bar">
+    <fieldset class="choices">
+      <legend>Target</legend>
+      <span class="choices__name" aria-hidden="true">Target</span>
+      <label><input type="radio" name="target" value="thalamus" checked><span>Thalamus</span></label>
+      <label><input type="radio" name="target" value="hippocampus"><span>Left hippocampus</span></label>
+      <label><input type="radio" name="target" value="insula"><span>Left insula</span></label>
+    </fieldset>
+    <button type="button" class="btn btn--primary" data-run>Score all 107,880</button>
+    <p class="fine" data-status aria-live="polite">Loads 1.6 MB, then takes a few seconds.</p>
+  </div>
+  <div class="search__view">
+    <figure class="plot">
+      <div class="plot__area" data-plot>
+        <img class="plot__still" src="{{ '/assets/imgs/home/search-cloud.webp' | relative_url }}" width="1568" height="930" alt="A cloud of 107,880 dots, one per montage, by strength and focality in the thalamus. The strongest montages are not the most focal ones." loading="lazy" data-stretch>
+        <canvas aria-hidden="true"></canvas>
+        <span class="plot__tick" data-y="1">1</span><span class="plot__tick" data-y="2">2</span>
+        <span class="plot__tick" data-x="0.1">0.1</span><span class="plot__tick" data-x="0.2">0.2</span>
+        <span class="search__ring" style="left: 72.6%; top: 55.9%" aria-hidden="true"></span>
+        <p class="plot__empty"><span>Press <b>Score all 107,880</b> and each montage becomes one dot here.</span></p>
+      </div>
+      <figcaption>
+        <span class="plot__y">Focality: target over grey matter</span>
+        <span class="plot__x">Strength: mean beat in the target, V/m</span>
+      </figcaption>
+    </figure>
+    <div class="search__result">
+      <div class="slice" data-slice>
+        <img class="slice__still" src="{{ '/assets/imgs/home/search-slice.webp' | relative_url }}" width="610" height="762" alt="The beat of the best montage for the thalamus on a slice from above, with its four electrodes." loading="lazy">
+        <img class="slice__still slice__still--input" src="{{ '/assets/imgs/home/search-input.webp' | relative_url }}" width="610" height="762" alt="A slice through the thalamus from above, the target outlined, with the 32 positions of the cap around the head." loading="lazy">
+        <canvas role="img" aria-label="The beat of the montage on a slice through the target, from above"></canvas>
+        <span class="slice__side slice__side--l" aria-hidden="true">L</span>
+        <span class="slice__side slice__side--r" aria-hidden="true">R</span>
+      </div>
+      <div class="scale scale--wide" role="img" aria-label="Color scale from 0.04 to 0.30 or more volts per meter"><span>0.04</span><span class="scale__bar"></span><span>≥ 0.30 V/m</span></div>
+      <p class="search__pairs"><span data-says="rank">Best montage, the highest strength × focality</span> <strong data-says="pairs">F3–O1 with Fz–P8</strong></p>
+      <dl>
+        <div><dt>Mean beat in the target</dt><dd><span data-says="strength">0.20</span> V/m</dd></div>
+        <div><dt>Times the grey matter's mean</dt><dd data-says="focality">1.31</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>

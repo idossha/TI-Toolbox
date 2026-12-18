@@ -3,7 +3,7 @@
 What this pins
     A planted test file no runner covers exits 1 and is named; a file a CI ``--ignore``
     excludes is an orphan unless a local layer claims it; the runners read from pytest.ini,
-    the CI file (unittest discover, node --test), vitest's include globs (``{ts,tsx}``) and
+    the CI files (unittest discover, node --test), vitest's include globs (``{ts,tsx}``) and
     Playwright's testDir each cover their files; a repository with no test files, or one
     missing a runner definition, exits 2 (could not check); the real repository exits 0.
 
@@ -45,6 +45,11 @@ CI = """jobs:
       - run:
           command: node --test docs/tests/search.test.mjs
 """
+DEPLOY_DOCS = """jobs:
+  build:
+    steps:
+      - run: python -m unittest discover -s docs/tests -p 'test_*.py' -v
+"""
 VITEST = (
     'export default defineConfig({ test: { include: ["src/main/**/*.test.ts", '
     '"tests/unit/**/*.test.{ts,tsx}"] } });\n'
@@ -56,6 +61,7 @@ COVERED = [
     "tests/numerical/test_real.py",
     "plugin/mcp/test_stdio.py",
     "docs/tests/search.test.mjs",
+    "docs/tests/test_guards.py",
     "desktop/src/main/x.test.ts",
     "desktop/tests/unit/y.test.tsx",
     "desktop/tests/e2e/z.spec.ts",
@@ -72,6 +78,7 @@ class FixtureRepo:
         definitions = {
             "pytest.ini": PYTEST_INI,
             ".circleci/config.yml": CI,
+            ".github/workflows/deploy-docs.yml": DEPLOY_DOCS,
             "desktop/vitest.config.ts": VITEST,
             "desktop/playwright.config.ts": PLAYWRIGHT,
         }

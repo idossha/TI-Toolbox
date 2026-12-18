@@ -1,8 +1,10 @@
 ---
 layout: wiki
-title: Logging Processes in the Toolbox
+title: Logging
 permalink: /wiki/logging/
 ---
+
+Where TI-Toolbox writes its logs, and how the `tit` logger behaves in your own scripts.
 
 ## Where are the logs
 

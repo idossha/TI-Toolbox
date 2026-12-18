@@ -1,0 +1,8 @@
+{%- comment -%}
+  A picture with its caption. From a page:
+    {% include figure.html src="/assets/imgs/…" alt="What it shows, for someone who cannot see it" caption="What to notice." %}
+  Optional: class="figure--wide | figure--plain | figure--paper", width="420" (the widest it is shown, in px),
+  dark="/assets/imgs/…" (the same picture drawn for the dark theme; src is then the light one).
+  Side by side: wrap two or more in <div class="figures">…</div>.
+{%- endcomment -%}
+<figure class="figure{% if include.class %} {{ include.class }}{% endif %}"><img{% if include.dark %} class="only-light"{% endif %} src="{{ include.src | relative_url }}" alt="{{ include.alt | escape }}" loading="lazy"{% if include.width %} style="width: {{ include.width }}px"{% endif %}>{% if include.dark %}<img class="only-dark" src="{{ include.dark | relative_url }}" alt="{{ include.alt | escape }}" loading="lazy"{% if include.width %} style="width: {{ include.width }}px"{% endif %}>{% endif %}{% if include.caption %}<figcaption>{{ include.caption | markdownify | remove: '<p>' | remove: '</p>' | strip }}</figcaption>{% endif %}</figure>

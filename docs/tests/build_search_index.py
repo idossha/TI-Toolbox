@@ -12,7 +12,10 @@ page and any page whose front matter says ``search: false``:
 
 - ``title``: the first non-empty ``<h1>`` of the page body (release notes carry an
   empty front-matter title and their heading in the body), else the ``<title>``;
-- ``content``: the page body's text, without scripts, styles and math;
+- ``content``: the body's text above its first section, without the title, scripts,
+  styles, math and the links to the next and previous page;
+- ``sections``: the rest, as ``{"id", "title", "content"}`` for each ``<h2>`` and
+  ``<h3>`` that has an id, so that a result can open the part that answers;
 - ``url``: the site-relative URL (``/wiki/simulator/``); the search page prefixes the
   base URL, so one index serves the local preview and the published site.
 
@@ -34,7 +37,7 @@ from typing import Sequence
 DOCS_DIR = Path(__file__).resolve().parents[1]
 INDEX_PATH = Path("search") / "search.json"
 SKIP_DIRS = ("api/", "assets/", "search/")
-_SKIPPED_TAGS = {"script", "style", "noscript", "template", "svg"}
+_SKIPPED_TAGS = {"script", "style", "noscript", "template", "svg", "nav"}
 _VOID_TAGS = {
     "area",
     "base",
@@ -90,8 +93,17 @@ _BLOCK_TAGS = {
 _MATH = re.compile(r"\\\(.*?\\\)|\\\[.*?\\\]|\$\$.*?\$\$", re.S)
 
 
+class _Section:
+    """The text under one heading; the part above the first heading has no id."""
+
+    def __init__(self, anchor: str = "") -> None:
+        self.anchor = anchor
+        self.title: list[str] = []
+        self.text: list[str] = []
+
+
 class _PageText(HTMLParser):
-    """Collect the body text and first non-empty ``<h1>`` of one built page."""
+    """Collect the first non-empty ``<h1>`` and the sections of one built page."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -102,9 +114,10 @@ class _PageText(HTMLParser):
         self._skip_depth = 0
         self._in_title = False
         self._h1: list[str] | None = None
+        self._heading: str = ""  # the h2 or h3 that is open
         self.h1 = ""
-        self.article: list[str] = []
-        self.main: list[str] = []
+        self.article = [_Section()]
+        self.main = [_Section()]
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
@@ -127,6 +140,9 @@ class _PageText(HTMLParser):
             self._in_title = True
         elif tag == "h1" and not self.h1 and self._regions:
             self._h1 = []
+        elif tag in ("h2", "h3") and values.get("id") and self._regions:
+            self._region().append(_Section(values["id"] or ""))
+            self._heading = tag
 
     def handle_endtag(self, tag: str) -> None:
         if tag in _BLOCK_TAGS:
@@ -144,15 +160,22 @@ class _PageText(HTMLParser):
             if open_tag == "h1" and self._h1 is not None:
                 self.h1 = " ".join("".join(self._h1).split())
                 self._h1 = None
+            if open_tag == self._heading:
+                self._heading = ""
             if open_tag == tag:
                 break
+
+    def _region(self) -> list[_Section]:
+        return self.article if "article" in self._regions else self.main
 
     def _emit(self, text: str) -> None:
         if self._skip_depth or not self._regions:
             return
         if self._h1 is not None:
             self._h1.append(text)
-        (self.article if "article" in self._regions else self.main).append(text)
+            return
+        section = self._region()[-1]
+        (section.title if self._heading else section.text).append(text)
 
     def handle_data(self, data: str) -> None:
         if self._in_title:
@@ -160,20 +183,32 @@ class _PageText(HTMLParser):
         self._emit(data)
 
 
-def page_entry(page_html: str, url: str) -> dict[str, str] | None:
+def _clean(parts: list[str]) -> str:
+    return " ".join(_MATH.sub(" ", "".join(parts)).split())
+
+
+def page_entry(page_html: str, url: str) -> dict[str, object] | None:
     """Return the index entry for one built page, or ``None`` if it is not a site page."""
     parser = _PageText()
     parser.feed(page_html)
     parser.close()
     if not parser.site_layout:
         return None
-    text = "".join(parser.article if "".join(parser.article).strip() else parser.main)
-    text = " ".join(_MATH.sub(" ", text).split())
+    in_article = any(_clean(s.title + s.text) for s in parser.article)
+    intro, *sections = parser.article if in_article else parser.main
     title = parser.h1
     if not title:
         head = " ".join("".join(parser.head_title).split())
         title = re.split(r"\s+\|\s+", head)[0] if head else ""
-    return {"title": title or url, "content": text, "url": url}
+    return {
+        "title": title or url,
+        "content": _clean(intro.text),
+        "sections": [
+            {"id": s.anchor, "title": _clean(s.title), "content": _clean(s.text)}
+            for s in sections
+        ],
+        "url": url,
+    }
 
 
 def unsearchable_urls(source: Path) -> set[str]:
@@ -206,7 +241,7 @@ def page_url(rel: str) -> str:
     return "/" + rel
 
 
-def build_index(site: Path, source: Path) -> list[dict[str, str]]:
+def build_index(site: Path, source: Path) -> list[dict[str, object]]:
     """Return the search entries for every searchable page of *site*."""
     skip = unsearchable_urls(source) | {"/"}
     entries = []

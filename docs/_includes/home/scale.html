@@ -1,0 +1,12 @@
+{%- comment -%}
+The color scale over a picture whose colors are a field, read from its entry in _data/scales.json,
+which the picture builders write: lo and hi in V/m, and "over" where the picture holds stronger places
+than its top color. Included with name=<entry>, and class="scale--wide" for a bar under the picture;
+writes nothing where the file has no such entry.
+{%- endcomment -%}
+{%- assign s = site.data.scales[include.name] -%}
+{%- if s -%}
+{%- capture lo %}{% if s.lo == 0 %}0{% else %}{% assign t = s.lo | round: 2 | append: "" | split: "." %}{{ t[0] }}.{{ t[1] | append: "00" | slice: 0, 2 }}{% endif %}{% endcapture -%}
+{%- capture hi %}{% assign t = s.hi | round: 2 | append: "" | split: "." %}{{ t[0] }}.{{ t[1] | append: "00" | slice: 0, 2 }}{% endcapture -%}
+<div class="scale{% if include.class %} {{ include.class }}{% endif %}" role="img" aria-label="Color scale from {{ lo }} to {{ hi }}{% if s.over %} or more{% endif %} volts per meter" data-scale="{{ include.name }}"><span class="scale__ends"><span>{% if s.over %}≥&nbsp;{% endif %}{{ hi }} V/m</span><span>{{ lo }}</span></span><span class="scale__bar"></span></div>
+{%- endif -%}

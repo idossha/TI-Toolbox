@@ -1,0 +1,6 @@
+{%- comment -%}
+A lesson's still picture, one for each theme: `name` of the file, its size (`w`, `h`) and its words (`alt`).
+The hidden one is never downloaded.
+{%- endcomment -%}
+{%- capture at %}{{ '/assets/imgs/learn/' | relative_url }}{{ include.name }}{% endcapture -%}
+<span class="lesson__still"><img class="only-light" src="{{ at }}.webp" width="{{ include.w }}" height="{{ include.h }}" loading="lazy" alt="{{ include.alt }}"><img class="only-dark" src="{{ at }}-dark.webp" width="{{ include.w }}" height="{{ include.h }}" loading="lazy" alt="{{ include.alt }}"></span>

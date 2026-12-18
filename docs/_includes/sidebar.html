@@ -1,8 +1,7 @@
 {%- comment -%}
-  Section sidebar rendered from _data/nav.yml. Usage: {% include sidebar.html nav=site.data.nav.wiki %}
+  Section sidebar from _data/nav.yml. Usage: {% include sidebar.html nav=site.data.nav.wiki %}
 {%- endcomment -%}
 <nav class="sidebar-nav" aria-label="{{ include.nav.title }}">
-  {%- if include.nav.title %}<p class="sidebar-nav__title">{{ include.nav.title }}</p>{% endif -%}
   <ul>
   {%- for item in include.nav.items -%}
     {%- if item.group -%}
@@ -15,23 +14,17 @@
       {%- assign gid = "sn-" | append: forloop.index -%}
       <li class="sidebar-nav__parent{% if open %} is-open contains-active{% endif %}">
         <button type="button" class="sidebar-nav__toggle" aria-expanded="{{ open }}" aria-controls="{{ gid }}">
-          <span class="sidebar-nav__chev" aria-hidden="true">▸</span>{{ item.title }}
+          {{ item.title }}<svg class="sidebar-nav__chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg>
         </button>
         <ul class="sidebar-nav__children" id="{{ gid }}">
-          <li><a href="{{ item.url | relative_url }}"{% if page.url == item.url %} class="is-active" aria-current="page"{% endif %}>Overview</a></li>
+          <li><a href="{{ item.url | relative_url }}"{% if page.url == item.url %} class="is-active" aria-current="page"{% endif %}>{{ item.title }}</a></li>
           {%- for child in item.children -%}
           <li><a href="{{ child.url | relative_url }}"{% if page.url == child.url %} class="is-active" aria-current="page"{% endif %}>{{ child.title }}</a></li>
           {%- endfor -%}
         </ul>
       </li>
       {%- else -%}
-      <li>
-        <a href="{{ item.url | relative_url }}"
-           {%- if page.url == item.url %} class="is-active" aria-current="page"{% endif -%}
-           {%- if item.external %} target="_blank" rel="noopener"{% endif %}>
-          {{ item.title }}{% if item.external %} <span class="sidebar-nav__ext" aria-hidden="true">↗</span>{% endif %}
-        </a>
-      </li>
+      <li><a href="{{ item.url | relative_url }}"{% if page.url == item.url %} class="is-active" aria-current="page"{% endif %}>{{ item.title }}</a></li>
       {%- endif -%}
     {%- endif -%}
   {%- endfor -%}

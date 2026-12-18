@@ -1,0 +1,41 @@
+<section class="beat" id="beat" aria-labelledby="beat-title">
+  <div class="words">
+    <h2 id="beat-title">Two fast fields, one slow beat</h2>
+    <p>Each pair drives its own fast current, here 2,000 Hz in the blue pair and 2,010 Hz in the yellow one. Near one pair its field drowns the other, and the sum hardly changes. Where both are equally strong, the sum swells and fades ten times a second.</p>
+    <p>The toolbox maps the size of that swing everywhere in the head. <a href="{{ '/wiki/field-definitions/' | relative_url }}">How each field is defined</a></p>
+    <p>New to the idea? <a href="{{ '/learn/' | relative_url }}">Learn how temporal interference works</a>, one short lesson at a time.</p>
+  </div>
+  <div class="beat__split">
+    <div class="beat__map">
+      <div class="slice">
+        <canvas tabindex="0" role="img" aria-label="The same cut from above, with the field in color. Drag the point over the brain, or move it with the arrow keys."></canvas>
+        <span class="beat__point" aria-hidden="true"></span>
+        <span class="slice__side slice__side--l" aria-hidden="true">L</span>
+        <span class="slice__side slice__side--r" aria-hidden="true">R</span>
+      </div>
+      {% include split.html seen="above" label="Share 2 mA between the pairs" %}
+    </div>
+    <div class="traces">
+      <p class="chips">
+        <button type="button" data-go="blue">Near the blue pair</button>
+        <button type="button" data-go="strongest">Where they meet</button>
+        <button type="button" data-go="yellow">Near the yellow pair</button>
+      </p>
+      <p class="traces__place" aria-live="polite"><span data-says="place">In the right thalamus</span></p>
+      <figure>
+        <figcaption><span class="pair pair--a">Blue pair, 2,000 Hz</span> <span data-says="blue"></span></figcaption>
+        <svg viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--a" data-trace="blue"/></svg>
+      </figure>
+      <figure>
+        <figcaption><span class="pair pair--b">Yellow pair, 2,010 Hz</span> <span data-says="yellow"></span></figcaption>
+        <svg viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--b" data-trace="yellow"/></svg>
+      </figure>
+      <figure class="traces__sum">
+        <figcaption><span>Both together</span> <strong data-says="sum"></strong></figcaption>
+        <svg viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave" data-trace="sum"/><path class="wave wave--envelope" data-trace="envelope"/></svg>
+        <span class="traces__swing" aria-hidden="true"></span>
+      </figure>
+      <p class="fine">200 milliseconds. The fast waves are drawn with about an eighth of their cycles, so that you can see them.</p>
+    </div>
+  </div>
+</section>

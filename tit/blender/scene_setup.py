@@ -146,7 +146,13 @@ def configure_render_eevee(
     import bpy
 
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    # Blender 4.2-4.4 name it BLENDER_EEVEE_NEXT; 5.0 renamed it back to BLENDER_EEVEE.
+    engines = {
+        e.identifier for e in scene.render.bl_rna.properties["engine"].enum_items
+    }
+    scene.render.engine = (
+        "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
+    )
     scene.render.film_transparent = bool(transparent_film)
     scene.render.resolution_x = int(resolution[0])
     scene.render.resolution_y = int(resolution[1])

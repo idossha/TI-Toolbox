@@ -1,0 +1,316 @@
+// The page that teaches temporal interference (learn.md): lessons of words beside one live picture.
+// It stands on the home page's layout, slices and traces (_sass/home/).
+
+.lesson {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 6rem);
+  // One screen each where there is room: the words, the picture and its control together.
+  min-height: #{"min(calc(100svh - var(--header-height) - 2rem), 44rem)"};
+}
+.lesson__words {
+  max-width: 34rem;
+  p { margin: 1.2rem 0 0; color: var(--color-text-muted); }
+}
+.lesson--text { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+
+// The first lesson opens the page: the title beside the slowed head, inside the first screen.
+.lesson--first {
+  min-height: calc(100svh - var(--header-height));
+  margin-bottom: calc(-1 * var(--section) / 2);
+  padding-block: 1rem;
+  h1 { margin: 0; font-size: var(--size-title); line-height: 1.08; }
+  .lead { margin: 1.2rem 0 0; color: var(--color-text-muted); }
+  .fine { margin-top: 1.2rem; }
+  .lesson__stage { --room: 17rem; }
+  .lesson__picture { gap: 0.6rem; }
+}
+
+.lesson__picture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+.lesson__live { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; }
+.lesson__stage {
+  // As tall as the window leaves beside the scale, the control and the sentence (`--room`), at the
+  // slice's shape of about 4 wide to 5 high.
+  --room: 15rem;
+  --tall: #{"min(27.5rem, max(17.5rem, 100svh - var(--header-height) - var(--room)))"};
+  .slice { max-width: #{"min(100%, var(--tall) * 0.8)"}; margin: 0 auto; }
+  // Room for the L and R beside the slice on a narrow screen.
+  padding-inline: 1.4rem;
+  .scale { margin: 0.6rem 0 0; }
+}
+
+// Each picture has a still, for a visitor without JavaScript; the live picture replaces it, in the
+// place kept for it where there is a script.
+.lesson__still { display: block; min-width: 0; img { width: 100%; height: auto; } }
+.lesson.is-live .lesson__still { display: none; }
+.lesson:not(.is-live) {
+  .lesson__live, .lesson__trace, .slice, .scale, .direction__polar, .profile, .heads__one { display: none; }
+}
+.lesson:not(.is-live) .lesson__stage { padding: 0; } // a still holds the room around its picture
+html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden; }
+// The stills of a single slice are cropped to it, its letters and its scale, and stand where the live one will.
+.lesson__stage--slice .lesson__still img { width: #{"min(100%, (var(--tall) + 1.6rem) * 0.884)"}; margin: 0 auto; }
+.lesson__missing { margin: 0; font-size: var(--size-note); color: var(--color-text); }
+.lesson__stage--traces, .lesson__stage--chart { padding: 0; }
+.lesson__stage--traces { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
+.lesson__trace figcaption, .heads__one figcaption {
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.trace { display: block; width: 100%; height: 88px; margin-top: 0.4rem; overflow: visible; }
+.trace--half { height: 60px; }
+.trace--whole { height: 120px; } // twice the height for twice the range: the two traces above add up by eye
+.wave--membrane { stroke: var(--color-text); }
+
+.lesson__control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  font-size: var(--size-note);
+  label { color: var(--color-text); }
+  input[type="range"] { flex: 1 1 12rem; min-width: 0; }
+  .split { flex: 1 1 100%; }
+}
+.lesson__play {
+  padding: 7px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  color: var(--color-text);
+  cursor: pointer;
+  &:hover { border-color: var(--color-text-muted); background: var(--color-hover); }
+  &:disabled { color: var(--color-text-muted); cursor: default; }
+}
+// Listen turns into Stop while the tones sound: one width for both, so the slider beside it stays put.
+.lesson__play[data-listen] { min-width: 5.4em; }
+.lesson__now {
+  min-height: 3lh; // the sentence changes length; the page below it does not jump
+  margin: 0;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.lesson__choice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  legend { position: absolute; clip-path: inset(50%); }
+  label { position: relative; }
+  input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  span { display: block; padding: 7px 12px; border-radius: var(--radius); color: var(--color-text-muted); }
+  input:checked + span { background: var(--color-bg); color: var(--color-text); font-weight: 600; }
+  input:focus-visible + span { outline: 2px solid var(--color-primary); }
+}
+
+// The opening: two points on the slice, and how far the field swings at each over time.
+.lesson__point {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 2px solid var(--stage-text);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--stage);
+  pointer-events: none;
+  // On a ground of its own: the scan under it is as light as the number.
+  span {
+    position: absolute;
+    left: 17px;
+    top: -1px;
+    width: 1rem;
+    border-radius: 50%;
+    background: var(--stage);
+    color: var(--stage-text);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1rem;
+    text-align: center;
+  }
+}
+.lesson__time {
+  display: grid;
+  input { width: 100%; margin: 0.2rem 0 0; }
+}
+// A lesson's slider is drawn here, the same in every engine: Safari ignores accent-color on a range
+// and draws its own dark track, which the dark page swallows. The track fills up to the handle
+// (--at, play.js); the handle is 16 px wide, which .trace--time counts on.
+.lesson__control > input[type="range"], .lesson__time > input[type="range"] {
+  height: 20px;
+  background: linear-gradient(to right, var(--color-primary) var(--at, 0%), var(--color-border-strong) var(--at, 0%)) center / 100% 4px no-repeat;
+  appearance: none;
+  cursor: pointer;
+  &::-webkit-slider-runnable-track { height: 20px; background: none; }
+  &::-moz-range-track { background: none; }
+  &::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: 2px; border: 0; border-radius: 50%; background: var(--color-primary); appearance: none; }
+  &::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--color-primary); }
+  &:focus-visible { outline: none; }
+  &:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-primary); }
+  &:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-primary); }
+}
+// Narrower by the slider's handle, so that the line in it stands above the handle.
+.trace--time { width: calc(100% - 16px); height: 40px; margin: 0 8px; }
+.trace__now { stroke: var(--color-text); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.lesson__key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.2rem;
+  margin: 0;
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+}
+.key::before { content: ""; display: inline-block; width: 1.2em; height: 2px; margin-right: 0.4em; vertical-align: middle; background: var(--color-text-muted); }
+.key--meet::before { background: var(--wave-envelope); }
+
+// The walk from ear to ear: the key, the plot and its ticks.
+.profile__area { position: relative; }
+.profile__area { margin-top: 0.8rem; }
+.profile__plot { display: block; width: 100%; height: 230px; overflow: hidden; }
+.profile__grid { stroke: var(--color-border); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.profile__beat { fill: var(--wave-envelope); fill-opacity: 0.22; stroke: var(--wave-envelope); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.profile__tick {
+  position: absolute;
+  right: 100%;
+  margin-right: 0.4rem;
+  translate: 0 -50%;
+  font-size: var(--size-note);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+.profile__ends {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin: 0.4rem 0 0;
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+}
+[data-middle] { position: absolute; translate: -50% 0; }
+.lesson__stage--chart { padding-left: 4rem; }
+
+// The neuron between the two fields, and the beat it sees.
+.lesson__stage--direction {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0;
+  .lesson__still { grid-column: 1 / -1; }
+}
+.polar { display: block; width: 100%; overflow: visible; }
+.polar__petal { fill: none; stroke: var(--wave-envelope); stroke-width: 1.5; }
+.polar__dot { fill: var(--wave-envelope); stroke: var(--color-bg); stroke-width: 1.5; }
+.polar__arrow { stroke-width: 3; stroke-linecap: round; opacity: 0.85; }
+.polar__arrow--a { stroke: var(--pair-a); }
+.polar__arrow--b { stroke: var(--pair-b-line); }
+.polar__name, .polar__side { font-size: 10px; fill: var(--color-text-muted); }
+.polar__name--petal { fill: var(--wave-envelope); }
+.polar__side { font-weight: 600; fill: var(--color-text); }
+.neuron path { fill: none; stroke: var(--color-text); stroke-linecap: round; stroke-linejoin: round; }
+.neuron__apical { stroke-width: 4; }
+.neuron__branch { stroke-width: 2; }
+.neuron__basal { stroke-width: 2.2; }
+.neuron__axon { stroke-width: 1.2; }
+.neuron .neuron__body { fill: var(--color-text); stroke-width: 1; }
+.direction__most { stroke: var(--color-text-muted); stroke-width: 1px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.direction__key { margin: 0.4rem 0 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; font-size: var(--size-note); color: var(--color-text-muted); }
+.key--a::before { background: var(--pair-a); height: 3px; }
+.key--b::before { background: var(--pair-b-line); height: 3px; }
+.key--most::before { height: 0; border-top: 1px dashed var(--color-text-muted); background: none; }
+.direction__beat .trace { height: 150px; }
+
+// Two heads side by side.
+.lesson__stage--heads {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 1.6rem 3.4rem;
+  padding-inline: 1.4rem;
+  .lesson__still, .scale { grid-column: 1 / -1; }
+  .scale { margin: 0; }
+  .slice { max-width: #{"min(100%, max(10rem, (100svh - var(--header-height) - 19rem) * 0.8))"}; margin: 0 auto; }
+  figcaption { margin-top: 0.6rem; text-align: center; strong { display: block; color: var(--color-text); } }
+}
+.heads__one { margin: 0; }
+
+// The search's film.
+.lesson__stage--film { padding: 0; }
+// The film with its color scale under it, like every lesson's (learn.md): a scale in its corner would
+// cover the head where the film is small. Its last frame, what a page without a script shows, keeps
+// the scale: unlike the other stills, it has none painted in.
+.search__picture {
+  width: #{"min(100%, max(14rem, 100svh - var(--header-height) - 13.5rem))"};
+  margin: 0 auto;
+  img { display: block; width: 100%; height: auto; border-radius: var(--radius); }
+}
+.lesson .search__picture .scale { display: flex; }
+.search__caption { font-size: var(--size-note); color: var(--color-text-muted); }
+
+// What is known: a ruler of field strengths, on a logarithmic axis.
+.ruler {
+  margin: 0;
+  min-width: 0;
+  figcaption { font-size: var(--size-note); color: var(--color-text-muted); margin-bottom: 1rem; }
+}
+.ruler__row {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem 1.5rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--color-border-soft);
+  p { margin: 0; color: var(--color-text); font-size: var(--size-note); }
+  p span { display: block; color: var(--color-text-muted); }
+}
+.ruler__track { position: relative; height: 1.6rem; }
+.ruler__bar { position: absolute; top: 0.5rem; height: 0.6rem; border-radius: 999px; background: var(--color-text-muted); }
+.ruler__bar--beat { background: var(--wave-envelope); }
+.ruler__value { position: absolute; top: 0.15rem; margin-left: 0.5rem; font-size: var(--size-note); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ruler__value--before { translate: calc(-100% - 1rem) 0; }
+.ruler__axis {
+  position: relative;
+  height: 1.4rem;
+  margin-left: calc(#{"min(11rem, 40%)"} + 1.5rem);
+  border-top: 1px solid var(--color-border-strong);
+  span { position: absolute; top: 0.3rem; translate: -50% 0; font-size: var(--size-note); color: var(--color-text-muted); }
+}
+
+.learn-end {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 2rem clamp(2rem, 6vw, 6rem);
+  h3 { margin-top: 2rem !important; }
+}
+.learn-words {
+  margin: 1.2rem 0 0;
+  dt { margin-top: 1rem; font-weight: 600; color: var(--color-text); }
+  dd { margin: 0.2rem 0 0; color: var(--color-text-muted); }
+}
+.learn-next { margin: 1.2rem 0 0; padding: 0; list-style: none; li { margin: 0.6rem 0; color: var(--color-text-muted); } }
+
+@media (max-width: 900px) {
+  .lesson { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  // Live it is taller than its still: the next lesson starts below the first screen, so it never jumps.
+  .lesson--first { align-content: start; min-height: calc(100svh - var(--header-height)); margin-bottom: 0; }
+}
+@media (max-width: 560px) {
+  .lesson__stage--direction { grid-template-columns: minmax(0, 1fr); }
+  .lesson__stage--heads { gap: 1rem 2.8rem; padding-inline: 1.2rem; } // the first head's R and the second's L both stand in the gap
+  .lesson__stage--chart { padding-left: 3.4rem; }
+  .ruler__row { grid-template-columns: minmax(0, 1fr); }
+  .ruler__axis { margin-left: 0; }
+}

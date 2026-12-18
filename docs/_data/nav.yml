@@ -1,73 +1,110 @@
-# Section sidebars. Each top-level key is a nav name referenced by a layout
-# (`nav: wiki` in _layouts/wiki.html). Items render in order; `group` starts a
-# labelled subsection. Add a page here and it shows up in the sidebar.
+# The site's navigation.
+#   header, footer   the links at the top and the bottom of every page
+#   the rest         section sidebars, in reading order; `group` starts a labelled part
+# A page under wiki/ shows the `wiki` sidebar unless `developers` lists it: the guide is for people
+# who use the toolbox, `developers` for people who build on it, and neither leads into the other.
+# A new page must be listed here (docs/tests/check_nav.py).
+header:
+  - { title: Guide, url: /wiki/, nav: wiki }
+  - { title: Install, url: /installation/, nav: installation }
+  - { title: Learn TI, url: /learn/ }
+  - { title: Publications, url: /publications/ }
+  - { title: Releases, url: /releases/, nav: releases }
+  - { title: About, url: /about/ }
+  - { title: Developers, url: /wiki/development/, nav: developers, apart: true }
+
+footer:
+  - title: Use it
+    items:
+      - { title: Install, url: /installation/ }
+      - { title: Guide, url: /wiki/ }
+      - { title: Learn TI, url: /learn/ }
+      - { title: Example data, url: /wiki/example-data/ }
+      - { title: Troubleshooting, url: /wiki/troubleshooting/ }
+  - title: Cite it
+    items:
+      - { title: How to cite, url: /publications/#how-to-cite }
+      - { title: Changelog, url: /releases/changelog/ }
+      - { title: About, url: /about/ }
+  - title: Build on it
+    items:
+      - { title: Developers, url: /wiki/development/ }
+      - { title: Python API, url: /api/ }
+      - { title: GitHub, url: "https://github.com/idossha/TI-Toolbox" }
+      - { title: Report a problem, url: "https://github.com/idossha/TI-Toolbox/issues" }
+
 installation:
-  title: Installation
+  title: Install
   items:
-    - { title: Quick Start, url: /installation/ }
-    - { title: Dependencies, url: /installation/dependencies/ }
-    - group: Platform Guides
-    - { title: Windows, url: /installation/windows/ }
+    - { title: Quick start, url: /installation/ }
+    - { title: Requirements, url: /installation/dependencies/ }
+    - group: Your system
     - { title: macOS, url: /installation/macos/ }
+    - { title: Windows, url: /installation/windows/ }
     - { title: Linux, url: /installation/linux/ }
-    - group: Additional Guides
+    - group: Other ways to run it
     - { title: Command-line launcher, url: /installation/bash-cli/ }
-    - { title: HPC (Apptainer), url: /installation/hpc-apptainer/ }
-    - { title: Development & Testing, url: /wiki/development/ }
-    - { title: Troubleshooting, url: /wiki/troubleshooting/ }
+    - { title: HPC and remote machines, url: /installation/hpc-apptainer/ }
 
 wiki:
-  title: Wiki Guides
+  title: Guide
   items:
-    - { title: Wiki Home, url: /wiki/ }
-    - { title: Video Tutorials, url: /wiki/video-tutorials/ }
-    - { title: Troubleshooting, url: /wiki/troubleshooting/ }
-    - group: The Application
+    - group: Start here
+    - { title: The guide, url: /wiki/ }
     - { title: Overview, url: /wiki/overview/ }
+    - { title: Example data, url: /wiki/example-data/ }
+    - { title: Troubleshooting, url: /wiki/troubleshooting/ }
+    - group: Prepare a head
     - title: Pre-processing
       url: /wiki/pre-processing/
       children:
-        - { title: FastSurfer / FreeSurfer, url: /wiki/fastsurfer/ }
-        - { title: QSIPrep / QSIRecon, url: /wiki/diffusion-processing/ }
+        - { title: FastSurfer and FreeSurfer, url: /wiki/fastsurfer/ }
+        - { title: QSIPrep and QSIRecon, url: /wiki/diffusion-processing/ }
+    - { title: Tissue analyzer, url: /wiki/tissue-analyzer/ }
+    - { title: EEG caps, url: /wiki/eeg-caps/ }
+    - { title: Brain atlases, url: /wiki/atlases/ }
+    - group: Find the electrodes
+    - { title: Flex-search, url: /wiki/flex-search/ }
+    - { title: Ex-search, url: /wiki/ex-search/ }
+    - { title: Electrode mapping, url: /wiki/electrode-mapping/ }
+    - group: Simulate
     - { title: Simulator, url: /wiki/simulator/ }
-    - { title: Flex Search, url: /wiki/flex-search/ }
-    - { title: Ex Search, url: /wiki/ex-search/ }
+    - { title: Free electrode placement, url: /wiki/electrode-placement/ }
+    - { title: Tissue conductivity, url: /wiki/tissue-conductivity/ }
+    - { title: Montage visualizer, url: /wiki/montage_visualizer/ }
+    - group: Measure
     - title: Analyzer
       url: /wiki/analyzer/
       children:
-        - { title: Reading the Results, url: /wiki/analyzer-results/ }
-        - { title: Field Definitions, url: /wiki/field-definitions/ }
-    - title: Notebooks
-      url: /wiki/notebooks/
-    - { title: Results, url: /wiki/results/ }
+        - { title: Reading the results, url: /wiki/analyzer-results/ }
+        - { title: Field definitions, url: /wiki/field-definitions/ }
+    - { title: Permutation testing, url: /wiki/cluster-permutation-testing/ }
+    - { title: Group averaging, url: /wiki/nifti-group-averaging/ }
+    - group: Look and share
     - { title: Viewer, url: /wiki/visualizers/ }
-    - { title: Jobs, url: /wiki/jobs/ }
-    - { title: Example Data, url: /wiki/example-data/ }
-    - { title: AI Assistant, url: /wiki/ai-assistant/ }
-    - { title: Telemetry & Privacy, url: /wiki/telemetry/ }
-    - group: Embedded Tools
+    - { title: Results, url: /wiki/results/ }
     - { title: Reports, url: /wiki/reports/ }
+    - { title: 3D visual exporter, url: /wiki/blender/ }
+    - { title: Nilearn visuals, url: /wiki/nilearn-visuals/ }
+    - group: Around the app
+    - { title: Jobs, url: /wiki/jobs/ }
     - { title: Logging, url: /wiki/logging/ }
-    - { title: Brain Atlases, url: /wiki/atlases/ }
-    - { title: Montage Visualizer, url: /wiki/montage_visualizer/ }
-    - { title: Electrode Mapping, url: /wiki/electrode-mapping/ }
-    - group: Optional Tools
-    - { title: Optional Tools, url: /wiki/extension/ }
-    - { title: Tissue Analyzer, url: /wiki/tissue-analyzer/ }
-    - { title: 3D Visual Exporter, url: /wiki/blender/ }
-    - { title: Cluster-Based Permutation Testing, url: /wiki/cluster-permutation-testing/ }
-    - { title: Free Electrode Placement, url: /wiki/electrode-placement/ }
-    - { title: Quick Notes, url: /wiki/quick-notes/ }
-    - { title: NIfTI Group Averaging, url: /wiki/nifti-group-averaging/ }
-    - { title: Nilearn Visuals, url: /wiki/nilearn-visuals/ }
-    - { title: EEG Caps, url: /wiki/eeg-caps/ }
-    - group: Development & Testing
-    - { title: Development & Testing, url: /wiki/development/ }
-    - { title: Python Environment, url: /wiki/python_env/ }
-    - { title: Desktop Application, url: /wiki/desktop-app/ }
-    - { title: Agent Plugin Internals, url: /wiki/agent-plugin/ }
-    - { title: API Reference, url: /api/, external: true }
-    - { title: Legacy v2 users, url: /wiki/legacy-v2/ }
+    - { title: Notebooks and scripts, url: /wiki/notebooks/ }
+    - { title: Optional tools, url: /wiki/extension/ }
+    - { title: Quick notes, url: /wiki/quick-notes/ }
+    - { title: AI assistant, url: /wiki/ai-assistant/ }
+    - { title: Telemetry and privacy, url: /wiki/telemetry/ }
+    - { title: Coming from v2, url: /wiki/legacy-v2/ }
+    - { title: Video tutorials (v2), url: /wiki/video-tutorials/ }
+
+developers:
+  title: Developers
+  items:
+    - { title: Development and testing, url: /wiki/development/ }
+    - { title: How the app is built, url: /wiki/desktop-app/ }
+    - { title: Python environment, url: /wiki/python_env/ }
+    - { title: Agent plugin, url: /wiki/agent-plugin/ }
+    - { title: Python API, url: /api/, external: true }
 
 releases:
   title: Releases

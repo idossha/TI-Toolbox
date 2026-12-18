@@ -1,0 +1,29 @@
+<section class="opening">
+  <div class="opening__words">
+    <h1>An integrated, <span class="nowrap">open-source</span> platform for temporal interference research</h1>
+    <p class="lead">TI-Toolbox plans temporal interference stimulation on your participant's own head. Start from an MRI, find out where the electrodes should go, simulate the field and measure it in the region you care about, in one desktop app.</p>
+    <p class="actions">
+      <a class="btn btn--primary" href="{{ '/installation/' | relative_url }}">Install TI-Toolbox</a>
+      <a class="more" href="{{ '/wiki/' | relative_url }}">Read the guide</a>
+    </p>
+    <p class="fine">Free and open source, for macOS, Windows and Linux. It runs in Docker.</p>
+  </div>
+
+  <div class="scene-box" id="opening" data-file="{{ '/assets/demo/opening-thalamus.bin' | relative_url }}?v={{ site.time | date: '%s' }}">
+    <div class="scene">
+      <img class="scene__still" src="{{ '/assets/imgs/home/opening.webp' | relative_url }}" width="1374" height="1402" alt="The SimNIBS example head cut open at the level of the thalamus, with a blue and a yellow pair of electrodes on the scalp. The beat of the two pairs' fields is strongest deep inside, in the right thalamus." fetchpriority="high">
+      <canvas tabindex="0" role="img" aria-label="The same head in 3D. Drag it or use the arrow keys to turn it; click the brain to read a point."></canvas>
+      <span class="scene__side" aria-hidden="true">L</span>
+      <span class="scene__side" aria-hidden="true">R</span>
+      <span class="scene__mark" aria-hidden="true"></span>
+      <div class="scale" role="img" aria-label="Color scale from 0.03 to 0.17 volts per meter">
+        <span class="scale__ends"><span><span data-above hidden>≥&nbsp;</span><span data-top>0.17</span> V/m</span><span>0.03</span></span><span class="scale__bar"></span>
+      </div>
+    </div>
+    <div class="reading">
+      <p><strong data-value>0.17 V/m</strong> <span data-place>in the right thalamus, strongest on this cut</span></p>
+      <button type="button" class="text-button" data-strongest hidden>Back to the strongest point</button>
+    </div>
+    {% include split.html seen="face" label="Share 2 mA between the pairs: the spot moves toward the one that gets less." %}
+  </div>
+</section>

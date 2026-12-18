@@ -10,7 +10,7 @@ the files that define what runs:
 * pytest: ``testpaths`` in pytest.ini, minus every ``--ignore=`` the CI pytest steps pass;
 * vitest: the ``include`` globs in desktop/vitest.config.ts (CI ``desktop-checks``);
 * ``unittest discover -s DIR -p PATTERN`` and ``node --test FILE`` steps in
-  .circleci/config.yml;
+  .circleci/config.yml, and the former in .github/workflows/deploy-docs.yml;
 * Playwright's ``testDir`` in desktop/playwright.config.ts (mock server: CircleCI
   ``desktop-e2e-mock``, opt-in with the ``run_e2e_mock`` pipeline parameter; named in the
   table below);
@@ -170,6 +170,10 @@ def runners(sources: dict[str, str]) -> list[tuple[str, str]]:
         (g, "vitest (desktop-checks)") for g in vitest_includes(sources["vitest"])
     ]
     found += [(g, "unittest (CircleCI)") for g in ci_unittest_globs(ci)]
+    found += [
+        (g, "unittest (GitHub deploy-docs)")
+        for g in ci_unittest_globs(sources["deploy-docs"])
+    ]
     found += [(f, "node --test (CircleCI)") for f in ci_node_test_files(ci)]
     found += [
         (f"{playwright_test_dir(sources['playwright'])}/**", LOCAL_LAYERS["PLAYWRIGHT"])
@@ -220,6 +224,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             {
                 "pytest.ini": _read(root, "pytest.ini"),
                 ".circleci/config.yml": _read(root, ".circleci/config.yml"),
+                "deploy-docs": _read(root, ".github/workflows/deploy-docs.yml"),
                 "vitest": _read(root, "desktop/vitest.config.ts"),
                 "playwright": _read(root, "desktop/playwright.config.ts"),
             }

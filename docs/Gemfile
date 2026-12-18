@@ -3,7 +3,7 @@ source "https://rubygems.org"
 # Web server for Jekyll (removed from Ruby 3.0+)
 gem "webrick", "~> 1.8"
 
-# Minimal Jekyll setup without Sass processing
+# Jekyll 3.9 as GitHub Pages builds it. minima stays only because _config.yml still names it as the theme.
 gem "jekyll", "~> 3.9.0"
 gem "minima", "~> 2.5"
 gem "kramdown", "~> 2.3.0"

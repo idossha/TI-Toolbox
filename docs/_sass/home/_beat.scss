@@ -1,0 +1,82 @@
+// Beat --------------------------------------------------------------------------
+
+.beat__split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 6rem);
+  margin-top: 2.2rem;
+}
+.beat__map {
+  .slice { max-width: 21rem; margin: 0 auto 1rem; }
+  // The shape of the cut, known before its data: the page below it, and a link into it, stay in place.
+  canvas { aspect-ratio: 199 / 250; touch-action: none; cursor: crosshair; }
+}
+.beat__point {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  pointer-events: none;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  button {
+    padding: 7px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: none;
+    font: inherit;
+    font-size: var(--size-note);
+    color: var(--color-text);
+    cursor: pointer;
+    &:hover { border-color: var(--color-text-muted); background: var(--color-hover); }
+  }
+}
+
+.traces {
+  display: grid;
+  gap: 1.1rem;
+  min-width: 0;
+  figure { position: relative; }
+  figcaption {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: var(--size-note);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    > :first-child { color: var(--color-text); }
+  }
+  svg { display: block; width: 100%; height: 72px; overflow: visible; }
+  .traces__sum {
+    svg { height: 144px; }
+    strong { color: var(--color-text); }
+  }
+}
+.traces__place { margin: 0; font-family: var(--font-display); font-size: 1.5rem; line-height: 1.2; color: var(--color-text); }
+.wave {
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 1.25px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.wave--a { stroke: var(--pair-a); }
+.wave--b { stroke: var(--pair-b-line); }
+.wave--envelope { stroke: var(--wave-envelope); stroke-width: 2.25px; }
+// The swing: from the envelope's narrowest to its widest, at the right edge.
+.traces__swing {
+  position: absolute;
+  right: -12px;
+  bottom: calc(72px + var(--low, 0) * 72px);
+  width: 7px;
+  height: calc((var(--high, 0) - var(--low, 0)) * 72px);
+  border: solid var(--wave-envelope);
+  border-width: 2px 2px 2px 0;
+}
+
+@media (max-width: 900px) { .beat__split { grid-template-columns: minmax(0, 1fr); } }

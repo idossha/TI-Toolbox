@@ -40,6 +40,10 @@ jobs:
   build:
     name: Build Site
     runs-on: ubuntu-latest
+    # A clean run takes about 12 minutes (MkDocs 1, Jekyll 1, browser install 1 to 2, and the three browser
+    # checks 8 to 10 in software rendering, as timed in a four-processor Linux container on 2026-12-16);
+    # twice that means something hangs, and a hung browser should not hold a runner for 6 hours.
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -48,6 +52,35 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            docs/api_mkdocs/requirements.txt
+            docs/tests/requirements.txt
+
+      - name: Install what the guards need
+        run: pip install -r docs/tests/requirements.txt
+
+      - name: Cache the browsers for the page checks
+        id: browser-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-webkit-${{ runner.os }}-${{ hashFiles('docs/tests/requirements.txt') }}
+
+      # Chromium for every check, and WebKit, the engine of Safari, for the few that the home check
+      # repeats in it: Safari lays some things out its own way (check_home.py), and without WebKit
+      # those steps print "not run".
+      - name: Install the browsers for the page checks
+        run: |
+          if [ "${{ steps.browser-cache.outputs.cache-hit }}" = "true" ]; then
+            python -m playwright install-deps chromium webkit
+          else
+            python -m playwright install --with-deps --only-shell chromium
+            python -m playwright install --with-deps webkit
+          fi
+
+      - name: Self-test the guards (each rule driven red once)
+        run: python -m unittest discover -s docs/tests -p 'test_*.py' -v
 
       - name: Check page switches cannot flash (pre-paint head, sidebar scroll, view transitions)
         run: python docs/tests/check_no_flash.py docs
@@ -82,6 +115,10 @@ jobs:
           python docs/tests/build_search_index.py ./_site --source docs
           python docs/tests/check_search_index.py ./_site --source docs
 
+      # Before the other checks, so they read the pages as they are published.
+      - name: Serve pictures small (WebP at 800 and 1600 px, sizes on every picture)
+        run: python docs/tests/optimize_images.py ./_site
+
       - name: Check for broken asset references
         run: python docs/tests/check_assets.py ./_site
 
@@ -90,6 +127,30 @@ jobs:
 
       - name: Check links, anchors, scripts and docs URLs written outside docs/
         run: python docs/tests/check_links.py ./_site --repo .
+
+      - name: Check that every page is in its sidebar and the two audiences stay apart
+        run: python docs/tests/check_nav.py ./_site --source docs
+
+      - name: Check that no home folder, account name or e-mail address is published
+        run: python docs/tests/check_private.py ./_site
+
+      # Every page in both themes at three widths, plus the site-wide checks; 1 to 3 minutes on
+      # a four-processor runner. Ten means a page or the browser hangs.
+      - name: Check every page in a browser, as GitHub Pages serves it
+        timeout-minutes: 10
+        run: python docs/tests/check_pages.py ./_site
+
+      # The home page's live scenes against docs/assets/demo/expected.json, in software rendering;
+      # 2.5 to 4 minutes on four processors, its WebKit legs included. Ten means a scene never settles.
+      - name: Check the home page's live scenes
+        timeout-minutes: 10
+        run: python docs/tests/check_home.py ./_site
+
+      # The same for the page that teaches temporal interference, against docs/assets/demo/learn-expected.json;
+      # 4.5 to 5 minutes on four processors. Twelve means a lesson never settles.
+      - name: Check the live lessons of the learning page
+        timeout-minutes: 12
+        run: python docs/tests/check_learn.py ./_site
 
       - name: Upload artifact
         if: github.event_name != 'pull_request'

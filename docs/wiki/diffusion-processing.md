@@ -1,14 +1,48 @@
 ---
 layout: wiki
-title: Diffusion (DTI) processing
+title: QSIPrep and QSIRecon
 permalink: /wiki/diffusion-processing/
 ---
 
-TI-Toolbox turns diffusion-weighted imaging (DWI) into the tensor file SimNIBS uses for anisotropic conductivity, `DTI_coregT1_tensor.nii.gz`. [QSIPrep](https://qsiprep.readthedocs.io/) preprocesses the DWI; TI-Toolbox then fits the tensor itself with [DIPY](https://dipy.org/) and maps it into the head model with QSIPrep's own transforms. [QSIRecon](https://qsirecon.readthedocs.io/) is an optional extra for tractography, scalar maps and connectivity; the tensor does not need it.
+Diffusion-weighted imaging (DWI) gives the tensor file SimNIBS needs for anisotropic conductivity, `DTI_coregT1_tensor.nii.gz`. You need it only if you want to simulate with an anisotropic conductivity model; the default model is isotropic.
+
+[QSIPrep](https://qsiprep.readthedocs.io/) preprocesses the DWI; TI-Toolbox then fits the tensor itself with [DIPY](https://dipy.org/) and maps it into the head model with QSIPrep's own transforms. [QSIRecon](https://qsirecon.readthedocs.io/) is an optional extra for tractography, scalar maps and connectivity; the tensor does not need it.
+
+## Run it {#usage}
+
+1. Put the DWI, and its reverse phase-encoding scan if you acquired one, under `sourcedata/sub-<id>/` (see [the input layout]({{ site.baseurl }}/wiki/pre-processing/#bids-format-requirements)), and convert it on **Pre-processing**.
+2. Build the head model with charm from the same T1w, if the subject does not have one yet.
+3. On **Pre-processing**, tick **QSIPrep** and **Extract DTI tensor**, and run them. QSIPrep needs an x86-64 machine (see [Platform](#platform)).
+4. In the [Simulator]({{ site.baseurl }}/wiki/simulator/), choose an anisotropic conductivity model (`vn`, `dir` or `mc`); it reads `DTI_coregT1_tensor.nii.gz`.
+
+From a script:
+
+```python
+from tit import get_path_manager
+from tit.pre import run_pipeline
+
+get_path_manager("/mnt/my_project")  # your project path inside the container
+run_pipeline(
+    subject_ids=["001"],
+    create_m2m=True,     # or an existing m2m built from the same T1w
+    run_qsiprep=True,    # x86-64 host only
+    extract_dti=True,
+)
+```
+
+## Before you start {#requirements}
+
+- Raw DWI in BIDS format (`.nii.gz` + `.bval` + `.bvec` + `.json` sidecar with `PhaseEncodingDirection`)
+- A T1w image, and the SimNIBS head model (`m2m` folder from charm) built from **that same T1w file**
+- An x86-64 host for QSIPrep (above)
 
 ### Platform
 
 **QSIPrep needs an x86-64 (Intel/AMD) Docker host: Linux, Windows with Docker Desktop, or an Intel Mac.** It cannot run on Apple Silicon: its SynthSeg step uses TensorFlow built for AVX instructions, which emulation does not provide, and the run stops there. TI-Toolbox refuses to start QSIPrep on an arm64 Docker host and says so. On an Apple Silicon Mac, run QSIPrep on an x86-64 machine and copy `derivatives/qsiprep/sub-<id>/` into the project; the DTI step then runs anywhere. Run it on a copy of this project's BIDS data, because the DTI step assumes QSIPrep used the project's own `sub-<id>/anat/sub-<id>_T1w` (the file charm ran on) and stops if the m2m T1 is not on that file's grid.
+
+### Docker and resources
+
+QSIPrep and QSIRecon run as sibling Docker containers spawned from the TI-Toolbox container (Docker-out-of-Docker). Expect QSIPrep to take one to several hours per subject on native x86-64 cores and to need 16 GB+ of RAM. The DTI step runs inside the TI-Toolbox container in a few minutes.
 
 ## Pipeline overview
 
@@ -28,12 +62,6 @@ DTI_coregT1_tensor.nii.gz + DTI_coregT1_qc.json  -->  SimNIBS anisotropic simula
 
 [ QSIRecon ]  (optional)  -->  tractography / scalar maps / connectivity
 ```
-
-### Requirements
-
-- Raw DWI in BIDS format (`.nii.gz` + `.bval` + `.bvec` + `.json` sidecar with `PhaseEncodingDirection`)
-- A T1w image, and the SimNIBS head model (`m2m` folder from charm) built from **that same T1w file**
-- An x86-64 host for QSIPrep (above)
 
 ## Stage 1: QSIPrep
 
@@ -63,13 +91,14 @@ Before QSIPrep starts, TI-Toolbox looks at the subject's `fmap/` folder:
 
 The chosen mode is written to the preprocessing log (`Distortion correction: ...`).
 
-### Advanced options
+<details markdown="1">
+<summary>Advanced options, and eddy on the GPU</summary>
 
-**Configure QSIPrep** keeps every option: output resolution (leave empty for native), denoising, unringing, BIDS validation, image tag and MNI normalization. A tag older than 26.1 gets the command line that version understands, so a study started on it can finish on it; settings you saved keep their tag until you change it. CPU, memory and OpenMP threads live in [Pre-processing settings]({{ site.baseurl }}/wiki/pre-processing/#pre-processing-settings).
+**Advanced options.** **Configure QSIPrep** keeps every option: output resolution (leave empty for native), denoising, unringing, BIDS validation, image tag and MNI normalization. A tag older than 26.1 gets the command line that version understands, so a study started on it can finish on it; settings you saved keep their tag until you change it. CPU, memory and OpenMP threads live in [Pre-processing settings]({{ site.baseurl }}/wiki/pre-processing/#pre-processing-settings).
 
-### Running eddy on the GPU
+**Running eddy on the GPU.** Set `"use_gpu": true` in `qsiprep_config` to run FSL eddy on an NVIDIA GPU; it is off by default and has no control in the app yet. It needs the NVIDIA Docker runtime: a host without one is refused before QSIPrep starts, and eddy never falls back to the CPU. Only eddy moves to the GPU, on one CPU thread; every other step still uses your CPU and thread settings. CPU and GPU eddy are not numerically identical, so use one choice for every subject in a study.
 
-Set `"use_gpu": true` in `qsiprep_config` to run FSL eddy on an NVIDIA GPU; it is off by default and has no control in the app yet. It needs the NVIDIA Docker runtime: a host without one is refused before QSIPrep starts, and eddy never falls back to the CPU. Only eddy moves to the GPU, on one CPU thread; every other step still uses your CPU and thread settings. CPU and GPU eddy are not numerically identical, so use one choice for every subject in a study.
+</details>
 
 ### QSIPrep output used by TI-Toolbox
 
@@ -87,10 +116,17 @@ derivatives/qsiprep/sub-{id}/
 
 ## Stage 2: the DTI step
 
+The DTI step fits the tensor from QSIPrep's output, moves it onto the head model's T1 grid and checks it before writing it.
+
+<details markdown="1">
+<summary>How the tensor is fitted and moved into the head model</summary>
+
 1. **Fit.** DIPY `TensorModel`, weighted least squares, on the shells with b ≤ 1500 s/mm² (the diffusion tensor model holds there; higher shells bias it). QSIPrep's `.b` table is in scanner coordinates, so the fitted tensors are already in world orientation. At least six diffusion-weighted volumes are required.
 2. **Transform chain.** The ACPC → T1 map is composed exactly from QSIPrep's files: its reorientation of the T1w to LPS and removal of any oblique rotation (a step no transform file records), then the inverse of `from-ACPC_to-anat`. A rigid NCC registration of QSIPrep's ACPC T1 to the m2m T1 is run only as a check.
 3. **Resampling.** Tensor components are interpolated trilinearly onto the m2m `T1.nii.gz` grid, normalised by the interpolated brain mask so edge voxels are not dragged towards zero, and every tensor is rotated with the transform. Voxels outside white matter, grey matter and CSF (charm labels 1–3, with white and grey matter dilated by two voxels) are zeroed.
 4. **SimNIBS frame.** SimNIBS rotates stored tensors by $$M = A_{3\times3} / \lVert \text{columns} \rVert$$ (x flipped when $$\det M > 0$$) when it reads them. The file stores $$M^{-1} T_{\text{world}} M^{-\mathsf{T}}$$, so SimNIBS reads back exactly $$T_{\text{world}}$$.
+
+</details>
 
 ### QC gate
 
@@ -121,41 +157,15 @@ A QC report is written alongside, to `derivatives/ti-toolbox/reports/sub-<id>/dt
 
 QSIRecon offers [over 20 reconstruction workflows](https://qsirecon.readthedocs.io/): MRtrix CSD tractography, DIPY DKI, NODDI, MAP-MRI, TORTOISE, DSI Studio and more. Select it only if you want those outputs. The preselected `dsi_studio_gqi` runs a trimmed spec (`resources/qsirecon_pipelines/dsi_studio_gqi_scalar.yaml`: GQI scalar maps, no tractography, no connectivity node, which also avoids QSIRecon's mandatory `--atlases` and a reporting bug in QSIRecon ≥ 1.2.0). Choosing connectivity atlases uses the upstream spec and requires a QSIPrep run with **MNI normalization** enabled.
 
-## Usage
+## Good to know {#coming-tractography}
 
-```python
-from tit import get_path_manager
-from tit.pre import run_pipeline
-
-get_path_manager("/mnt/my_project")  # your project path inside the container
-run_pipeline(
-    subject_ids=["001"],
-    create_m2m=True,     # or an existing m2m built from the same T1w
-    run_qsiprep=True,    # x86-64 host only
-    extract_dti=True,
-)
-```
-
-Then select an anisotropic conductivity model (`vn`, `dir` or `mc`) in the **Simulator**; it uses `DTI_coregT1_tensor.nii.gz`.
-
-## Docker and resources
-
-QSIPrep and QSIRecon run as sibling Docker containers spawned from the TI-Toolbox container (Docker-out-of-Docker). Expect QSIPrep to take one to several hours per subject on native x86-64 cores and to need 16 GB+ of RAM. The DTI step runs inside the TI-Toolbox container in a few minutes.
+Tractography-based network targeting and visualisation is in development and not yet part of TI-Toolbox. [SimNIBS dwi2cond](https://simnibs.github.io/simnibs/build/html/documentation/command_line/dwi2cond.html) is SimNIBS's own FSL-based route to the same tensor file.
 
 ## References
 
 - [QSIPrep documentation](https://qsiprep.readthedocs.io/)
 - [QSIRecon documentation](https://qsirecon.readthedocs.io/)
-- [DIPY](https://dipy.org/) — tensor fitting
-- [SimNIBS dwi2cond](https://simnibs.github.io/simnibs/build/html/documentation/command_line/dwi2cond.html) — SimNIBS's own FSL-based workflow
+- [DIPY](https://dipy.org/)
+- [SimNIBS dwi2cond](https://simnibs.github.io/simnibs/build/html/documentation/command_line/dwi2cond.html)
 - Cieslak et al. _QSIPrep: an integrative platform for preprocessing and reconstructing diffusion MRI data._ Nature Methods 18, 775–778 (2021). [doi:10.1038/s41592-021-01185-5](https://doi.org/10.1038/s41592-021-01185-5)
 - Garyfallidis et al. _Dipy, a library for the analysis of diffusion MRI data._ Frontiers in Neuroinformatics 8, 8 (2014). [doi:10.3389/fninf.2014.00008](https://doi.org/10.3389/fninf.2014.00008)
-
-## Coming: tractography
-
-Tractography-based network targeting and visualisation is in development and coming to TI-Toolbox.
-
-## Related
-
-- [Pre-Processing]({{ site.baseurl }}/wiki/pre-processing/)
-- [Simulator]({{ site.baseurl }}/wiki/simulator/) — anisotropic conductivity

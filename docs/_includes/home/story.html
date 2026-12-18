@@ -1,0 +1,38 @@
+{%- comment -%} The steps whose picture shows the field's colors (_data/scales.json): the scale stands over those. {%- endcomment -%}
+{%- assign field = site.data.scales.story.steps | default: "" -%}
+<section class="story" id="story" data-film="{{ '/assets/demo/story-film.bin' | relative_url }}?v={{ site.time | date: '%s' }}" aria-labelledby="story-title">
+  <h2 id="story-title">One head, from the scan to the answer</h2>
+  <div class="story__split">
+    <div class="story__pictures">
+      <img class="is-on" src="{{ '/assets/imgs/home/story-1-scan.webp' | relative_url }}"{% if field contains 1 %} data-field{% endif %} width="1600" height="1200" alt="An MRI scan of a head as two crossing slices in 3D, one level through the middle of the brain and one standing across it from ear to ear." loading="lazy">
+      <img src="{{ '/assets/imgs/home/story-2-head.webp' | relative_url }}"{% if field contains 2 %} data-field{% endif %} width="1600" height="1200" alt="The head model with its top cut off: rings of scalp, skull, fluid, grey and white matter, each in its own color, above an intact face." loading="lazy" aria-hidden="true">
+      <img src="{{ '/assets/imgs/home/story-3-electrodes.webp' | relative_url }}"{% if field contains 3 %} data-field{% endif %} width="1600" height="1200" alt="A see-through head with the brain and both thalami inside, grey discs at the cap's positions, two blue stimulation electrodes on its left side and two yellow ones on its right." loading="lazy" aria-hidden="true">
+      <img src="{{ '/assets/imgs/home/story-4-field.webp' | relative_url }}"{% if field contains 4 %} data-field{% endif %} width="1600" height="1200" alt="The same head cut level through the thalami: the brain in grey, the beat of the two fields over it in purple to orange, strongest between the two thalami, and the electrodes on the scalp." loading="lazy" aria-hidden="true">
+      <img src="{{ '/assets/imgs/home/story-5-target.webp' | relative_url }}"{% if field contains 5 %} data-field{% endif %} width="1600" height="1200" alt="The see-through head with the two thalami inside it, colored by the beat in them, in purple to orange, and the four electrodes on the scalp." loading="lazy" aria-hidden="true">
+      <canvas class="story__film" aria-hidden="true"></canvas>
+      {% include home/scale.html name="story" %}
+    </div>
+    <ol class="story__steps">
+      <li class="is-on">
+        <h3><button type="button" aria-pressed="true">Start from a scan</button></h3>
+        <p>Give it a T1, and a T2 if you have one, as DICOM or NIfTI. The study stays in one BIDS folder on your own computer. <a href="{{ '/wiki/pre-processing/' | relative_url }}">Prepare a head</a></p>
+      </li>
+      <li>
+        <h3><button type="button" aria-pressed="false">Build the head</button></h3>
+        <p>SimNIBS turns the scan into a model of this one head: its scalp, skull, fluid, grey and white matter, in 4 to 5 million tetrahedra. <a href="{{ '/wiki/tissue-analyzer/' | relative_url }}">Check the tissues</a></p>
+      </li>
+      <li>
+        <h3><button type="button" aria-pressed="false">Place the electrodes</button></h3>
+        <p>Pick them on an EEG cap, click them onto the scalp, or let a search try positions of the cap and score each montage on your target. <a href="{{ '/wiki/flex-search/' | relative_url }}">Search for a montage</a></p>
+      </li>
+      <li>
+        <h3><button type="button" aria-pressed="false">Simulate the field</button></h3>
+        <p>The finite element method solves the field of each pair, and the toolbox turns the two into a map of their beat. Queue as many montages and participants as you need. <a href="{{ '/wiki/simulator/' | relative_url }}">Run a simulation</a></p>
+      </li>
+      <li>
+        <h3><button type="button" aria-pressed="false">Measure the target</button></h3>
+        <p>Name a region and get its numbers: the mean, the peak and the focality, for one head or for a group. Here both thalami get 0.10 V/m on average, 1.5 times the mean of the grey matter. <a href="{{ '/wiki/analyzer/' | relative_url }}">Analyze a field</a></p>
+      </li>
+    </ol>
+  </div>
+</section>

@@ -1,0 +1,94 @@
+// Story -------------------------------------------------------------------------
+
+.story__split {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  margin-top: 2.5rem;
+}
+// The pictures and the film are transparent: the head stands on the page in both themes.
+.story__pictures {
+  position: sticky;
+  // Pinned in the middle of the window below the header, where the step it shows stands;
+  // story.js measures its height into --story-h.
+  top: calc(var(--header-height) + (100svh - var(--header-height) - var(--story-h, 0px)) / 2);
+  align-self: start;
+  display: grid;
+  aspect-ratio: 4 / 3;
+  max-height: calc(100svh - var(--header-height) - 4rem);
+  img {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  img.is-on { opacity: 1; }
+  // The film between the stills (story.js): over them while it plays, clear while one rests.
+  .story__film { display: none; grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+  // The color scale, while the step's picture shows the field's colors (story.html marks those
+  // data-field), on the still and on the film alike: in the picture's empty bottom-right corner, also
+  // where a short window's max-height narrows the 4 by 3 picture inside this box.
+  > .scale {
+    display: none;
+    right: #{"max(0px, (100% - (100svh - var(--header-height) - 4rem) * 4 / 3) / 2)"};
+  }
+  &:has(img.is-on[data-field]) > .scale { display: flex; }
+}
+.is-scrubbed.has-film .story__film { display: block; }
+// While the scroll drives the crossing, a transition would only make it lag behind the scroll.
+.is-scrubbed .story__pictures img { transition: none; }
+.story__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  // One step at a time beside the picture: the last has gone before the next comes.
+  li { counter-increment: step; margin: 0 0 50svh; scroll-margin-top: var(--header-height); }
+  // The first step starts beside the middle of the picture; each can stand at the middle of the
+  // window while the picture is pinned there.
+  li:first-child { margin-top: calc(var(--story-h, 50svh) / 2 - 4.5rem); }
+  li:last-child { margin-bottom: calc(50svh - 5rem); }
+  button {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    &::before { content: counter(step); font-family: var(--font-ui); font-size: 0.95rem; }
+    &:hover { color: var(--color-text); }
+  }
+  .is-on button { color: var(--color-text); }
+  .is-on button::before { color: var(--color-primary); }
+  p { max-width: 28em; margin: 0.6rem 0 0; color: var(--color-text-muted); }
+}
+
+@media (max-width: 900px) {
+  .story__split { grid-template-columns: minmax(0, 1fr); }
+  // A picture above five rows that open: a pinned one would cover half a phone.
+  // The scale smaller, its unit under its top number: in the 4 by 3 picture of a phone, a scale of
+  // the desktop's size would cover the head.
+  .story__pictures { position: relative; top: auto; max-height: none; > .scale { right: 0; height: 64px; } }
+  .story__pictures .scale__ends > :first-child { width: min-content; }
+  .story__steps {
+    li, li:first-child, li:last-child { margin: 0; border-top: 1px solid var(--color-border); }
+    li:last-child { border-bottom: 1px solid var(--color-border); }
+    button { width: 100%; padding: 0.85rem 0; color: var(--color-text); }
+    p { margin: 0 0 1.1rem; }
+  }
+  .is-live .story__steps {
+    button::after { content: "+"; margin-left: auto; font-family: var(--font-ui); color: var(--color-primary); }
+    .is-on button::after { content: "\2212"; }
+    li:not(.is-on) p { display: none; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story__pictures { position: relative; top: auto; img { transition: none; } }
+  .story__steps { li, li:first-child, li:last-child { margin: 0 0 1.5rem; } }
+}

@@ -1,0 +1,19 @@
+{%- comment -%} The neighbours of the page in its sidebar, children included. {%- endcomment -%}
+{%- assign before = nil -%}{%- assign after = nil -%}{%- assign found = false -%}
+{%- for item in include.nav.items -%}
+  {%- if item.group or item.external -%}{%- continue -%}{%- endif -%}
+  {%- if found and after == nil -%}{%- assign after = item -%}{%- endif -%}
+  {%- if item.url == page.url -%}{%- assign found = true -%}{%- endif -%}
+  {%- unless found -%}{%- assign before = item -%}{%- endunless -%}
+  {%- for child in item.children -%}
+    {%- if found and after == nil -%}{%- assign after = child -%}{%- endif -%}
+    {%- if child.url == page.url -%}{%- assign found = true -%}{%- endif -%}
+    {%- unless found -%}{%- assign before = child -%}{%- endunless -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- if found and page.layout != "releases" -%}
+<nav class="docs__pager" aria-label="Next and previous page">
+  {%- if before %}<a href="{{ before.url | relative_url }}"><small>Previous</small>{{ before.title }}</a>{% endif -%}
+  {%- if after %}<a class="docs__pager-next" href="{{ after.url | relative_url }}"><small>Next</small>{{ after.title }}</a>{% endif -%}
+</nav>
+{%- endif -%}

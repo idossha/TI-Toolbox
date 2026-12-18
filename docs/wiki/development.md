@@ -1,15 +1,52 @@
 ---
 layout: wiki
-title: Development & Testing
+title: Development and testing
 permalink: /wiki/development/
 ---
 
-Build and test TI-Toolbox from a source checkout here. For everyday use, follow the
-[installation guide]({{ site.baseurl }}/installation/).
-The checkout's `CONTRIBUTING.md` owns contributor environment setup and
-`docs/dev/TESTING.md` owns the detailed test strategy and release gate.
+This page is for people who change TI-Toolbox or build on it: what the pieces are, where each
+kind of change goes, how to run the toolbox from a source checkout, and how to test what you
+changed. To use the toolbox, follow the [quick start]({{ site.baseurl }}/installation/) instead.
 
-## Source setup
+In the checkout, `CONTRIBUTING.md` owns contributor setup and pull requests,
+`docs/dev/ARCHITECTURE.md` the system's rules, and `docs/dev/TESTING.md` the test strategy and
+the release gate. This page is the map; those files have the detail.
+
+## What the pieces are {#pieces}
+
+Docker runs the science; the host runs the interface. One repository holds all of it:
+
+| Piece | Where | What it is |
+| --- | --- | --- |
+| Desktop app | `desktop/` | Electron. The main process (`desktop/src/main/`) finds Docker, starts the container, opens the native viewer and checks for updates. The renderer (`desktop/src/renderer/`, React and TypeScript) is the interface; the container serves a built copy of it. |
+| Server | `tit/server/` | FastAPI, inside the container. HTTP routes in `tit/server/routes/`, job and system events over WebSockets. |
+| Wire contract | `contracts/` | `openapi.yaml` and `events.schema.json` describe every request, response and event. The renderer's TypeScript types are generated from them. |
+| Science core | `tit/` | The `tit` Python package: pre-processing (`tit/pre`), simulation (`tit/sim`), optimisation (`tit/opt`), analysis (`tit/analyzer`), statistics (`tit/stats`) and jobs (`tit/jobs`). The server, scripts and notebooks all call it. |
+| Image | `container/blueprint/` | The Docker recipe: SimNIBS 4.6, FastSurfer with its checkpoints, the built interface, and `tit`. |
+| Launchers | `loader.sh`, `loader.py`, `docker-compose.yml` | Two spellings of one command-line launcher; both read the same Compose file the app uses. |
+| Documentation | `docs/` | This website (Jekyll; the guide is `docs/wiki/*.md`), the Python API pages (`docs/api_mkdocs/`) and the developer documents (`docs/dev/`). |
+| Agent plugin | `agent-plugin/` | Skills and MCP servers for AI coding assistants; see [Agent plugin]({{ site.baseurl }}/wiki/agent-plugin/). |
+
+[How the app is built]({{ site.baseurl }}/wiki/desktop-app/) follows one launch from the Overview
+to a running container, and [Python environment]({{ site.baseurl }}/wiki/python_env/) explains
+`simnibs_python`, where `tit` runs.
+
+## Where to change what {#where-to-change-what}
+
+| To change | Edit | Then check with |
+| --- | --- | --- |
+| A screen of the app | `desktop/src/renderer/pages/<page>/` | `npm run dev`, then `npm run typecheck`, `npm run lint` and `npx vitest run` in `desktop/` |
+| Docker control, windows, updates, the native viewer | `desktop/src/main/` | The same, plus the hidden Electron tests |
+| A route, a request or a response | `tit/server/routes/` and `contracts/openapi.yaml` | `npm run gen` in `desktop/` regenerates `contracts/generated/` and the TypeScript types; commit them with the change. `dev/contracts_check.py` checks that nothing generated drifted and that the live server covers the contract |
+| A simulation, optimisation or analysis | `tit/sim/`, `tit/opt/`, `tit/analyzer/`, `tit/pre/`, `tit/stats/` | Host pytest, then the numerical tests in the container |
+| What is installed in the image | `container/blueprint/Dockerfile.ti-toolbox` | [Build a development image](#build-a-development-image) |
+| A launcher flag | `loader.sh` and `loader.py` together: they take the same flags | `--print-config` from both |
+| The guide or this website | `docs/wiki/*.md` | `bash docs/serve.sh`, then open `http://127.0.0.1:4000/` |
+
+Python edits under `tit/` reload in a development container; changes to Python dependencies,
+system packages or the entrypoint need a new image.
+
+## Source setup {#source-setup}
 
 Install git and Docker. Python loaders need Python 3.11+; desktop/frontend development
 needs Node.js 22.12+. Keep the source revision and Docker image paired.
@@ -83,7 +120,7 @@ Closing Electron stops/removes its adopted container and exits the app. Browser-
 `dev:web` retains the container after the tab closes or Ctrl-C stops Vite; use `dev:down` to
 stop it. The next browser launch asks Recreate or Attach again.
 
-#### Developer CLI and checkout location
+### Developer CLI and checkout location
 
 There is one launcher for users and developers. `--dev [DIR]` changes only the *source* of the
 server and renderer: your checkout is mounted over the image's `/ti-toolbox`, the server reloads
@@ -137,7 +174,60 @@ Image builds are substantial and take longer under amd64 emulation on Apple Sili
 recipe installs SimNIBS 4.6, builds the UI in its own Node stage, and vendors FastSurfer with
 its checkpoints. Build once for the source revision you intend to test, then reuse that image.
 
-## Advanced: native, without Docker
+## Test your change {#choose-checks-that-prove-the-change}
+
+| Check                                 | What it covers                                                                    |
+| ------------------------------------- | --------------------------------------------------------------------------------- |
+| Desktop types, lint and unit tests    | UI logic, types and code conventions                                              |
+| Host Python tests                     | Server, jobs, configuration and path logic with heavy scientific libraries mocked |
+| Container numerical tests             | Numerical behavior against real libraries                                         |
+| Hidden Electron tests                 | Actual UI interactions against controlled mock services                           |
+| Real workflow and packaged acceptance | Scientific outputs and the distributed app/image pairing                          |
+
+From the repository root, after installing the contributor Python environment:
+
+```bash
+.venv/bin/python -m pytest tests/ -q --ignore=tests/numerical
+python3 dev/documentation_policy.py
+python3 dev/route_import_guard.py
+.venv/bin/python dev/contracts_check.py   # builds the live app, which imports tit.calc: needs numba
+```
+
+`dev/documentation_policy.py` fails if a `docs/requirements` store appears (current behaviour
+belongs in `docs/dev/`); `tests/test_documentation_policy.py` is its self-test.
+
+From `desktop/`:
+
+```bash
+npm run typecheck
+npm run lint
+npx vitest run
+```
+
+For real numerical checks, use an existing development/test container with the checkout
+mounted at `/ti-toolbox` (replace `<container>` with its actual name):
+
+```bash
+docker exec -w /ti-toolbox <container> simnibs_python -m pytest tests/numerical -q
+```
+
+Host pytest success does not establish scientific correctness: it mocks SimNIBS and several
+other libraries. The host command excludes `tests/numerical` because that suite restores the real
+libraries and is a separate container leg. Numerical test success also does not substitute for a
+completed end-to-end simulation on representative data.
+
+## Hidden UI tests and final build
+
+Coordinate exclusive use of `/tmp/tit-e2e.lock` before running Playwright: tests share a mock
+server and build output. From `desktop/`, run `TIT_E2E_OFFSCREEN=1 npm run e2e:quiet` under that
+lock. The detailed testing guide in the checkout describes real-server credentials, scene
+hooks and quiet-monitor limitations. An inconclusive visibility monitor is not a pass.
+
+After tests, run `npm run build` from `desktop/` to restore the normal UI bundle. Release
+acceptance additionally checks the actual packaged executable and matching scientific image;
+a source build alone does not validate a release artifact.
+
+## Run the server without Docker {#advanced-native-without-docker}
 
 If you already have SimNIBS 4.6 installed on the host and `tit` installed into _its_
 interpreter, you can run the server directly:
@@ -207,56 +297,3 @@ The runscript opens a shell instead of starting the HTTP job server, Electron's 
 cannot launch a SIF, and viewing is the separate TetraVox app on the host. Workload validation is
 required before offering this route for v3; confirm the cluster's container policy first. See
 [the blueprint notes](https://github.com/idossha/TI-Toolbox/blob/main/container/blueprint/README.md#apptainer-recipe).
-
-## Choose checks that prove the change
-
-| Check                                 | What it covers                                                                    |
-| ------------------------------------- | --------------------------------------------------------------------------------- |
-| Desktop types, lint and unit tests    | UI logic, types and code conventions                                              |
-| Host Python tests                     | Server, jobs, configuration and path logic with heavy scientific libraries mocked |
-| Container numerical tests             | Numerical behavior against real libraries                                         |
-| Hidden Electron tests                 | Actual UI interactions against controlled mock services                           |
-| Real workflow and packaged acceptance | Scientific outputs and the distributed app/image pairing                          |
-
-From the repository root, after installing the contributor Python environment:
-
-```bash
-.venv/bin/python -m pytest tests/ -q --ignore=tests/numerical
-python3 dev/documentation_policy.py
-python3 dev/route_import_guard.py
-.venv/bin/python dev/contracts_check.py   # builds the live app, which imports tit.calc: needs numba
-```
-
-`dev/documentation_policy.py` fails if a `docs/requirements` store appears (current behaviour
-belongs in `docs/dev/`); `tests/test_documentation_policy.py` is its self-test.
-
-From `desktop/`:
-
-```bash
-npm run typecheck
-npm run lint
-npx vitest run
-```
-
-For real numerical checks, use an existing development/test container with the checkout
-mounted at `/ti-toolbox` (replace `<container>` with its actual name):
-
-```bash
-docker exec -w /ti-toolbox <container> simnibs_python -m pytest tests/numerical -q
-```
-
-Host pytest success does not establish scientific correctness: it mocks SimNIBS and several
-other libraries. The host command excludes `tests/numerical` because that suite restores the real
-libraries and is a separate container leg. Numerical test success also does not substitute for a
-completed end-to-end simulation on representative data.
-
-## Hidden UI tests and final build
-
-Coordinate exclusive use of `/tmp/tit-e2e.lock` before running Playwright: tests share a mock
-server and build output. From `desktop/`, run `TIT_E2E_OFFSCREEN=1 npm run e2e:quiet` under that
-lock. The detailed testing guide in the checkout describes real-server credentials, scene
-hooks and quiet-monitor limitations. An inconclusive visibility monitor is not a pass.
-
-After tests, run `npm run build` from `desktop/` to restore the normal UI bundle. Release
-acceptance additionally checks the actual packaged executable and matching scientific image;
-a source build alone does not validate a release artifact.

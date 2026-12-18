@@ -1,11 +1,11 @@
 ---
 layout: installation
-title: macOS Installation
+title: macOS
 permalink: /installation/macos/
 ---
 
-Start with the [quick start]({{ site.baseurl }}/installation/) to choose the desktop app or
-command-line launcher. This page covers macOS setup.
+This page sets up Docker and TI-Toolbox on macOS, beyond the three steps of the
+[quick start]({{ site.baseurl }}/installation/).
 
 ## Docker Desktop
 

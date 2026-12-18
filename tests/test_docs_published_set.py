@@ -130,6 +130,7 @@ def _front_matter(path: Path) -> dict[str, str] | None:
 # redirect stub that keeps the old Scripting URL working (it forwards to Notebooks).
 EXTRA_URLS = {
     "/",
+    "/404.html",  # GitHub Pages serves it at every missing address
     "/search/",
     "/about/",
     "/publications/",

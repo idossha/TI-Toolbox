@@ -1,6 +1,6 @@
 ---
 layout: wiki
-title: Tissue Analyzer
+title: Tissue analyzer
 permalink: /wiki/tissue-analyzer/
 ---
 
@@ -13,10 +13,7 @@ Tissue analysis is a step of the pre-processing pipeline (`tit.pre.tissue_analyz
 - **3D Thickness Analysis**: distance-transform thickness on the tissue's medial surface, summarised as median, interquartile range, mean, SD, range and 5th/95th percentiles (experimental)
 - **One summary figure** for all tissues, a **thickness map** you can open in the viewer, a **JSON record** of every number and a **CSV table** of the same numbers for statistics across subjects
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/tissue-analyzer/tissue-thickness.png" alt="The tissue analysis figure for subject LA: one row each for bone, CSF and skin, with axial, coronal and sagittal slices of the tissue coloured by thickness over the T1, a colour bar in millimetres and a histogram of the thickness values" style="width: 100%; max-width: 1000px;">
-  <em>The figure the analyzer writes for subject LA (<code>tissue_thickness.png</code>). One row per tissue: its volume and thickness summary, then axial, coronal and sagittal slices drawn to scale over the subject's T1, in neurological orientation (subject left on image left), cut through the centre of all analysed tissue. Each tissue voxel takes the thickness of the nearest point of the tissue's medial surface; the colour bar runs from the thinnest value to the 95th percentile. Light grey is tissue outside the analysed region, and the dashed line is the region's inferior limit. The histogram pools the medial voxels in 0.1 mm bins, coloured on the same scale as the slices, from half a bin below the thinnest value to the 99.5th percentile; the panel states the maximum and the share of voxels beyond the axis. The line is the median and the grey bar along the top the interquartile range (never drawn narrower than one bin). When one bar is more than 2.5 times the next tallest, as the thinnest value often is, the axis is fitted to the others and that bar is cut at the top and labelled with its percentage.</em>
-</div>
+{% include figure.html src="/assets/imgs/tissue-analyzer/tissue-thickness.png" alt="The tissue analysis figure for subject LA: one row each for bone, CSF and skin, with axial, coronal and sagittal slices of the tissue coloured by thickness over the T1, a colour bar in millimetres and a histogram of the thickness values" caption="The figure the analyzer writes for subject LA (`tissue_thickness.png`). One row per tissue: its volume and thickness summary, then axial, coronal and sagittal slices drawn to scale over the subject's T1, in neurological orientation (subject left on image left), cut through the centre of all analysed tissue. Each tissue voxel takes the thickness of the nearest point of the tissue's medial surface; the colour bar runs from the thinnest value to the 95th percentile. Light grey is tissue outside the analysed region, and the dashed line is the region's inferior limit. The histogram pools the medial voxels in 0.1 mm bins, coloured on the same scale as the slices, from half a bin below the thinnest value to the 99.5th percentile; the panel states the maximum and the share of voxels beyond the axis. The line is the median and the grey bar along the top the interquartile range (never drawn narrower than one bin). When one bar is more than 2.5 times the next tallest, as the thinnest value often is, the axis is fitted to the others and that bar is cut at the top and labelled with its percentage." class="figure--wide figure--paper" %}
 
 ## Analysis Pipeline
 
