@@ -5,8 +5,11 @@
 .candidate-pick[aria-pressed="true"] { font-weight: 700; }
 /* CSV column names keep their case (TImax_ROI), so the header matches the file. */
 .candidate-sort { text-transform: none; letter-spacing: 0; padding: 0; }
-/* A CSV montage is the row's identity (its current split is at the end): never truncated. */
-.candidate-browser .candidate-table[data-csv] .data-table tbody td:first-child { max-width: none; }
+/* A CSV montage name is the one cell that truncates, so its numbers stay inside the narrow pane; the
+ * full name is its tooltip and the Selected line below. Numbers never truncate. */
+/* width 100% + max-width 0: the montage column takes whatever the numbers leave, and no more. */
+.candidate-browser .candidate-table[data-csv] .data-table tbody td:first-child { width: 100%; max-width: 0; min-width: 7em; }
+.candidate-table[data-csv] .candidate-pick { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .candidate-axis { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .candidate-plot { display: block; width: 100%; color: var(--ink-2); overflow: visible; }
 .candidate-plot text { font-size: 10px; fill: currentColor; }

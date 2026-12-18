@@ -182,6 +182,16 @@ it("plots a real intensity-only flex run: ROI p99.9 against the ROI mean its goa
   expect(container.querySelector('button[aria-pressed="true"]')?.getAttribute("title")).toBe(first.id);
 });
 
+it("the solver's stopping message reads as one sentence, not with a doubled full stop", async () => {
+  const page = realPage("flex_intensity_only");
+  const termination = page.candidates[0]!.optimizer_termination!;
+  const message = termination[termination.accepted_stage]!.message;
+  expect(message.endsWith(".")).toBe(true); // the recorder writes its own full stop
+  await renderPage(page);
+  expect(container.textContent).toContain(`${message} This describes solver termination`);
+  expect(container.textContent).not.toContain("..");
+});
+
 it("a max-goal run sorts and plots by ROI p99.9, the quantity it optimised", async () => {
   const page = realPage("flex_intensity_only");
   await renderPage({ ...page, candidates: page.candidates.map((c) => ({ ...c, goal: "max" })) });
@@ -242,17 +252,32 @@ async function renderEx(rows = exRows, total = rows.length) {
 }
 const headerCell = (name: string) => [...container.querySelectorAll("thead th")].find((th) => th.textContent === name)!;
 
-it("an ex table is its final_output.csv: the CSV's columns in order and every cell as written", async () => {
+const toggleButton = () => [...container.querySelectorAll("button")].find((button) => /^(All columns \(\d+\)|Fewer columns)$/.test(button.textContent ?? "")) ?? null;
+const shownHeader = () => [...container.querySelectorAll(".candidate-table thead th")].map((th) => th.textContent);
+const shownCells = () => [...container.querySelectorAll(".candidate-table tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
+
+it("an ex table is its final_output.csv: compact by default, and one click shows every column in order with every cell as written", async () => {
   await renderEx();
-  const table = container.querySelector(".candidate-table table")!;
-  expect([...table.querySelectorAll("thead th")].map((th) => th.textContent)).toEqual(csvHeader);
-  expect([...table.querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent))).toEqual(csvRows);
+  // By default: the montage, its currents, the sort column (Composite_Index) and the plotted axes
+  // (TImean_ROI across, Focality up), in the file's own order.
+  const compact = csvHeader!.map((column, i) => [column, i] as const).filter(([column]) => column === "Montage" || column.startsWith("Current_") || ["Composite_Index", "TImean_ROI", "Focality"].includes(column));
+  expect(shownHeader()).toEqual(compact.map(([column]) => column));
+  expect(shownCells()).toEqual(csvRows.map((cells) => compact.map(([, i]) => cells[i])));
+  expect(toggleButton()?.textContent).toBe(`All columns (${csvHeader!.length})`);
+  await click(toggleButton());
+  expect(shownHeader()).toEqual(csvHeader);
+  expect(shownCells()).toEqual(csvRows);
+  expect(toggleButton()?.textContent).toBe("Fewer columns");
+  await click(toggleButton());
+  expect(shownHeader()).toEqual(compact.map(([column]) => column));
   expect(container.textContent).not.toContain("Unavailable");
   // Ranked by the run's own objective; the montage names the row, no separate id column.
   expect(getCandidates).toHaveBeenLastCalledWith(exSource, 0, "Composite_Index", true);
   expect(headerCell("Composite_Index").getAttribute("aria-sort")).toBe("descending");
   expect(container.textContent).toContain(`Selected: ${csvRows[0]![0]}`);
   expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe(csvRows[0]![0]);
+  // The montage cell may be ellipsised in a narrow pane; its full name is the tooltip.
+  expect(container.querySelector('button[aria-pressed="true"]')?.getAttribute("title")).toBe(csvRows[0]![0]);
 });
 
 it("an ex header click sorts every row on the server, a second click flips it, and the sorted column shows its arrow", async () => {
@@ -261,6 +286,7 @@ it("an ex header click sorts every row on the server, a second click flips it, a
   expect([...container.querySelectorAll("button")].some((button) => /^(Descending|Ascending)$/.test(button.textContent ?? ""))).toBe(false);
   await click([...container.querySelectorAll("button")].find((button) => button.textContent === "Next") ?? null);
   expect(getCandidates).toHaveBeenLastCalledWith(exSource, 50, "Composite_Index", true);
+  await click(toggleButton());
   await click(headerCell("TImax_ROI").querySelector("button"));
   // Back to the first page of the whole run's order, not a re-sort of the page on screen.
   expect(getCandidates).toHaveBeenLastCalledWith(exSource, 0, "TImax_ROI", true);
@@ -273,6 +299,10 @@ it("an ex header click sorts every row on the server, a second click flips it, a
   expect(headerCell("TImax_ROI").querySelector(".lucide-arrow-up")).not.toBeNull();
   await click(headerCell("TImax_ROI").querySelector("button"));
   expect(getCandidates).toHaveBeenLastCalledWith(exSource, 0, "TImax_ROI", true);
+  // The sort column stays in the compact table.
+  await click(toggleButton());
+  expect(shownHeader()).toContain("TImax_ROI");
+  expect(shownHeader()).not.toContain("TImean_GM");
   await click(headerCell("Montage").querySelector("button"));
   expect(getCandidates).toHaveBeenLastCalledWith(exSource, 0, "Montage", false);
 });
@@ -292,4 +322,11 @@ it("the ex vertical axis offers only the CSV metric columns the run has, and bot
     .toEqual(["0.05", "0.06", "0.07", "0.08", "0.09", "1.0", "1.2", "1.4", "1.6", "1.8", "2.0"]);
   expect(container.querySelectorAll("circle")).toHaveLength(3);
   expect(container.querySelector('circle[data-selected="true"]')?.getAttribute("aria-label")).toBe(`Select candidate ${csvRows[0]![0]}`);
+  // The plotted vertical axis joins the compact table.
+  expect(shownHeader()).not.toContain("TImean_GM");
+  await act(async () => { trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })); });
+  const option = [...document.querySelectorAll<HTMLElement>("[role=option]")].find((el) => el.textContent === "TImean_GM")!;
+  await act(async () => { option.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerType: "mouse" })); option.click(); });
+  expect(trigger.textContent).toBe("TImean_GM");
+  expect(shownHeader()).toContain("TImean_GM");
 });
