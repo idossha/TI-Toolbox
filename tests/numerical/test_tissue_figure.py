@@ -1,46 +1,55 @@
-"""The tissue-thickness figure is readable, and drawing it changed no number (2026-10-22).
+"""No number moved in the 2026-12 rewrite, and the one figure says what the record says.
 
 What it pins, on the authored head of ``test_tissue_geometry.py`` (concentric shells of
 CSF, bone and skin around a two-hemisphere brain):
 
-* the statistics box and the legend lie beside the histogram, never over a bar;
-* every view's colour map starts at a colour that stands out from the white background
-  (the CSF figure used ``Blues``, which starts at white, so thin CSF vanished);
-* drawing raises no warning (the old layout raised matplotlib's tight_layout warning);
-* every number the analyzer writes -- the result, the text report, the statistics box and
-  the legend -- equals what the analyzer wrote before the figure change.
+* every number the analyzer wrote before the rewrite -- voxel counts, volume, and thickness
+  mean, SD, min and max, plus the median and IQR its figure printed -- equals the record's;
+* ``tissue_thickness.png`` is 11 in wide at 180 dpi (read from the PNG's own IHDR and pHYs
+  chunks with the standard library), with one row per tissue whose title and summary line
+  carry the record's values;
+* each histogram draws the record's ``histogram`` bar for bar (heights in % of the medial
+  voxels, x limits the first and last edge), coloured on its row's colour bar, with an IQR
+  strip at least one bin wide and the clipped tail stated when ``beyond`` is not zero;
+* drawing raises no warning.
 
-The last check compares with ``tests/fixtures/tissue_head_outputs.json``, captured by
-``capture`` below from the analyzer as it was before the change (commit b82a774a)::
+The regression compares with ``tests/fixtures/tissue_head_outputs.json``, captured on
+2026-10-22 from the analyzer at commit b82a774a by the ``capture`` helper of this file as it
+was then (``git show 0655f0c9:tests/numerical/test_tissue_figure.py``): ``result`` is the old
+``TissueAnalyzer.analyze()`` dict, ``figure.stats`` the old statistics box. The method has not
+changed since (``git log -- tit/pre/tissue_analyzer.py``); on Dataset 000 sub-LA and sub-101
+the record also equals the ``.txt`` reports the analyzer at fdb7edcb wrote.
 
-    git show b82a774a:tit/pre/tissue_analyzer.py > /tmp/tissue_analyzer_b82a774a.py
-    simnibs_python -m tests.numerical.test_tissue_figure /tmp/tissue_analyzer_b82a774a.py \\
-        > tests/fixtures/tissue_head_outputs.json
+The regression needs only numpy, scipy and nibabel (``host_numerical``); the figure checks
+need real matplotlib, so they run in the image (``idossha/ti-toolbox``)::
 
-Real matplotlib is needed for all but the result-and-report check (marked ``host_numerical``),
-so the rest runs in the image (``idossha/ti-toolbox``); the view geometry, the centre-of-mass
-cut and the histogram bins are checked in ``test_tissue_geometry.py``.
+    docker run --rm --platform linux/amd64 -v "$PWD":/ti-toolbox:ro -w /ti-toolbox \\
+        -e PYTEST_ADDOPTS="-p no:cacheprovider -o log_file=/tmp/pytest.log" \\
+        --entrypoint /root/SimNIBS-4.6/bin/simnibs_python idossha/ti-toolbox:pre-test \\
+        -m pytest tests/numerical/test_tissue_figure.py tests/numerical/test_tissue_geometry.py -q
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import logging
-import sys
-import tempfile
+import re
+import struct
 import warnings
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 from tests.numerical.test_tissue_geometry import (  # noqa: F401 -- ta is a fixture
     CENTRE,
     SHAPE,
+    SID,
     ZOOMS,
     _head,
-    _save,
+    _out,
+    _project,
+    _run,
+    _tissue,
     ta,
 )
 
@@ -48,252 +57,146 @@ GOLDEN = Path(__file__).resolve().parents[1] / "fixtures" / "tissue_head_outputs
 TISSUES = ("bone", "csf", "skin")
 
 
-def _draw(analyzer, plt, filtered=None, stats=None):
-    """Draw *analyzer*'s thickness figure as ``analyze`` does (its style and font sizes)
-    without writing it or the methodology figure; returns the open figure.
-
-    *filtered* and *stats* default to the analyzer's own masks and thickness.
-    """
-    tissue = analyzer._create_tissue_mask()
-    brain = analyzer._create_brain_mask()
-    if filtered is None:
-        filtered = analyzer._filter_to_brain_region(tissue, brain)
-        stats = analyzer._calculate_thickness(tissue, filtered)
-    saved = plt.savefig, plt.close, analyzer._create_methodology_figure
-    plt.savefig = lambda *a, **k: None
-    plt.close = lambda *a: None
-    analyzer._create_methodology_figure = lambda *a, **k: None
-    try:
-        type(analyzer)._create_visualizations(analyzer, tissue, brain, filtered, stats)
-        return plt.gcf()
-    finally:
-        plt.savefig, plt.close, analyzer._create_methodology_figure = saved
-
-
-def capture(module, workdir: Path, plt=None) -> dict:
-    """Every number *module*'s analyzer writes for the authored head, per tissue.
-
-    ``result`` is ``analyze()``'s dict without its path, ``report`` the text report without
-    its ``Input:`` line (a temporary path); with *plt*, ``figure`` holds the statistics box
-    and the legend labels of the thickness figure.
-    """
-    labels, affine, _ = _head(SHAPE, ZOOMS, CENTRE)
-    path = workdir / "labeling.nii.gz"
-    _save(path, labels, affine)
-    out = {}
-    for tissue in TISSUES:
-        analyzer = module.TissueAnalyzer(
-            path, workdir / tissue, tissue, logging.getLogger("tissue-figure")
-        )
-        analyzer._create_visualizations = lambda *a, **k: None
-        result = analyzer.analyze()
-        report = Path(result.pop("report_path")).read_text(encoding="utf-8")
-        entry = {
-            "result": result,
-            "report": [ln for ln in report.splitlines() if not ln.startswith("Input:")],
-        }
-        if plt is not None:
-            fig = _draw(analyzer, plt)
-            entry["figure"] = {
-                "stats": [
-                    t.get_text()
-                    for ax in fig.axes
-                    for t in ax.texts
-                    if t.get_text().startswith("Statistics")
-                ],
-                "legend": [
-                    t.get_text()
-                    for ax in fig.axes
-                    if ax.get_legend() is not None
-                    for t in ax.get_legend().get_texts()
-                ],
-            }
-            plt.close(fig)
-        out[tissue] = entry
-    return out
-
-
-def _real_pyplot():
-    import matplotlib.pyplot as plt
-
-    return plt
-
-
-def _expected():
-    return json.loads(GOLDEN.read_text(encoding="utf-8"))["tissues"]
+@pytest.fixture(scope="module")
+def head():
+    return _head(SHAPE, ZOOMS, CENTRE)
 
 
 @pytest.mark.host_numerical
-def test_result_and_report_are_those_before_the_figure_change(ta, tmp_path):
-    expected = _expected()
+def test_every_number_is_the_one_the_analyzer_wrote_before(ta, head, tmp_path):
+    expected = json.loads(GOLDEN.read_text(encoding="utf-8"))["tissues"]
+    labels, affine, _ = head
+    project = _project(tmp_path, labels, affine)
 
-    got = capture(ta, tmp_path)
+    with pytest.MonkeyPatch.context() as mp:
+        record = _run(ta, project, mp)
 
     for tissue in TISSUES:
-        want = expected[tissue]
-        assert got[tissue]["report"] == want["report"], tissue
-        result = got[tissue]["result"]
-        assert result["voxels"] == want["result"]["voxels"], tissue
+        want, got = expected[tissue], _tissue(record, tissue)
+        old = want["result"]
+        assert got["voxels_total"] == old["voxels"]["total"], tissue
+        assert got["voxels_kept"] == old["voxels"]["filtered"], tissue
         # Same arithmetic on the same arrays; the tolerance absorbs only a last-bit
         # difference between the host's and the image's numpy summation.
-        for key in ("volume_cm3", "volume_mm3"):
-            assert result[key] == pytest.approx(want["result"][key], rel=1e-12), key
-        for stat in ("mean", "std", "min", "max"):
-            assert result["thickness"][stat] == pytest.approx(
-                want["result"]["thickness"][stat], rel=1e-12
-            ), (tissue, stat)
+        assert got["volume_cm3"] == pytest.approx(old["volume_cm3"], rel=1e-12)
+        th = got["thickness_mm"]
+        for new, was in (
+            ("mean", "mean"),
+            ("sd", "std"),
+            ("min", "min"),
+            ("max", "max"),
+        ):
+            assert th[new] == pytest.approx(old["thickness"][was], rel=1e-12), (
+                tissue,
+                new,
+            )
+        # The old statistics box printed the median and IQR to two decimals.
+        (box,) = want["figure"]["stats"]
+        median = re.search(r"Median: ([\d.]+) mm", box).group(1)
+        q1, q3 = re.search(r"IQR: ([\d.]+) - ([\d.]+) mm", box).groups()
+        assert (f"{th['median']:.2f}", f"{th['q1']:.2f}", f"{th['q3']:.2f}") == (
+            median,
+            q1,
+            q3,
+        ), tissue
 
 
-def test_statistics_box_and_legend_are_those_before_the_figure_change(ta, tmp_path):
-    expected = _expected()
-
-    got = capture(ta, tmp_path, _real_pyplot())
-
-    for tissue in TISSUES:
-        assert got[tissue]["figure"] == expected[tissue]["figure"], tissue
-        assert len(got[tissue]["figure"]["stats"]) == 1, tissue
-        assert len(got[tissue]["figure"]["legend"]) == 5, tissue
-
-
-@pytest.fixture
-def head_path(tmp_path):
-    labels, affine, _ = _head(SHAPE, ZOOMS, CENTRE)
-    path = tmp_path / "labeling.nii.gz"
-    _save(path, labels, affine)
-    return path
-
-
-def _skewed_thickness():
-    """A filtered block and a thickness map shaped like ernie's bone: the thinnest value
-    (2 mm) is the commonest, so the tallest bar stands at the histogram's left edge, where
-    the old statistics box sat. Values are the 1 mm grid's ``2*sqrt(k)``."""
-    rng = np.random.default_rng(0)
-    filtered = np.zeros((40, 40, 40), dtype=np.uint8)
-    filtered[5:35, 5:35, 5:35] = 1
-    k = np.repeat([1, 2, 3, 4, 5, 9, 16, 25], [500, 200, 100, 150, 80, 60, 30, 10])
-    thickness_map = np.full(filtered.shape, np.nan)
-    sites = rng.choice(np.flatnonzero(filtered), size=k.size, replace=False)
-    thickness_map.flat[sites] = 2 * np.sqrt(k)
-    values = thickness_map[np.isfinite(thickness_map)]
-    stats = {
-        "mean": float(values.mean()),
-        "std": float(values.std()),
-        "min": float(values.min()),
-        "max": float(values.max()),
-        "thickness_map": thickness_map,
-    }
-    return filtered, stats
-
-
-@pytest.mark.parametrize("data", ["head", "skewed"])
-def test_statistics_and_legend_cover_no_bar(ta, head_path, data):
-    """The skewed case is the one that catches a box over the tallest, leftmost bar."""
-    from matplotlib.patches import Rectangle
-
-    plt = _real_pyplot()
-    analyzer = ta.TissueAnalyzer(
-        head_path, head_path.parent / "o", "bone", logging.getLogger("t")
-    )
-    if data == "head":
-        fig = _draw(analyzer, plt)
-    else:
-        fig = _draw(analyzer, plt, *_skewed_thickness())
-    fig.canvas.draw()
-    renderer = fig.canvas.get_renderer()
-    (hist,) = [ax for ax in fig.axes if ax.get_title() == "D. Thickness Distribution"]
-    bars = [
-        p.get_window_extent(renderer)
-        for p in hist.patches
-        if isinstance(p, Rectangle) and p.get_height() > 0
-    ]
-    (stats,) = [
-        t for ax in fig.axes for t in ax.texts if t.get_text().startswith("Statistics")
-    ]
-    (legend,) = [ax.get_legend() for ax in fig.axes if ax.get_legend() is not None]
-    boxes = {
-        "statistics": stats.get_bbox_patch().get_window_extent(renderer),
-        "legend": legend.get_window_extent(renderer),
-    }
-
-    assert bars, "the histogram drew no bar to check"
-    for name, box in boxes.items():
-        assert not any(box.overlaps(bar) for bar in bars), name
-        assert fig.bbox.contains(box.x0, box.y0) and fig.bbox.contains(box.x1, box.y1)
-    assert not boxes["statistics"].overlaps(boxes["legend"])
-    plt.close(fig)
-
-
-def _luminance(rgb):
-    """WCAG relative luminance of an sRGB colour (channels 0..1)."""
-    c = np.asarray(rgb[:3], dtype=float)
-    c = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-    return float(c @ [0.2126, 0.7152, 0.0722])
-
-
-@pytest.mark.parametrize("tissue", TISSUES)
-def test_thinnest_tissue_stands_out_from_the_background(ta, head_path, tissue):
-    """The colour the views give the smallest thickness has 3:1 contrast with the axes.
-
-    3:1 is WCAG's minimum for graphical objects; ``Blues`` (the old CSF map) starts at
-    1.1:1 against white. The largest thickness need only not be the background.
-    """
-    plt = _real_pyplot()
-    analyzer = ta.TissueAnalyzer(
-        head_path, head_path.parent / "o", tissue, logging.getLogger("t")
-    )
-    fig = _draw(analyzer, plt)
-    views = [ax for ax in fig.axes if " View" in ax.get_title()]
-    assert len(views) == 3
-
-    for ax in views:
-        background = ax.get_facecolor()
-        thickness = ax.images[-1]  # drawn over the faint tissue
-        low, high = thickness.cmap(0.0), thickness.cmap(1.0)
-        lum = sorted([_luminance(low), _luminance(background)])
-        assert (lum[1] + 0.05) / (lum[0] + 0.05) >= 3.0, (ax.get_title(), low)
-        assert np.abs(np.subtract(high[:3], background[:3])).max() > 0.25, high
-    plt.close(fig)
-
-
-def test_drawing_the_figures_raises_no_warning(ta, head_path):
-    """The old layout warned 'not compatible with tight_layout' on every figure."""
-    plt = _real_pyplot()
-    for tissue in TISSUES:
-        analyzer = ta.TissueAnalyzer(
-            head_path, head_path.parent / tissue, tissue, logging.getLogger("t")
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            fig = _draw(analyzer, plt)
-            fig.canvas.draw()
-        plt.close(fig)
-
-
-def _load(path: str):
-    """Import an analyzer module from a file, as part of ``tit.pre`` (relative imports)."""
-    spec = importlib.util.spec_from_file_location(
-        "tit.pre._tissue_analyzer_capture", path
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-if __name__ == "__main__":
+def _drawn(ta, project, monkeypatch):
+    """Run the analysis with real matplotlib, keeping the figure it saves open."""
     import matplotlib
 
     matplotlib.use("Agg")
-    source = sys.argv[1]
-    with tempfile.TemporaryDirectory() as tmp:
-        tissues = capture(_load(source), Path(tmp), _real_pyplot())
-    json.dump(
-        {
-            "source": f"tests/numerical/test_tissue_figure.py capture of {Path(source).name}",
-            "head": {"shape": SHAPE, "zooms": ZOOMS, "centre": CENTRE},
-            "tissues": tissues,
-        },
-        sys.stdout,
-        indent=1,
-        ensure_ascii=False,
-    )
-    sys.stdout.write("\n")
+    import matplotlib.pyplot as plt
+    from matplotlib.figure import Figure
+
+    kept, save = [], Figure.savefig
+
+    def keep(fig, *args, **kwargs):
+        kept.append(fig)
+        return save(fig, *args, **kwargs)
+
+    monkeypatch.setattr(Figure, "savefig", keep)
+    monkeypatch.setattr(plt, "close", lambda *a, **k: None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ta.run_tissue_analysis(str(project), SID, logger=logging.getLogger("t"))
+    (fig,) = kept
+    record = json.loads((_out(project) / "tissue_analysis.json").read_text("utf-8"))
+    return fig, record
+
+
+@pytest.fixture()
+def drawn(ta, head, tmp_path, monkeypatch):
+    """Function scope: the conftest skips this module on a host without matplotlib in a
+    function-scoped fixture, which a module-scoped one would run before."""
+    labels, affine, _ = head
+    project = _project(tmp_path, labels, affine)
+    fig, record = _drawn(ta, project, monkeypatch)
+    yield project, fig, record
+    import matplotlib.pyplot as plt
+
+    plt.close(fig)
+
+
+def test_the_png_is_11_inches_wide_at_180_dpi(drawn):
+    project, _, record = drawn
+    png = (_out(project) / record["files"]["figure"]).read_bytes()
+
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    width, _height = struct.unpack(">II", png[16:24])
+    at = png.find(b"pHYs")
+    x_per_m, y_per_m, unit = struct.unpack(">IIB", png[at + 4 : at + 13])
+    assert width == 11 * 180
+    assert unit == 1 and x_per_m == y_per_m == round(180 / 0.0254)
+
+
+def test_one_row_per_tissue_states_the_record(drawn):
+    _, fig, record = drawn
+    texts = [t.get_text() for t in fig.texts]
+
+    for res in record["tissues"]:
+        th = res["thickness_mm"]
+        assert res["name"] in texts, res["name"]
+        (summary,) = [t for t in texts if t.startswith(f"{res['volume_cm3']:.1f} cm³")]
+        assert f"median {th['median']:.2f} mm" in summary
+        assert f"(IQR {th['q1']:.2f}–{th['q3']:.2f})" in summary
+        assert f"mean {th['mean']:.2f} ± {th['sd']:.2f} mm" in summary
+    # Per row: the slice strip, its colour bar and the histogram.
+    assert len(fig.axes) == 3 * len(record["tissues"])
+
+
+def test_each_histogram_draws_the_record_bar_for_bar(drawn):
+    import numpy as np
+    from matplotlib.patches import Rectangle
+
+    _, fig, record = drawn
+    for i, res in enumerate(record["tissues"]):
+        cax, hax = fig.axes[3 * i + 1], fig.axes[3 * i + 2]
+        hist, th = res["histogram"], res["thickness_mm"]
+        edges = np.asarray(hist["edges_mm"])
+        (bars,) = hax.containers
+        x = np.array([b.get_x() + b.get_width() / 2 for b in bars])
+        np.testing.assert_allclose(x, (edges[:-1] + edges[1:]) / 2)
+        np.testing.assert_allclose(
+            [b.get_height() for b in bars], 100 * np.asarray(hist["counts"]) / th["n"]
+        )
+        assert hax.get_xlim()[1] == pytest.approx(edges[-1])
+        # Coloured on the same scale as the slices: the row's colour bar.
+        cbar = cax._colorbar
+        for b, centre in zip(bars, x):
+            np.testing.assert_allclose(b.get_facecolor(), cbar.cmap(cbar.norm(centre)))
+        # The IQR strip: the one patch that is not a bar, never narrower than a bin.
+        (strip,) = [p for p in hax.patches if p not in bars.patches]
+        assert isinstance(strip, Rectangle)
+        assert strip.get_width() >= edges[1] - edges[0] - 1e-9
+        assert (
+            strip.get_x() <= th["q1"] and strip.get_x() + strip.get_width() >= th["q3"]
+        )
+        tail = [t.get_text() for t in hax.texts if "beyond" in t.get_text()]
+        if hist["beyond"]:
+            assert tail == [
+                f"max {th['max']:.1f} mm\n"
+                f"{100 * hist['beyond'] / th['n']:.1f} % beyond"
+            ]
+        else:
+            assert tail == []

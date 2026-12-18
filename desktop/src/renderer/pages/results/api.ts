@@ -18,6 +18,7 @@ export type Analysis = components["schemas"]["Analysis"];
 export type Report = components["schemas"]["Report"];
 export type GroupCatalog = components["schemas"]["GroupCatalog"];
 export type TableData = components["schemas"]["TableData"];
+export type TissueAnalysis = components["schemas"]["TissueAnalysis"];
 
 export async function getSimulationsFor(subject: string): Promise<SimulationDetail[]> {
   return unwrap(await api.GET("/api/catalog/simulations", { params: { query: { subject } } }), "/api/catalog/simulations").simulations;
@@ -44,6 +45,12 @@ export async function getAnalysisSummary(name: string, subject: string, simulati
 
 export async function getReports(subject: string): Promise<Report[]> {
   return unwrap(await api.GET("/api/catalog/reports", { params: { query: { subject } } }), "/api/catalog/reports");
+}
+
+/** `GET /api/catalog/tissue-analysis` (`tit/catalog.py::tissue_analysis`): 200 with `record: null`
+ * for a subject never analysed, 404 only for an unknown subject. */
+export async function getTissueAnalysis(subject: string): Promise<TissueAnalysis> {
+  return unwrap(await api.GET("/api/catalog/tissue-analysis", { params: { query: { subject } } }), "/api/catalog/tissue-analysis");
 }
 
 export async function getGroupCatalog(): Promise<GroupCatalog> {

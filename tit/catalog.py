@@ -38,7 +38,13 @@ from tit.atlas.constants import VOXEL_ATLASES, mni_resources_dir
 from tit.atlas.mesh import MeshAtlasManager
 from tit.atlas.voxel import VoxelAtlasManager, parse_region_label
 from tit.bids import datatype_dirs
-from tit.constants import get_field_names
+from tit.constants import (
+    FILE_TISSUE_FIGURE,
+    FILE_TISSUE_MAP,
+    FILE_TISSUE_RECORD,
+    FILE_TISSUE_TABLE,
+    get_field_names,
+)
 from tit.tools.msh_fields import msh_field_names
 from tit.paths import (
     PathManager,
@@ -1816,7 +1822,7 @@ def pair_by_channel(electrodes: list, channel_array_indices: list | None) -> lis
 
 def _read_json(path: str) -> dict | None:
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, json.JSONDecodeError):
         return None
@@ -2358,6 +2364,47 @@ def find_report_path(pm: PathManager, report_id: str) -> str | None:
         return None
     path = _jailed(pm, os.path.join(pm.reports(), f"sub-{sid}", f"{stem}.html"))
     return path if path and os.path.isfile(path) else None
+
+
+# ── tissue analysis ──────────────────────────────────────────────────────────
+
+#: The folders a tissue analysis wrote before ``tissue_analysis.json`` (one per tissue).
+LEGACY_TISSUE_DIRS = ("bone_analysis", "csf_analysis", "skin_analysis")
+
+
+def tissue_analysis(pm: PathManager, sid: str) -> dict | None:
+    """*sid*'s tissue analysis for the Results page; ``None`` if the subject is unknown.
+
+    ``record`` is ``tissue_analysis.json`` as written (``None`` when absent or unreadable),
+    ``figure``, ``thickness_map`` and ``table`` the files beside it, and ``legacy_figures`` the PNGs of
+    the older one-folder-per-tissue layout, which a newer run leaves in place. A subject
+    with neither layout gets ``record: None`` and no files.
+    """
+    if sid not in subject_ids(pm):
+        return None
+    root = pm.tissue_analysis_output(sid)
+
+    def file(name: str) -> str | None:
+        path = _jailed(pm, os.path.join(root, name))
+        return path if path and os.path.isfile(path) else None
+
+    record_path = file(FILE_TISSUE_RECORD)
+    legacy = [
+        art
+        for folder in LEGACY_TISSUE_DIRS
+        for art in _dir_artifacts(
+            os.path.join(root, folder), max_depth=1, project_root=pm.project_dir
+        )
+        if art["kind"] == "image"
+    ]
+    return {
+        "path": root,
+        "record": _read_json(record_path) if record_path else None,
+        "figure": file(FILE_TISSUE_FIGURE),
+        "thickness_map": file(FILE_TISSUE_MAP),
+        "table": file(FILE_TISSUE_TABLE),
+        "legacy_figures": legacy,
+    }
 
 
 # ── freehand (stim_configs) ──────────────────────────────────────────────────

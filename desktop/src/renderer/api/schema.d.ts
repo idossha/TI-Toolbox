@@ -1599,6 +1599,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog/tissue-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A subject's tissue volumes and thickness (tissue_analysis.json) and its files */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Always 200 for a known subject; a subject never analysed has `record: null`, no figure, no map and no legacy figures. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TissueAnalysis"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description unknown subject */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog/freehand": {
         parameters: {
             query?: never;
@@ -6308,6 +6354,76 @@ export interface components {
             path: string;
             /** Format: date-time */
             created: string;
+        };
+        /** @description One subject's tissue analysis, from `PathManager.tissue_analysis_output(sid)` (`tit/catalog.py::tissue_analysis`). Paths are absolute container paths. */
+        TissueAnalysis: {
+            /** @description the subject's tissue-analysis folder */
+            path: string;
+            /** @description tissue_analysis.json as written; null when absent or unreadable */
+            record: components["schemas"]["TissueRecord"] | null;
+            /** @description tissue_thickness.png */
+            figure: string | null;
+            /** @description tissue_thickness.nii.gz */
+            thickness_map: string | null;
+            /** @description tissue_analysis.csv */
+            table: string | null;
+            /** @description PNGs of the older layout (one <tissue>_analysis/ folder per tissue) */
+            legacy_figures: components["schemas"]["Artifact"][];
+        };
+        /** @description tissue_analysis.json (`tit/pre/tissue_analyzer.py`), written last by a tissue analysis. Volumes in cm^3 and thickness in mm, as `units` states; thickness statistics pool the medial-surface voxels of the analysed region. */
+        TissueRecord: {
+            format_version: number;
+            toolbox_version: string;
+            created: string;
+            /** @description the label volume analysed */
+            input: string;
+            voxel_size_mm: number[];
+            units: {
+                [key: string]: string;
+            };
+            method: {
+                [key: string]: unknown;
+            };
+            tissues: components["schemas"]["TissueResult"][];
+            /** @description the figure and thickness-map file names, relative to the record's folder; the figure is null when no tissue had a thickness to draw */
+            files: {
+                [key: string]: string | null;
+            };
+        };
+        TissueResult: {
+            /** @description bone, csf or skin */
+            tissue: string;
+            name: string;
+            labels: {
+                label: number;
+                /** @description from labeling_LUT.txt; the label number when it is absent */
+                name: string;
+                voxels: number;
+            }[];
+            padding_voxels: number;
+            inferior_limit_z_mm: number | null;
+            voxels_total: number;
+            voxels_kept: number;
+            volume_cm3: number;
+            thickness_mm: components["schemas"]["TissueThickness"] | null;
+            histogram: {
+                edges_mm: number[];
+                counts: number[];
+                beyond: number;
+            } | null;
+        };
+        TissueThickness: {
+            /** @description medial voxels pooled */
+            n: number;
+            mean: number;
+            sd: number;
+            median: number;
+            q1: number;
+            q3: number;
+            min: number;
+            max: number;
+            p5: number;
+            p95: number;
         };
         ElectrodePosition: {
             label?: string;
