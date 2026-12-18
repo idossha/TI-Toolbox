@@ -1,5 +1,6 @@
 import { CARRIER_FIELDS, DEFAULT_CARRIER_FIELDS, carrierOnlyAllowed, rowCurrents, sendsXyz, settingsFor, type JobSettings, type SelectedRow } from "./types";
 import type { CustomConductivities } from "./ConductivityDialog";
+import { TWO_CHANNEL_FIELDS } from "../analyzer/fields";
 
 /**
  * The page's **defaults**. A row that never disagreed with them is built from them; a row the user
@@ -21,7 +22,9 @@ export function buildSimulationConfig(row: SelectedRow, defaults: GlobalParams):
   // ordinary mTI, whose carriers are distinct frequencies by construction.
   const carrierOnly = !!params.carrierOnly && carrierOnlyAllowed(row);
   const carrierFields = params.outputFields.filter((f) => CARRIER_FIELDS.includes(f));
-  const outputFields = carrierOnly ? (carrierFields.length ? carrierFields : [...DEFAULT_CARRIER_FIELDS]) : params.outputFields;
+  // TI_mix is a 2-pair field: an mTI row (e.g. seeded from a TI row's settings) runs without it.
+  const ownFields = carrierOnlyAllowed(row) ? params.outputFields : params.outputFields.filter((f) => !TWO_CHANNEL_FIELDS.includes(f));
+  const outputFields = carrierOnly ? (carrierFields.length ? carrierFields : [...DEFAULT_CARRIER_FIELDS]) : ownFields;
   // A flex row is `flex_mapped` when it carries an EEG net (its electrodes are that cap's labels)
   // and `flex_free` when it does not (the optimiser's own XYZ coordinates) — the same distinction
   // `Montage.Mode` makes, and the reason a run with no mapping file is still simulable.

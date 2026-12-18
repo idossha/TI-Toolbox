@@ -35,6 +35,7 @@ import { Select } from "../../ui/Select";
 import { SelectionPicker } from "../../ui/SelectionList";
 import { emptyRoi, isRoiComplete, type RoiRegion, type RoiValue, type TissueKind } from "../_shared/roi";
 import { AUTO_FIELD, rowTargets, type Space } from "./buildConfig";
+import { fieldSpec } from "./fields";
 import { roiForSubject } from "../_shared/roi/subjectChange";
 import { notify } from "../../ui/Toast";
 import "./analyzer-page.css";
@@ -411,9 +412,9 @@ export function AnalyzerJobRows({
                     <Select
                       value={row.space}
                       onValueChange={(v) =>
-                        // Voxel space cannot analyze TI_normal, so a row switching into it drops back
-                        // to Auto rather than planning a field that will not resolve.
-                        patch(row.id, { space: v as Space, field: v === "voxel" && row.field === "TI_normal" ? AUTO_FIELD : row.field })
+                        // Voxel space cannot analyze a surface field (TI_normal, TI_mix_normal), so a row
+                        // switching into it drops back to Auto rather than planning a field that will not resolve.
+                        patch(row.id, { space: v as Space, field: v === "voxel" && fieldSpec(row.field)?.meshOnly ? AUTO_FIELD : row.field })
                       }
                       options={[
                         { value: "mesh", label: "Mesh" },

@@ -8,6 +8,7 @@ import { Subscripted } from "../../ui/Subscripted";
 import { Checkbox } from "../../ui/Toggle";
 import { ElectrodeSettings } from "../_shared/electrodes/ElectrodeSettings";
 import { DOCS_SITE } from "../help/api";
+import { TWO_CHANNEL_FIELDS } from "../analyzer/fields";
 import { ReadMore } from "../preprocess/stepInfo";
 import { ConductivityDialog, type CustomConductivities } from "./ConductivityDialog";
 import { CARRIER_FIELDS, DEFAULT_CARRIER_FIELDS, CONDUCTIVITY_OPTIONS, OUTPUT_FIELDS, WRITE_NIFTIS_HELP, withMni, withNiftis, type JobSettings } from "./types";
@@ -19,7 +20,7 @@ const CARRIER_ONLY_DOCS = `${DOCS_SITE}wiki/simulator/#carrier-only-control`;
 /**
  * The simulation controls: one job's (the Simulator's Job settings dialog) and the defaults for new
  * jobs (Settings ▸ Simulator). `carrierOnlyAllowed` is false for an mTI job: a carrier-only (ΔF = 0)
- * control is defined for 2-pair TI only.
+ * control and TI_mix are defined for 2-pair TI only.
  */
 export function SimulationSettings({
   value: draft,
@@ -108,7 +109,7 @@ export function SimulationSettings({
                   <Checkbox
                     aria-label={f.name}
                     checked={draft.outputFields.includes(f.name)}
-                    disabled={carrierOnly && !CARRIER_FIELDS.includes(f.name)}
+                    disabled={(carrierOnly && !CARRIER_FIELDS.includes(f.name)) || (!carrierOnlyAllowed && TWO_CHANNEL_FIELDS.includes(f.name))}
                     onCheckedChange={(checked) =>
                       setDraft({
                         ...draft,
