@@ -267,6 +267,15 @@ description: What temporal interference is, in short lessons with fields compute
   </figure>
 </section>
 
+<section class="lesson" id="tissues" aria-labelledby="tissues-title">
+  <div class="lesson__words">
+    <h2 id="tissues-title">How well each tissue conducts is uncertain</h2>
+    <p>The fields in these lessons are computed, and the computation needs to know how well each tissue carries current. SimNIBS, the simulator TI-Toolbox uses, has one default value per tissue. The IT'IS database collects published values, and they differ widely: for grey matter the highest is about 14 times the lowest.</p>
+    <p>The SimNIBS defaults fall inside the database's low-frequency range for every tissue here except the eye. So a simulated field is an estimate, and it is worth asking how much it changes when these values do. <a href="{{ '/wiki/tissue-conductivity/' | relative_url }}">See the numbers and how they change with frequency</a></p>
+  </div>
+  {% include tissue/comparison.html %}
+</section>
+
 <section class="learn-end" aria-labelledby="words-title">
   <div>
     <h2 id="words-title">Words to know</h2>

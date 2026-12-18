@@ -70,6 +70,7 @@ wiki:
     - group: Simulate
     - { title: Simulator, url: /wiki/simulator/ }
     - { title: Free electrode placement, url: /wiki/electrode-placement/ }
+    - { title: Tissue conductivity, url: /wiki/tissue-conductivity/ }
     - { title: Montage visualizer, url: /wiki/montage_visualizer/ }
     - group: Measure
     - title: Analyzer
