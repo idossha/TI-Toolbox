@@ -77,10 +77,11 @@ data:
     name: Field
     at: [25, 50, 336]
     picture: field
-    text: The size of the beat at every point of the head, called TI_max, and the carrier fields beside it, in V/m.
+    text: The size of the beat at every point of the head, called TI_max, and the carrier fields beside it, in V/m. For two-channel TI you can also save TI_mix, the square-law (mixing) amplitude.
     file: Simulations/Thalamus/TI/
     links:
       - { title: How each field is defined, url: /wiki/field-definitions/ }
+      - { title: "TI_mix, the optional square-law field", url: /wiki/field-definitions/#mixing-ti }
     forms:
       - { id: volume, name: mesh, picture: field, text: "The field in every tetrahedron of the head, stored on its mesh.", file: Simulations/Thalamus/TI/mesh/Thalamus_TI.msh }
       - { id: surface, name: surface, picture: field-surface, text: "The field on the middle layer of the cortex, for maps of the brain's surface and for measuring a region of the cortex.", file: Simulations/Thalamus/TI/mesh/surfaces/Thalamus_TI_central.msh }
