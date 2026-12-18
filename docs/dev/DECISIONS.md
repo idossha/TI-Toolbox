@@ -4404,6 +4404,18 @@ The maintainer: "Every free-hand placement is specific to the head model. It is 
 
 Verified by `tests/test_freehand_one_subject.py`, `tests/test_agent_plugin_plan_job.py::test_a_freehand_montage_is_refused_for_two_subjects` and `desktop/tests/unit/plan-step-form.test.ts` (Simulator free-hand cases), each red against the previous source.
 
+## 2026-12-17 — Report slice panels are drawn to scale
+
+The maintainer: in many QC reports "the nifti images seem to be stretched … anisotropy of the acquisition is not accounted for". `tit.plotting.slices.oriented` drew one pixel per voxel in both directions, so sub-101's 0.8 × 0.5 × 0.5 mm T1 (240 × 512 × 512, RAS) gave simulation-report axial and coronal panels 240 px wide for 192 mm and 512 px tall for 256 mm: the head squashed left-right by 0.5 / 0.8. The DTI QC report's registration mosaics and DEC stack use the same function. 1 mm isotropic subjects (ernie, LA, MNI152) were unaffected, which is why only some reports looked wrong.
+
+**Decision.** `oriented(vol, affine, axis, i)` takes the affine, required, so no caller can skip it. Voxel sizes are the affine's column norms; each in-plane direction is resampled by separable linear interpolation (plain numpy) to square pixels of the volume's smallest voxel size, so every panel of a mosaic shares one mm per pixel; a grid that is already at that size is returned as sliced, so 1 mm isotropic output is byte-identical. `MARGIN` and the mosaic gap are pixels of that grid. An oblique grid is drawn in its closest-canonical axes at the right scale; the residual rotation is not drawn. The simulation report raises (and the page says "No envelope figure: …") when an envelope NIfTI is not on the T1's grid, by affine as well as shape; `dti_advisories.load_volumes` raises when the T1, labels or MNI warp is not on the tensor's grid. Only `tit/plotting/slices.py` turns a volume slice into pixels; `tests/test_no_raw_slice_rendering.py` fails on any other `rot90` / `imshow` / `fromarray` in `tit/` outside a six-entry allowlist with reasons.
+
+**Measured** (synthetic envelope over the real T1s, the image's real stack, 2026-12-17): sub-101 axial and coronal panels 512 × 240 → 512 × 384 px (h × w, before the 2 px render), sagittal 512 × 512 unchanged; the composed figure stays 3184 × 1056 px because the sagittal panel already set the cell size (WebP 85 → 100 kB). sub-ernie (1 mm, PSR) renders byte-identical PNGs before and after.
+
+**Alternatives rejected.** `aspect=` / `extent=` in `imshow`: every panel would keep its own scale, the mosaic cells and the 2 px-per-pixel size budget would no longer hold, and the contours and label geometry would need the same correction. `scipy.ndimage.zoom`: scipy is mocked in the host suite, and linear interpolation between neighbours is all an upsample needs. Resampling the whole volume up front: a 240 × 512 × 512 T1 would grow by 1.6 × in memory to draw three slices.
+
+Verified by `tests/test_plotting_slices.py`, `tests/numerical/test_slices_anisotropic.py`, `tests/numerical/test_report_simulation_figure.py::test_an_anisotropic_grid_is_drawn_to_scale` and `tests/numerical/test_dti_advisories.py::test_registration_panels_of_an_anisotropic_grid_are_to_scale`, each red against the previous `oriented` (signature shimmed).
+
 ## 2026-12-17 — Ex-search can skip montages whose electrodes are closer than a minimum distance
 
 The maintainer asked for a minimum distance between ex-search electrodes ("3cm, 5cm etc.") so a complete search on a dense net need not evaluate montages with neighbouring electrodes. The 2026-12-03 reply to issue #199 had pointed users to narrower bucket lists instead; a pool search cannot say "no two within 30 mm" by listing electrodes.
