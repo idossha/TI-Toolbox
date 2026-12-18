@@ -1061,7 +1061,8 @@ class PathManager:
         Returns
         -------
         list of str
-            Alphabetically sorted simulation directory names.  Returns an
+            Alphabetically sorted names of simulation directories that hold real
+            content (empty or junk-only folders are not simulations).  Returns an
             empty list if the ``Simulations/`` directory does not exist.
         """
         sim_root = self.simulations(sid)
@@ -1070,7 +1071,11 @@ class PathManager:
             simulations: list[str] = []
             with os.scandir(sim_root) as it:
                 for entry in it:
-                    if entry.is_dir() and not is_junk(entry.name):
+                    if (
+                        entry.is_dir()
+                        and not is_junk(entry.name)
+                        and has_real_entries(entry.path)
+                    ):
                         simulations.append(entry.name)
             simulations.sort()
             return simulations

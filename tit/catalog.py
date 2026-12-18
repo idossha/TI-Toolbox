@@ -48,6 +48,7 @@ from tit.constants import (
 from tit.tools.msh_fields import msh_field_names
 from tit.paths import (
     PathManager,
+    has_real_entries,
     is_junk,
     is_valid_subject_id,
     is_within,
@@ -91,6 +92,7 @@ def _simulation_names(pm: PathManager, sid: str) -> list[str]:
         name
         for name in _metadata_names(root, pm.project_dir)
         if os.path.isdir(os.path.join(root, name))
+        and has_real_entries(os.path.join(root, name))
     ]
 
 

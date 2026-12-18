@@ -29,6 +29,7 @@ def pm(tmp_path: Path) -> PathManager:
     os.makedirs(pm.ti_mesh_dir("001", "simB"))
     os.makedirs(pm.mti_mesh_dir("001", "simB"))
     os.makedirs(pm.simulation("001", "simC"))
+    open(os.path.join(pm.simulation("001", "simC"), "note.txt"), "w").close()  # real content
     os.makedirs(os.path.join(pm.simulations("001"), ".hidden"))
     os.makedirs(pm.bids_anat("002"))
     os.makedirs(pm.sub("003"))

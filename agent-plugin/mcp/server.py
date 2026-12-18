@@ -826,6 +826,8 @@ def tool_inspect_project(args: Dict[str, Any]) -> Dict[str, Any]:
         }
         for sim in ls(sims, dirs_only=True):
             sd = sims / sim
+            if not ls(sd):  # empty or junk-only: not a simulation
+                continue
             entry["simulations"][sim] = {
                 "contents": ls(sd),
                 "has_ti_dir": isdir(sd / "TI"),
