@@ -142,7 +142,7 @@ case-sensitive.
 
 ### The envelope API — and what was removed
 
-`tit.calc` exposes exactly **five** public functions. The envelope functions take a
+`tit.calc` exposes exactly **seven** public functions, among them `mix` and `mix_max` (square-law mixing amplitude along a direction and its maximum over direction; two channels only). The envelope functions take a
 *list* of `2K` field arrays, one per channel, paired **positionally** (channels
 `2k-1` and `2k` form beating pair `k`); the carrier functions take any number of
 channel fields:

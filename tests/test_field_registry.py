@@ -20,6 +20,8 @@ class TestFieldRegistryCompleteness:
         "FIELD_MTI_MAX",
         "FIELD_TI_NORMAL",
         "FIELD_TI_AVG",
+        "FIELD_TI_MIX",
+        "FIELD_TI_MIX_NORMAL",
         "FIELD_HF_PEAK",
         "FIELD_HF_RMS",
         "FIELD_HF_POWER_DENSITY",
@@ -33,8 +35,8 @@ class TestFieldRegistryCompleteness:
                 value in registry_names
             ), f"{attr} ({value!r}) missing from FIELD_REGISTRY"
 
-    def test_registry_has_exactly_seven_fields(self):
-        assert len(const.FIELD_REGISTRY) == 7
+    def test_registry_has_exactly_nine_fields(self):
+        assert len(const.FIELD_REGISTRY) == 9
 
     def test_registry_names_match_constants_exactly(self):
         """No drift: the registry's name set equals the FIELD_* constant set."""
@@ -100,6 +102,8 @@ class TestFieldSpecNamingPreserved:
         assert const.FIELD_MTI_MAX == "mTI_max"
         assert const.FIELD_TI_NORMAL == "TI_normal"
         assert const.FIELD_TI_AVG == "TI_avg"
+        assert const.FIELD_TI_MIX == "TI_mix"
+        assert const.FIELD_TI_MIX_NORMAL == "TI_mix_normal"
         assert const.FIELD_HF_PEAK == "hf_peak"
         assert const.FIELD_HF_RMS == "hf_rms"
         assert const.FIELD_HF_POWER_DENSITY == "hf_power_density"
@@ -115,6 +119,8 @@ class TestFieldRegistryLookupHelpers:
             "mTI_max",
             "TI_normal",
             "TI_avg",
+            "TI_mix",
+            "TI_mix_normal",
             "hf_peak",
             "hf_rms",
             "hf_power_density",
@@ -123,7 +129,14 @@ class TestFieldRegistryLookupHelpers:
     def test_get_field_names_filters_by_kind(self):
         functional = const.get_field_names(kind=const.FIELD_KIND_FUNCTIONAL)
         safety = const.get_field_names(kind=const.FIELD_KIND_SAFETY)
-        assert set(functional) == {"TI_max", "mTI_max", "TI_normal", "TI_avg"}
+        assert set(functional) == {
+            "TI_max",
+            "mTI_max",
+            "TI_normal",
+            "TI_avg",
+            "TI_mix",
+            "TI_mix_normal",
+        }
         assert set(safety) == {"hf_peak", "hf_rms", "hf_power_density"}
         # Partition: every field is exactly one kind.
         assert set(functional) | set(safety) == set(const.get_field_names())
@@ -160,7 +173,14 @@ class TestSafetyFieldsGuard:
 
     def test_functional_fields_are_exactly_the_ti_fields(self):
         functional_names = set(const.get_field_names(kind=const.FIELD_KIND_FUNCTIONAL))
-        assert functional_names == {"TI_max", "mTI_max", "TI_normal", "TI_avg"}
+        assert functional_names == {
+            "TI_max",
+            "mTI_max",
+            "TI_normal",
+            "TI_avg",
+            "TI_mix",
+            "TI_mix_normal",
+        }
 
 
 @pytest.mark.unit
@@ -173,6 +193,20 @@ class TestFieldRegistryTIAvg:
         assert const.FIELD_TI_AVG in registry_names
         spec = const.get_field_spec(const.FIELD_TI_AVG)
         assert spec.kind == const.FIELD_KIND_FUNCTIONAL
+
+
+@pytest.mark.unit
+class TestFieldRegistryTIMix:
+    """TI_mix is an opt-in volume field; TI_mix_normal a surface field that comes with it."""
+
+    def test_ti_mix_is_selectable_but_not_a_default(self):
+        assert const.FIELD_TI_MIX in const.SELECTABLE_OUTPUT_FIELDS
+        assert const.FIELD_TI_MIX not in const.DEFAULT_OUTPUT_FIELDS
+        assert const.FIELD_TI_MIX not in const.CARRIER_OUTPUT_FIELDS
+
+    def test_ti_mix_normal_is_a_surface_field_only(self):
+        assert const.FIELD_TI_MIX_NORMAL in const.SURFACE_FIELDS
+        assert const.FIELD_TI_MIX_NORMAL not in const.SELECTABLE_OUTPUT_FIELDS
 
 
 @pytest.mark.unit
@@ -196,6 +230,11 @@ class TestValidFsavgFieldsConsumer:
         """TI_avg has no central-surface overlay to project (tit.source.fsaverage
         does not handle it); it must stay out of the fsaverage field list."""
         assert const.FIELD_TI_AVG not in VALID_FSAVG_FIELDS
+
+    def test_valid_fsavg_fields_excludes_the_mixing_fields(self):
+        """tit.source.fsaverage does not compute TI_mix / TI_mix_normal."""
+        assert const.FIELD_TI_MIX not in VALID_FSAVG_FIELDS
+        assert const.FIELD_TI_MIX_NORMAL not in VALID_FSAVG_FIELDS
 
     def test_valid_fsavg_fields_excludes_hf_power_density(self):
         """tit.source.fsaverage interpolates E only, not the conductivity the
@@ -270,6 +309,8 @@ class TestDisplayLabels:
         "mTI_max": ("mTI_{max}", "V/m"),
         "TI_normal": ("TI_{normal}", "V/m"),
         "TI_avg": ("TI_{avg}", "V/m"),
+        "TI_mix": ("TI_{mix}", "V/m"),
+        "TI_mix_normal": ("TI_{mix,normal}", "V/m"),
         "hf_peak": ("HF_{peak}", "V/m"),
         "hf_rms": ("HF_{rms}", "V/m"),
         "hf_power_density": ("p_{HF}", "W/m^3"),

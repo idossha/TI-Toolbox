@@ -294,8 +294,9 @@ export const TISSUE_TABLE: { number: number; name: string; defaultValue: number;
   { number: 500, name: "Saline", defaultValue: 1.0, reference: "Saturnino et al., 2015" },
 ];
 
-/** Selectable output fields in registry order (tit/constants.py FIELD_REGISTRY, minus TI_normal, a surface field). */
-export const OUTPUT_FIELDS: FieldSpec[] = FIELD_REGISTRY.filter((f) => f.name !== "TI_normal");
+/** Selectable output fields in registry order (tit/constants.py FIELD_REGISTRY, minus the surface fields
+ *  TI_normal and TI_mix_normal; the latter comes with TI_mix). */
+export const OUTPUT_FIELDS: FieldSpec[] = FIELD_REGISTRY.filter((f) => !f.meshOnly);
 
 /** The only fields defined without an envelope — what a carrier-only (ΔF = 0) job may compute. */
 export const CARRIER_FIELDS = ["hf_peak", "hf_rms", HF_POWER_DENSITY];

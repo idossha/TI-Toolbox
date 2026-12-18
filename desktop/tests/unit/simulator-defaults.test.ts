@@ -261,6 +261,16 @@ describe("Simulator page configs validate against contracts/generated/config.sch
     expect(config).not.toHaveProperty("carrier_only");
     expect(config.output_fields).toEqual(["TI_max", "hf_peak"]);
   });
+
+  it("TI_mix is sent for a TI job when ticked and dropped for an mTI job (2-channel only)", async () => {
+    // Off by default: the page defaults do not tick it.
+    expect(defaultJobSettings().outputFields).not.toContain("TI_mix");
+    const ti = buildSimulationConfig(tiRow, { ...baseParams, outputFields: ["TI_max", "TI_mix"] });
+    expect(ti.output_fields).toEqual(["TI_max", "TI_mix"]);
+    expect(await validate("SimulationConfig", ti)).toMatchObject({ valid: true, errors: {} });
+    const mti: SelectedRow = { ...tiRow, kind: "multi_polar", pairs: [...tiRow.pairs!, ["E36", "E104"], ["E58", "E96"]], currents: "1.0,1.0,1.0,1.0" };
+    expect(buildSimulationConfig(mti, { ...baseParams, outputFields: ["TI_max", "TI_mix"] }).output_fields).toEqual(["TI_max"]);
+  });
 });
 
 /*
