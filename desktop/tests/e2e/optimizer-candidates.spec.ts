@@ -116,6 +116,27 @@ test("candidate table and trade-off plot select one exact subject montage for a 
   expect(submitted).toEqual([]);
 });
 
+test("an ex candidate's Simulator draft puts its net under EEG net and its run under Montage", async () => {
+  await gotoPage(page, "results", "Results");
+  await page.getByTestId("results-subject-ernie").click();
+  await page.getByTestId("results-node-ex:ernie:ex_L_Insula_20260812_090000").click();
+  const browser = page.getByTestId("candidate-browser");
+  await expect(browser.locator(".candidate-table tbody tr").first()).toBeVisible();
+  const detailResponse = page.waitForResponse((response) => /\/api\/catalog\/optimization-candidates\/ex-\d+\?/.test(response.url()));
+  await browser.getByRole("button", { name: "Use in Simulator", exact: true }).click();
+  // The server's answer names the net and the run; the row must show each under its own header.
+  const { candidate } = await (await detailResponse).json();
+  await expectPage(page, "simulator");
+  const table = page.getByTestId("sim-jobs-table");
+  await expect(table.locator("th[data-column=net]")).toHaveText("EEG net");
+  await expect(table.locator("th[data-column=montage]")).toHaveText("Montage");
+  const row = table.locator("tbody tr").first();
+  await expect(row.locator("td[data-cell=net]")).toHaveText((candidate.eeg_net as string).replace(/\.csv$/, ""));
+  await expect(row.locator("td[data-cell=montage]")).toHaveText("ex_L_Insula_20260812_090000");
+  await expect(row.locator("td[data-cell=montage] .job-candidate-source")).toHaveAttribute("title", `ex_L_Insula_20260812_090000 · Candidate ${candidate.id}`);
+  await table.screenshot({ path: join(__dirname, "artifacts", "simulator-ex-candidate-row.png") });
+});
+
 type CandidatePage = { candidates: { objective: number; metrics: Record<string, number | null>; csv?: Record<string, string> }[]; total: number; legacy: boolean };
 const realPage = (name: string): CandidatePage => JSON.parse(readFileSync(join(__dirname, "../fixtures/contracts", `candidate_page_${name}.json`), "utf8")).response;
 
