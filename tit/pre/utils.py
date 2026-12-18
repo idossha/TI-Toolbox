@@ -35,6 +35,7 @@ from tit.paths import (
     PathManager,
     get_path_manager,
     is_within,
+    iter_real,
     resolve_under,
     validate_subject_id,
 )
@@ -110,6 +111,24 @@ def discover_subjects(project_dir: str | None) -> list[str]:
 
     found: list[str] = []
 
+    supported_modality_files = (
+        ".dcm",
+        ".dicom",
+        ".zip",
+        ".tar",
+        ".tar.gz",
+        ".tgz",
+        ".json",
+        ".nii",
+        ".nii.gz",
+    )
+
+    def holds_scans(folder: str) -> bool:
+        return os.path.isdir(folder) and any(
+            p.is_dir() or p.name.lower().endswith(supported_modality_files)
+            for p in iter_real(folder)
+        )
+
     sourcedata_dir = os.path.join(project_dir, "sourcedata")
     if os.path.exists(sourcedata_dir):
         for subj_dir in glob.glob(os.path.join(sourcedata_dir, "sub-*")):
@@ -117,45 +136,10 @@ def discover_subjects(project_dir: str | None) -> list[str]:
                 t1w_dir = os.path.join(subj_dir, "T1w")
                 t2w_dir = os.path.join(subj_dir, "T2w")
 
-                supported_modality_files = (
-                    ".dcm",
-                    ".dicom",
-                    ".zip",
-                    ".tar",
-                    ".tar.gz",
-                    ".tgz",
-                    ".json",
-                    ".nii",
-                    ".nii.gz",
-                )
                 has_valid_structure = (
-                    (
-                        os.path.exists(t1w_dir)
-                        and (
-                            any(
-                                os.path.isdir(os.path.join(t1w_dir, d))
-                                for d in os.listdir(t1w_dir)
-                            )
-                            or any(
-                                f.lower().endswith(supported_modality_files)
-                                for f in os.listdir(t1w_dir)
-                            )
-                        )
-                    )
-                    or (
-                        os.path.exists(t2w_dir)
-                        and (
-                            any(
-                                os.path.isdir(os.path.join(t2w_dir, d))
-                                for d in os.listdir(t2w_dir)
-                            )
-                            or any(
-                                f.lower().endswith(supported_modality_files)
-                                for f in os.listdir(t2w_dir)
-                            )
-                        )
-                    )
-                    or any(f.endswith(".tgz") for f in os.listdir(subj_dir))
+                    holds_scans(t1w_dir)
+                    or holds_scans(t2w_dir)
+                    or any(p.name.endswith(".tgz") for p in iter_real(subj_dir))
                 )
 
                 if has_valid_structure:
@@ -168,9 +152,10 @@ def discover_subjects(project_dir: str | None) -> list[str]:
             if subject_id in found:
                 continue
             if any(
-                f.endswith((".nii", ".nii.gz")) and ("T1w" in f or "T2w" in f)
+                p.name.endswith((".nii", ".nii.gz"))
+                and ("T1w" in p.name or "T2w" in p.name)
                 for anat_dir in datatype_dirs(project_dir, subject_id, "anat")
-                for f in os.listdir(anat_dir)
+                for p in iter_real(anat_dir)
             ):
                 found.append(subject_id)
 

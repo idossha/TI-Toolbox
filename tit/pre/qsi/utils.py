@@ -27,7 +27,7 @@ from tit.bids import (
     gradient_file,
     sidecar_metadata,
 )
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, is_junk
 
 _NIFTI1_HEADER_SIZE = 348
 _NIFTI2_HEADER_SIZE = 540
@@ -268,7 +268,9 @@ def _read_numeric_rows(path: Path) -> list[list[float]] | None:
 
 def _describe_gradient_mismatch(dwi_file: Path, suffix: str) -> str:
     """Explain which gradient files exist beside *dwi_file*, for an error message."""
-    present = sorted(p.name for p in dwi_file.parent.glob(f"*{suffix}"))
+    present = sorted(
+        p.name for p in dwi_file.parent.glob(f"*{suffix}") if not is_junk(p.name)
+    )
     if not present:
         return f"no {suffix} file exists anywhere in {dwi_file.parent}"
     return f"{dwi_file.parent} contains {', '.join(present)} instead"
@@ -436,7 +438,7 @@ def validate_bids_dwi(
 def _subject_has_fieldmaps(project_dir: str, subject_id: str) -> bool:
     """Return ``True`` when the subject has any ``fmap/`` image."""
     subject_dir = Path(get_path_manager(project_dir).bids_subject(subject_id))
-    return any(subject_dir.glob("**/fmap/*.nii*"))
+    return any(not is_junk(p.name) for p in subject_dir.glob("**/fmap/*.nii*"))
 
 
 def _derive_total_readout_time(metadata: dict) -> tuple[float | None, str]:
@@ -860,7 +862,7 @@ def validate_qsiprep_output(
     if not dwi_dirs:
         return False, f"QSIPrep DWI output not found: {qsiprep_dir / 'dwi'}"
 
-    if not any(any(d.glob("*_dwi.nii*")) for d in dwi_dirs):
+    if not any(not is_junk(p.name) for d in dwi_dirs for p in d.glob("*_dwi.nii*")):
         where = ", ".join(str(d) for d in dwi_dirs)
         return False, f"No preprocessed DWI files found in {where}"
 
@@ -875,7 +877,10 @@ def qsiprep_has_mni_transform(project_dir: str, subject_id: str) -> bool:
     its atlases through it (the guard in :func:`tit.pre.qsi.qsirecon.run_qsirecon`).
     """
     subject = Path(get_path_manager(project_dir).qsiprep_subject(subject_id))
-    return any(subject.glob("**/anat/*_to-MNI152NLin2009cAsym_*xfm.h5"))
+    return any(
+        not is_junk(p.name)
+        for p in subject.glob("**/anat/*_to-MNI152NLin2009cAsym_*xfm.h5")
+    )
 
 
 def format_memory_limit(memory_gb: int) -> str:

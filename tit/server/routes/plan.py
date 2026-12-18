@@ -102,7 +102,7 @@ from pydantic import BaseModel
 
 from tit.jobs.spec import JobKind
 from tit.server.schemas import SubjectId
-from tit.paths import PathManager, get_path_manager, is_within
+from tit.paths import PathManager, get_path_manager, has_real_entries, is_within
 from tit.server.app_defaults import with_app_defaults
 from tit.server.routes.validate import ALL_KINDS, KindNotConfigurable, cls_for
 
@@ -413,7 +413,7 @@ def _plan_sim(
             warnings.append(f"{sid}: no montages resolved")
         for montage in montages:
             output_dir = pm.simulation(sid, montage.name)
-            exists = _dir_exists(output_dir) and bool(os.listdir(output_dir))
+            exists = _dir_exists(output_dir) and has_real_entries(output_dir)
             jobs.append(
                 PlanJob(
                     kind=kind,
