@@ -26,7 +26,7 @@ import { emptyRoi, isRoiComplete, type RoiRegion, type RoiValue } from "../_shar
 import type { PlanKind } from "../_shared/run";
 import { defaultFlexFormState, jobKindFor, type FlexFormState, type OptGoal } from "./flexConfig";
 import { defaultExFormState, defaultMExFormState, type ExFormState, type MExFormState } from "./exConfig";
-import { exCost, mexCost } from "./cost";
+import { exCost, mexCost, type ExPlanCount } from "./cost";
 
 /**
  * The **two** things a row can be. A method is the kind of *search* — free electrode positions, or
@@ -245,7 +245,7 @@ export function optimizerTargetLabel(roi: RoiValue): string {
  * The combination count still comes from `cost.ts`, so this line and the action-bar digest cannot
  * disagree about how expensive a search is (the whole point of that module).
  */
-export function optimizerMethodSummary(row: OptimizerRow, searchCount?: number): string {
+export function optimizerMethodSummary(row: OptimizerRow, plan?: ExPlanCount): string {
   if (row.method === "flex") {
     const form = row.flex;
     const variant = rowVariantLabel(row);
@@ -257,8 +257,8 @@ export function optimizerMethodSummary(row: OptimizerRow, searchCount?: number):
     ].join(" · ");
   }
   if (row.exPairs === 2) {
-    const cost = exCost(row.ex, searchCount);
-    return `${rowVariantLabel(row)} · ${row.ex.totalCurrent} mA · ${count(cost.montages)} montage${cost.montages === 1 ? "" : "s"}${cost.spacing} · ${cost.splits} current split${cost.splits === 1 ? "" : "s"} · ${count(cost.combinations)} iteration${cost.combinations === 1 ? "" : "s"}`;
+    const cost = exCost(row.ex, plan);
+    return `${rowVariantLabel(row)} · ${row.ex.totalCurrent} mA · ${count(cost.montages)} montage${cost.montages === 1 ? "" : "s"}${cost.spacing} · ${cost.splits} current split${cost.splits === 1 ? "" : "s"} · ${cost.ceiling ? "at most " : ""}${count(cost.combinations)} iteration${cost.combinations === 1 ? "" : "s"}`;
   }
   return `${rowVariantLabel(row)} · ${row.mex.currentMa} mA · ${count(mexCost(row.mex).combinations)} combinations`;
 }

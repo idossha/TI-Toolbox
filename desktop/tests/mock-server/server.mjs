@@ -876,7 +876,8 @@ function resolvedFor(kind, config, montageSources, ids) {
 // Ports of `tit.opt.ex.logic` (generate_current_ratios, count_combinations) and
 // `tit.opt.mex.logic.count_multipolar_combinations` (bucket mode). Held to the brute-force table
 // `tests/fixtures/ex_search_counts.json` by `tests/mock-server/plan-output-dirs.test.ts`, so a
-// mock e2e asserting a count asserts the real one. ExConfig defaults: 2.0 mA, 0.5 mA step.
+// mock e2e asserting a count asserts the real one. ExConfig defaults: 2.0 mA, 0.5 mA step. The
+// mock has no leadfield positions, so `min_electrode_distance` is never applied to the count.
 const EX_KEYS = ["e1_plus", "e1_minus", "e2_plus", "e2_minus"];
 const MEX_KEYS = [...EX_KEYS, "e3_plus", "e3_minus", "e4_plus", "e4_minus"];
 function exSearchSpace(cfg) {
@@ -897,7 +898,7 @@ function exSearchSpace(cfg) {
   } else {
     montages = bucketMontages(electrodes, !mirror);
   }
-  return { n_combinations: montages * splits, n_current_ratios: splits };
+  return { n_combinations: montages * splits, n_current_ratios: splits, min_electrode_distance_applied: false };
 }
 /** Splits of `generate_current_ratios`: channel 1 from the limit down by `step`, both in [step, limit]. */
 function exCurrentSplits(total, step, limit) {
@@ -1121,6 +1122,11 @@ function planFor(kind, config, subjectIds, overwrite, montageSources) {
   if (kind === "blender" && jobsPlan.some((j) => !j.output_dir)) warnings.push("This export's output directory cannot be resolved from the configuration yet.");
   if (jobsPlan.some((j) => j.exists && !j.will_overwrite)) warnings.push("Output already exists. Running will ask you to confirm the overwrite.");
   if (jobsPlan.some((j) => j.will_overwrite)) warnings.push("Existing output will be replaced.");
+  // `_plan_ex` when it cannot read the leadfield's electrode positions: the mock has none.
+  const distance = Number(cfg.min_electrode_distance ?? 0);
+  if (kind === "ex" && distance > 0) {
+    warnings.push(`search-space count ignores min_electrode_distance=${distance} mm (the leadfield's electrode positions could not be read: the mock server has no leadfields); this is an upper bound`);
+  }
   return { jobs: jobsPlan, lock_conflicts, cost: costFor(kind, ids.length, cfg), warnings, resolved: resolvedFor(kind, cfg, montageSources, ids) };
 }
 

@@ -112,7 +112,7 @@ describe("run-page defaults come from the server's table unchanged", () => {
       totalCurrent: 2.0,
       currentStep: 0.2,
       channelLimit: 1.0,
-      // Added 2026-12-17 after 07ee0ac0: ExConfig.min_electrode_distance, off by default.
+      // Added 2026-12-17 with the field: ExConfig.min_electrode_distance, off by default.
       minElectrodeDistance: 0,
     });
     expect(defaultMExFormState()).toStrictEqual({

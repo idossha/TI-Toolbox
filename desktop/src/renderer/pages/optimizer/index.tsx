@@ -31,6 +31,7 @@ import { Info, Target, Workflow } from "lucide-react";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import type { PageDef } from "../../app/registry";
+import { ApiError } from "../../api/client";
 import { withAppDefaults } from "../../forms/appDefaults";
 import { useSubject } from "../../app/subjectContext";
 import { usePageSession } from "../../app/pageSession";
@@ -81,12 +82,14 @@ import { getEegNets, getLeadfields, planFor, submitLeadfieldJob, validateFor, ty
 import { LeadfieldStepDialog, type LeadfieldRequest } from "./LeadfieldStepDialog";
 import { electrodesForNet, keepElectrodesOnNet, leadfieldPathFor, defaultNet } from "./nets";
 import { OptimizerJobRows, type OptimizerSubject } from "./JobRows";
+import { exPlanSentence, type ExPlanCount } from "./cost";
 import { automaticRunName, flexOutputFolder, jobsForRow, optimizerOutputClaims, rowFormReason, validateJobs, type OptimizerJobSpec } from "./plan";
 import {
   emptyOptimizerRow,
   isRunnableOptimizerRow,
   optimizerJobsSummary,
   OPT_METHOD_LABEL,
+  rowJobKind,
   rowPlanKind,
   type OptimizerRow,
   isFlexMethod,
@@ -330,6 +333,8 @@ function OptimizerPage() {
   const planQueries = useQueries({
     queries: debouncedJobs.map((job) => ({
       queryKey: ["plan", job.kind, job.rowId, job.subject, JSON.stringify(job.config), false],
+      // A 4xx is the server refusing this config: asking again gives the same answer, later.
+      retry: (count: number, error: Error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 2,
       queryFn: async () => {
         if (job.stage !== "flex") return { plan: await planFor(job.kind, job.config, [job.subject], false), config: job.config };
         const config = job.config as Record<string, unknown>;
@@ -345,16 +350,30 @@ function OptimizerPage() {
 
   const planResults = planQueries.map((q) => q.data?.plan as PlanResult | undefined);
   /**
-   * Each Ex row's combination count as the server planned it — the only count that knows a
-   * minimum electrode distance, which needs the leadfield's positions. Read only while the plans
-   * are of the configs on screen, so a stale number never sits beside a new distance.
+   * What the server plan says about each Ex row's count — the only count that knows a minimum
+   * electrode distance, which needs the leadfield's positions. A row's plan is read only while it
+   * is of that row's configs on screen (a plan's data is keyed by its config, so a refetch of the
+   * same config may show), so a stale number never sits beside a new distance.
    */
-  const exSearchCounts: Record<string, number> = {};
-  if (jobsSig === debouncedSig) {
-    debouncedJobs.forEach((job, i) => {
-      const count = planResults[i]?.resolved?.search_space?.n_combinations;
-      if (job.kind === "ex" && typeof count === "number" && !planQueries[i]?.isFetching) exSearchCounts[job.rowId] ??= count;
-    });
+  const exPlanCounts: Record<string, ExPlanCount> = {};
+  for (const row of rows) {
+    if (row.method !== "ex" || rowJobKind(row) !== "ex") continue;
+    const current = jobs.filter((j) => j.rowId === row.id);
+    const i = debouncedJobs.findIndex((j) => j.rowId === row.id);
+    const query = planQueries[i];
+    const space = planResults[i]?.resolved?.search_space as { n_combinations?: number; n_current_ratios?: number; min_electrode_distance_applied?: boolean } | undefined;
+    if (current.length === 0) exPlanCounts[row.id] = { state: "unplannable" };
+    else if (i < 0 || !query || JSON.stringify(current) !== JSON.stringify(debouncedJobs.filter((j) => j.rowId === row.id))) exPlanCounts[row.id] = { state: "pending" };
+    else if (query.error) exPlanCounts[row.id] = { state: "failed", message: planFailureReason([{ error: query.error }]) ?? "The plan request failed." };
+    else if (typeof space?.n_combinations === "number") {
+      exPlanCounts[row.id] = {
+        state: "counted",
+        combinations: space.n_combinations,
+        ratios: space.n_current_ratios ?? 0,
+        applied: space.min_electrode_distance_applied === true,
+        warnings: planResults[i]?.warnings ?? [],
+      };
+    } else exPlanCounts[row.id] = { state: "pending" };
   }
   const allPlanned = planResults.length > 0 && planResults.every((r) => r !== undefined) && planQueries.every((q) => q.isSuccess && !q.isFetching);
   /** The signature the derived plan objects are keyed on: which queries have answered, and when. */
@@ -406,9 +425,15 @@ function OptimizerPage() {
     if (jobs.length === 0) return "No job resolves to a target yet.";
     if (jobsSig === debouncedSig && planFailure) return planFailure;
     if (jobsSig !== debouncedSig || !allPlanned) return "Resolving the run folders…";
+    for (const row of runnableRows) {
+      // A distance that leaves no montage: the runner would refuse it with this sentence.
+      const refusal = row.ex.minElectrodeDistance > 0 ? exPlanSentence(exPlanCounts[row.id]) : null;
+      if (refusal) return `Job ${rows.indexOf(row) + 1}: ${refusal}`;
+    }
     if (outputCollision) return outputCollision;
     return null;
-  }, [rows, runnableRows, subjectsBlocked, jobs, jobsSig, debouncedSig, allPlanned, planFailure, outputCollision]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- exPlanCounts is derived from planSig.
+  }, [rows, runnableRows, subjectsBlocked, jobs, jobsSig, debouncedSig, allPlanned, planFailure, outputCollision, planSig]);
 
   /** The panel's own kind — the family of the first job, which is what its step list describes. */
   const planKind: PlanKind = runnableRows[0] ? rowPlanKind(runnableRows[0]) : "flex";
@@ -738,7 +763,7 @@ function OptimizerPage() {
                   activeBucket={activeBucket}
                   onActiveBucketChange={setActiveBucket}
                   onOpenViewer={openViewer}
-                  searchCounts={exSearchCounts}
+                  exPlanCounts={exPlanCounts}
                 />
               )}
             </div>

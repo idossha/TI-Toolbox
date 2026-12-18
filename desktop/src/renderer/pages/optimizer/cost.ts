@@ -19,9 +19,26 @@ export interface SearchCost {
   combinations: number;
   /** What the montage count says about the Ex minimum electrode distance ("" when it is off). */
   spacing?: string;
+  /** The counts are an upper bound: the Ex distance filter has not been applied to them yet. */
+  ceiling?: boolean;
   /** Human-readable montage and evaluation counts, shared by the editor and digest. */
   line: string;
 }
+
+/**
+ * What the server plan says about one Ex row's search: with a minimum electrode distance the count
+ * depends on the leadfield's electrode positions, which the client does not have.
+ * - `pending`: the plan of the config on screen has not arrived (or is of an older config);
+ * - `unplannable`: the row has no target or leadfield yet, so there is nothing to plan;
+ * - `failed`: the plan refused the config, in the server's words;
+ * - `counted`: `search_space` — `applied` is `min_electrode_distance_applied`, and `warnings`
+ *   the plan's (an Ex plan's only warnings are about this count).
+ */
+export type ExPlanCount =
+  | { state: "pending" }
+  | { state: "unplannable" }
+  | { state: "failed"; message: string }
+  | { state: "counted"; combinations: number; ratios: number; applied: boolean; warnings: string[] };
 
 function n(value: number): string {
   return value.toLocaleString("en-US");
@@ -138,12 +155,11 @@ function distinct(buckets: Record<string, string[]>, keys: readonly string[]): n
 }
 
 /**
- * *filteredCombinations* is the server plan's `search_space.n_combinations` for this form: with a
- * minimum electrode distance the count depends on the leadfield's electrode positions, which the
- * client does not have. Until it arrives the line is the unfiltered ceiling and says so.
+ * With a minimum electrode distance the count is the server's (*plan*): until the plan has applied
+ * the distance, the line is the unfiltered ceiling and says so, with what the plan said about it.
  */
-export function exCost(form: ExFormState, filteredCombinations?: number): SearchCost {
-  const splits = currentSplits(form.totalCurrent, form.currentStep, form.channelLimit);
+export function exCost(form: ExFormState, plan?: ExPlanCount): SearchCost {
+  let splits = currentSplits(form.totalCurrent, form.currentStep, form.channelLimit);
   const bothOrders = !splitsMirrorSymmetric(form.totalCurrent, form.currentStep, form.channelLimit);
   let electrodes: number;
   let montages: number;
@@ -156,24 +172,38 @@ export function exCost(form: ExFormState, filteredCombinations?: number): Search
   }
   let combinations = montages * splits;
   let spacing = "";
+  let ceiling = false;
+  let note = "";
   if (form.minElectrodeDistance > 0) {
     const mm = `${n(form.minElectrodeDistance)} mm`;
-    if (filteredCombinations === undefined) {
-      spacing = ` before the ${mm} distance filter`;
-    } else {
-      combinations = filteredCombinations;
-      montages = splits > 0 ? filteredCombinations / splits : 0;
+    if (plan?.state === "counted" && plan.applied) {
+      combinations = plan.combinations;
+      splits = plan.ratios;
+      montages = splits > 0 ? combinations / splits : 0;
       spacing = ` ≥ ${mm} apart`;
+    } else {
+      spacing = ` before the ${mm} distance filter`;
+      ceiling = true;
+      if (plan?.state === "unplannable") note = "counted once the job has a target and leadfield";
+      if (plan?.state === "counted") note = plan.warnings.join(" ");
     }
   }
-  return {
-    electrodes,
-    splits,
-    montages,
-    combinations,
-    spacing,
-    line: `${n(electrodes)} electrodes · ${n(montages)} montage${montages === 1 ? "" : "s"}${spacing} · ${n(splits)} current split${splits === 1 ? "" : "s"} · ${n(combinations)} iteration${combinations === 1 ? "" : "s"}`,
-  };
+  const line = `${n(electrodes)} electrodes · ${n(montages)} montage${montages === 1 ? "" : "s"}${spacing} · ${n(splits)} current split${splits === 1 ? "" : "s"} · ${ceiling ? "at most " : ""}${n(combinations)} iteration${combinations === 1 ? "" : "s"}`;
+  const refusal = form.minElectrodeDistance > 0 ? exPlanSentence(plan) : null;
+  return { electrodes, splits, montages, combinations, spacing, ceiling, line: refusal ?? (note ? `${line}; ${note}` : line) };
+}
+
+/**
+ * The server's own sentence for an Ex row whose search cannot run as planned: the plan's refusal,
+ * or the reason a minimum electrode distance left no montage (the runner refuses with it too).
+ * `null` when the plan has nothing to say against running.
+ */
+export function exPlanSentence(plan?: ExPlanCount): string | null {
+  if (plan?.state === "failed") return plan.message;
+  if (plan?.state === "counted" && plan.applied && plan.combinations === 0) {
+    return plan.warnings.join(" ") || "No montage has its electrodes far enough apart.";
+  }
+  return null;
 }
 
 export function mexCost(form: MExFormState): SearchCost {
@@ -219,9 +249,15 @@ export function outOfBounds(value: number | null | undefined, bound: Bound): boo
   return value !== null && value !== undefined && !(value >= bound.min && value <= bound.max);
 }
 
+/** The sentence an out-of-bounds field shows inline, and the row gate refuses with. */
+export function boundError(value: number | null | undefined, bound: Bound): string | undefined {
+  return outOfBounds(value, bound) ? `${bound.label} must be between ${bound.min} and ${bound.max} ${bound.unit ?? "mA"}.` : undefined;
+}
+
 function boundsReason(fields: Record<string, number | null | undefined>, bounds: Record<string, Bound>): string | null {
   for (const [key, bound] of Object.entries(bounds)) {
-    if (outOfBounds(fields[key], bound)) return `${bound.label} must be between ${bound.min} and ${bound.max} ${bound.unit ?? "mA"}.`;
+    const error = boundError(fields[key], bound);
+    if (error) return error;
   }
   return null;
 }
