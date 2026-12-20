@@ -203,86 +203,25 @@
   "montagesStrongestInThalamus": 269
  },
  "heads": {
-  "montages": [
-   [
-    [
-     "FT7",
-     "P7"
-    ],
-    [
-     "FT8",
-     "P8"
-    ]
-   ],
-   [
-    [
-     "F3",
-     "O1"
-    ],
-    [
-     "Fz",
-     "P8"
-    ]
-   ],
-   [
-    [
-     "F3",
-     "O1"
-    ],
-    [
-     "F4",
-     "O2"
-    ]
-   ]
-  ],
-  "thalamusPoints": {
-   "ernie": 522,
-   "mni": 509
+  "first": {
+   "strength": 0.0975,
+   "focality": 1.406
   },
-  "ernie": [
-   {
-    "thalamus": 0.0986,
-    "above": 0.3736,
-    "rank": null
-   },
-   {
-    "thalamus": 0.2005,
-    "above": 1.0,
-    "rank": 1
-   },
-   {
-    "thalamus": 0.1982,
-    "above": 1.0,
-    "rank": 14
-   }
-  ],
-  "mni": [
-   {
-    "thalamus": 0.0902,
-    "above": 0.2279,
-    "rank": null
-   },
-   {
-    "thalamus": 0.1886,
-    "above": 1.0,
-    "rank": 2
-   },
-   {
-    "thalamus": 0.1876,
-    "above": 1.0,
-    "rank": 1
-   }
-  ]
+  "second": {
+   "strength": 0.1181,
+   "focality": 1.445
+  }
  },
  "depth": {
   "best": {
    "strength": 0.1958,
    "focality": 1.31
   },
-  "onePair": {
-   "strength": 0.2292,
-   "focality": 1.07
+  "strongestPeakingThere": 0.1714,
+  "strongest": {
+   "strength": 0.2169,
+   "peak": 0.3587
   },
-  "strongestPeakingThere": 0.1714
+  "home": 0.0974
  }
 }

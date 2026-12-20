@@ -118,3 +118,9 @@
 .search > .fine { max-width: 62em; }
 
 @media (max-width: 900px) { .search__view { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  .search__bar { margin: 1.2rem 0 1rem; }
+  .search__view { margin-bottom: 0; }
+  .search__result .slice { max-width: #{"clamp(13rem, (100svh - 465px) * 0.79, 19rem)"}; }
+  .plot__area { min-height: 260px; }
+}

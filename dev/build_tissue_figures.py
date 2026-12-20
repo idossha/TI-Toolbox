@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Draw the tissue conductivity figures of the website from docs/_data/tissue_conductivity.json.
 
-Writes docs/_includes/tissue/{comparison,frequency,table}.html: SimNIBS's default conductivities
-against the IT'IS database, the Gabriel model over frequency, and their numbers. Plain HTML and
+Writes docs/_includes/tissue/{ranges,comparison,frequency,table}.html: SimNIBS's default
+conductivities in the range of reported values (for /learn/) and against the IT'IS database, the Gabriel model over frequency, and their numbers. Plain HTML and
 inline SVG, coloured by the theme (docs/_sass/_tissue.scss), so no script or picture is loaded.
 
 Run after changing the data::
@@ -57,10 +57,39 @@ def span(ends: list[str]) -> str:
     return ends[0] if ends[0] == ends[1] else " to ".join(ends)
 
 
-def comparison(tissues: list[dict]) -> str:
-    def at(value: float) -> str:
-        return f"{100 * (math.log10(value) - AXIS[0]) / (AXIS[1] - AXIS[0]):.1f}%"
+def at(value: float) -> str:
+    """Where a conductivity stands on the comparison's axis."""
+    return f"{100 * (math.log10(value) - AXIS[0]) / (AXIS[1] - AXIS[0]):.1f}%"
 
+
+def axis() -> str:
+    ticks = "".join(f'<span style="left: {at(v)}">{v:g}</span>' for v in (0.01, 0.1, 1))
+    return f'  <div class="ruler__axis" aria-hidden="true">{ticks}</div>'
+
+
+def ranges(tissues: list[dict]) -> str:
+    """The value the toolbox uses in the range of reported ones, and nothing else."""
+    out = [
+        '<figure class="ruler cond" aria-labelledby="cond-title">',
+        '  <figcaption id="cond-title">Tissue conductivity in siemens per meter, on a logarithmic scale</figcaption>',
+        '  <p class="cond__key"><span><i class="cond__sim"></i>Used in TI-Toolbox (SimNIBS default)</span>'
+        '<span><i class="cond__range"></i>Range of reported values</span></p>',
+    ]
+    for t in tissues:
+        low, high = t["low_frequency"]["min"], t["low_frequency"]["max"]
+        out.append(
+            f'  <div class="ruler__row">\n    <p>{t["name"]} <span>{t["simnibs"]:g}, reported {short(low)} to {short(high)}</span></p>\n'
+            f'    <div class="ruler__track"><span class="cond__range" style="left: {at(low)}; width: calc({at(high)} - {at(low)})"></span>'
+            f'<span class="cond__sim" style="left: {at(t["simnibs"])}"></span></div>\n  </div>'
+        )
+    out.append(axis())
+    out.append(
+        "  <p class=\"cond__source\">Low-frequency values. <a href=\"{{ '/wiki/tissue-conductivity/' | relative_url }}\">Where they come from, and how conductivity changes with frequency</a></p>\n</figure>"
+    )
+    return "\n".join(out) + "\n"
+
+
+def comparison(tissues: list[dict]) -> str:
     out = [
         '<figure class="ruler cond" aria-labelledby="cond-title">',
         '  <figcaption id="cond-title">Tissue conductivity in siemens per meter, on a logarithmic scale</figcaption>',
@@ -81,10 +110,7 @@ def comparison(tissues: list[dict]) -> str:
             f'<span class="cond__mean" style="left: {at(lf["mean"])}"></span>{mark}'
             f'<span class="cond__sim" style="left: {at(t["simnibs"])}"></span></div>\n  </div>'
         )
-    ticks = "".join(f'<span style="left: {at(v)}">{v:g}</span>' for v in (0.01, 0.1, 1))
-    out.append(
-        f'  <div class="ruler__axis" aria-hidden="true">{ticks}</div>\n</figure>'
-    )
+    out.append(axis() + "\n</figure>")
     return "\n".join(out) + "\n"
 
 
@@ -207,6 +233,7 @@ def main() -> None:
     folder = DOCS / "_includes/tissue"
     folder.mkdir(exist_ok=True)
     for name, draw in (
+        ("ranges", ranges),
         ("comparison", comparison),
         ("frequency", frequency),
         ("table", table),

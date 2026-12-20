@@ -1,7 +1,7 @@
-<section class="search" id="search" data-file="{{ '/assets/demo/search.bin' | relative_url }}?v={{ site.time | date: '%s' }}" aria-labelledby="search-title">
+<section class="search" id="search" data-bay="Which four electrodes?" data-file="{{ '/assets/demo/search.bin' | relative_url }}?v={{ site.time | date: '%s' }}" aria-labelledby="search-title">
   <div class="words">
-    <h2 id="search-title">Which four electrodes? Try them all</h2>
-    <p>The head above shows one montage. 32 positions of an EEG10-10 cap make 107,880 to choose from. Your browser scores every one of them on this head, the way the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex-search</a> does.</p>
+    <h2 id="search-title">Which four electrodes?</h2>
+    <p>Placing two electrode pairs on 32 positions of an EEG 10-10 cap allows 107,880 montages. Select a target and try an example search that scores all of them, as in the toolbox's <a href="{{ '/wiki/ex-search/' | relative_url }}">Ex-search</a>.</p>
   </div>
   <div class="search__bar">
     <fieldset class="choices">
@@ -12,7 +12,7 @@
       <label><input type="radio" name="target" value="insula"><span>Left insula</span></label>
     </fieldset>
     <button type="button" class="btn btn--primary" data-run>Score all 107,880</button>
-    <p class="fine" data-status aria-live="polite">Loads 1.6 MB, then takes a few seconds.</p>
+    <p class="fine" data-status aria-live="polite"></p>
   </div>
   <div class="search__view">
     <figure class="plot">
@@ -22,7 +22,7 @@
         <span class="plot__tick" data-y="1">1</span><span class="plot__tick" data-y="2">2</span>
         <span class="plot__tick" data-x="0.1">0.1</span><span class="plot__tick" data-x="0.2">0.2</span>
         <span class="search__ring" style="left: 72.6%; top: 55.9%" aria-hidden="true"></span>
-        <p class="plot__empty"><span>Press <b>Score all 107,880</b> and each montage becomes one dot here.</span></p>
+        <p class="plot__empty"><span>Press <b>Score all 107,880</b> to plot each montage as one dot.</span></p>
       </div>
       <figcaption>
         <span class="plot__y">Focality: target over grey matter</span>
@@ -38,10 +38,10 @@
         <span class="slice__side slice__side--r" aria-hidden="true">R</span>
       </div>
       <div class="scale scale--wide" role="img" aria-label="Color scale from 0.04 to 0.30 or more volts per meter"><span>0.04</span><span class="scale__bar"></span><span>≥ 0.30 V/m</span></div>
-      <p class="search__pairs"><span data-says="rank">Best montage, the highest strength × focality</span> <strong data-says="pairs">F3–O1 with Fz–P8</strong></p>
+      <p class="search__pairs"><strong data-says="pairs">F3–O1 with Fz–P8</strong></p>
       <dl>
         <div><dt>Mean beat in the target</dt><dd><span data-says="strength">0.20</span> V/m</dd></div>
-        <div><dt>Times the grey matter's mean</dt><dd data-says="focality">1.31</dd></div>
+        <div><dt>Ratio to the grey-matter mean</dt><dd data-says="focality">1.31</dd></div>
       </dl>
     </div>
   </div>

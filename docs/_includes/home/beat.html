@@ -1,9 +1,8 @@
-<section class="beat" id="beat" aria-labelledby="beat-title">
+<section class="beat" id="beat" data-bay="Two fast fields, one slow beat" aria-labelledby="beat-title">
   <div class="words">
     <h2 id="beat-title">Two fast fields, one slow beat</h2>
-    <p>Each pair drives its own fast current, here 2,000 Hz in the blue pair and 2,010 Hz in the yellow one. Near one pair its field drowns the other, and the sum hardly changes. Where both are equally strong, the sum swells and fades ten times a second.</p>
-    <p>The toolbox maps the size of that swing everywhere in the head. <a href="{{ '/wiki/field-definitions/' | relative_url }}">How each field is defined</a></p>
-    <p>New to the idea? <a href="{{ '/learn/' | relative_url }}">Learn how temporal interference works</a>, one short lesson at a time.</p>
+    <p>Each electrode pair delivers a sinusoidal current at its own carrier frequency, here 2,000 Hz (blue) and 2,010 Hz (yellow). Close to one pair, its electric field is much stronger than the other, and the envelope of the summed field is nearly constant. Where the two fields have similar amplitudes, the envelope is strongly modulated at the difference frequency, 10 Hz.</p>
+    <p>The toolbox maps two properties of the summed field throughout the head: <b>TI<sub>max</sub></b>, the peak-to-trough amplitude of its envelope, and <b>HF<sub>peak</sub></b>, the zero-to-peak amplitude of the high-frequency field, each along the direction in which it is largest. <a href="{{ '/wiki/field-definitions/' | relative_url }}">How each field is defined</a></p>
   </div>
   <div class="beat__split">
     <div class="beat__map">
@@ -13,12 +12,12 @@
         <span class="slice__side slice__side--l" aria-hidden="true">L</span>
         <span class="slice__side slice__side--r" aria-hidden="true">R</span>
       </div>
-      {% include split.html seen="above" label="Share 2 mA between the pairs" %}
+      {% include split.html seen="above" label="Divide 2 mA between the pairs" %}
     </div>
     <div class="traces">
       <p class="chips">
         <button type="button" data-go="blue">Near the blue pair</button>
-        <button type="button" data-go="strongest">Where they meet</button>
+        <button type="button" data-go="strongest">Strongest beat</button>
         <button type="button" data-go="yellow">Near the yellow pair</button>
       </p>
       <p class="traces__place" aria-live="polite"><span data-says="place">In the right thalamus</span></p>
@@ -31,11 +30,21 @@
         <svg viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--b" data-trace="yellow"/></svg>
       </figure>
       <figure class="traces__sum">
-        <figcaption><span>Both together</span> <strong data-says="sum"></strong></figcaption>
-        <svg viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave" data-trace="sum"/><path class="wave wave--envelope" data-trace="envelope"/></svg>
-        <span class="traces__swing" aria-hidden="true"></span>
+        <figcaption><span>Sum of both fields at this point</span></figcaption>
+        <div class="traces__plot" aria-hidden="true">
+          <svg viewBox="0 -100 1000 200" preserveAspectRatio="none"><path class="wave" data-trace="fast"/><path class="wave wave--envelope" data-trace="envelope"/></svg>
+          <span class="traces__line traces__zero"></span>
+          <span class="traces__line traces__line--high"></span>
+          <span class="traces__line traces__line--low"></span>
+          <span class="traces__peak"></span>
+          <span class="traces__swing"></span>
+        </div>
+        <div class="traces__sizes">
+          <p><span>Peak <strong data-says="peak"></strong></span><br>the high-frequency field, zero to peak</p>
+          <p><span>TI<sub>max</sub> <strong data-says="sum"></strong></span><br>the envelope, peak to trough</p>
+        </div>
       </figure>
-      <p class="fine">200 milliseconds. The fast waves are drawn with about an eighth of their cycles, so that you can see them.</p>
+      <p class="fine">200 milliseconds, drawn with about one in eight of the high-frequency cycles for legibility.</p>
     </div>
   </div>
 </section>

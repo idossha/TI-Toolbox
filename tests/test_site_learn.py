@@ -8,6 +8,8 @@ montage of the example head to the home page's.
 
 import importlib.util
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -48,20 +50,6 @@ class TestBeats:
             want = envelope_max([field[a] - field[b], field[c] - field[d]])
             np.testing.assert_allclose(got[j], want, rtol=1e-9)
 
-    def test_leading_is_the_exact_order(self, learn):
-        """The leaders' scores are Ex-search's, from every element weighted by its volume, best first."""
-        rng = np.random.default_rng(2)
-        roi, gm = rng.normal(size=(6, 1200, 3)), 0.8 * rng.normal(size=(6, 1500, 3))
-        in_roi, in_gm = rng.uniform(1, 3, 1200), rng.uniform(1, 3, 1500)
-        table = learn.montages(6)
-        found, strength, focality = learn.leading(roi, in_roi, gm, in_gm, sizes=(1000, 1000), count=len(table))
-        mean = lambda at, w, m: np.average(envelope_max([at[m[0]] - at[m[1]], at[m[2]] - at[m[3]]]), weights=w)  # noqa: E731
-        want = np.array([mean(roi, in_roi, m) for m in table])
-        ratio = want / np.array([mean(gm, in_gm, m) for m in table])
-        assert found.tolist() == np.argsort(-want * ratio).tolist()
-        np.testing.assert_allclose(strength, want[found])
-        np.testing.assert_allclose(focality, ratio[found])
-
     def test_inside_rings_is_a_union(self, learn):
         """Each ring is one region (the left and the right thalamus), as flat.js's within() reads them."""
         rings = [[[0, 0], [10, 0], [10, 10], [0, 10]], [[20, 0], [30, 0], [25, 10]]]
@@ -71,35 +59,30 @@ class TestBeats:
 
 @pytest.mark.unit
 class TestShipped:
-    def test_heads_beat_matches_expected(self, learn, expected):
+    def test_the_heads_beat(self, learn, expected):
+        """Each head's beat fills its brain on the cut, and its two numbers are the page's."""
         head, data = learn.read_bin(DEMO / "learn-heads.bin")
-        unit = head["field"]["unit"]
-        for key in ("ernie", "mni"):
-            thalamus = data[f"{key}Thalamus"].astype(bool)
-            beat = data[f"{key}Beat"].astype(float) * unit
-            for m, want in enumerate(expected["heads"][key]):
-                assert beat[m][thalamus].mean() == pytest.approx(want["thalamus"], abs=1e-4)
-                assert (beat[m][thalamus] > 0.1).mean() == pytest.approx(want["above"], abs=1e-4)
-            assert expected["heads"][key][head["best"][key]]["rank"] == 1
-            assert head["ranks"][key] == [w["rank"] for w in expected["heads"][key]]
+        assert [tuple(p) for p in head["montage"]] == list(learn.HOME)
+        for key in ("first", "second"):
+            assert len(data[f"{key}Beat"]) == data[f"{key}Inside"].sum()
+            assert {k: head["heads"][key][k] for k in ("strength", "focality")} == expected["heads"][key]
+
+    def test_the_strongest_montage(self, learn, expected):
+        """The fields of "What is known": of every montage, scored again with the toolbox's formula."""
+        search, s = learn.read_bin(DEMO / "search.bin")
+        at = s["thalamusAt"].astype(float) * search["unit"]
+        of = lambda m: envelope_max([at[m[0]] - at[m[1]], at[m[2]] - at[m[3]]])  # noqa: E731
+        table = learn.montages(len(at))
+        top = max((k + int(b.mean(1).argmax()) for k, b in learn.beats(at)), key=lambda j: of(table[j]).mean())
+        want = expected["depth"]
+        assert of(table[top]).mean() == pytest.approx(want["strongest"]["strength"], abs=1e-4)
+        assert of(table[top]).max() == pytest.approx(want["strongest"]["peak"], abs=1e-4)
+        assert of([learn.POOL.index(x) for p in learn.HOME for x in p]).mean() == pytest.approx(want["home"], abs=1e-4)
 
     def test_both_pages_name_one_best_montage(self, learn, expected):
-        """The home page's best montage for the thalamus is the one /learn/ calls best for that head."""
-        head, _ = learn.read_bin(DEMO / "learn-heads.bin")
+        """The home page's best montage for the thalamus is the one /learn/ scores for that head."""
         home = json.loads((DEMO / "expected.json").read_text())["targets"]["thalamus"]
-        assert {frozenset(p) for p in head["montages"][head["best"]["ernie"]]} == {frozenset(p) for p in home["best"]}
         assert expected["depth"]["best"]["strength"] == pytest.approx(home["strength"], abs=1e-4)
-
-    def test_one_pair_beside_two(self, learn, expected):
-        """2 mA in one pair against 1 mA in each of two, over the thalami and the grey matter."""
-        search, s = learn.read_bin(DEMO / "search.bin")
-        roi, gm = (s[k].astype(float) * search["unit"] for k in ("thalamusAt", "gm"))
-        size = lambda at, a, b: 2 * np.linalg.norm(at[a] - at[b], axis=1).mean()  # noqa: E731
-        pairs = [(a, b) for a in range(len(roi)) for b in range(a)]
-        strongest = max(pairs, key=lambda p: size(roi, *p))
-        want = expected["depth"]["onePair"]
-        assert size(roi, *strongest) == pytest.approx(want["strength"], abs=1e-4)
-        assert size(roi, *strongest) / size(gm, *strongest) == pytest.approx(want["focality"], abs=0.006)
 
     def test_level_slice_counts(self, learn, expected):
         """On search.bin's level slice, recount what the page writes: 496 pairs, none strongest in the
@@ -115,3 +98,64 @@ class TestShipped:
         want = expected["levelSlice"]
         for k in ("pairs", "pairsStrongestInThalamus", "pairsBestShare", "montages", "montagesStrongestInThalamus"):
             assert got[k] == want[k], k
+
+
+@pytest.mark.unit
+class TestConceptsAndReferences:
+    """A citation that names no reference would vanish from the page without a word."""
+
+    @pytest.fixture(scope="class")
+    def data(self):
+        yaml = pytest.importorskip("yaml")
+        read = lambda name: yaml.safe_load(
+            (ROOT / "docs" / "_data" / name).read_text(encoding="utf-8")
+        )
+        return read("concepts.yml"), [
+            r for field in read("references.yml") for r in field["items"]
+        ]
+
+    def test_every_citation_names_a_reference(self, data):
+        concepts, references = data
+        keys = {r["key"] for r in references}
+        for group in concepts:
+            for c in group["items"]:
+                assert c["refs"], c["term"]
+                assert set(c["refs"]) <= keys, c["term"]
+
+    def test_no_reference_stands_twice(self, data):
+        for what in ("key", "by", "doi"):
+            values = [r[what].lower() for r in data[1]]
+            assert len(values) == len(set(values)), what
+
+
+@pytest.mark.unit
+def test_lesson_shows_the_default_in_the_reported_range():
+    tissues = json.loads((ROOT / "docs/_data/tissue_conductivity.json").read_text())
+    page = (ROOT / "docs/_includes/tissue/ranges.html").read_text()
+    for t in tissues["tissues"]:
+        assert f"{t['name']} <span>{t['simnibs']:g}, reported " in page
+    assert "IT'IS" not in page
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's code")
+@pytest.mark.parametrize("d", [0, 1, 10, 40])
+def test_the_beats_spectra(d):
+    """The lines the beat lesson draws are those of a Fourier transform of the two currents' sum, plain
+    and rectified; where it draws none below 1,990 Hz there is no power, the constant part aside."""
+    code = (
+        "const { lines } = await import('data:text/javascript;base64,' + Buffer.from("
+        "(await import('node:fs')).readFileSync(process.argv[1])).toString('base64'));"
+        "console.log(JSON.stringify(lines(2000, +process.argv[2])));"
+    )
+    file = ROOT / "docs/assets/js/learn/spectrum.js"
+    out = subprocess.run(["node", "--input-type=module", "-e", code, str(file), str(d)], capture_output=True, text=True, check=True)
+    drawn = json.loads(out.stdout)
+    t = np.arange(2**20) / 2**20  # 1 s, so that bin k is k Hz
+    both = np.cos(2 * np.pi * 2000 * t) + np.cos(2 * np.pi * (2000 + d) * t)
+    for name, wave in (("sum", both), ("rectified", np.maximum(both, 0))):
+        size = 2 * np.abs(np.fft.rfft(wave)) / len(t)
+        for hertz, amplitude in drawn[name]:
+            assert size[hertz] == pytest.approx(amplitude, abs=1e-4), (name, hertz)
+        size[0] = size[[hertz for hertz, _ in drawn[name]]] = 0
+        assert 20 * np.log10(size[:1990].max() + 1e-12) < -40, name

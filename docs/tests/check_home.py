@@ -13,13 +13,16 @@ faults this prevents:
   must move toward the pair that gets less;
 * the opening's welcome does not swing to both sides, does not come to rest in the middle, keeps
   going after the visitor's first input, or runs with reduced motion;
-* the story shows another picture than the step in the middle of the window, or two at once, or a
-  step's button does nothing;
-* the story's film shows another frame than the scroll asks for (halfway between two steps it must
-  be halfway between their stops, pixel for pixel what the file holds), steps or runs backward,
-  goes blank in a jump, does not rest on the crisp still at a step, loads before the section comes
-  into view or where the stills should stand (a phone, reduced motion), or a still does not match
-  its stop in the film;
+* a turn of the wheel, a flick of a trackpad or a key does not land exactly on the next bay of the
+  home page or of the lessons, skips one, or leaves a bay taller than the window before its end; a
+  page left between two bays stays there; the bays take the keys from a slider; or the rail at the
+  side shows another bay than the page's, or goes to another than the mark says;
+* the story shows another picture than the step the page stands at, or two at once, or a step's
+  button does nothing;
+* the story's film moves while the page still does, runs the wrong way, goes blank, shows other
+  pixels than its file holds, does not rest on the crisp still at a step, loads before the section
+  comes into view or where the stills should stand (a phone, reduced motion), or a still does not
+  match its stop in the film;
 * the search finds another best montage or other scores than the toolbox's formula does, loads or
   starts before its button is pressed, does not start when it is, starts twice, leaves the plot empty
   while it loads, or animates with reduced motion; where its file cannot load the still pictures of
@@ -204,7 +207,7 @@ def check_opening(home: Home, expected: dict, opening: dict) -> None:
         settle(page)
         place = where(head, case["label"], case["at"])
         home.expect(f"{name}: strongest", home.text("[data-value]"), f"{case['strongest']:.2f} V/m")
-        home.expect(f"{name}: place", home.text("[data-place]"), f"{place}, strongest on this cut")
+        home.expect(f"{name}: place", home.text("[data-place]"), place)
         home.expect(f"{name}: the scale's top", home.text("[data-top]"), f"{head['top']:.2f}")
         if split == 0:
             home.expect(f"{target}: the scale's top is the strongest value", head["top"], round(case["strongest"], 2))
@@ -294,7 +297,7 @@ def check_point(home: Home) -> None:
     for side, word in (("L", "left"), ("R", "right")):  # the thalamus, the first target
         # From the strongest point, near the midline, part of the way to the side's letter: in the
         # brain on both sides, not in a ventricle or a fold, where there is nothing to read.
-        page.get_by_role("button", name="Back to the strongest point").click() if page.locator("[data-strongest]").is_visible() else None
+        page.get_by_role("button", name="Return to the peak").click() if page.locator("[data-strongest]").is_visible() else None
         settle(page)
         x, y = middle(mark())
         x, y = x + (sides[side][0] - x) * 0.3, y + (sides[side][1] - y) * 0.3
@@ -306,7 +309,7 @@ def check_point(home: Home) -> None:
         at = middle(mark())
         if max(abs(at[0] - x), abs(at[1] - y)) > 3:
             home.faults.append(f"a click at ({x:.0f}, {y:.0f}) puts the mark at ({at[0]:.0f}, {at[1]:.0f})")
-    page.get_by_role("button", name="Back to the strongest point").click()
+    page.get_by_role("button", name="Return to the peak").click()
     settle(page)
     home.expect("back to the strongest point", (home.text("[data-value]"), home.text("[data-place]")), strongest)
     before = middle(mark())
@@ -321,6 +324,38 @@ def check_point(home: Home) -> None:
         home.faults.append("the mark is outside the scene")
 
 
+# At one point: each bracket's two ends, and the same levels read off the drawn waves themselves, in px
+# above their zero line: the fast wave's highest crest, the envelope's lowest and highest level.
+BRACKETS = """() => { const box = (s) => document.querySelector(s).getBoundingClientRect();
+  const path = (n) => document.querySelector(`[data-trace=${n}]`);
+  const levels = (n) => { const zero = path(n).closest('.traces__plot').querySelector('.traces__zero').getBoundingClientRect().bottom;
+    const m = path(n).getScreenCTM();
+    return path(n).getAttribute('d').split(/(?=M)/)[0].split(/[ML]/).filter(Boolean).map((p) => zero - (m.d * p.split(' ')[1] + m.f)); };
+  const zero = box('.traces__zero').bottom, top = box('.traces__peak'), ti = box('.traces__swing');
+  const line = (n) => zero - box(`.traces__line--${n}`).bottom;
+  return { lines: [line('low'), line('high')], peak: [zero - top.bottom, zero - top.top], ti: [zero - ti.bottom, zero - ti.top],
+    fast: Math.max(...levels('fast')), low: Math.min(...levels('envelope')), high: Math.max(...levels('envelope')) }; }"""
+
+
+def check_sizes(home: Home, where: str, blue: float, yellow: float, swing: float, peak: float) -> None:
+    """Along one direction the two fields add up to the peak, and TI_max is that peak less the trough,
+    twice the weaker field (tests/test_site_demo.py holds the numbers to tit.calc).
+    Each bracket and dashed line meets the wave it measures, and the envelope the fast wave's crests."""
+    if abs(swing - 2 * min(blue, yellow)) > 0.016 or abs(peak - blue - yellow) > 0.016 or peak < swing - 0.011:
+        home.faults.append(f"{where}: TI_max {swing} and the peak {peak} do not fit fields of {blue} and {yellow} V/m")
+    px = home.page.evaluate(BRACKETS)
+    for what, got, want in (
+        ("the peak's bracket", px["peak"], (0, px["fast"])),
+        ("TI_max's bracket", px["ti"], (px["low"], px["high"])),
+        ("the dashed lines", px["lines"], (px["low"], px["high"])),
+        ("the envelope's top", (px["high"],), (px["fast"],)),
+    ):
+        if max(abs(a - b) for a, b in zip(got, want)) > 1.1:
+            home.faults.append(f"{where}: {what} at {got} px, the wave at {want}")
+    if abs((px["ti"][1] - px["ti"][0]) * peak - px["peak"][1] * swing) > 72 * 0.011 + peak:
+        home.faults.append(f"{where}: the brackets {px['ti']} and {px['peak']} px do not have the sizes {swing} and {peak} V/m")
+
+
 def check_beat(home: Home, opening: dict) -> None:
     """Near a pair that pair's field is the larger one and the swing is small; between them it is large."""
     page = home.page
@@ -330,18 +365,17 @@ def check_beat(home: Home, opening: dict) -> None:
     spot = lambda: at(".beat__point")[0]  # noqa: E731
     for target in TARGETS:
         seen = {}
-        for label in ("Near the blue pair", "Where they meet", "Near the yellow pair"):
+        for label in ("Near the blue pair", "Strongest beat", "Near the yellow pair"):
             page.get_by_role("button", name=label).click()
             settle(page)
-            blue, yellow, swing = (number(n) for n in ("blue", "yellow", "sum"))
+            blue, yellow, swing, peak = (number(n) for n in ("blue", "yellow", "sum", "peak"))
             seen[label] = (blue, yellow, swing)
-            if abs(swing - 2 * min(blue, yellow)) > 0.021:  # each number is rounded to 0.01
-                home.faults.append(f"{target}, {label}: swings by {swing}, but the weaker field is {min(blue, yellow)}")
+            check_sizes(home, f"{target}, {label}", blue, yellow, swing, peak)
         (b1, y1, s1), (_, _, s2), (b3, y3, s3) = seen.values()
         if not (b1 > 1.5 * y1 and y3 > 1.5 * b3 and s2 > max(s1, s3)):
             home.faults.append(f"{target}: the three points do not show what the text says: {seen}")
         # The spot moves toward the pair that gets less: in % of the slice, nearer that pair's middle.
-        page.get_by_role("button", name="Where they meet").click()
+        page.get_by_role("button", name="Strongest beat").click()
         middles = [[sum(c) / 2 for c in zip(*at(f"#beat .slice-electrode--{k}"))] for k in "ab"]
         far = {}
         for value in (-0.6, 0.6):  # blue gets 0.4 mA, then yellow does
@@ -352,6 +386,20 @@ def check_beat(home: Home, opening: dict) -> None:
         if not (far[-0.6][0] < far[0.6][0] and far[0.6][1] < far[-0.6][1]):
             home.faults.append(f"{target}: the spot does not move toward the pair that gets less: {far}")
         slide(page, "#split-above", 0)
+    # Anywhere on the slice, at any split.
+    area, seen = page.locator("#beat canvas").bounding_box(), set()
+    for value in (0, -0.6, 0.6):
+        slide(page, "#split-above", value)
+        for x in range(2, 9):
+            for y in range(1, 10):
+                page.locator("#beat canvas").click(position={"x": area["width"] * x / 10, "y": area["height"] * y / 10})
+                got = tuple(number(n) for n in ("blue", "yellow", "sum", "peak"))
+                seen.add((value, *spot()))
+                check_sizes(home, f"at {x / 10}, {y / 10} of the slice, split {value}", *got)
+    if len(seen) < 60:
+        home.faults.append(f"only {len(seen)} points of the slice were read")
+    slide(page, "#split-above", 0)
+    page.get_by_role("button", name="Strongest beat").click()
     before = spot()
     page.locator("#beat canvas").focus()
     for _ in range(3):
@@ -452,11 +500,11 @@ def check_search(home: Home, expected: dict, search: dict) -> None:
         # the end on any machine. It can change only when the page draws: in at least half the frames
         # drawn meanwhile, up to five. A starved machine that draws one frame in 2.4 s shows one count;
         # a cloud that comes whole shows none.
-        grew = [t for t, text in zip(at, said) if text.endswith(" montages") or text.startswith("Scored")]
+        grew = [t for t, text in zip(at, said) if text.endswith(" montages") or text.startswith("Select a point")]
         drawn = sum(grew[0] < t <= grew[-1] for t in frames)
         if len(set(counts)) < min(5, (drawn + 1) // 2) or not counts or counts != sorted(counts) or grew[-1] - grew[0] < 1500:
             home.faults.append(f"{target}: the count does not grow in view over 1.5 s, or starts again: {counts} in {grew[-1] - grew[0]:.0f} ms, {drawn} frames")
-        if not home.text("[data-status]").startswith("Scored in "):
+        if not home.text("[data-status]").startswith("Select a point"):
             home.faults.append(f"{target}: the status says {home.text('[data-status]')!r}")
         scores(home, f"{target}, best", want["best"], want)
         if target == "thalamus":
@@ -467,7 +515,7 @@ def check_search(home: Home, expected: dict, search: dict) -> None:
                 home.faults.append(f"the plot stands empty while the status says {blank[:3]}")
             home.expect("the searches after the press", page.evaluate("window.workers"), 1)
             home.expect("loads of the search's file", home.loaded("search.bin"), 1)
-            home.expect("the button after the search", home.text("[data-run]"), "Watch it again")
+            home.expect("the button after the search", home.text("[data-run]"), "Replay")
             page.evaluate("window.said = []")
             page.locator("[data-run]").click()
             page.wait_for_selector("#search:not([data-done])")
@@ -591,80 +639,171 @@ STORY = """() => ({
   frame: Number(document.querySelector('.story__film')?.dataset.frame ?? NaN),
   scale: !!document.querySelector('.story__pictures > .scale')?.offsetHeight,
 })"""
-# Scrolls so that the middle of the window below the header lies at a share `f` of the way from a
-# step's middle to the next one's, and returns the frame the film must show there: the same share of
-# the way from the one stop to the other wherever the film plays symmetrically, which is halfway.
-BETWEEN = """(li, f) => { const c = (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
-    const line = (innerHeight + document.querySelector('.site-header').offsetHeight) / 2;
-    const next = li.nextElementSibling;
-    scrollBy({ top: (next ? c(li) + f * (c(next) - c(li)) : c(li)) - line, behavior: 'instant' });
-    const film = window.storyFilm; if (!film) return null;
-    const k = [...li.parentNode.children].indexOf(li);
-    return film.stops[k] + f * ((film.stops[k + 1] ?? film.stops[k]) - film.stops[k]); }"""
 # The film's header, read here from the file the page names, independently of the page's own player.
 READ_FILM = """async () => { const bytes = await (await fetch(document.getElementById('story').dataset.film)).arrayBuffer();
     const n = new DataView(bytes).getUint32(0, true);
     window.storyFilm = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, n)));
     window.storyBytes = bytes; window.storyStart = 4 + n; return storyFilm; }"""
-# Mean difference, of 255, between the film's canvas and the file's frames at a position mixed by
-# their weights, in premultiplied colour (what the canvas holds), over every 7th pixel.
-FILM_PIXELS = """async (at) => {
-  const { sizes, width, height } = storyFilm;
+# The film as it plays: the mean difference, of 255, between its canvas and the file's frames at the
+# position it names, mixed by their weights (a triangle 4 frames to each side, narrower within 3 frames
+# of a stop, down to 1), in premultiplied colour (what the canvas holds), over
+# every 7th pixel; null while no film shows.
+FILM_PIXELS = """async () => {
+  const film = document.querySelector('.story__film');
+  const at = Number(film.dataset.frame);
+  if (getComputedStyle(film).opacity !== '1' || storyFilm.stops.some((s) => Math.abs(s - at) < 1)) return null;
+  const f = film.getContext('2d').getImageData(0, 0, film.width, film.height).data;
+  const { sizes } = storyFilm;
   const pixels = async (i) => {
     const from = storyStart + sizes.slice(0, i).reduce((a, b) => a + b, 0);
     const frame = await createImageBitmap(new Blob([new Uint8Array(storyBytes, from, sizes[i])], { type: 'image/webp' }));
+    // As the page draws it: on a canvas of the stills' size.
+    const { width, height } = document.querySelector('.story__film');
     const pen = new OffscreenCanvas(width, height).getContext('2d');
-    pen.drawImage(frame, 0, 0);
+    pen.imageSmoothingQuality = 'high';
+    pen.drawImage(frame, 0, 0, width, height);
     return pen.getImageData(0, 0, width, height).data;
   };
-  const i = Math.floor(at), w = at - i;
-  const [a, b] = [await pixels(i), w ? await pixels(i + 1) : null];
-  const film = document.querySelector('.story__film');
-  const f = film.getContext('2d').getImageData(0, 0, film.width, film.height).data;
+  const reach = 1 + Math.min(3, ...storyFilm.stops.map((s) => Math.abs(s - at)));
+  const mix = [];
+  for (let i = 0; i < sizes.length; i++) if (Math.abs(i - at) < reach) mix.push([await pixels(i), 1 - Math.abs(i - at) / reach]);
+  const all = mix.reduce((s, [, w]) => s + w, 0);
   let [sum, count] = [0, 0];
   for (let p = 0; p < f.length; p += 28) {
     for (let c = 0; c < 4; c++) {
       const one = (x) => (c === 3 ? x[p + 3] : (x[p + c] * x[p + 3]) / 255);
-      sum += Math.abs((1 - w) * one(a) + (b ? w * one(b) : 0) - one(f));
+      sum += Math.abs(mix.reduce((s, [x, w]) => s + (w / all) * one(x), 0) - one(f));
       count++;
     }
   }
   return sum / count;
 }"""
-# A jump in one go, then every frame until the film shows where it was sent: the picture is never
-# blank on the way (a still that has loaded, or the film's canvas with something drawn on it).
-JUMP = """async ([li, f]) => {
-  const want = BETWEEN_FN(li, f);
+# Every frame of the screen until the page stands at a step with its still shown: where the page is,
+# the film's frame, and whether a picture shows (a still that has loaded, or the film drawn on).
+WATCH = """async ([i, ms]) => {
   const film = document.querySelector('.story__film');
-  const pen = film.getContext('2d');
+  const stills = [...document.querySelectorAll('.story__pictures img')];
+  const shows = (e) => getComputedStyle(e).opacity === '1';
   const seen = [];
-  for (let n = 0; n < 600; n++) {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
     await new Promise(requestAnimationFrame);
-    const still = [...document.querySelectorAll('.story__pictures img')].some((i) => getComputedStyle(i).opacity === '1' && i.complete && i.naturalWidth);
-    const drawn = getComputedStyle(film).opacity === '1' && pen.getImageData(0, 0, film.width, film.height).data.some((v, i) => i % 4 === 3 && v);
-    seen.push([still || drawn, Number(film.dataset.frame)]);
-    if (drawn && Math.abs(film.dataset.frame - want) < 0.25) break;
+    const rest = stills.findIndex((e) => shows(e) && e.complete && e.naturalWidth);
+    seen.push([Math.round(scrollY), Number(film.dataset.frame), rest >= 0 || shows(film)]);
+    if (rest === i && !shows(film) && document.documentElement.dataset.at === String(i + 1)) break;
   }
-  return { want, seen };
-}""".replace("BETWEEN_FN", f"({BETWEEN})")
+  return seen;
+}"""
+# The bays: for each the first and the last scroll position, and where the page is.
+BAYS = """() => { const top = document.querySelector('.site-header').offsetHeight, most = document.documentElement.scrollHeight - innerHeight;
+  const starts = [...document.querySelectorAll('[data-bay]')].map((e) => Math.min(Math.round(e.getBoundingClientRect().top + scrollY - top), most));
+  return { y: scrollY, room: innerHeight - top, bays: starts.map((s, i) => [s, i + 1 < starts.length ? Math.max(s, starts[i + 1] - innerHeight + top) : most]) }; }"""
+STANDS = """() => new Promise((done) => { let [last, since, frames] = [scrollY, performance.now(), 0];
+  const look = (now) => { frames++; if (scrollY !== last) [last, since, frames] = [scrollY, now, 0]; now - since > 600 && frames > 12 ? done(scrollY) : requestAnimationFrame(look); };
+  requestAnimationFrame(look); })"""
+TURN = "(sizes) => { for (const deltaY of sizes) document.querySelector('main').dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })); }"
+FLICK = (4, 12, 30, 60, 90, 80, 60, 45, 33, 24, 17, 12, 8, 5, 3, 2, 1)  # px, one flick of a trackpad
 
 
-def steady(page) -> float:
-    """The frame the film shows once it has caught up with the scroll: the same over two frames."""
-    last = None
-    for _ in range(300):
-        settle(page)
-        now = page.evaluate(STORY)
-        if now["frame"] == last and now["film"] == 1:
-            return last
-        last = now["frame"]
-        page.wait_for_timeout(50)
-    return last
+def check_bays(home: Home, route: str = "") -> None:
+    """Each turn lands exactly on the next bay, or goes on inside one taller than the window."""
+    page = home.page
+    if route:
+        page.goto(page.evaluate(f"new URL({route!r}, location.href).href"), wait_until="load")
+    page.mouse.move(5, 300)
+    page.evaluate(STANDS)
+    turns = {
+        "a notch of the wheel": lambda way: page.mouse.wheel(0, 120 * way),
+        # In one go: a slow runner would take so long over each event that they were several turns.
+        "a flick": lambda way: page.evaluate(TURN, [d * way for d in FLICK]),
+        "a hard turn": lambda way: page.evaluate(TURN, [900 * way] * 6),
+        "Page Down or Up": lambda way: page.keyboard.press("PageDown" if way > 0 else "PageUp"),
+    }
+    names = list(turns)
+
+    def at() -> tuple[int, float, list]:
+        page.evaluate(STANDS)
+        now = page.evaluate(BAYS)
+        inside = [i for i, (a, b) in enumerate(now["bays"]) if a - 1.5 <= now["y"] <= b + 1.5]
+        if not inside:
+            home.faults.append(f"the page rests at {now['y']}, in none of the bays {now['bays']}")
+        return (inside[0] if inside else -1), now["y"], now["bays"]
+
+    for way in (1, -1):
+        bay, y, bays = at()
+        for turn in range(4 * len(bays)):
+            name = names[turn % len(names)]
+            turns[name](way)
+            then, to, bays = at()
+            last = bays[bay][1 if way > 0 else 0]
+            if bay == (len(bays) - 1 if way > 0 else 0) and abs(y - last) <= 2:
+                if abs(to - y) > 2:
+                    home.faults.append(f"{name} at the page's end goes from {y} to {to}")
+                break
+            if abs(y - last) <= 2:  # at the bay's end: to the next one's beginning
+                want = bays[bay + way][0 if way > 0 else 1]
+                if abs(to - want) > 1.5:
+                    home.faults.append(f"{name} from bay {bay} lands at {to}, not at {want}")
+            elif then != bay or (to - y) * way <= 0:
+                home.faults.append(f"{name} inside bay {bay} ({bays[bay]}) goes from {y} to {to}")
+            if then < 0:
+                return
+            bay, y = then, to
+        else:
+            home.faults.append(f"{4 * len(bays)} turns do not cross the page")
+    # However hard it was, a turn inside a bay taller than the window ends at that bay's end.
+    for first, last in [bay for bay in bays if bay[1] - bay[0] > 300]:
+        for way, end in ((1, last), (-1, first)):
+            page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", end - 200 * way)
+            at()
+            turns["a hard turn"](way)
+            got = at()[1]
+            if abs(got - end) > 1.5:
+                home.faults.append(f"a hard turn 200 px before the end of a tall bay goes to {got}, not to {end}")
+    # Left between two bays, the page goes to the nearer one.
+    for share in (0.2, 0.8):
+        first, second = (bays[i][0] for i in (1, 2))
+        page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", first + share * (second - first))
+        got = at()[1]
+        if abs(got - (second if share > 0.5 else first)) > 1.5:
+            home.faults.append(f"left at {share:.0%} of the way from {first} to {second} the page goes to {got}")
+    # The rail has a mark for each bay, says which one the page is in, and goes to each.
+    marks = page.locator(".rail button")
+    if marks.count() != len(bays):
+        home.faults.append(f"the rail has {marks.count()} marks for {len(bays)} bays")
+        return
+    for i in (len(bays) - 1, len(bays) // 2, 0):
+        marks.nth(i).click()
+        got, current = at(), marks.evaluate_all("(ms) => ms.flatMap((m, i) => (m.getAttribute('aria-current') ? [i] : []))")
+        if abs(got[1] - got[2][i][0]) > 1.5 or current != [i]:
+            home.faults.append(f"mark {i} of the rail goes to {got[1]}, not to {got[2][i][0]}, and the rail shows bays {current}")
+    page.mouse.move(5, 300)
+    # The story's heading and picture stand in the middle of the window, its words beside the picture's.
+    if page.locator(".story__pictures").count():
+        marks.nth(1).click()
+        at()
+        off = page.evaluate("""() => {
+          const box = (e) => e.getBoundingClientRect();
+          const picture = box(document.querySelector('.story__pictures'));
+          const words = document.querySelector('.story__steps li').children;
+          return [
+            (picture.top + picture.bottom - box(words[0]).top - box(words[words.length - 1]).bottom) / 2,
+            box(document.querySelector('.story h2')).top - box(document.querySelector('header')).bottom - (innerHeight - picture.bottom),
+          ];
+        }""")
+        if max(map(abs, off)) > 3:
+            home.faults.append(f"the story's words are {off[0]:.0f} px off its picture's middle, and the two {off[1]:.0f} px off the window's")
+    slider = page.locator("input[type=range]:visible").first
+    slider.focus()
+    before, y = slider.input_value(), at()[1]
+    page.keyboard.press("ArrowDown")
+    if slider.input_value() == before or abs(at()[1] - y) > 2:
+        home.faults.append("an arrow key on a slider moves the page, or not the slider")
 
 
 def check_story(home: Home, scrolls: bool) -> None:
-    """Every step shows its own picture and no other. On a wide page the scroll plays the film
-    between the steps and rests on each step's still, and a button scrolls; on a phone and with
+    """Every step shows its own picture and no other. On a wide page the film plays from one
+    step to the next once the page has landed, and rests on the step's still, and a button scrolls; on a phone and with
     reduced motion a button switches, and the film never loads."""
     page = home.page
     steps = page.locator(".story__steps > li")
@@ -680,15 +819,12 @@ def check_story(home: Home, scrolls: bool) -> None:
     if scrolls:
         page.wait_for_selector("#story.has-film", timeout=60_000)
         film = page.evaluate(READ_FILM)
-        tall = page.locator("#story").evaluate("e => e.offsetHeight")
-        if page.viewport_size == {"width": 1288, "height": 678} and tall > 3000:
-            home.faults.append(f"the story is {tall} px high at 1288 x 678, more than 3,000")
 
     def arrive(i: int, how: str, **more) -> None:
         one = [k == i for k in range(count)]
         colors = i + 1 in SCALES.get("story", {}).get("steps", [])  # the scale stands over these steps only
         want = {"shown": i, "hidden": [not v for v in one], "pressed": one, "scale": colors, **more}
-        for _ in range(100):  # a button's scroll and a picture's change take a moment
+        for _ in range(300):  # a button's scroll and the film take a moment, longer in software rendering
             now = page.evaluate(STORY)
             # The pictures lie on one another: the topmost one that is not clear is the one seen.
             top = max((k for k, v in enumerate(now["opacity"]) if v), default=None)
@@ -700,33 +836,40 @@ def check_story(home: Home, scrolls: bool) -> None:
         home.faults.append(f"step {i + 1} {how}: {got}, expected {want}")
 
     if scrolls:
-        for i in range(count):
-            steps.nth(i).evaluate(BETWEEN, 0)
-            arrive(i, "in the middle of the window", pinned=True)
-            if i + 1 == count:
-                break
-            # Across the way to the next step the frames only go forward, at 8 to 12 px of scroll each.
-            frames = []
-            for f in (0.3, 0.4, 0.5, 0.6, 0.7):
-                want = steps.nth(i).evaluate(BETWEEN, f)
-                frames.append(steady(page))
-                if f == 0.5:
-                    now = page.evaluate(STORY)
-                    if now["film"] != 1 or any(now["opacity"]) or abs(now["frame"] - want) > 0.25:
-                        home.faults.append(f"halfway from step {i + 1} to {i + 2} the film shows frame {now['frame']} (expected {want}) at opacity {now['film']}, the stills at {now['opacity']}")
-                    apart = page.evaluate(FILM_PIXELS, now["frame"])
-                    if apart > 2:  # WebP decoders agree to the bit; 2 of 255 is the canvas's rounding
-                        home.faults.append(f"halfway from step {i + 1} to {i + 2} the film's picture differs from frame {now['frame']} of the file by {apart:.1f} of 255")
-            way = steps.nth(i).evaluate("li => li.nextElementSibling.getBoundingClientRect().top - li.getBoundingClientRect().top")
-            per = [(b - a) / (0.1 * way) for a, b in zip(frames, frames[1:])]
-            if frames != sorted(frames) or not all(1 / 12 <= p <= 1 / 8 for p in per[1:-1]):
-                home.faults.append(f"from step {i + 1} to {i + 2} the frames go {frames}: {[round(1 / p, 1) if p else None for p in per]} px a frame")
-        steps.nth(0).evaluate(BETWEEN, 0)
-        arrive(0, "after scrolling back")
-        jump = page.evaluate(JUMP, [steps.nth(2).element_handle(), 0.5])
-        blank = sum(not ok for ok, _ in jump["seen"])
-        if blank or abs(jump["seen"][-1][1] - jump["want"]) >= 0.25:
-            home.faults.append(f"a jump to halfway from step 3 to 4: blank in {blank} frames, ends on frame {jump['seen'][-1][1]} (expected {jump['want']})")
+        page.mouse.move(5, 300)
+        steps.nth(0).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
+        arrive(0, "where the page lands", pinned=True)
+
+        def cross(how: str, go, i: int, j: int) -> None:
+            page.evaluate(STANDS)
+            go()
+            seen = page.evaluate(WATCH, [j, 60_000])
+            arrive(j, how, pinned=True)
+            frames = [f for _, f, _ in seen]
+            way = 1 if j > i else -1
+            if frames != sorted(frames, reverse=way < 0):
+                home.faults.append(f"{how}: the film does not run one way from step {i + 1} to {j + 1}: {frames}")
+            # Half a pixel is left of the way when the page slows down into the bay.
+            early = [f for y, f, _ in seen if abs(y - seen[-1][0]) > 8 and abs(f - film["stops"][i]) > 0.001]
+            if early:
+                home.faults.append(f"{how}: the film moves {len(early)} frames of the screen before the page has landed")
+            if blank := sum(not shown for *_, shown in seen):
+                home.faults.append(f"{how}: no picture in {blank} of {len(seen)} frames of the screen")
+            if len(set(frames)) < 4:
+                home.faults.append(f"{how}: the film does not play from step {i + 1} to {j + 1}: {sorted(set(frames))}")
+
+        for i in range(count - 1):
+            cross(f"a turn from step {i + 1}", lambda: page.mouse.wheel(0, 120), i, i + 1)
+        for i in range(count - 1, 0, -1):
+            cross(f"a turn back from step {i + 1}", lambda: page.mouse.wheel(0, -120), i, i - 1)
+        cross("a jump", lambda: steps.nth(count - 1).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })"), 0, count - 1)
+        # The pixels of the film on its way back.
+        steps.nth(0).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
+        page.wait_for_function("!storyFilm.stops.some((s) => Math.abs(s - document.querySelector('.story__film').dataset.frame) < 2)", timeout=30_000)
+        apart = page.evaluate(FILM_PIXELS)
+        if apart is None or apart > 2:  # WebP decoders agree to the bit; 2 of 255 is the canvas's rounding, up to 8 times over
+            home.faults.append(f"on its way the film's picture differs from the file's frames by {apart} of 255")
+        arrive(0, "after a jump back")
     for i in (*range(count - 1, -1, -1), count - 1):
         steps.nth(i).locator("button").click()
         arrive(i, "pressed")
@@ -1016,8 +1159,8 @@ def check_rest(home: Home) -> None:
             page.locator("#story").scroll_into_view_if_needed()
             page.wait_for_selector("#story.has-film", timeout=60_000)
             page.evaluate(READ_FILM)
-            frame = page.locator(".story__steps > li").nth(1).evaluate(BETWEEN, 0.5)
-            page.wait_for_function(f"Math.abs(document.querySelector('.story__film').dataset.frame - {frame}) < 0.3", timeout=30_000)
+            page.locator(".story__steps > li").nth(1).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
+            page.evaluate(WATCH, [1, 60_000])
             settle(page)
         before = page.evaluate("window.draws")
         page.wait_for_timeout(2000)  # the point is that nothing happens
@@ -1081,6 +1224,9 @@ def main(site: Path) -> int:
         run("welcome, a scroll", lambda h: check_welcome(h, "a scroll"), script=SAMPLE_SPLIT, reduced_motion="no-preference")
         run("welcome, the slider", lambda h: check_welcome(h, "the slider"), script=SAMPLE_SPLIT, reduced_motion="no-preference")
         run("welcome, reduced motion", lambda h: check_welcome(h, "reduced motion"), script=SAMPLE_SPLIT)
+        for width, height in ((1288, 678), (1440, 900), (1920, 1080)):
+            run(f"bays, {width}x{height}", check_bays, width=width, height=height, reduced_motion="no-preference")
+            run(f"bays of the lessons, {width}x{height}", lambda h: check_bays(h, "learn/"), width=width, height=height, reduced_motion="no-preference")
         run("story, scrolled", lambda h: check_story(h, True), width=1288, height=678, reduced_motion="no-preference")
         run("story, reduced motion", lambda h: check_story(h, False))
         run("story, phone", lambda h: check_story(h, False), width=390, reduced_motion="no-preference")

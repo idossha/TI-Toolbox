@@ -11,6 +11,11 @@
   .cond .ruler__row { grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); }
   .cond .ruler__axis { margin-left: 14.5rem; }
 }
+// On the lessons' page the whole ruler stands in the window the page lands on (_bays.scss).
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  .lesson .cond .ruler__row { padding: #{"clamp(0.1rem, 1.4svh - 0.25rem, 0.6rem)"} 0; }
+}
+.cond__source { margin: 2.2rem 0 0; font-size: var(--size-note); color: var(--color-text-muted); }
 .cond__sim { background: var(--wave-envelope); }
 .cond__gab { background: var(--color-bg); border: 2px solid var(--color-link); }
 .cond__off { position: absolute; left: 0.9rem; top: 0.15rem; font-size: var(--size-note); color: var(--color-text-muted); white-space: nowrap; }

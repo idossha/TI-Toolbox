@@ -1,16 +1,24 @@
-// A lesson plays once, when most of its picture first comes into view: its slider moves by itself and
+import { landed } from '../bays.js';
+
+// A lesson plays once, when the page has landed with most of its picture in view: its slider moves by itself and
 // shows what it does. Whatever a person does with the slider ends that; with reduced motion nothing moves.
 // When a play has ended, by itself or under a person's hand, the lesson wears data-played.
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const LONGEST = 160; // ms that one frame may cover: a slow computer takes longer and skips nothing
 
-/** Calls `begin` once, when most of `element` is in view; never with reduced motion. */
+/** Calls `begin` once, when the page rests with most of `element` in view; never with reduced motion. */
 export function onceSeen(element, begin) {
   if (still.matches) return;
+  let [inView, begun] = [false, false];
   const seen = new IntersectionObserver((entries) => {
-    if (!entries.at(-1).isIntersecting) return;
-    seen.disconnect();
-    begin();
+    inView = entries.at(-1).isIntersecting;
+    if (!inView) return;
+    landed().then(() => {
+      if (!inView || begun) return; // only passed on the way
+      begun = true;
+      seen.disconnect();
+      begin();
+    });
   }, { threshold: 0.6 });
   seen.observe(element);
 }

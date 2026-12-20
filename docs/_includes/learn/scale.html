@@ -1,5 +1,6 @@
 {%- comment -%}
 The color scale under a lesson's picture: what it shows (`of`) and its ends in V/m. The script writes
-the top it paints with; `over` says that the picture holds stronger places too.
+the top it paints with; `over` says that the picture holds stronger places too,
+and `marks` puts a mark on the bar for each of the two heads, which the script moves.
 {%- endcomment -%}
-<p class="scale scale--wide"><span>{{ include.of }}</span> <span>0.03</span> <span class="sr-only">to</span><span class="scale__bar" aria-hidden="true"></span> <span>{% if include.over %}≥ {% endif %}<span data-top>{{ include.top }}</span> V/m</span></p>
+<p class="scale scale--wide"><span>{{ include.of }}</span> <span>0.03</span> <span class="sr-only">to</span><span class="scale__bar" aria-hidden="true">{% if include.marks %}<i data-mark="first">A</i><i data-mark="second">B</i>{% endif %}</span> <span>{% if include.over %}≥ {% endif %}<span data-top>{{ include.top }}</span> V/m</span></p>

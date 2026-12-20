@@ -18,6 +18,7 @@
   // Both sentences in one row, so that the picture and the code start at one height.
   > div { display: contents; }
   > div > p { grid-row: 1; }
+  .copy { grid-row: 2; min-width: 0; }
   p { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--color-text-muted); }
   p b { font-weight: 600; color: var(--color-text); }
 }
@@ -40,10 +41,17 @@
 .run__setup { padding: 0.6rem 0.9rem 1em !important; color: var(--code-comment); }
 
 @media (max-width: 760px) {
-  .run__step { grid-template-columns: minmax(0, 1fr); > div > p, .run__shot, .run__box { grid-row: auto; } }
+  .run__step { grid-template-columns: minmax(0, 1fr); > div > p, .run__shot, .run__box, .copy { grid-row: auto; } }
   .run__shot { margin-bottom: 1rem; }
 }
 @media (max-width: 560px) {
   // The start of the row at its own size, not all of it too small to read.
   .run__shot img { height: 168px; object-fit: cover; object-position: left; }
+}
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  // The whole diagram stands in the window the page lands on.
+  .run h2 { max-width: none; span { display: inline; } }
+  .run .words p { max-width: none; margin-top: 0.8rem; }
+  .run .words { max-width: 56rem; }
+  .run .pipeline { margin-top: 1.5rem; }
 }

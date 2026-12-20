@@ -8,6 +8,7 @@ import { LOW, volts } from './field.js';
 const BEATS = 2;
 const CYCLES = [24, 25];
 const FULL = 0.34; // V/m at the top of a trace; a field above it makes every trace smaller
+const LEAST = 0.5; // of the plot that the sum's peak fills at least: a weak field makes every trace larger
 export function startBeat(root, { state, now, currents, pickAt }) {
   const canvas = root.querySelector('canvas');
   const slices = {};
@@ -47,15 +48,16 @@ export function startBeat(root, { state, now, currents, pickAt }) {
   }
 
   const trace = (name) => root.querySelector(`[data-trace="${name}"]`);
-  const [blue, yellow, sum] = ['blue', 'yellow', 'sum'].map(trace);
+  const [blue, yellow] = ['blue', 'yellow'].map(trace);
   const says = (name) => root.querySelector(`[data-says="${name}"]`);
   const samples = BEATS * 600;
+  /** A path over the window of f, whose time runs in beats. */
   const wave = (f) => {
     let path = '';
-    for (let i = 0; i <= samples; i++) path += `${i ? 'L' : 'M'}${((i / samples) * 1000).toFixed(1)} ${(-f(i / samples) * 100).toFixed(2)}`;
+    for (let i = 0; i <= samples; i++) path += `${i ? 'L' : 'M'}${((i / samples) * 1000).toFixed(1)} ${(-f((i / samples) * BEATS) * 100).toFixed(2)}`;
     return path;
   };
-  const tone = (amplitude, cycles) => (t) => amplitude * Math.cos(2 * Math.PI * cycles * BEATS * t);
+  const tone = (amplitude, cycles) => (t) => amplitude * Math.cos(2 * Math.PI * cycles * t);
 
   let seen = false;
   let here = null;
@@ -72,22 +74,26 @@ export function startBeat(root, { state, now, currents, pickAt }) {
     }
     painted = state.solved;
     place(handle, here.at);
-    const full = Math.max(FULL, here.alongBlue + here.alongYellow);
-    const [a, b] = [here.alongBlue / full, here.alongYellow / full];
-    const [p, q] = [tone(a, CYCLES[0]), tone(b, CYCLES[1])];
-    blue.setAttribute('d', wave(p));
-    yellow.setAttribute('d', wave(q));
-    sum.setAttribute('d', wave((t) => p(t) + q(t)));
-    const high = a + b;
-    const low = Math.abs(a - b);
-    const size = (t) => Math.hypot(a + b * Math.cos(2 * Math.PI * BEATS * t), b * Math.sin(2 * Math.PI * BEATS * t));
+    // Every wave is the field at the point along one direction, that in which the envelope swings most:
+    // each pair's, then their sum. So the envelope runs along the sum's crests, the sum peaks at a + b,
+    // and TI_max is that peak less the trough, |a - b|. HF_peak, the highest peak along any direction,
+    // can be higher than the peak shown.
+    const [a, b] = here.beating;
+    const peak = a + b;
+    const full = Math.max(Math.min(FULL, peak / LEAST), peak) || FULL; // no trace is higher than the sum's peak
+    blue.setAttribute('d', wave(tone(a / full, CYCLES[0])));
+    yellow.setAttribute('d', wave(tone(b / full, CYCLES[1])));
+    const [p, q] = [tone(a / full, CYCLES[0]), tone(b / full, CYCLES[1])];
+    trace('fast').setAttribute('d', wave((t) => p(t) + q(t)));
+    const size = (t) => Math.hypot(a + b * Math.cos(2 * Math.PI * t), b * Math.sin(2 * Math.PI * t)) / full;
     trace('envelope').setAttribute('d', wave(size) + wave((t) => -size(t)));
-    root.style.setProperty('--high', String(high));
-    root.style.setProperty('--low', String(low));
+    root.style.setProperty('--high', String(peak / full));
+    root.style.setProperty('--low', String(Math.abs(a - b) / full));
     const [mA, mB] = currents();
-    says('blue').textContent = `${volts(here.alongBlue)} from ${mA.toFixed(1)} mA`;
-    says('yellow').textContent = `${volts(here.alongYellow)} from ${mB.toFixed(1)} mA`;
-    says('sum').textContent = `swings by ${volts(here.value)}`;
+    says('blue').textContent = `${volts(a)} from ${mA.toFixed(1)} mA`;
+    says('yellow').textContent = `${volts(b)} from ${mB.toFixed(1)} mA`;
+    says('sum').textContent = volts(here.value);
+    says('peak').textContent = volts(peak);
     says('place').textContent = here.place[0].toUpperCase() + here.place.slice(1);
   }
 
@@ -139,7 +145,7 @@ export function startBeat(root, { state, now, currents, pickAt }) {
       const [dx, dy] = [(middle[0] - x) / long, (middle[1] - y) / long];
       for (let i = 0; i < long && !pickAt([x, y]); i++) [x, y] = [x + dx, y + dy];
       pickAt([x + 6 * dx, y + 6 * dy]);
-      const [own, other] = pair === 'blue' ? [here.alongBlue, here.alongYellow] : [here.alongYellow, here.alongBlue];
+      const [own, other] = pair === 'blue' ? here.beating : [...here.beating].reverse();
       const outweighs = (own / other) * (here.place === 'in the brain' ? 0.5 : 1);
       if (!best || outweighs > best[0]) best = [outweighs, here.at];
     }

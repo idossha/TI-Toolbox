@@ -58,10 +58,10 @@ export async function start(root) {
     trace('now').setAttribute('x2', ms / 0.3);
     const phase = ((ms * BEAT) / 1000) % 1;
     const moment =
-      phase < 0.15 || phase > 0.85 ? 'the two currents are in step' :
-      phase > 0.35 && phase < 0.65 ? 'the two currents are opposed' : 'the two currents drift apart and back';
+      phase < 0.15 || phase > 0.85 ? 'the two currents are in phase' :
+      phase > 0.35 && phase < 0.65 ? 'the two currents are in antiphase' : 'the two currents drift in and out of phase';
     slider.setAttribute('aria-valuetext', `${Math.round(ms)} ms`);
-    now.textContent = `At ${Math.round(ms)}\u00a0ms ${moment}: the field is ${volts(at(meet, ms))} where the pairs meet and ${volts(at(near, ms))} beside the blue pair.`;
+    now.textContent = `At ${Math.round(ms)}\u00a0ms ${moment}: the field is ${volts(at(meet, ms))} at the peak of the beat and ${volts(at(near, ms))} beside the blue pair.`;
   }
   const play = playOnce(root, show, (t) => t * PLAYED, PLAYED * SLOWER);
   root.querySelector('[data-play]').addEventListener('click', play);

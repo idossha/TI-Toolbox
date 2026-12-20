@@ -11,6 +11,7 @@
 //   pages   search, downloads, quick start, publications, about
 //   pipeline  the diagram of the toolbox's steps
 //   home    the home page
+//   bays    where the home page and the lessons stop
 // =============================================================================
 
 @import "tokens";
@@ -36,3 +37,4 @@ html {
 @import "home";
 @import "learn";
 @import "tissue";
+@import "bays";

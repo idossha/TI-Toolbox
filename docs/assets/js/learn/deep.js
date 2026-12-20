@@ -42,7 +42,7 @@ export async function start(root) {
     [mark.style.left, mark.style.top] = flat.slice.percent(flat.at(top)).map((p) => p + '%');
     const mean = sum / inside;
     slider.setAttribute('aria-valuetext', `${one} and ${two}`);
-    now.textContent = `${one} and ${two}, 1\u00a0mA: the field is strongest at the circle, ${volts(size[top])}. The thalamus gets ${volts(mean)} on average, ${Math.round((100 * mean) / size[top])}\u00a0% of that.`;
+    now.textContent = `${one} and ${two}, 1\u00a0mA: the field is strongest at the circle, ${volts(size[top])}. The thalamus receives ${volts(mean)} on average, ${Math.round((100 * mean) / size[top])}\u00a0% of that.`;
   }
   const last = turns.length - 1;
   slider.max = String(last);

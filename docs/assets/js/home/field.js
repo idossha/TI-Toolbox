@@ -28,6 +28,18 @@ export function envelope(aa, bb, ab) {
   return 2 * Math.sqrt(low <= d ? low : (aa * bb - d * d) / (aa + bb - 2 * d));
 }
 
+/**
+ * [A, B] along the direction in which their envelope swings most. The weaker has half of TI_max
+ * there and the stronger at least that, so that a + b - |a - b|, peak to trough, is TI_max.
+ */
+export function alongBeat(aa, bb, ab) {
+  const low = Math.min(aa, bb);
+  const d = Math.abs(ab);
+  const half = envelope(aa, bb, ab) / 2;
+  const strong = low > 0 && low <= d ? d / Math.sqrt(low) : half;
+  return aa < bb ? [half, strong] : [strong, half];
+}
+
 // V/m. The colours run from LOW to each target's strongest value; the field fades in over FADE, so
 // the weakest part stays scan.
 export const LOW = 0.03;

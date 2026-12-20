@@ -1,5 +1,5 @@
 // The opening and the beat share one head, one cut through the thalamus, one split of the current and one point.
-import { LOW, envelope, load, volts } from './field.js';
+import { LOW, alongBeat, envelope, load, volts } from './field.js';
 import { createHead } from './head.js';
 import { startBeat } from './beat.js';
 
@@ -87,9 +87,9 @@ export async function startOpening(root, beat) {
       at: [head.field.x + (i % columns) * head.field.step, head.field.y - ((i / columns) | 0) * head.field.step],
       blue: Math.sqrt(aa),
       yellow: Math.sqrt(bb),
-      // Along the envelope's own direction the weaker field has half of it; the stronger has at least that.
-      ...along(aa, bb, ab),
       value: envelope(aa, bb, ab),
+      // What each field has along the direction the beat's plots are drawn in.
+      beating: alongBeat(aa, bb, ab),
       // Where it is: in the target, beside it (within 3 mm), or what the atlas calls the place.
       place: mine.has(data.labels[i]) ? 'in ' + named : near[i] ? 'beside the ' + called : 'in ' + named,
     };
@@ -121,6 +121,7 @@ export async function startOpening(root, beat) {
   const value = root.querySelector('[data-value]');
   const place = root.querySelector('[data-place]');
   const back = root.querySelector('[data-strongest]');
+  const hint = root.querySelector('[data-hint]');
   const above = root.querySelector('[data-above]');
   const top = root.querySelector('[data-top]');
   const scale = root.querySelector('.scale');
@@ -166,8 +167,9 @@ export async function startOpening(root, beat) {
     const shown = reading();
     const { top: highest } = now().head;
     value.textContent = volts(shown.value);
-    place.textContent = shown.place + (state.point === null ? ', strongest on this cut' : '');
+    place.textContent = shown.place;
     back.hidden = state.point === null;
+    hint.hidden = !scene || state.point !== null;
     top.textContent = highest.toFixed(2);
     above.hidden = strongest.value < highest + 0.005;
     scale.setAttribute('aria-label', `Color scale from ${LOW.toFixed(2)} to ${highest.toFixed(2)}${above.hidden ? '' : ' or more'} volts per meter`);
@@ -241,14 +243,6 @@ export async function startOpening(root, beat) {
     [gone, length, path] = [0, BACK, (t) => from * (1 - t) ** 3];
   }
   for (const type of STOPS) addEventListener(type, stop, { capture: true, passive: true });
-}
-
-function along(aa, bb, ab) {
-  const low = Math.min(aa, bb);
-  const d = Math.abs(ab);
-  const half = envelope(aa, bb, ab) / 2;
-  const strong = low > 0 && low <= d ? d / Math.sqrt(low) : half;
-  return aa < bb ? { alongBlue: half, alongYellow: strong } : { alongBlue: strong, alongYellow: half };
 }
 
 /** Drag or arrow keys turn the head; a click reads a point. Up and down still scroll a phone. */

@@ -131,6 +131,29 @@ pre {
 
 .highlighter-rouge .highlight { margin: 0; background: none; }
 
+// The copy button that site.js puts on a block of code: in its corner, where a long line scrolls under it.
+.copy { position: relative; }
+.copy__button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-code-bg);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .copy__tick { display: none; }
+  &:hover { color: var(--color-text); background: var(--color-hover); }
+  &.is-done { color: var(--color-primary); .copy__sheets { display: none; } .copy__tick { display: inline; } }
+}
+@media print { .copy__button { display: none; } }
+
 .highlight {
   .c, .c1, .cm, .cs, .ch { color: var(--code-comment); }
   .k, .kd, .kn, .kp, .kr, .kt, .kc, .o, .ow, .cp { color: var(--code-keyword); }

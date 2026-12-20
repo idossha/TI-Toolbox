@@ -36,7 +36,7 @@ data:
     at: [0, 27, 2]
     align: end
     picture: scan-t1
-    text: The MRI of one person, as DICOM or NIfTI. No scan yet? The app downloads a public example head.
+    text: The MRI of one person, as DICOM or NIfTI. The app can also download a public example head.
     from: your scanner
     file: sourcedata/sub-ernie/
     links:
@@ -44,14 +44,14 @@ data:
       - { title: Example data, url: /wiki/example-data/ }
     forms:
       - { id: t1, name: T1, picture: scan-t1, text: "The T1-weighted scan, the one every head needs.", file: sub-ernie/anat/sub-ernie_T1w.nii.gz }
-      - { id: t2, name: T2, picture: scan-t2, text: "A T2-weighted scan sharpens the border between skull and fluid. Recommended, not needed.", file: sub-ernie/anat/sub-ernie_T2w.nii.gz }
+      - { id: t2, name: T2, picture: scan-t2, text: "A T2-weighted scan sharpens the border between skull and fluid. Recommended but not required.", file: sub-ernie/anat/sub-ernie_T2w.nii.gz }
       - { id: dwi, name: DWI, picture: scan-dwi, route: diffusion, file: sub-ernie/dwi/sub-ernie_dwi.nii.gz }
 
   - id: head
     name: Head model
     at: [20, 60, 60]
     picture: head
-    text: Scalp, skull, fluid, grey and white matter of this one head in 4 to 5 million tetrahedra, with the regions and caps that fit it.
+    text: Scalp, skull, cerebrospinal fluid, grey and white matter of the individual head in 4 to 5 million tetrahedra, with its atlas regions and EEG caps.
     file: m2m_ernie/
     links:
       - { title: Check the tissues, url: /wiki/tissue-analyzer/ }
@@ -59,16 +59,16 @@ data:
     forms:
       - { id: mesh, name: mesh, picture: head, text: "The tissues in 4 to 5 million tetrahedra, each with its own conductivity. Every search and every simulation runs on it.", file: m2m_ernie/ernie.msh }
       - { id: regions, name: regions, picture: regions, text: "Atlases in the head's own space, from charm and from FastSurfer or FreeSurfer, to name a target or a region to measure.", file: derivatives/fastsurfer/sub-ernie/mri/aparc.DKTatlas+aseg.deep.nii.gz }
-      - { id: caps, name: caps, picture: caps, text: "Every EEG cap SimNIBS knows, fitted to this head, so that a montage can name its electrodes.", file: m2m_ernie/eeg_positions/ }
+      - { id: caps, name: caps, picture: caps, text: "The EEG caps of SimNIBS, fitted to this head, so that a montage can refer to electrodes by name.", file: m2m_ernie/eeg_positions/ }
       - { id: tensors, name: tensors, picture: tensors, route: diffusion, file: m2m_ernie/DTI_coregT1_tensor.nii.gz }
-      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Fiber tracts of this brain, when you choose a QSIRecon workflow that traces them. TetraVox opens them beside the field. The toolbox does not compute with them yet.", file: derivatives/qsirecon/sub-ernie/ }
+      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Fiber tracts of this brain, when you choose a QSIRecon workflow that traces them. TetraVox opens them beside the field. The toolbox does not use them in computations yet.", file: derivatives/qsirecon/sub-ernie/ }
 
   - id: montage
     name: Montage
     sub: pairs and currents
     at: [30, 40, 214]
     picture: montage
-    text: Which electrodes form each pair, and the current each pair gets. Two pairs make temporal interference, four or more make the multipolar kind (mTI).
+    text: Which electrodes form each pair, and the current of each pair. Two pairs make temporal interference, four or more make the multipolar kind (mTI).
     file: code/ti-toolbox/config/montage_list.json
     links:
       - { title: Where montages come from, url: "/wiki/simulator/#montage-sources" }
@@ -77,7 +77,7 @@ data:
     name: Field
     at: [25, 50, 336]
     picture: field
-    text: The size of the beat at every point of the head, called TI_max, and the carrier fields beside it, in V/m. For two-channel TI you can also save TI_mix, the square-law (mixing) amplitude.
+    text: The amplitude of the beat at every point of the head, TI_max, and the carrier fields, in V/m. For two-channel TI you can also save TI_mix, the square-law (mixing) amplitude.
     file: Simulations/Thalamus/TI/
     links:
       - { title: How each field is defined, url: /wiki/field-definitions/ }
@@ -91,7 +91,7 @@ data:
     name: Results
     at: [0, 50, 470]
     picture: overlay
-    text: What the field does in your region, as numbers, an overlay to look at and figures.
+    text: The field in the region of interest, as a table, an overlay and figures.
     into: your paper
     file: Simulations/Thalamus/Analyses/
     links:
@@ -113,7 +113,7 @@ data:
 
 routes:
   diffusion:
-    text: "With a diffusion scan, current can run more easily along the fibers: QSIPrep cleans it, the toolbox fits tensors, and the Simulator can use them. The default model needs none of this."
+    text: "With a diffusion scan, the model can account for higher conductivity along the fibers: QSIPrep preprocesses the scan, the toolbox fits tensors, and the Simulator can use them. The default model needs none of this."
     links:
       - { title: Diffusion, url: /wiki/diffusion-processing/ }
 
@@ -123,10 +123,10 @@ steps:
     sub: SimNIBS charm
     at: [34, 32, 0, 46]
     pictures: [scan-t1, head]
-    text: Turns the scan into a model of this one head, once per person. FastSurfer or FreeSurfer add finer brain regions, QSIPrep the direction in which tissue conducts.
+    text: Converts the scan into a volume conductor model of the individual head, once per participant. FastSurfer or FreeSurfer add finer brain regions, and QSIPrep the directional conductivity of the tissue.
     in: { scan: [t1, "t2?", "dwi?"] }
     out: { head: [mesh, regions, caps, "tensors?", "tracts?"] }
-    notes: { t2: recommended, tensors: from a DWI, tracts: "from a DWI, if you ask" }
+    notes: { t2: recommended, tensors: from a DWI, tracts: "from a DWI, on request" }
     links:
       - { title: Prepare a head, url: /wiki/pre-processing/ }
       - { title: Diffusion, url: /wiki/diffusion-processing/ }
@@ -136,7 +136,7 @@ steps:
     sub: the whole scalp
     at: [6, 28, 138, 48]
     pictures: [target, flex]
-    text: Moves the electrodes freely over the allowed skin and solves the field for every placement that fits. In the picture, 1,352 tries raise the mean in both thalami from 0.08 to 0.25 V/m.
+    text: Moves the electrodes freely over the allowed skin and solves the field for every placement that fits. In the picture, 1,352 evaluations raise the mean in both thalami from 0.08 to 0.25 V/m.
     in: { head: [mesh, regions] }
     in_also: a goal
     notes: { regions: for the target }
@@ -149,7 +149,7 @@ steps:
     sub: the sites of a cap
     at: [36, 28, 138, 48]
     pictures: [target, ex]
-    text: Solves the field of each cap position once (the leadfield), then scores every way to make two pairs of them and ranks the list. In the picture, 32 positions make 107,880 montages, from 0.03 to 0.20 V/m in both thalami.
+    text: Solves the field of each cap position once (the leadfield), then scores and ranks every combination of two pairs. In the picture, 32 positions make 107,880 montages, from 0.03 to 0.20 V/m in both thalami.
     in: { head: [mesh, caps, regions] }
     notes: { regions: for the target }
     out: { montage: [] }
@@ -165,7 +165,7 @@ steps:
     # A hand taps these two electrodes of caps.webp (FT7 and P7, the near pair of the montage picture),
     # in its 640 px: their centres, measured. Measure again when caps.webp is drawn again.
     hand: [[432, 358], [562, 282]]
-    text: For a montage you already know. Pick the pairs on an EEG cap, or click them onto the scalp in 3D.
+    text: For a known montage, such as that of a completed study. Select the pairs on an EEG cap, or place them on the scalp in 3D.
     in: { head: [mesh, caps] }
     out: { montage: [] }
     links:
@@ -177,10 +177,10 @@ steps:
     sub: finite elements
     at: [34, 32, 272, 48]
     pictures: [montage, field]
-    text: Solves the electric field of each pair in the whole head, then works out how strongly the two beat together at every point.
+    text: Solves the electric field of each pair in the whole head, then computes the amplitude of their beat at every point.
     in: { head: [mesh, caps, "tensors?"], montage: [] }
     out: { field: [volume, surface, "nifti?"] }
-    notes: { caps: for electrode names, nifti: if you ask }
+    notes: { caps: for electrode names, nifti: on request }
     links:
       - { title: Run a simulation, url: /wiki/simulator/ }
 
@@ -189,7 +189,7 @@ steps:
     sub: your region
     at: [6, 38, 406, 48]
     pictures: [field-nifti, overlay]
-    text: The mean, the peak and the focality of the field in a region, for one person or a group. Here both thalami get 0.10 V/m on average, 1.5 times the mean of the grey matter.
+    text: The mean, the peak and the focality of the field in a region, for one person or a group. Here, both thalami receive 0.10 V/m on average, 1.5 times the mean of the grey matter.
     in: { field: [surface, nifti], head: [regions] }
     out: { results: [table, overlay, figures] }
     notes: { surface: for the cortex, nifti: for deep regions, regions: for the target }

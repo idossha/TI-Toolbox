@@ -67,6 +67,30 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 .trace { display: block; width: 100%; height: 88px; margin-top: 0.4rem; overflow: visible; }
 .trace--half { height: 60px; }
 .trace--whole { height: 120px; } // twice the height for twice the range: the two traces above add up by eye
+// The beat: smaller traces, the sum's still twice as high, and two spectra side by side under them.
+#beat .lesson__stage { gap: 0.9rem; }
+#beat .trace--half { height: 42px; }
+#beat .trace--whole { height: 84px; }
+.spectra { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.9rem 2rem; }
+.spectrum__plot {
+  position: relative;
+  height: 96px;
+  margin: 0.5rem 1.4rem 1.6rem 2.9rem;
+  font-size: var(--size-note);
+  line-height: 1;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  line { vector-effect: non-scaling-stroke; }
+}
+.spectrum__grid { stroke: var(--color-border); stroke-width: 1px; }
+.spectrum__axis { stroke: var(--color-border-strong); stroke-width: 1px; }
+.spectrum__line { stroke-width: 3px; }
+.spectrum__line--first { stroke: var(--pair-a); }
+.spectrum__line--second { stroke: var(--pair-b-line); }
+.spectrum__line--beat { stroke: var(--wave-envelope); }
+.spectrum__db { position: absolute; right: 100%; margin-right: 0.5rem; translate: 0 -50%; white-space: nowrap; }
+.spectrum__hz { position: absolute; top: 100%; margin-top: 0.45rem; translate: -50% 0; white-space: nowrap; }
 .wave--membrane { stroke: var(--color-text); }
 
 .lesson__control {
@@ -217,6 +241,9 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 .polar__arrow { stroke-width: 3; stroke-linecap: round; opacity: 0.85; }
 .polar__arrow--a { stroke: var(--pair-a); }
 .polar__arrow--b { stroke: var(--pair-b-line); }
+.polar__ghosts { fill: none; stroke: var(--color-text-muted); stroke-width: 1; opacity: 0.45; }
+.polar__ellipse { fill: none; stroke: var(--color-text-muted); stroke-width: 2; }
+#direction .neuron { opacity: 0.4; } // behind the fields
 .polar__name, .polar__side { font-size: 10px; fill: var(--color-text-muted); }
 .polar__name--petal { fill: var(--wave-envelope); }
 .polar__side { font-weight: 600; fill: var(--color-text); }
@@ -230,6 +257,7 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 .direction__key { margin: 0.4rem 0 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; font-size: var(--size-note); color: var(--color-text-muted); }
 .key--a::before { background: var(--pair-a); height: 3px; }
 .key--b::before { background: var(--pair-b-line); height: 3px; }
+.key--sum::before { background: var(--color-text-muted); height: 2px; }
 .key--most::before { height: 0; border-top: 1px dashed var(--color-text-muted); background: none; }
 .direction__beat .trace { height: 150px; }
 
@@ -241,9 +269,21 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
   gap: 1.6rem 3.4rem;
   padding-inline: 1.4rem;
   .lesson__still, .scale { grid-column: 1 / -1; }
-  .scale { margin: 0; }
-  .slice { max-width: #{"min(100%, max(10rem, (100svh - var(--header-height) - 19rem) * 0.8))"}; margin: 0 auto; }
+  .scale { margin: 0.6rem 0 1.2rem; }
+  // Each head's mean in the thalamus on the one bar: A above it, B under it, so that they can stand close.
+  .scale__bar { position: relative; flex-basis: 16rem; }
+  [data-mark] {
+    position: absolute;
+    bottom: 100%;
+    translate: -50% 0;
+    font: 600 var(--size-note) / 1.2 var(--font-ui);
+    color: var(--color-text);
+    &::after { content: ""; position: absolute; top: 100%; left: 50%; height: 8px; border-left: 2px solid #fff; translate: -50% 0; filter: drop-shadow(0 0 1px #000); }
+  }
+  [data-mark="second"] { top: 100%; bottom: auto; &::after { top: auto; bottom: 100%; } }
+  .slice { max-width: #{"min(100%, max(10rem, (100svh - var(--header-height) - 21rem) * 0.8))"}; margin: 0 auto; }
   figcaption { margin-top: 0.6rem; text-align: center; strong { display: block; color: var(--color-text); } }
+  .heads__strength { display: block; font-size: 1.35rem; font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; }
 }
 .heads__one { margin: 0; }
 
@@ -253,7 +293,7 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 // cover the head where the film is small. Its last frame, what a page without a script shows, keeps
 // the scale: unlike the other stills, it has none painted in.
 .search__picture {
-  width: #{"min(100%, max(14rem, 100svh - var(--header-height) - 13.5rem))"};
+  width: #{"min(100%, max(14rem, 100svh - var(--header-height) - 17.8rem))"};
   margin: 0 auto;
   img { display: block; width: 100%; height: auto; border-radius: var(--radius); }
 }
@@ -289,20 +329,44 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
   span { position: absolute; top: 0.3rem; translate: -50% 0; font-size: var(--size-note); color: var(--color-text-muted); }
 }
 
-.learn-end {
+// The concepts, a group at a time: its name, then each term beside its definition.
+.concepts__group {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: 2rem clamp(2rem, 6vw, 6rem);
-  h3 { margin-top: 2rem !important; }
+  grid-template-columns: minmax(0, 1fr) minmax(0, 4fr);
+  gap: 0.5rem 2rem;
+  margin-top: 2.5rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--color-border-strong);
+  dl { margin: 0; }
+  dl > div {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+    gap: 0.2rem 2rem;
+    padding: 0.8rem 0;
+    border-top: 1px solid var(--color-border-soft);
+  }
+  dl > div:first-child { padding-top: 0.2rem; border-top: 0; }
+  dt { font-weight: 600; color: var(--color-text); }
+  small { display: block; font-size: var(--size-note); font-weight: 400; line-height: 1.4; color: var(--color-text-muted); }
+  dd { margin: 0; max-width: 44em; color: var(--color-text-muted); }
 }
-.learn-words {
-  margin: 1.2rem 0 0;
-  dt { margin-top: 1rem; font-weight: 600; color: var(--color-text); }
-  dd { margin: 0.2rem 0 0; color: var(--color-text-muted); }
+.concepts__symbol { display: block; margin-bottom: 0.2rem; color: var(--color-text); }
+.concepts__refs { font-size: var(--size-note); }
+
+.refs {
+  columns: 2;
+  column-gap: clamp(2rem, 5vw, 5rem);
+  margin-top: 2rem;
+  section { break-inside: avoid; margin-bottom: 1.8rem; }
+  h3 { font-size: 1.2rem; }
+  ul { margin: 0.5rem 0 0; padding: 0; list-style: none; }
+  li { margin: 0.45rem 0; font-size: 0.9rem; line-height: 1.45; color: var(--color-text-muted); }
 }
-.learn-next { margin: 1.2rem 0 0; padding: 0; list-style: none; li { margin: 0.6rem 0; color: var(--color-text-muted); } }
+.learn-next { margin: 1.2rem 0 0; color: var(--color-text-muted); }
 
 @media (max-width: 900px) {
+  .concepts__group, .concepts__group dl > div { grid-template-columns: minmax(0, 1fr); }
+  .refs { columns: 1; }
   .lesson { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   // Live it is taller than its still: the next lesson starts below the first screen, so it never jumps.
   .lesson--first { align-content: start; min-height: calc(100svh - var(--header-height)); margin-bottom: 0; }

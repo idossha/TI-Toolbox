@@ -1,6 +1,9 @@
 // Starts each lesson when it comes near the window: its script and its data load then, not before.
 // A lesson that cannot run keeps its words and its still picture, says so, and tries again when it
 // next comes near.
+import { startBays } from '../bays.js';
+
+startBays();
 const tried = new Set();
 const near = new IntersectionObserver(
   (entries) => {

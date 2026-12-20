@@ -1086,6 +1086,38 @@ def check_keyboard(browser, server: Server, pages: list[str]) -> list[str]:
     return faults + [f"keyboard: {x}" for x in f]
 
 
+def check_copy(browser, server: Server, pages: list[str]) -> list[str]:
+    """Every block of code has one copy button inside it, which puts that block's text on the clipboard."""
+    faults: list[str] = []
+    for route in ("", "installation/"):
+        if route not in pages:
+            continue
+        ctx, page, f, _, _ = open_page(browser, server, route, permissions=["clipboard-read", "clipboard-write"])
+        # The blocks as the page sends them, without its scripts: the home page's are two in one box.
+        blocks = page.evaluate("""async () => {
+          const sent = new DOMParser().parseFromString(await (await fetch(location.href)).text(), 'text/html');
+          const all = [...sent.querySelectorAll('pre:not(.mermaid)')], boxes = new Set(all.map((p) => p.closest('.run__box') || p));
+          return [...boxes].map((b) => (b.matches('pre') ? [b] : [...b.querySelectorAll('pre')]).map((p) => p.textContent.trimEnd()).join('\\n\\n') + '\\n'); }""")
+        buttons = page.locator(".copy__button")
+        if not blocks or buttons.count() != len(blocks):
+            faults.append(f"copy: /{route} has {buttons.count()} copy buttons for {len(blocks)} blocks of code")
+            ctx.close()
+            continue
+        for i, code in enumerate(blocks):
+            button = buttons.nth(i)
+            if not button.is_visible():  # the code of a step not chosen, or of a closed part
+                continue
+            button.click()
+            page.wait_for_function("(b) => b.getAttribute('aria-label') !== 'Copy code'", arg=button.element_handle())
+            if button.get_attribute("aria-label") != "Copied" or page.evaluate("navigator.clipboard.readText()") != code:
+                faults.append(f"copy: button {i + 1} of /{route} does not copy its block")
+            if not button.evaluate("(b) => { const [r, p] = [b, b.parentNode].map((e) => e.getBoundingClientRect()); return r.left >= p.left && r.right <= p.right && r.top >= p.top && r.bottom <= p.bottom; }"):
+                faults.append(f"copy: button {i + 1} of /{route} stands outside its block")
+        ctx.close()
+        faults += [f"copy: {x}" for x in f]
+    return faults
+
+
 def check_no_script(browser, server: Server, route: str) -> list[str]:
     """Without JavaScript the page has its heading, all sidebar groups are open, downloads show."""
     faults: list[str] = []
@@ -1134,7 +1166,7 @@ def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
 
 ONCE: Sequence[Callable] = (
     check_header, check_widths, check_first_screen, check_search, check_search_answers, check_search_order,
-    check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_missing,
+    check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_copy, check_missing,
 )
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
 

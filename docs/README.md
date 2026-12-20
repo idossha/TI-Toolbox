@@ -106,8 +106,11 @@ not check (no site, a missing package); 2 is never a pass.
   model are not checked there.
 - `check_home.py` reuses `check_pages.py`'s server and checks the home page's live scenes in
   software rendering against `docs/assets/demo/expected.json` (`tests/test_site_demo.py` ties
-  that file to `tit.calc`). It also follows the story's film while it scrolls, and compares each
-  still with the frame the film rests on there: make the stills and the film together. Where
+  that file to `tit.calc`). It turns the wheel through the bays of the home page and of the lessons
+  (`assets/js/bays.js`, `_sass/_bays.scss`: every element with `data-bay`,
+  whose value names its mark in the rail at the side), which the page must land
+  on exactly. It also follows the story's film, which plays once the page has landed, and compares
+  each still with the frame the film rests on there: make the stills and the film together. Where
   Playwright's WebKit is installed it measures the target row and the diagram's words in WebKit
   too, the engine of Safari; the workflow installs Chromium alone, so there they print "not run".
 - `check_learn.py` does the same for the lessons of `/learn/` against
@@ -138,6 +141,7 @@ layout or style is used):
 | Colour scales beside the field pictures and films | `docs/_data/scales.json`, written by `dev/build_site_pictures.py` and `dev/build_site_films.py` with the range each picture was drawn with, never typed by hand; drawn by `docs/_includes/home/scale.html` beside or under its picture, never over what it shows (`check_home.py`) |
 | The story's film, on the home page | `docs/assets/demo/story-film.bin` and the five stills it rests on, `docs/assets/imgs/home/story-*.webp`, both from `dev/build_site_films.py story`; played by `docs/assets/js/home/film.js` as the reader scrolls |
 | The page that teaches temporal interference | `docs/learn.md`, `docs/_sass/_learn.scss`, one file per lesson in `docs/assets/js/learn/` (`play.js` moves each one once when it comes into view), a lesson's still and color scale in `docs/_includes/learn/`; its data and `learn-expected.json`: `dev/build_site_learn.py` |
+| Concepts and references on the Learn page | `docs/_data/concepts.yml`, whose `refs` are keys of `docs/_data/references.yml`; `docs/_includes/learn-concepts.html`, `learn-references.html` |
 | Tissue conductivity figures, on the Learn and Tissue conductivity pages | `docs/_includes/tissue/`, drawn by `dev/build_tissue_figures.py` from `docs/_data/tissue_conductivity.json`; `docs/_sass/_tissue.scss` |
 | Still pictures of the live scenes, for a page without JavaScript | `docs/assets/imgs/home/{opening,search-cloud,search-slice,search-input}.webp` and `docs/assets/imgs/learn/`, taken from the served pages by `dev/build_site_stills.py`; a lesson's still has one picture for each theme |
 

@@ -1,7 +1,7 @@
-<section class="opening">
+<section class="opening" data-bay="TI-Toolbox">
   <div class="opening__words">
     <h1>An integrated, <span class="nowrap">open-source</span> platform for temporal interference research</h1>
-    <p class="lead">TI-Toolbox plans temporal interference stimulation on your participant's own head. Start from an MRI, find out where the electrodes should go, simulate the field and measure it in the region you care about, in one desktop app.</p>
+    <p class="lead">TI-Toolbox plans and analyzes temporal interference stimulation in individual head models. Starting from an MRI, it optimizes the electrode positions, simulates the electric field and quantifies it in a region of interest, in one desktop app.</p>
     <p class="actions">
       <a class="btn btn--primary" href="{{ '/installation/' | relative_url }}">Install TI-Toolbox</a>
       <a class="more" href="{{ '/wiki/' | relative_url }}">Read the guide</a>
@@ -21,9 +21,10 @@
       </div>
     </div>
     <div class="reading">
-      <p><strong data-value>0.17 V/m</strong> <span data-place>in the right thalamus, strongest on this cut</span></p>
-      <button type="button" class="text-button" data-strongest hidden>Back to the strongest point</button>
+      <p><strong data-value>0.17 V/m</strong> <span data-place>in the right thalamus</span></p>
+      <p class="fine" data-hint hidden>Click the brain to sample the field intensity.</p>
+      <button type="button" class="text-button" data-strongest hidden>Return to the peak</button>
     </div>
-    {% include split.html seen="face" label="Share 2 mA between the pairs: the spot moves toward the one that gets less." %}
+    {% include split.html seen="face" label="Divide 2 mA between the pairs: the peak shifts toward the pair with the weaker field." %}
   </div>
 </section>

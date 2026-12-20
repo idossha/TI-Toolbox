@@ -18,7 +18,7 @@ steps:
       width: 1280
       height: 348
       alt: "Pre-processing for the head ernie: Convert DICOM to NIfTI, SimNIBS charm and FastSurfer segmentation ticked, Tissue analyzer and FreeSurfer not."
-      text: "Tick the steps a head needs; they run once per person."
+      text: "Select the steps a head model needs; they run once per participant."
       link: { title: Prepare a head, url: /wiki/pre-processing/ }
     code: |
       from tit.pre import run_pipeline
@@ -29,7 +29,7 @@ steps:
           create_m2m=True,       # charm: the head model and its caps
           run_fastsurfer=True,   # the brain regions
       )
-    code_text: "One list of subjects, and every head in the study is prepared the same way."
+    code_text: "One list of subjects prepares every head in the study identically."
     code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
 
   flex:
@@ -38,7 +38,7 @@ steps:
       width: 1280
       height: 348
       alt: "A Flex-search job in the Optimizer: the head ernie, optimised positions, the goal Mean TImax, and both thalami as the target."
-      text: "Choose a head, a target and a goal, and the search places the electrodes."
+      text: "Choose a head, a target and a goal, and the search optimizes the electrode positions."
       link: { title: Flex-search, url: /wiki/flex-search/ }
     code: |
       from tit.opt import FlexConfig, run_flex_search
@@ -50,7 +50,7 @@ steps:
           roi=FlexConfig.SubcorticalROI(atlas_path=thalami, label=[10, 49]),
       ))
       print(result.best_value, result.output_folder)
-    code_text: "The same search from a script, where a loop can try every goal or every head."
+    code_text: "The same search from a script, where a loop can cover every goal or every head."
     code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
 
   ex:
@@ -75,7 +75,7 @@ steps:
               e2_plus=["FT8", "F8"], e2_minus=["P8", "TP8"]),
       ))
       print(result.n_combinations, result.results_csv)
-    code_text: "The ranked list arrives as a CSV that your own analysis can read."
+    code_text: "The ranked list is saved as a CSV file for further analysis."
     code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
 
   hand:
@@ -84,7 +84,7 @@ steps:
       width: 1280
       height: 348
       alt: "The montage editor: channel 1 from FT7 to P7 in blue, channel 2 from FT8 to P8 in yellow, and Save montage."
-      text: "Pick each pair from the cap, by name or by clicking it on the head."
+      text: "Select each pair from the cap, by name or by clicking it on the head."
       link: { title: Free electrode placement, url: /wiki/electrode-placement/ }
     code: |
       from tit.sim import upsert_montage
@@ -95,7 +95,7 @@ steps:
           electrode_pairs=[["FT7", "P7"], ["FT8", "P8"]],
           mode="U",
       )
-    code_text: "A montage is saved by name, so every later step can call it."
+    code_text: "A montage is saved by name, so every later step can refer to it."
     code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
 
   simulate:
@@ -136,7 +136,7 @@ steps:
           region=["Left-Thalamus-Proper", "Right-Thalamus-Proper"],
       )
       print(roi.roi_mean, roi.roi_max, roi.roi_focality)
-    code_text: "The numbers come back as values, ready for a table of the whole study."
+    code_text: "The results are returned as values that can be collected for the whole study."
     code_link: { title: Notebooks and scripts, url: /wiki/notebooks/ }
 
   look:

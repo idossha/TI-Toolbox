@@ -1,5 +1,6 @@
 // Beat --------------------------------------------------------------------------
 
+.beat sub { line-height: 0; }
 .beat__split {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
@@ -38,6 +39,7 @@
 }
 
 .traces {
+  --half: 72px; // the height of a pair's plot, and of each half of the sum's
   display: grid;
   gap: 1.1rem;
   min-width: 0;
@@ -51,11 +53,7 @@
     font-variant-numeric: tabular-nums;
     > :first-child { color: var(--color-text); }
   }
-  svg { display: block; width: 100%; height: 72px; overflow: visible; }
-  .traces__sum {
-    svg { height: 144px; }
-    strong { color: var(--color-text); }
-  }
+  svg { display: block; width: 100%; height: var(--half); overflow: visible; }
 }
 .traces__place { margin: 0; font-family: var(--font-display); font-size: 1.5rem; line-height: 1.2; color: var(--color-text); }
 .wave {
@@ -68,15 +66,71 @@
 .wave--a { stroke: var(--pair-a); }
 .wave--b { stroke: var(--pair-b-line); }
 .wave--envelope { stroke: var(--wave-envelope); stroke-width: 2.25px; }
-// The swing: from the envelope's narrowest to its widest, at the right edge.
-.traces__swing {
+// Both sizes stand on one plot, whose zero is --half below its top: the peak from zero to the fast
+// field's highest crest, at the left edge; TI_max from the envelope's trough to its peak, at the right
+// one. A dashed line carries each of the levels across the plot from its bracket.
+.traces__sum svg { height: calc(2 * var(--half)); }
+.traces__plot { position: relative; }
+.traces__line {
   position: absolute;
-  right: -12px;
-  bottom: calc(72px + var(--low, 0) * 72px);
+  inset: auto 0 var(--half);
+  border-bottom: 1px dashed var(--color-text-muted);
+}
+.traces__zero { left: -12px; }
+.traces__line--high, .traces__line--low { right: -12px; border-color: var(--wave-envelope); }
+.traces__line--high { bottom: calc(var(--half) + var(--high, 0) * var(--half)); }
+.traces__line--low { bottom: calc(var(--half) + var(--low, 0) * var(--half)); }
+.traces__sizes {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.4rem;
+  font-size: var(--size-note);
+  font-variant-numeric: tabular-nums;
+  p { margin: 0; color: var(--color-text-muted); }
+  span, strong { color: var(--color-text); }
+  p:last-child { text-align: right; span { color: var(--wave-envelope); } }
+}
+// A bracket is as high as its size, however small: its two ticks stand on its ends.
+.traces__peak, .traces__swing {
+  position: absolute;
   width: 7px;
-  height: calc((var(--high, 0) - var(--low, 0)) * 72px);
-  border: solid var(--wave-envelope);
-  border-width: 2px 2px 2px 0;
+  &::before, &::after { content: ""; position: absolute; inset: -1px 0 auto; border-top: 2px solid; }
+  &::after { inset: auto 0 -1px; }
+}
+.traces__peak {
+  left: -12px;
+  bottom: var(--half);
+  height: calc(var(--high, 0) * var(--half));
+  color: var(--color-text);
+  border-left: 2px solid;
+  &::before, &::after { left: -2px; }
+}
+.traces__swing {
+  right: -12px;
+  bottom: calc(var(--half) + var(--low, 0) * var(--half));
+  height: calc((var(--high, 0) - var(--low, 0)) * var(--half));
+  color: var(--wave-envelope);
+  border-right: 2px solid;
+  &::before, &::after { right: -2px; }
 }
 
 @media (max-width: 900px) { .beat__split { grid-template-columns: minmax(0, 1fr); } }
+// On a computer the section is one bay (_bays.scss): its words stand side by side over the slice and
+// the traces, and both give way to a lower window.
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  .beat .words {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: clamp(2rem, 6vw, 6rem);
+    max-width: none;
+    h2 { grid-column: 1 / -1; }
+    p:nth-of-type(1) { grid-row: 2 / span 2; }
+    p { margin-top: 0.8rem; }
+    p + p + p { margin-top: 0.4rem; }
+  }
+  .beat__split { margin-top: 1.4rem; }
+  .beat__map .slice { max-width: #{"clamp(14rem, (100svh - 408px) * 0.79, 21rem)"}; }
+  .traces { --half: #{"clamp(40px, 11svh - 42px, 72px)"}; gap: clamp(0.5rem, 1.2svh, 1.1rem); }
+  .traces .fine { line-height: 1.4; }
+}

@@ -50,6 +50,34 @@
       .catch(function () { /* offline: the icon stands alone */ });
   }
 
+  // A copy button on every block of code. On the home page one box holds two blocks, the shared first
+  // lines and the step's own: it has one button for both. The citation has its own buttons.
+  if (navigator.clipboard) document.querySelectorAll('pre:not(.mermaid, .run__setup)').forEach(function (pre) {
+    if (pre.closest('.cite-it')) return;
+    var block = pre.closest('.run__box') || pre;
+    var around = document.createElement('div');
+    around.className = 'copy';
+    block.replaceWith(around);
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'copy__button';
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><g class="copy__sheets"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/></g><path class="copy__tick" d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+    var say = function (words) { button.setAttribute('aria-label', words); button.title = words; };
+    say('Copy code');
+    around.append(block, button);
+    var timer = 0;
+    button.addEventListener('click', function () {
+      var parts = block === pre ? [pre] : Array.from(block.querySelectorAll('pre'));
+      var code = parts.map(function (p) { return p.textContent.trimEnd(); }).join('\n\n') + '\n';
+      navigator.clipboard.writeText(code).then(function () { return true; }, function () { return false; }).then(function (done) {
+        button.classList.toggle('is-done', done);
+        say(done ? 'Copied' : 'Could not copy');
+        clearTimeout(timer);
+        timer = setTimeout(function () { button.classList.remove('is-done'); say('Copy code'); }, 2000);
+      });
+    });
+  });
+
   // An empty search stays on the page.
   var search = document.querySelector('.site-search');
   if (search) search.addEventListener('submit', function (e) {

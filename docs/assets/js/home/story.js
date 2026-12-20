@@ -1,20 +1,27 @@
-// One head in five steps. While the steps scroll past the middle of the window, the picture crosses
-// from one step's to the next in step with the scroll, so that the same head seems to change; a
-// step's button scrolls its text to the middle. On a phone, and where motion is reduced, the steps
-// are buttons that switch the picture. Once the section is near, a film takes over the crossing: the
-// scroll plays it forward and backward, and around each step it rests on that step's crisp still.
+// One head in five steps. Each step is a bay of the page (bays.js): once the page has landed on it, the
+// picture crosses from the step it shows to this one, so that the same head seems to change. A film
+// plays that crossing on its own clock, forward or backward, and comes to rest on the step's crisp
+// still; how fast or how far the page was scrolled does not matter. Until the film has loaded, or
+// without it, one still fades into the next. On a phone, and where motion is reduced, the steps are
+// buttons that switch the picture.
 import { loadFilm } from './film.js';
 
-const PX = 10; // of scroll per frame of the film, over at most 75 % of the way from one step to the next
+const LANDED = 90; // ms without a scroll after which the page stands
+const FRAME = 76; // ms per frame of the film, on average: 2.3 to 3.6 s from one step to the next
+const LONGEST = 5200; // ms, across several steps
 
 export function startStory(root) {
   const steps = [...root.querySelectorAll('.story__steps > li')];
   const pictures = [...root.querySelectorAll('.story__pictures img')];
   const still = matchMedia('(prefers-reduced-motion: reduce), (max-width: 900px)');
   const canvas = root.querySelector('.story__film');
+  const box = root.querySelector('.story__pictures');
   let film = null;
   let on = 0;
-  let frame = 0;
+  let timer = 0;
+  let [head, way] = [0, null]; // the frame shown, and the crossing that plays: { from, to, ms, gone }
+  let [frame, last] = [0, 0];
+
   function mark(i) {
     on = i;
     steps.forEach((step, k) => {
@@ -26,89 +33,101 @@ export function startStory(root) {
       picture.setAttribute('aria-hidden', String(k !== i));
     });
   }
-  // Picture k stays opaque while k + 1, which lies above it, fades in over the middle half of the
-  // way between their steps; the page never shows through the head.
-  const ease = (t) => {
-    const x = Math.min(Math.max((t - 0.25) / 0.5, 0), 1);
-    return x * x * (3 - 2 * x);
-  };
-  function follow() {
-    frame = 0;
-    if (still.matches) return;
-    // The middle of the window below the header, where the pinned picture's middle is.
+
+  /** How far each step is from where it lands, in windows. */
+  function offsets() {
     const header = document.querySelector('.site-header')?.offsetHeight ?? 0;
-    const middle = (innerHeight + header) / 2;
-    const centres = steps.map((step) => {
-      const box = step.getBoundingClientRect();
-      return (box.top + box.bottom) / 2;
-    });
-    // A step fades as it leaves the middle, and is gone before it reaches the header.
-    const room = middle - header - 70; // about half a step: its edge, not its middle, meets the header
-    steps.forEach((step, j) => (step.style.opacity = Math.min(Math.max(1.6 * (1 - Math.abs(centres[j] - middle) / room), 0), 1).toFixed(3)));
-    const k = Math.max(centres.findLastIndex((c) => c <= middle), 0);
-    const t = k < steps.length - 1 ? (middle - centres[k]) / (centres[k + 1] - centres[k]) : 0;
-    if (film) return play(k, t, centres[k + 1] - centres[k]);
-    const fade = ease(t);
-    pictures.forEach((picture, j) => {
-      picture.style.opacity = j === k ? '1' : j === k + 1 ? fade.toFixed(3) : '0';
-    });
-    const i = fade > 0.5 ? k + 1 : k;
-    if (i !== on) mark(i);
+    return steps.map((step) => (step.getBoundingClientRect().top - header) / (innerHeight - header));
   }
-  // The film plays over the middle of the way from step k to the next, PX of scroll a frame, and rests
-  // on a still elsewhere. Until the frames it needs are decoded, what was shown stays.
-  function play(k, t, way) {
-    const [a, b] = [film.stops[k], film.stops[k + 1] ?? film.stops[k]];
-    const span = b > a ? Math.min(((b - a) * PX) / way, 0.75) : 0; // the share of the way it plays in
-    const u = span ? Math.min(Math.max((t - (1 - span) / 2) / span, 0), 1) : 0;
-    const at = a + u * (b - a);
-    const stop = u === 0 ? k : u === 1 ? k + 1 : -1;
-    const rest = stop >= 0 && pictures[stop].complete ? stop : -1; // a still not yet loaded: the film's frame
-    if (!film.show(at) && rest < 0) return; // at rest it still draws the stop once, hidden, to leave from
+  function scrolled() {
+    if (still.matches) return;
+    // A step's words are gone before the next one's come, and before they reach the heading.
+    offsets().forEach((off, k) => (steps[k].style.opacity = Math.min(Math.max(1.6 - 4 * Math.abs(off), 0), 1).toFixed(3)));
+    clearTimeout(timer);
+    timer = setTimeout(land, LANDED);
+  }
+  /** The page stands: cross to the step it stands at. */
+  function land() {
+    if (still.matches) return;
+    const far = offsets().map(Math.abs);
+    const i = far.indexOf(Math.min(...far));
+    if (!film) return void (i !== on && mark(i));
+    const to = film.stops[i];
+    if (to === (way?.to ?? head)) return;
+    const { top, bottom } = box.getBoundingClientRect();
+    if (bottom < 0 || top > innerHeight) head = to; // nobody sees it
+    way = { from: head, to, ms: Math.min(Math.abs(to - head) * FRAME, LONGEST), gone: 0 };
+    last = 0;
+    next();
+  }
+  const next = () => (frame ||= requestAnimationFrame(play));
+  function play(time) {
+    frame = 0;
+    if (!film || still.matches) return;
+    const past = last ? Math.min(time - last, 250) : 0; // a slow computer shows fewer frames; a longer pause skips nothing
+    last = time;
+    let at = head;
+    if (way) {
+      const t = way.ms ? Math.min((way.gone + past) / way.ms, 1) : 1;
+      at = way.from + (way.to - way.from) * (0.5 - Math.cos(Math.PI * t) / 2);
+    }
+    const off = film.show(at);
+    const stop = film.stops.indexOf(at);
+    const rest = stop >= 0 && pictures[stop].complete && pictures[stop].naturalWidth ? stop : -1; // a still not yet loaded: the film's frame
+    if (rest < 0 && off > 1) return next(); // the clock waits until the frame is decoded; what was shown stays
+    head = at;
     canvas.style.opacity = rest < 0 ? '1' : '0';
-    pictures.forEach((picture, j) => (picture.style.opacity = j === rest ? '1' : '0'));
-    const i = u > 0.5 ? k + 1 : k;
+    pictures.forEach((picture, k) => (picture.style.opacity = k === rest ? '1' : '0'));
+    const k = Math.max(film.stops.findLastIndex((s) => s <= head), 0);
+    const i = k < steps.length - 1 && head > (film.stops[k] + film.stops[k + 1]) / 2 ? k + 1 : k;
     if (i !== on) mark(i);
+    if (!way) return;
+    way.gone += past;
+    if (head === way.to) way = null;
+    if (way || off) next();
   }
-  const later = () => (frame ||= requestAnimationFrame(follow));
+
   steps.forEach((step, i) =>
     step.querySelector('button').addEventListener('click', () => {
       if (still.matches) mark(i);
-      else step.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      else step.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }),
   );
   function mode() {
-    root.classList.toggle('is-scrubbed', !still.matches);
+    root.classList.toggle('has-film', Boolean(film) && !still.matches);
+    way = null;
     if (still.matches) [...pictures, ...steps].forEach((e) => e.style.removeProperty('opacity'));
-    follow();
+    else if (film) {
+      head = film.stops[on];
+      next();
+    }
+    scrolled();
   }
-  // The picture's height places it and the first step (_story.scss): set at once, so that a link to a
-  // section below lands on it.
-  const box = root.querySelector('.story__pictures');
-  const measure = () => root.style.setProperty('--story-h', `${box.offsetHeight}px`);
-  measure();
-  new ResizeObserver(measure).observe(box);
   root.classList.add('is-live');
   still.addEventListener('change', mode);
-  addEventListener('scroll', later, { passive: true });
-  addEventListener('resize', later, { passive: true });
+  addEventListener('scroll', scrolled, { passive: true });
+  addEventListener('resize', scrolled, { passive: true });
   mode();
 
-  // The film, once the page has loaded and the section comes into view; not on a phone,
+  // The film, once the page has loaded and the section comes into view (at first it begins where the window ends); not on a phone,
   // with reduced motion or with Save-Data, where the stills do.
   if (!canvas || navigator.connection?.saveData) return;
   const near = new IntersectionObserver((entries) => {
     if (!entries.at(-1).isIntersecting || still.matches) return;
     near.disconnect();
-    loadFilm(root.dataset.film, canvas, later).then(
+    loadFilm(root.dataset.film, canvas, next).then(
       (made) => {
         film = made;
-        root.classList.add('has-film');
-        follow();
+        pictures.forEach((picture, k) => {
+          const stand = () => createImageBitmap(picture).then((image) => film.rest(k, image), () => {});
+          if (picture.complete && picture.naturalWidth) stand();
+          else picture.addEventListener('load', () => (stand(), next()), { once: true });
+        });
+        mode();
       },
       (error) => console.warn('The story stays five pictures.', error),
     );
-  });
+  }, { rootMargin: '-1% 0px' });
   if (document.readyState === 'complete') near.observe(root);
   else addEventListener('load', () => near.observe(root), { once: true });
 }

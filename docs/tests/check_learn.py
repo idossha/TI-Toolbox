@@ -6,10 +6,9 @@ data in Python (``tests/test_site_learn.py`` holds its formula to ``tit.calc``).
 prevents:
 
 * a lesson computes or labels its numbers wrongly: the first lesson's field at three moments, the
-  deep lesson's pair, strongest field and thalamus share at three turns, the heads lesson's beat,
-  share and rank in both heads for every montage, the fast lesson's share against the passive
-  model's formula, and the numbers written in learn.md (496 pairs, 44 %, 269 of 107,880, 0.2 %, and
-  the best montage beside one pair) must be the expected ones;
+  deep lesson's pair, strongest field and thalamus share at three turns, the heads lesson's
+  strength and share in both heads, the strength at the currents people get, the fast lesson's share against the passive
+  model's formula, and the numbers written in learn.md (496 pairs, 44 %, 269 of 107,880, 0.2 %) must be the expected ones;
 * the first lesson draws every place swelling together, where the two fields push against each other
   too: there the field is weak when the others are strong;
 * a picture says something else than its words: left and right change places, a pair's line or its
@@ -29,6 +28,7 @@ prevents:
 * the sound is not the beat the picture shows, stops or does not follow when the slider moves (it
   must retune the same sound), or plays on after Stop, a hidden page or the lesson leaving the window;
   the button does not read Stop meanwhile or loses the focus;
+* a choice of search shows the other one's film or words, or does not play;
 * the search lesson's film stands without the color scale of its entry in docs/_data/scales.json,
   with or without a script, or the scale says other numbers than the file or stands outside the film;
 * the page draws while nobody touches it;
@@ -63,8 +63,8 @@ DOCS = Path(__file__).parents[1]
 EXPECTED = DOCS / "assets" / "demo" / "learn-expected.json"
 SOFTWARE = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
 LESSONS = ("slow", "deep", "fast", "beat", "weaker", "direction", "heads")
-PLAYS = {"slow": (0, 250), "deep": (0, 16), "fast": (0, 1), "beat": (2000, 2010), "weaker": (-0.8, 0.8), "direction": (25, 175)}
-RESTS = {"slow": 250, "deep": 0, "fast": 1, "beat": 2010, "weaker": 0}  # where each slider comes to rest
+PLAYS = {"slow": (0, 250), "deep": (0, 16), "fast": (0, 1), "beat": (2000, 2010), "weaker": (-0.8, 0.8), "direction": (0, 130)}
+RESTS = {"slow": 250, "deep": 0, "fast": 1, "beat": 2010, "weaker": 0, "direction": 130}  # where each slider comes to rest
 WINDOW = 0.2  # s, the beat lesson's
 TAU = 0.0165  # s, the membrane time constant the fast lesson names (Eyal 2016)
 LOW = 0.03  # V/m, the bottom of the color scale (docs/assets/js/home/field.js)
@@ -102,10 +102,20 @@ new MutationObserver((list) => { window.draws += list.length; })
   .observe(document, { subtree: true, attributes: true, attributeFilter: ['d', 'transform', 'x1', 'x2', 'y1', 'y2'] });
 """
 # Each slider's way: how far it went, where it is, and since when.
+# How far the summed field's ellipse reaches along the neuron, and the height of the plot at that time.
+REACH = """
+(ms) => {
+  const points = (name) => document.querySelector(`#direction [data-trace="${name}"]`).getAttribute('d').match(/-?[\\d.]+ -?[\\d.]+/g).map((p) => p.split(' ').map(Number));
+  const angle = document.querySelector('#direction-angle').valueAsNumber * Math.PI / 180;
+  const reach = Math.max(...points('ellipse').map(([x, y]) => Math.abs(x * Math.cos(angle) - y * Math.sin(angle))));
+  return [reach, 95 - points('band').slice(1).find(([x]) => x === ms * 5)[1]];
+}
+"""
 WAYS = """
 window.ways = {}; window.said = [];
 const look = () => {
   for (const s of document.querySelectorAll('.lesson.is-live input[type=range]')) {
+    if (s !== s.closest('.lesson').querySelector('input[type=range]')) continue; // the one that plays
     const now = +s.value, way = (ways[s.closest('.lesson').id] ??= { min: now, max: now, at: now, since: performance.now() });
     if (now !== way.at) Object.assign(way, { at: now, since: performance.now() });
     Object.assign(way, { min: Math.min(way.min, now), max: Math.max(way.max, now) });
@@ -193,22 +203,25 @@ def ordinal(n: int) -> str:
 def check_written(visit: Visit, expected: dict) -> None:
     """The numbers written in learn.md are the ones the data gives."""
     level, depth = expected["levelSlice"], expected["depth"]
-    best, one = depth["best"], depth["onePair"]
     share = 100 * level["montagesStrongestInThalamus"] / level["montages"]
     for lesson, wanted in (
         ("deep", f"none of the {level['pairs']} pairs"),
         ("deep", f"at most {round(100 * level['pairsBestShare'])} %"),
         ("search", f"in {level['montages']:,} ways"),
         ("search", f"only {level['montagesStrongestInThalamus']} of them, {share:.1f} %"),
-        ("search", f"a beat of {volts(best['strength'])} with 1 mA in each pair, {best['focality']:.1f} times the average"),
-        ("search", f"at the same 2 mA can give them {volts(one['strength'])}, but only {one['focality']:.1f} times the average"),
+        ("known", f"thalami {15 * depth['strongest']['strength']:.1f} V/m on average, and more than 5 in places"),
     ):
         if wanted not in visit.text(f"#{lesson} .lesson__words"):
             visit.faults.append(f"learn.md, {lesson}: should read {wanted!r}")
+    if not 15 * depth["strongest"]["peak"] > 5:
+        visit.faults.append(f"learn.md says more than 5 V/m in places at 15 mA: {depth['strongest']}")
+    ruler = f"0.1 to {15 * depth['strongest']['strength']:.1f}"
+    if ruler not in visit.text("#known .ruler"):
+        visit.faults.append(f"learn.md, the ruler: 1 to 15 mA should read {ruler!r}")
     if level["pairsStrongestInThalamus"] != 0:
         visit.faults.append(f"learn.md says no pair is strongest in the thalamus; {level['pairsStrongestInThalamus']} are")
-    if not depth["strongestPeakingThere"] < best["strength"] < one["strength"]:
-        visit.faults.append(f"learn.md says the best montage beats those that peak in the thalamus but not one pair: {depth}")
+    if not depth["strongestPeakingThere"] < depth["best"]["strength"]:
+        visit.faults.append(f"learn.md says the best-scoring montage beats those that peak in the thalamus: {depth}")
 
 
 def check_slow(visit: Visit, expected: dict) -> None:
@@ -219,7 +232,7 @@ def check_slow(visit: Visit, expected: dict) -> None:
     for ms, at in want["moments"].items():
         slide(visit.page, "#slow-time", ms)
         text = visit.text("#slow [data-now]")
-        said = f"the field is {volts(at['meet'])} where the pairs meet and {volts(at['near'])} beside the blue pair."
+        said = f"the field is {volts(at['meet'])} at the peak of the beat and {volts(at['near'])} beside the blue pair."
         if not text.endswith(said):
             visit.faults.append(f"slow at {ms} ms: says {text!r}, expected {said!r}")
         seen = scale_position(visit.color("#slow canvas", *want["at"]))
@@ -245,7 +258,7 @@ def check_deep(visit: Visit, expected: dict) -> None:
             f"deep, turn {turn}",
             visit.text("#deep [data-now]"),
             f"{one} and {two}, 1 mA: the field is strongest at the circle, {volts(want['strongest'])}. "
-            f"The thalamus gets {volts(want['thalamus'])} on average, {share} % of that.",
+            f"The thalamus receives {volts(want['thalamus'])} on average, {share} % of that.",
         )
         # The color under the mark is the top of the scale only on the turn that sets it.
         canvas = page.locator("#deep canvas")
@@ -287,27 +300,45 @@ def check_fast(visit: Visit) -> None:
 
 
 def check_heads(visit: Visit, expected: dict) -> None:
+    """Each head's strength and share under it, its mark on the one scale, and what the words say of them."""
     visit.near("heads")
+    settle(visit.page)
     heads = expected["heads"]
-    names = {"ernie": "the example head", "mni": "the average head"}
-    for m, montage in enumerate(heads["montages"]):
-        visit.page.locator(f'#heads input[value="{m}"]').check(force=True)
-        settle(visit.page)
-        for key in ("ernie", "mni"):
-            visit.expect(
-                f"heads, montage {m}, {key}", visit.text(f'[data-says="{key}"]'), f"{volts(heads[key][m]['thalamus'])} in the thalamus"
-            )
-        name = f"{'–'.join(montage[0])} with {'–'.join(montage[1])}"
-        if m:
-            own, other = ("ernie", "mni") if heads["ernie"][m]["rank"] == 1 else ("mni", "ernie")
-            said = f"{name}: the best of 107,880 for {names[own]}. For {names[other]} it is {ordinal(heads[other][m]['rank'])}, nearly as good."
-        else:
-            above = {k: f"{round(100 * heads[k][m]['above'])} %" for k in names}
-            said = (
-                f"{name}, as in the lessons above: {above['ernie']} of the thalamus gets more than 0.1 V/m in the example head, "
-                f"{above['mni']} in the average head."
-            )
-        visit.expect(f"heads, montage {m}", visit.text("#heads [data-now]"), said)
+    for key, want in heads.items():
+        text = visit.text(f'#heads [data-head="{key}"] figcaption')
+        for said in (volts(want["strength"]), f"{want['focality']:.1f} times the grey matter"):
+            if said not in text:
+                visit.faults.append(f"heads, {key}: says {text!r}, should say {said!r}")
+        # Its mark on the one scale, which runs from 0.03 to 0.25 V/m.
+        left = visit.page.locator(f'#heads [data-mark="{key}"]').evaluate("(e) => parseFloat(e.style.left)")
+        if left is None or abs(left - 100 * (want["strength"] - 0.03) / 0.22) > 0.15:
+            visit.faults.append(f"heads, {key}: its mark stands at {left} % of the scale for {want['strength']} V/m")
+    a, b = heads["first"], heads["second"]
+    if not b["strength"] / a["strength"] - 1 > 3 * abs(b["focality"] / a["focality"] - 1):
+        visit.faults.append(f"heads: the caption says the main difference is in field strength, the data does not: {heads}")
+    if abs(b["focality"] / a["focality"] - 1) > 0.05:
+        visit.faults.append(f"heads: learn.md says the thalami's share does not differ: {heads}")
+
+
+def check_ways(visit: Visit) -> None:
+    """The two searches: each choice shows its own film, words and picture text, and plays."""
+    visit.near("search")
+    film = visit.page.locator("#search img[data-film]")
+    seen = {}
+    for way in ("flex", "ex"):
+        visit.page.locator(f'#search input[value="{way}"]').check(force=True)
+        try:
+            visit.page.wait_for_function("document.querySelector('#search img[data-film]').src.startsWith('blob:')", timeout=30_000)
+        except Exception:
+            visit.faults.append(f"search, {way}: its film does not play when it is chosen")
+        if not film.get_attribute("data-film").endswith(f"/{way}.webp"):
+            visit.faults.append(f"search, {way}: shows {film.get_attribute('data-film')}")
+        seen[way] = (visit.text("#search [data-caption]"), film.get_attribute("alt"))
+    if any(a == b for a, b in zip(*seen.values())):
+        visit.faults.append(f"search: the two searches share their words: {seen}")
+    scales = check_home.SCALES
+    if scales["ex"] != scales["flex"]:
+        visit.faults.append(f"search: one scale stands for two films with scales of their own: {scales['ex']}, {scales['flex']}")
 
 
 def check_controls(visit: Visit) -> None:
@@ -320,7 +351,6 @@ def check_controls(visit: Visit) -> None:
         "beat": lambda: slide(page, "#beat-second", 2025),
         "weaker": lambda: slide(page, "#split-above", 0.5),
         "direction": lambda: slide(page, "#direction-angle", 10),
-        "heads": lambda: page.locator('#heads input[value="2"]').check(force=True),
     }
     # The picture without its words, which change with the control on their own.
     page.add_style_tag(content=".lesson__stage figcaption, .lesson__stage .scale { visibility: hidden !important }")
@@ -362,6 +392,27 @@ def check_physics(visit: Visit) -> None:
     across = beat()
     if not along > 2 * across:
         visit.faults.append(f"direction: along the fields the neuron sees {along} V/m, across them {across} V/m")
+    # The sum's peak swings from one direction to another across it and back within a beat of 100 ms.
+    slide(page, "#direction-angle", int(start))
+    off = []
+    for ms in (0, 50, 100):
+        slide(page, "#direction-time", ms)
+        off.append(int(re.search(r"(\d+)° from this neuron", visit.text("#direction [data-now]")).group(1)))
+    if not off[0] == off[2] < 20 or off[1] < 70:
+        visit.faults.append(f"direction: the summed field peaks {off} degrees from the neuron at 0, 50 and 100 ms")
+    # At every time and for every neuron, the ellipse reaches as far along the neuron as the plot is high.
+    ratios = []
+    for turn in (0, 20, 60, 90, 120):
+        slide(page, "#direction-angle", (int(start) + turn) % 180)
+        for ms in (5, 30, 57, 85):
+            slide(page, "#direction-time", ms)
+            reach, high = page.evaluate(REACH, ms)
+            if high > 5:
+                ratios.append(reach / high)
+            elif reach > 5:
+                visit.faults.append(f"direction: the sum reaches {reach} along the neuron where the plot shows {high}")
+    if len(ratios) < 10 or max(ratios) > 1.04 * min(ratios):
+        visit.faults.append(f"direction: the ellipse and the plot disagree: {[round(r, 3) for r in ratios]}")
 
 
 MARKS = """() => {
@@ -394,7 +445,8 @@ def check_pictures(visit: Visit, expected: dict) -> None:
     visit.faults.extend(page.evaluate(MARKS))
     tops = {"slow": expected["slow"]["top"], "deep": max(t["strongest"] for t in expected["levelSlice"]["turns"]), "heads": 0.25}
     for lesson, top in tops.items():
-        if not re.search(rf" 0\.03 to (≥ )?{top:.2f} V/m$", visit.text(f"#{lesson} .scale")):
+        # "AB": the heads lesson's two marks, which stand on its bar.
+        if not re.search(rf" 0\.03 to(AB)? (≥ )?{top:.2f} V/m$", visit.text(f"#{lesson} .scale")):
             visit.faults.append(f"{lesson}: its color scale reads {visit.text(f'#{lesson} .scale')!r}, its picture is painted from 0.03 to {top:.2f} V/m")
 
     def heights(lesson: str, trace: str) -> list[float]:
@@ -419,6 +471,14 @@ def check_pictures(visit: Visit, expected: dict) -> None:
         fades = sum(b and not a for a, b in zip(low, low[1:]))
         if fades != round(beats):
             visit.faults.append(f"beat at {second} Hz: the sum fades {fades} times in {WINDOW} s, the sentence says {second - 2000} times a second")
+        # The sum has no line at the difference frequency, the rectified sum has, where the axis has that frequency.
+        left = [
+            page.locator(f'#beat [data-trace="spectrum-{name}"] .spectrum__line--beat').evaluate_all("es => es.map(e => +e.getAttribute('x1'))")
+            for name in ("sum", "rectified")
+        ]
+        due = [round(470 * k * (second - 2000) / 80, 1) for k in range(1, 5) if 0 < k * (second - 2000) <= 80]
+        if left[0] or any(abs(a - b) > 0.11 for a, b in zip(left[1], due)) or len(left[1]) != len(due):
+            visit.faults.append(f"beat at {second} Hz: the spectra have slow lines at {left}, expected none and {due}")
     slide(page, "#split-above", 0)
     blue, yellow = heights("weaker", "blue"), heights("weaker", "yellow")
     if not (blue[0] < blue[-1] and yellow[0] > yellow[-1]):  # up is less
@@ -661,7 +721,7 @@ def check_link(visit: Visit) -> None:
     page = visit.page
     visit.near("search")
     with page.expect_navigation():
-        page.locator("#search .lesson__words a").click()
+        page.locator("#search .lesson__words a[href$='#search']").click()
     page.wait_for_load_state("load")
     # The page scrolls to the section smoothly, once it has loaded: wait for that scroll to begin and to end.
     try:
@@ -742,6 +802,7 @@ def main(site: Path) -> int:
         run("deep", lambda v: check_deep(v, expected))
         run("fast", check_fast)
         run("heads", lambda v: check_heads(v, expected))
+        run("the two searches", check_ways, **moving)
         run("pictures", lambda v: check_pictures(v, expected))
         run("controls", check_controls)
         run("physics", check_physics)

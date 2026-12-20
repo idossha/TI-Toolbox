@@ -1,0 +1,82 @@
+// Bays: the home page and the lessons stop at each element with data-bay (assets/js/bays.js). Each
+// fills the window below the header, so that it stands there alone; one with more in it is taller.
+$bays: "(min-width: 901px) and (prefers-reduced-motion: no-preference)";
+
+@media #{$bays} {
+  html:has([data-bay]) { scroll-padding-top: var(--header-height); }
+  .layout-home .site-main {
+    gap: 0;
+    > [data-bay] {
+      min-height: calc(100svh - var(--header-height));
+      margin-block: 0;
+      padding-block: 1rem;
+      align-content: center;
+    }
+    // The last one ends with the page: what follows it, and the footer, stand in it too.
+    > .bay--last { min-height: 0; padding-top: clamp(2rem, 8svh, 6rem); }
+    > .bay--last ~ section { padding-top: clamp(2.5rem, 8svh, 6rem); }
+  }
+}
+// A finger moves the page itself; the browser stops it at the bays, one at a time.
+@media #{$bays} and (hover: none) {
+  html:has([data-bay]) { scroll-snap-type: y mandatory; }
+  [data-bay] { scroll-snap-align: start; scroll-snap-stop: always; }
+  .site-footer { scroll-snap-align: end; }
+}
+
+// The rail: where the page stands among its bays, and a way to each of them.
+.rail { display: none; }
+@media (min-width: 901px) {
+  .rail {
+    position: fixed;
+    z-index: 5;
+    top: calc(50svh + var(--header-height) / 2);
+    right: #{"max(0.5rem, (100vw - var(--page)) / 2 - 6rem)"}; // beside the page where the window is wider
+    display: grid;
+    translate: 0 -50%;
+    button {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      width: 1.75rem;
+      height: #{"min(1.5rem, (100svh - var(--header-height)) / 16)"};
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--color-text-muted);
+      cursor: pointer;
+    }
+    button::after {
+      content: "";
+      width: 0.45rem;
+      height: 2px;
+      border-radius: 1px;
+      background: currentColor;
+      opacity: 0.6;
+      transition: width 0.25s, opacity 0.25s;
+    }
+    [data-far="2"]::after { width: 0.65rem; }
+    [data-far="1"]::after { width: 0.95rem; opacity: 0.8; }
+    [data-far="0"] { color: var(--color-primary); &::after { width: 1.5rem; opacity: 1; } }
+    button:hover::after, button:focus-visible::after { width: 1.5rem; opacity: 1; }
+    span {
+      position: absolute;
+      right: 100%;
+      margin-right: 0.4rem;
+      padding: 0.25rem 0.6rem;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      background: var(--color-surface);
+      font: 500 var(--size-note) / 1.4 var(--font-ui);
+      color: var(--color-text);
+      white-space: nowrap;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.15s;
+    }
+    button:hover span, button:focus-visible span { opacity: 1; visibility: visible; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .rail button::after, .rail span { transition: none; } }
+@media print { .rail { display: none !important; } }

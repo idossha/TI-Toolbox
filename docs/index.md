@@ -1,7 +1,7 @@
 ---
 layout: home
 title: TI-Toolbox
-description: TI-Toolbox plans temporal interference stimulation on a participant's own head, from the MRI to the electrodes, the field and the numbers, in one desktop app.
+description: TI-Toolbox plans and analyzes temporal interference stimulation in individual head models, from the MRI to the electrode positions, the electric field and its analysis, in one desktop app.
 ---
 
 {% include home/opening.html %}

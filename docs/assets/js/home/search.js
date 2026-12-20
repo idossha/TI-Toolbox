@@ -26,7 +26,7 @@ export function startSearch(root) {
   const says = (name) => root.querySelector(`[data-says="${name}"]`);
   const choice = () => root.querySelector('input[name="target"]:checked').value;
   const empty = plot.querySelector('.plot__empty');
-  const WRITTEN = ['rank', 'pairs', 'strength', 'focality'];
+  const WRITTEN = ['pairs', 'strength', 'focality'];
   const written = WRITTEN.map((name) => says(name).textContent);
   const ringAt = ring.getAttribute('style');
   const ticksAt = [...plot.querySelectorAll('.plot__tick')].map((t) => t.cloneNode(true));
@@ -71,21 +71,18 @@ export function startSearch(root) {
     worker?.terminate();
     root.classList.add('is-live');
     root.classList.remove('has-dots');
-    says('rank').textContent = '';
     says('pairs').textContent = '32 positions, one target';
     empty.textContent = `Scoring ${(table.length / 4).toLocaleString('en')} montages…`;
     best = shown = -1;
     ring.hidden = true;
     scores = new Float32Array((table.length / 4) * 2);
     clear();
-    const began = performance.now();
     const parts = [];
-    let [seconds, frame, first] = [0, 0, 0];
+    let [frame, first] = [0, 0];
     const { head, data } = file;
     worker = new Worker(new URL('./search-worker.js', import.meta.url), { type: 'module' });
     worker.onerror = () => fail('This browser cannot run the search.');
     worker.onmessage = ({ data: part }) => {
-      if (part.done === part.count) seconds = (performance.now() - began) / 1000;
       parts.push(part);
       frame ||= requestAnimationFrame(draw);
     };
@@ -117,9 +114,9 @@ export function startSearch(root) {
         if (!still.matches || shown < 0) show(best);
         return;
       }
-      status.textContent = `Scored in ${seconds.toFixed(1)} s on this computer. Point at the cloud to see another montage.`;
+      status.textContent = 'Select a point in the plot to inspect another montage.';
       run.disabled = false;
-      run.textContent = 'Watch it again';
+      run.textContent = 'Replay';
       root.dataset.done = target;
       shown = -1;
       show(best);
@@ -240,9 +237,6 @@ export function startSearch(root) {
     });
     const name = (i) => head.pool[i];
     const [x, y] = [scores[m * 2], scores[m * 2 + 1]];
-    says('rank').textContent = !root.dataset.done
-      ? 'Best so far'
-      : m === best ? 'Best montage, the highest strength × focality' : 'This montage';
     says('pairs').textContent = `${name(a)}–${name(b)} with ${name(c)}–${name(d)}`;
     says('strength').textContent = x.toFixed(2);
     says('focality').textContent = y.toFixed(2);
@@ -286,7 +280,6 @@ export function startSearch(root) {
   new ResizeObserver(redraw).observe(cloud);
   document.addEventListener('themechange', redraw);
   // Waiting for the press (_search.scss): what goes in, no numbers.
-  says('rank').textContent = '';
   says('pairs').textContent = '32 positions, one target';
   ring.hidden = true;
   root.classList.add('is-ready');
