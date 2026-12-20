@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tit.calc import envelope_max
+from tit.calc import envelope, envelope_max, hf_peak
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "dev" / "build_site_learn.py"
@@ -98,6 +98,109 @@ class TestShipped:
         want = expected["levelSlice"]
         for k in ("pairs", "pairsStrongestInThalamus", "pairsBestShare", "montages", "montagesStrongestInThalamus"):
             assert got[k] == want[k], k
+
+
+@pytest.mark.unit
+class TestFieldVectors:
+    """The numbers of the direction lesson and of the Field vectors page: the lesson's point read again from
+    opening-thalamus.bin, every example by tit.calc (the script uses Grossman's two cases and a grid)."""
+
+    def test_the_lesson_point(self, learn, expected):
+        head, s = learn.read_bin(DEMO / "opening-thalamus.bin")
+        f = head["field"]
+        axes = np.array(head["axes"])
+        columns = s["inside"].shape[1]
+        want = expected["vectors"]["lesson"]
+        x, y = want["mm"]
+        i = round((f["y"] - y) / f["step"]) * columns + round((x - f["x"]) / f["step"])
+        a, b = ((s[k].reshape(3, -1).T[i] * f["unit"]) @ axes.T for k in ("blue", "yellow"))
+        assert want["blue"] == pytest.approx(np.linalg.norm(a), abs=1e-4)
+        assert want["yellow"] == pytest.approx(np.linalg.norm(b), abs=1e-4)
+        assert want["tiMax"] == pytest.approx(envelope_max([a[None], b[None]])[0], abs=1e-4)
+        assert want["head"]["tiMax"] == want["tiMax"]
+        assert want["head"]["hfPeak"] == pytest.approx(hf_peak([a[None], b[None]])[0], abs=1e-4)
+        assert want["head"]["sum"] == pytest.approx(np.linalg.norm(a) + np.linalg.norm(b), abs=1e-4)
+        assert want["angle"] == pytest.approx(np.degrees(np.arctan2(np.linalg.norm(np.cross(a, b)), abs(a @ b))), abs=0.05)
+        for k, v in (("blue", a), ("yellow", b)):
+            assert want["outOfPlane"][k] == pytest.approx(np.degrees(np.arctan2(abs(v[2]), np.hypot(v[0], v[1]))), abs=0.05)
+        assert want["place"] == "left thalamus"
+
+    def test_every_example(self, learn, expected):
+        presets = expected["vectors"]["presets"]
+        assert set(presets) == set(learn.LAB_PRESETS)
+        for name, (e1, e2, th) in learn.LAB_PRESETS.items():
+            want = presets[name]
+            E = [np.array([[*e1, 0.0]]), np.array([[*e2, 0.0]])]
+            n = np.array([np.cos(np.radians(th)), np.sin(np.radians(th)), 0.0])
+            ti, best = envelope_max(E, return_direction=True)
+            assert want["tiMax"] == pytest.approx(ti[0], abs=1e-4), name
+            assert want["tiNormal"] == pytest.approx(envelope(E, n)[0], abs=1e-4), name
+            assert want["hfPeak"] == pytest.approx(hf_peak(E)[0], abs=1e-4), name
+            assert want["hfPeakCarrierOnly"] == pytest.approx(hf_peak(E, coherent=True)[0], abs=1e-4), name
+            assert want["sum"] == pytest.approx(np.linalg.norm(e1) + np.linalg.norm(e2), abs=1e-4), name
+            if want["toBest"] is not None:
+                assert want["toBest"] == pytest.approx(np.degrees(np.arccos(min(1.0, abs(best[0] @ n)))), abs=0.1), name
+
+    def test_the_examples_show_what_their_names_say(self, expected):
+        p = expected["vectors"]["presets"]
+        assert p["eqpar"]["tiMax"] == pytest.approx(p["eqpar"]["sum"])  # equal and parallel: all of both
+        assert p["uneqpar"]["tiMax"] == pytest.approx(2 * 0.12)  # parallel: twice the weaker
+        assert p["opp"]["hfPeakCarrierOnly"] < p["opp"]["hfPeak"]  # opposed: in phase they cancel in part
+        assert p["miss"]["tiNormal"] < 0.01 < p["miss"]["toBest"] - 45  # n misses n*
+
+
+@pytest.mark.unit
+class TestEquations:
+    """The equations the Field vectors page shows, on random fields, against tit.calc: the forms the page
+    writes agree with each other, with the time domain and with the toolbox (verify_equations.py of the
+    page's first, standalone version)."""
+
+    @pytest.fixture(scope="class")
+    def fields(self):
+        rng = np.random.default_rng(0)
+        E1 = rng.normal(size=(4000, 3))
+        E2 = rng.normal(size=(4000, 3)) * rng.uniform(0.05, 1.5, size=(4000, 1))  # unequal carriers
+        n = rng.normal(size=(4000, 3))
+        return E1, E2, n / np.linalg.norm(n, axis=1, keepdims=True)
+
+    def test_beat_along_a_direction(self, fields):
+        """|(|a+b| - |a-b|)| = 2 min(|a|, |b|) = the swing of the envelope over a beat = tit.calc.envelope."""
+        E1, E2, n = fields
+        a, b = np.einsum("ij,ij->i", E1, n), np.einsum("ij,ij->i", E2, n)
+        two_min = 2 * np.minimum(abs(a), abs(b))
+        np.testing.assert_allclose(abs(abs(a + b) - abs(a - b)), two_min, atol=1e-12)
+        phase = np.linspace(0, 2 * np.pi, 4001)[None, :]
+        env = np.sqrt(a[:, None] ** 2 + b[:, None] ** 2 + 2 * a[:, None] * b[:, None] * np.cos(phase))
+        np.testing.assert_allclose(env.max(1) - env.min(1), two_min, atol=1e-6)
+        np.testing.assert_allclose(envelope([E1, E2], n), two_min, atol=1e-12)
+
+    def test_ti_max_is_the_largest_beat(self, fields):
+        """The page's closed form = tit.calc.envelope_max, never below the beat along any of 20000 directions."""
+        E1, E2, _ = fields
+        m = np.minimum(np.linalg.norm(E1, axis=1), np.linalg.norm(E2, axis=1))
+        cross = np.linalg.norm(np.cross(E1, E2), axis=1)
+        low = np.minimum(np.linalg.norm(E1 - E2, axis=1), np.linalg.norm(E1 + E2, axis=1))
+        closed = np.where(m <= np.sqrt(abs(np.einsum("ij,ij->i", E1, E2))), 2 * m, 2 * cross / low)
+        np.testing.assert_allclose(envelope_max([E1, E2]), closed, rtol=1e-9)
+        dirs = np.random.default_rng(1).normal(size=(20000, 3))
+        dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+        brute = np.array([np.max(2 * np.minimum(abs(dirs @ E1[i]), abs(dirs @ E2[i]))) for i in range(300)])
+        assert np.all(brute <= closed[:300] * (1 + 1e-9))
+        assert np.all(brute >= closed[:300] * 0.98)  # 20000 directions come within 2 %
+
+    def test_hf_peak_and_the_ordering(self, fields):
+        """hf_peak = max(|E1+E2|, |E1-E2|) = sqrt(|E1|^2 + |E2|^2 + 2|E1.E2|); coherent, |E1+E2|; and
+        TI_normal <= TI_max <= hf_peak <= |E1| + |E2|."""
+        E1, E2, n = fields
+        hf = hf_peak([E1, E2])
+        dot = np.einsum("ij,ij->i", E1, E2)
+        np.testing.assert_allclose(hf, np.maximum(np.linalg.norm(E1 + E2, axis=1), np.linalg.norm(E1 - E2, axis=1)), atol=1e-12)
+        np.testing.assert_allclose(hf, np.sqrt((E1**2).sum(1) + (E2**2).sum(1) + 2 * abs(dot)), atol=1e-12)
+        np.testing.assert_allclose(hf_peak([E1, E2], coherent=True), np.linalg.norm(E1 + E2, axis=1), atol=1e-12)
+        ti, normal = envelope_max([E1, E2]), envelope([E1, E2], n)
+        assert np.all(normal <= ti + 1e-12)
+        assert np.all(ti <= hf + 1e-12)
+        assert np.all(hf <= np.linalg.norm(E1, axis=1) + np.linalg.norm(E2, axis=1) + 1e-12)
 
 
 @pytest.mark.unit

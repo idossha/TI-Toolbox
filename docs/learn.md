@@ -199,43 +199,20 @@ description: What temporal interference is, in short lessons with fields compute
   <div class="lesson__words">
     <h2 id="direction-title">Does field direction matter?</h2>
     <p>For a direct current it does: a field along the axis of an elongated neuron polarizes its cell body, and the same field across it has little effect ({{ doi }}10.1113/jphysiol.2003.055772">Bikson 2004</a>). Whether direction matters as much for TI is an open question.</p>
-    <p>With one electrode pair, the field at a point keeps to one axis. In TI the two fields usually point in different directions, here about 50° apart, so their sum rotates: it traces an ellipse in every fast cycle, and the direction in which it peaks swings during every beat. In model neurons, the fields needed for firing were similar with and without this rotation ({{ doi }}10.1088/1741-2552/acab30">Wang 2022</a>); for the much weaker fields used in humans, the role of direction is not known.</p>
-    <p>TI<sub>max</sub> is the largest beat along any one direction. It describes the field, not the response of a neuron.</p>
+    <p>With one electrode pair, the field at a point keeps to one axis. In TI the two fields usually point in different directions, so their sum rotates: its tip runs round an ellipse in every fast cycle, and the ellipse opens, turns and closes in every beat. In model neurons, the fields needed for firing were similar with and without this rotation ({{ doi }}10.1088/1741-2552/acab30">Wang 2022</a>); for the much weaker fields used in humans, the role of direction is not known.</p>
+    <p>TI<sub>max</sub> is the largest beat along any one direction, and n* is that direction. It describes the field, not the response of a neuron.</p>
+    <p><a class="learn-more" href="{{ '/learn/vectors/' | relative_url }}">Move the fields yourself in Field vectors</a></p>
   </div>
   <figure class="lesson__picture">
     <div class="lesson__stage lesson__stage--direction">
-      {% include learn/still.html name="direction" w="1218" h="698" alt="A neuron in the left thalamus, seen from above, with the two pairs' fields about 50 degrees apart. Their sum traces ellipses that turn from front to back to left to right during a beat." %}
-      <div class="direction__polar">
-      <svg class="polar" viewBox="-130 -130 260 260" aria-hidden="true">
-        <path class="polar__ghosts" data-trace="ghosts"/>
-        <line class="polar__arrow polar__arrow--a" data-trace="blue"/>
-        <line class="polar__arrow polar__arrow--b" data-trace="yellow"/>
-        <path class="polar__petal" data-trace="petal"/>
-        <text class="polar__name polar__name--petal" data-name="petal">the beat along each direction</text>
-        <g class="neuron" data-trace="neuron">
-          <path class="neuron__axon" d="M0 12 C1 40 -2 70 1 112 M0 64 C6 72 10 76 16 84"/>
-          <path class="neuron__basal" d="M-8 9 C-18 14 -24 22 -32 24 M-24 21 C-28 28 -30 32 -36 36 M8 9 C18 13 26 18 33 18 M24 16 C28 22 31 27 34 32 M-3 12 C-6 22 -10 28 -14 34 M3 12 C7 21 9 26 13 30"/>
-          <path class="neuron__apical" d="M0 -12 C1 -40 -2 -70 0 -104"/>
-          <path class="neuron__branch" d="M0 -48 C-8 -56 -16 -60 -22 -70 M-16 -61 C-22 -62 -28 -60 -32 -62 M1 -66 C8 -74 12 -80 20 -86 M13 -79 C16 -84 15 -90 16 -96 M0 -86 C-5 -94 -10 -98 -14 -108 M0 -30 C7 -34 12 -36 18 -42"/>
-          <path class="neuron__body" d="M0 -16 C4 -16 13 4 12 9 C11 13 -11 13 -12 9 C-13 4 -4 -16 0 -16 Z"/>
-        </g>
-        <path class="polar__ellipse" data-trace="ellipse"/>
-        <circle class="polar__dot" data-trace="dot" r="4"/>
-        <text class="polar__side" x="-126" y="4">L</text>
-        <text class="polar__side" x="118" y="4">R</text>
-      </svg>
-      <p class="direction__key" aria-hidden="true"><span class="key key--a">blue pair's field</span> <span class="key key--b">yellow pair's field</span> <span class="key key--sum">their sum over one beat</span></p>
-      </div>
-      <figure class="lesson__trace direction__beat"><figcaption>The field along this neuron over two beats</figcaption><svg class="trace trace--tall" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><line class="direction__most" data-trace="most-top" x1="0" x2="1000"/><line class="direction__most" data-trace="most-bottom" x1="0" x2="1000"/><path class="profile__beat" data-trace="band"/><line class="trace__now" data-trace="now" y1="-100" y2="100"/></svg><p class="direction__key"><span class="key key--meet">this neuron</span> <span class="key key--most">the largest swing in this cut</span></p></figure>
+      {% include learn/still.html name="direction" w="1218" h="946" alt="The two pairs' fields at a point in the left thalamus, seen from above, about 50 degrees apart, the ellipse their sum runs round in one fast cycle, and the direction and size of TI max." %}
+      <svg class="lab__vectors" data-lab="vectors" viewBox="0 0 440 440" role="img" aria-label="The blue and yellow pairs' fields at a point in the left thalamus, their sum and TI max"></svg>
+      <p class="direction__key" aria-hidden="true"><span class="key key--a">blue pair's field</span> <span class="key key--b">yellow pair's field</span> <span class="key key--sum">their sum, one fast cycle</span> <span class="key key--most">TI<sub>max</sub> along n*</span></p>
     </div>
     <div class="lesson__live">
       <div class="lesson__control">
         <label for="direction-time">Time, two beats</label>
         <input id="direction-time" type="range" min="0" max="200" step="1" value="130">
-      </div>
-      <div class="lesson__control">
-        <label for="direction-angle">Rotate the neuron</label>
-        <input id="direction-angle" type="range" min="0" max="179" step="1" value="90">
       </div>
       <figcaption class="lesson__now" data-now></figcaption>
     </div>

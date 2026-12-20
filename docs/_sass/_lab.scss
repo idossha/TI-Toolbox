@@ -1,0 +1,75 @@
+// The vector lab (assets/js/learn/lab.js): the Field vectors page, and its picture in the direction lesson.
+
+.lab__vectors, .lab__trace { display: block; width: 100%; height: auto; overflow: visible; touch-action: none; user-select: none; }
+.lab__text { font: 500 13px var(--font-ui); }
+.lab__text--small { font-size: 11px; font-family: var(--font-mono); }
+.lab__text--side { font-weight: 700; }
+.lab__vectors.is-near, .lab__vectors .lab__handle { cursor: grab; }
+.lab__vectors.is-dragging { cursor: grabbing; }
+.lab__vectors:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: var(--radius); }
+.lab__handle { transition: fill-opacity 120ms; }
+
+// The page: as wide as the page's frame, not the 41 rem of its words.
+.page__inner > .lab { max-width: none; margin: 1.6rem 0 2.4rem; }
+.lab {
+  padding: 1.2rem 1.4rem 1.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-raised);
+  button {
+    min-height: 34px;
+    padding: 0.3rem 0.8rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-bg);
+    color: var(--color-text);
+    font: 500 0.9rem var(--font-ui);
+    cursor: pointer;
+    &:hover { background: var(--color-hover); }
+    &[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-heading); }
+    &:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  }
+}
+.lab__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-bottom: 0.7rem; }
+.lab__segment { display: inline-flex; button { border-radius: 0; } button:first-child { border-radius: var(--radius) 0 0 var(--radius); } button + button { margin-left: -1px; border-radius: 0 var(--radius) var(--radius) 0; } }
+.lab__presets { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.lab__bar--time { padding-top: 0.7rem; border-top: 1px solid var(--color-border-soft); }
+.lab .lab__play { min-width: 5.5rem; font-weight: 600; }
+.lab__option { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; color: var(--color-text-muted); select, input { accent-color: var(--color-primary); } select { padding: 0.2rem; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-bg); color: var(--color-text); font: inherit; } }
+.lab__time { flex: 1 1 12rem; min-width: 10rem; }
+.lab__clock { min-width: 15rem; font: 0.85rem var(--font-mono); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.lab__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.4rem 2.4rem; align-items: start; }
+.lab__pane .lab__vectors { max-width: 34rem; margin: 0 auto; }
+.lab__legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1.1rem; margin: 0.6rem 0 0; font-size: var(--size-note); color: var(--color-text-muted); span[style]::before { content: ""; display: inline-block; width: 1.2em; height: 2px; margin-right: 0.4em; vertical-align: middle; background: var(--c); } }
+.key--hf::before { height: 0; border-top: 1.5px dashed var(--color-text-muted); background: none; }
+.key--n::before { height: 0; border-top: 2px dotted var(--color-primary); background: none; }
+.lab__hint, .lab__note { margin: 0.6rem 0 0; font-size: var(--size-note); color: var(--color-text-muted); }
+.lab__readout {
+  display: grid;
+  grid-template-columns: auto minmax(4rem, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem 0.9rem;
+  margin-top: 1rem;
+}
+.lab__name { font-weight: 600; color: var(--color-heading); small { display: block; font-weight: 400; font-size: 0.78rem; color: var(--color-text-muted); } }
+.lab__meter i { display: block; height: 8px; border-radius: 4px; background: var(--c); transition: width 120ms linear; }
+.lab__meter { display: block; height: 8px; margin: 0; padding: 0; border: 0; border-radius: 4px; background: var(--color-surface-2); }
+.lab__value { font: 600 0.95rem var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; color: var(--color-text); }
+.lab__none { font-weight: 400; color: var(--color-text-muted); }
+.lab__angle { margin: 0.8rem 0 0; font-size: 0.9rem; color: var(--color-text-muted); b { color: var(--color-text); font-variant-numeric: tabular-nums; } }
+.page__inner > table.lab__code { max-width: #{"min(100%, var(--text))"}; } // it scrolls by itself on a phone (_base.scss)
+.lab__sources { padding-left: 1.1rem; font-size: var(--size-text); li + li { margin-top: 0.4rem; } }
+
+// Without a script the still stands for the lab; with one, the lab replaces it.
+.lab .lesson__still { margin: 0.4rem 0; }
+.lab.is-live .lesson__still { display: none; }
+.lab:not(.is-live) { .lab__bar, .lab__grid, .lab__note { display: none; } }
+
+@media (max-width: 900px) {
+  .lab__grid { grid-template-columns: minmax(0, 1fr); }
+  .lab { padding: 1rem 0.8rem; }
+}
+@media (max-width: 560px) {
+  .lab__clock { min-width: 0; flex-basis: 100%; }
+  .lab button { font-size: 0.85rem; padding: 0.3rem 0.6rem; }
+}

@@ -23,6 +23,79 @@
    }
   }
  },
+ "vectors": {
+  "lesson": {
+   "mm": [
+    -6,
+    15
+   ],
+   "place": "left thalamus",
+   "blue": 0.0738,
+   "yellow": 0.0639,
+   "angle": 48.7,
+   "tiMax": 0.1232,
+   "outOfPlane": {
+    "blue": 11.7,
+    "yellow": 0.1
+   },
+   "head": {
+    "tiMax": 0.1232,
+    "hfPeak": 0.1255,
+    "hfPeakCarrierOnly": 0.1255,
+    "sum": 0.1377
+   }
+  },
+  "presets": {
+   "study": {
+    "tiMax": 0.6097,
+    "hfPeak": 0.6723,
+    "hfPeakCarrierOnly": 0.6723,
+    "sum": 0.7328,
+    "tiNormal": 0.4376,
+    "toBest": 14.7
+   },
+   "eqpar": {
+    "tiMax": 0.6,
+    "hfPeak": 0.6,
+    "hfPeakCarrierOnly": 0.6,
+    "sum": 0.6,
+    "tiNormal": 0.6,
+    "toBest": 0.0
+   },
+   "uneqpar": {
+    "tiMax": 0.24,
+    "hfPeak": 0.54,
+    "hfPeakCarrierOnly": 0.54,
+    "sum": 0.54,
+    "tiNormal": 0.24,
+    "toBest": 0.0
+   },
+   "orth": {
+    "tiMax": 0.4243,
+    "hfPeak": 0.4243,
+    "hfPeakCarrierOnly": 0.4243,
+    "sum": 0.6,
+    "tiNormal": 0.4243,
+    "toBest": null
+   },
+   "opp": {
+    "tiMax": 0.7559,
+    "hfPeak": 0.781,
+    "hfPeakCarrierOnly": 0.4582,
+    "sum": 0.9,
+    "tiNormal": 0.4,
+    "toBest": 79.1
+   },
+   "miss": {
+    "tiMax": 0.6751,
+    "hfPeak": 0.6794,
+    "hfPeakCarrierOnly": 0.6794,
+    "sum": 0.7859,
+    "tiNormal": 0.0003,
+    "toBest": 64.6
+   }
+  }
+ },
  "levelSlice": {
   "turns": [
    {

@@ -16,7 +16,10 @@ because only SimNIBS reads its meshes and only the second needs the polygon libr
     PYTHONPATH=. simnibs_python dev/build_site_learn.py sample LEADFIELD.hdf5 M2M_DIR ERNIE_M2M WORK_second.npz
     uv run --quiet dev/build_site_learn.py pack WORK_first.npz WORK_second.npz FIRST_M2M SECOND_M2M docs/assets/demo
 
-The thalami are those of charm's own labels (``segmentation/labeling.nii.gz``).
+The thalami are those of charm's own labels (``segmentation/labeling.nii.gz``). ``learn-expected.json``
+alone, from the files already in ``docs/assets/demo`` (the heads' two numbers kept as ``pack`` wrote them)::
+
+    uv run --quiet dev/build_site_learn.py expected docs/assets/demo
 
 ``learn-slice.bin``
     the first head's level slice through the thalami with the field of each of the 32 positions, for
@@ -70,6 +73,18 @@ ACROSS = 8
 # window in build_site_demo.py, so that all the heads look alike.
 WINDOW = (24.6, 99.77)
 PICTURE_STEP = 0.8
+# The point of the opening's cut (mm) at which the direction lesson and the Field vectors page's example
+# head show both pairs' fields (docs/assets/js/learn/cut.js POINT), and the page's other examples:
+# E1 and E2 in V/m in their plane, n in degrees (docs/assets/js/learn/vectors.js PRESETS).
+POINT = (-6, 15)
+LAB_PRESETS = {
+    "study": ((0.42, 0.08), (0.16, 0.26), 70),
+    "eqpar": ((0.30, 0.0), (0.30, 0.0), 0),
+    "uneqpar": ((0.42, 0.0), (0.12, 0.0), 0),
+    "orth": ((0.30, 0.0), (0.0, 0.30), 45),
+    "opp": ((0.50, 0.0), (-0.20, 0.3464), 60),
+    "miss": ((0.40, 0.10), (0.10, 0.36), -15.5),
+}
 
 
 def read_bin(path: Path) -> tuple[dict, dict[str, np.ndarray]]:
@@ -372,6 +387,72 @@ def slow_facts() -> dict:
     }
 
 
+def lab_numbers(e1, e2, n_degrees: float | None) -> dict:
+    """What the Field vectors page reads out for two fields in their plane and a direction n: TI_normal
+    (the beat along n, 2 min(|a|, |b|)), TI_max by Grossman 2017's two cases (largest field first, the
+    other flipped to within 90 degrees; the page uses Hirata 2024's form), hf_peak with a beat and without
+    one, |E1| + |E2|, and the angle between n and n*, found on a 0.01 degree grid (None where n* is not
+    one direction, or without n)."""
+    e1, e2 = np.asarray(e1, float), np.asarray(e2, float)
+    big, small = (e1, e2) if np.linalg.norm(e1) >= np.linalg.norm(e2) else (e2, e1)
+    small = small if big @ small >= 0 else -small
+    cos = big @ small / (np.linalg.norm(big) * np.linalg.norm(small))
+    if np.linalg.norm(small) <= np.linalg.norm(big) * cos:
+        ti_max = 2 * np.linalg.norm(small)
+    else:
+        d = big - small
+        ti_max = 2 * abs(small[0] * d[1] - small[1] * d[0]) / np.linalg.norm(d)
+    out = {
+        "tiMax": round(float(ti_max), 4),
+        "hfPeak": round(float(max(np.linalg.norm(e1 + e2), np.linalg.norm(e1 - e2))), 4),
+        "hfPeakCarrierOnly": round(float(np.linalg.norm(e1 + e2)), 4),
+        "sum": round(float(np.linalg.norm(e1) + np.linalg.norm(e2)), 4),
+    }
+    if n_degrees is not None:
+        grid = np.radians(np.arange(0, 180, 0.01))
+        beat = 2 * np.minimum(abs(e1[0] * np.cos(grid) + e1[1] * np.sin(grid)), abs(e2[0] * np.cos(grid) + e2[1] * np.sin(grid)))
+        best = np.flatnonzero(beat > beat.max() - 1e-9)
+        n = np.radians(n_degrees)
+        unique = np.ptp(best) < 50  # within half a degree: one direction
+        to_best = np.degrees(np.arccos(min(1.0, abs(np.cos(grid[best[0]] - n))))) if unique else None
+        out |= {
+            "tiNormal": round(float(2 * min(abs(e1 @ [np.cos(n), np.sin(n)]), abs(e2 @ [np.cos(n), np.sin(n)]))), 4),
+            "toBest": None if to_best is None else round(float(to_best), 1),
+        }
+    return out
+
+
+def vector_facts() -> dict:
+    """The field vectors of the direction lesson and of the Field vectors page. At POINT of the opening's
+    cut: each pair's field (V/m, 1 mA), the angle between their axes (0 to 90 degrees, as each field
+    reverses at its carrier), TI_max and how far each tilts out of the cut's plane; the numbers that do not
+    depend on how the two are turned into the page's plane (all but the direction-bound ones). Then the
+    page's other examples, every number it reads out.
+    """
+    head, s = read_bin(DEMO / "opening-thalamus.bin")
+    f, inside = head["field"], s["inside"].astype(bool)
+    rows, columns = inside.shape
+    axes = np.array(head["axes"])
+    blue, yellow = ((s[k].reshape(3, -1).T * f["unit"]) @ axes.T for k in ("blue", "yellow"))  # the cut's frame
+    x, y = POINT
+    c, r = (int(np.floor(v / f["step"] + 0.5)) for v in (x - f["x"], f["y"] - y))
+    assert 0 <= c < columns and 0 <= r < rows and inside[r, c], POINT
+    a, b = blue[r * columns + c], yellow[r * columns + c]
+    na, nb = float(np.linalg.norm(a)), float(np.linalg.norm(b))
+    lesson = {
+        "mm": list(POINT),
+        "place": head["places"].get(str(int(s["labels"][r, c]))),
+        "blue": round(na, 4),
+        "yellow": round(nb, 4),
+        "angle": round(float(np.degrees(np.arccos(min(1.0, abs(float(a @ b)) / (na * nb))))), 1),
+        "tiMax": round(float(envelope(na**2, nb**2, float(a @ b))), 4),
+        "outOfPlane": {k: round(float(np.degrees(np.arcsin(abs(v[2]) / np.linalg.norm(v)))), 1) for k, v in (("blue", a), ("yellow", b))},
+        # Any two vectors of the same lengths and angle in a plane: the numbers that do not depend on direction.
+        "head": lab_numbers((na, 0.0), (nb * float(a @ b) / (na * nb), nb * float(np.linalg.norm(np.cross(a, b))) / (na * nb)), None),
+    }
+    return {"lesson": lesson, "presets": {k: lab_numbers(e1, e2, th) for k, (e1, e2, th) in LAB_PRESETS.items()}}
+
+
 def write_expected(out: Path, heads: dict) -> None:
     """The answers, from the stored numbers, for the page's tests."""
     head, sl = read_bin(out / "learn-slice.bin")
@@ -398,6 +479,7 @@ def write_expected(out: Path, heads: dict) -> None:
     field = s["thalamusSlice"].astype(float) * search["unit"]
     expected = {
         "slow": slow_facts(),
+        "vectors": vector_facts(),
         "levelSlice": {"turns": turns, **level_slice_counts(field, in_thalamus)},
         "heads": heads,
         "depth": depth_facts(
@@ -413,5 +495,8 @@ if __name__ == "__main__":
     step, *rest = sys.argv[1:]
     if step == "sample":
         sample(*map(Path, rest))
+    elif step == "expected":  # the answers alone, from the shipped files; the heads' numbers as pack wrote them
+        (out,) = map(Path, rest)
+        write_expected(out, json.loads((out / "learn-expected.json").read_text())["heads"])
     else:
         pack(*map(Path, rest))

@@ -4,6 +4,11 @@ import { load } from '../home/field.js';
 import { createSlice, electrodeMark, stand } from '../home/slice.js';
 import { scaleTop } from './words.js';
 
+// mm of the cut: the point in the left thalamus at which the direction lesson and the Field vectors page's
+// "Example head" show both pairs' fields. They stand 49 degrees apart here and their plane is 12 degrees
+// from the cut's, so that the picture is close to the view from above.
+export const POINT = [-6, 15];
+
 const files = {};
 /** A file that did not arrive is asked for again the next time a lesson needs it. */
 export const loadOnce = (url) => (files[url] ??= load(url).catch((error) => {

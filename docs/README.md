@@ -84,7 +84,7 @@ python docs/tests/check_nav.py /tmp/site --source docs
 python docs/tests/check_private.py /tmp/site
 python docs/tests/check_pages.py /tmp/site       # every page in a browser; --only wiki/simulator/ for one
 python docs/tests/check_home.py /tmp/site        # the home page's live scenes, by their numbers and pixels
-python docs/tests/check_learn.py /tmp/site       # the same for the lessons of /learn/
+python docs/tests/check_learn.py /tmp/site       # the same for the lessons of /learn/ and /learn/vectors/
 ```
 
 Each script's docstring names the faults it prevents. Exit status 0 is clean, 1 a fault, 2 could
@@ -113,7 +113,7 @@ not check (no site, a missing package); 2 is never a pass.
   each still with the frame the film rests on there: make the stills and the film together. Where
   Playwright's WebKit is installed it measures the target row and the diagram's words in WebKit
   too, the engine of Safari; the workflow installs Chromium alone, so there they print "not run".
-- `check_learn.py` does the same for the lessons of `/learn/` against
+- `check_learn.py` does the same for the lessons of `/learn/` and the Field vectors page against
   `docs/assets/demo/learn-expected.json` (`tests/test_site_learn.py`).
 - `check_nav.py` needs every page in a sidebar of `_data/nav.yml` (or on its short list of
   exceptions) and keeps the guide and the developer pages from leading into each other.
@@ -128,7 +128,7 @@ layout or style is used):
 | Piece | Where |
 |-------|-------|
 | Colours, type and sizes, light and dark | `docs/_sass/_tokens.scss`, the only file that names a colour |
-| Styles | `docs/assets/css/style.scss` imports `docs/_sass/`: base, chrome (header, footer), docs (sidebar, article, on this page), prose (figures), pages, pipeline, home, learn |
+| Styles | `docs/assets/css/style.scss` imports `docs/_sass/`: base, chrome (header, footer), docs (sidebar, article, on this page), prose (figures), pages, pipeline, home, learn, lab |
 | Header, footer and section sidebars | `docs/_data/nav.yml`: `header`, `footer`, then one list per section (`installation`, `wiki`, `developers`, `releases`). A new page must be listed there (`check_nav.py`) |
 | Guide or developer sidebar | a `wiki` page shows the `developers` sidebar when that list names it (`_includes/nav-key.html`) |
 | Three-column docs layout | `docs/_includes/docs.html` (sidebar / article / on this page), with `sidebar.html` and `pager.html` |
@@ -142,6 +142,7 @@ layout or style is used):
 | The story's film, on the home page | `docs/assets/demo/story-film.bin` and the five stills it rests on, `docs/assets/imgs/home/story-*.webp`, both from `dev/build_site_films.py story`; played by `docs/assets/js/home/film.js` as the reader scrolls |
 | The page that teaches temporal interference | `docs/learn.md`, `docs/_sass/_learn.scss`, one file per lesson in `docs/assets/js/learn/` (`play.js` moves each one once when it comes into view), a lesson's still and color scale in `docs/_includes/learn/`; its data and `learn-expected.json`: `dev/build_site_learn.py` |
 | Concepts and references on the Learn page | `docs/_data/concepts.yml`, whose `refs` are keys of `docs/_data/references.yml`; `docs/_includes/learn-concepts.html`, `learn-references.html` |
+| Field vectors (`/learn/vectors/`) and the direction lesson's picture | `docs/learn/vectors.md`, `docs/assets/js/learn/lab.js` (the picture, its drag and time), `vectors.js` (the page's controls and examples), `docs/_sass/_lab.scss`; its examples' numbers in `learn-expected.json` from `dev/build_site_learn.py`, the equations held to `tit.calc` by `tests/test_site_learn.py` |
 | Tissue conductivity figures, on the Learn and Tissue conductivity pages | `docs/_includes/tissue/`, drawn by `dev/build_tissue_figures.py` from `docs/_data/tissue_conductivity.json`; `docs/_sass/_tissue.scss` |
 | Still pictures of the live scenes, for a page without JavaScript | `docs/assets/imgs/home/{opening,search-cloud,search-slice,search-input}.webp` and `docs/assets/imgs/learn/`, taken from the served pages by `dev/build_site_stills.py`; a lesson's still has one picture for each theme |
 

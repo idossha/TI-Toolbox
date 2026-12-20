@@ -50,7 +50,7 @@
 .lesson__still { display: block; min-width: 0; img { width: 100%; height: auto; } }
 .lesson.is-live .lesson__still { display: none; }
 .lesson:not(.is-live) {
-  .lesson__live, .lesson__trace, .slice, .scale, .direction__polar, .profile, .heads__one { display: none; }
+  .lesson__live, .lesson__trace, .slice, .scale, .profile, .heads__one { display: none; }
 }
 .lesson:not(.is-live) .lesson__stage { padding: 0; } // a still holds the room around its picture
 html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden; }
@@ -291,7 +291,7 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 // A lesson's slider is drawn here, the same in every engine: Safari ignores accent-color on a range
 // and draws its own dark track, which the dark page swallows. The track fills up to the handle
 // (--at, play.js); the handle is 16 px wide, which .trace--time counts on.
-.lesson__control > input[type="range"], .lesson__time > input[type="range"] {
+.lesson__control > input[type="range"], .lesson__time > input[type="range"], .lab__time {
   height: 20px;
   background: linear-gradient(to right, var(--color-primary) var(--at, 0%), var(--color-border-strong) var(--at, 0%)) center / 100% 4px no-repeat;
   appearance: none;
@@ -345,40 +345,19 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 [data-middle] { position: absolute; translate: -50% 0; }
 .lesson__stage--chart { padding-left: 4rem; }
 
-// The neuron between the two fields, and the beat it sees.
+// The two fields at one point, their sum over a beat and TI_max (direction.js): the Field vectors page's
+// picture without its handles; _lab.scss draws both.
 .lesson__stage--direction {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 1.5rem;
   padding: 0;
-  .lesson__still { grid-column: 1 / -1; }
+  .lab__vectors { display: block; width: #{"min(100%, var(--tall, 27.5rem))"}; margin: 0 auto; }
 }
-.polar { display: block; width: 100%; overflow: visible; }
-.polar__petal { fill: none; stroke: var(--wave-envelope); stroke-width: 1.5; }
-.polar__dot { fill: var(--wave-envelope); stroke: var(--color-bg); stroke-width: 1.5; }
-.polar__arrow { stroke-width: 3; stroke-linecap: round; opacity: 0.85; }
-.polar__arrow--a { stroke: var(--pair-a); }
-.polar__arrow--b { stroke: var(--pair-b-line); }
-.polar__ghosts { fill: none; stroke: var(--color-text-muted); stroke-width: 1; opacity: 0.45; }
-.polar__ellipse { fill: none; stroke: var(--color-text-muted); stroke-width: 2; }
-#direction .neuron { opacity: 0.4; } // behind the fields
-.polar__name, .polar__side { font-size: 10px; fill: var(--color-text-muted); }
-.polar__name--petal { fill: var(--wave-envelope); }
-.polar__side { font-weight: 600; fill: var(--color-text); }
-.neuron path { fill: none; stroke: var(--color-text); stroke-linecap: round; stroke-linejoin: round; }
-.neuron__apical { stroke-width: 4; }
-.neuron__branch { stroke-width: 2; }
-.neuron__basal { stroke-width: 2.2; }
-.neuron__axon { stroke-width: 1.2; }
-.neuron .neuron__body { fill: var(--color-text); stroke-width: 1; }
-.direction__most { stroke: var(--color-text-muted); stroke-width: 1px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
-.direction__key { margin: 0.4rem 0 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; font-size: var(--size-note); color: var(--color-text-muted); }
+.lesson:not(.is-live) .lab__vectors { display: none; }
+.direction__key { margin: 0.4rem 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.2rem 1.2rem; font-size: var(--size-note); color: var(--color-text-muted); }
 .key--a::before { background: var(--pair-a); height: 3px; }
 .key--b::before { background: var(--pair-b-line); height: 3px; }
-.key--sum::before { background: var(--color-text-muted); height: 2px; }
-.key--most::before { height: 0; border-top: 1px dashed var(--color-text-muted); background: none; }
-.direction__beat .trace { height: 150px; }
+.key--sum::before { background: var(--color-text); height: 2px; }
+.key--most::before { height: 3px; background: var(--wave-envelope); }
+.learn-more { font-weight: 600; &::after { content: " \2192"; } }
 
 // Two heads side by side.
 .lesson__stage--heads {
@@ -492,7 +471,6 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
   .lesson--first { align-content: start; min-height: calc(100svh - var(--header-height)); margin-bottom: 0; }
 }
 @media (max-width: 560px) {
-  .lesson__stage--direction { grid-template-columns: minmax(0, 1fr); }
   .lesson__stage--heads { gap: 1rem 2.8rem; padding-inline: 1.2rem; } // the first head's R and the second's L both stand in the gap
   .lesson__stage--chart { padding-left: 3.4rem; }
   .ruler__row { grid-template-columns: minmax(0, 1fr); }

@@ -69,7 +69,7 @@ Both formulas are from Grossman et al. 2017 (_Cell_ 169:1029, STAR Methods), who
 
 ### Direction: `TI_max`, `TI_normal`, `TI_avg`, tangential {#direction-ti}
 
-The envelope fields differ only in which directions $$\hat{\mathbf{n}}$$ they use:
+The envelope fields differ only in which directions $$\hat{\mathbf{n}}$$ they use ([Field vectors]({{ site.baseurl }}/learn/vectors/) lets you move two fields and watch each one):
 
 | Field | Direction | Meaning | `tit.calc` function |
 | --- | --- | --- | --- |

@@ -2,12 +2,12 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright", "pillow"]
 # ///
-"""Take the still pictures of the home page and of /learn/ from their own live scenes.
+"""Take the still pictures of the home page, of /learn/ and of /learn/vectors/ from their own live scenes.
 
 A still stands in while a scene loads, and stays where one cannot run (no WebGL2, no JavaScript),
 so it has to match the first frame: same camera, same field, same marks. Run it again after a change
 to docs/assets/demo/, docs/assets/js/home/ or docs/assets/js/learn/, with the site being served
-(docs/serve.sh); ``home`` or ``learn`` after the folder draws only that page's::
+(docs/serve.sh); ``home``, ``learn`` or ``vectors`` after the folder draws only that page's::
 
     uv run --no-project dev/build_site_stills.py http://localhost:4000/ docs/assets/imgs
 
@@ -102,6 +102,21 @@ def lessons(browser, url: str, out: Path) -> None:
             print(f"{name}{suffix}.webp {picture.width}x{picture.height} {(out / f'{name}{suffix}.webp').stat().st_size / 1000:.0f} kB")
 
 
+def vectors(browser, url: str, out: Path) -> None:
+    """The Field vectors lab in both themes, its first example 0.15 of the way through its two beats."""
+    for scheme, suffix in (("light", ""), ("dark", "-dark")):
+        page = browser.new_page(
+            viewport={"width": 1288, "height": 900}, device_scale_factor=2, reduced_motion="reduce", color_scheme=scheme
+        )
+        page.goto(url + "learn/vectors/")
+        page.wait_for_selector("#vectors.is-live", timeout=60_000)
+        page.locator("#lab-time").evaluate("(input) => { input.value = '150'; input.dispatchEvent(new Event('input')); }")
+        page.wait_for_timeout(300)
+        picture = Image.open(io.BytesIO(page.locator("#vectors .lab__grid").screenshot()))
+        picture.save(out / f"vectors{suffix}.webp", quality=80, method=6)
+        print(f"vectors{suffix}.webp {picture.width}x{picture.height} {(out / f'vectors{suffix}.webp').stat().st_size / 1000:.0f} kB")
+
+
 def home(browser, url: str, out: Path) -> None:
     page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=2, reduced_motion="reduce")
     page.goto(url)
@@ -142,8 +157,8 @@ def home(browser, url: str, out: Path) -> None:
 url, imgs, *only = sys.argv[1:]
 with sync_playwright() as p:
     browser = p.chromium.launch(args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"])
-    for name, draw in (("home", home), ("learn", lessons)):
+    for name, draw, folder in (("home", home, "home"), ("learn", lessons, "learn"), ("vectors", vectors, "learn")):
         if not only or name in only:
-            (Path(imgs) / name).mkdir(parents=True, exist_ok=True)
-            draw(browser, url, Path(imgs) / name)
+            (Path(imgs) / folder).mkdir(parents=True, exist_ok=True)
+            draw(browser, url, Path(imgs) / folder)
     browser.close()

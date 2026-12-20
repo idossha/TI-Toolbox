@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check the page that teaches temporal interference (/learn/) against its own data.
+"""Check the page that teaches temporal interference (/learn/), and its Field vectors page (/learn/vectors/),
+against their own data.
 
 ``docs/assets/demo/learn-expected.json`` is written by ``dev/build_site_learn.py`` from the shipped
 data in Python (``tests/test_site_learn.py`` holds its formula to ``tit.calc``). The faults this
@@ -20,7 +21,14 @@ prevents:
 * at a point of the beat's slice the two fields, the sum's peak and TI_max do not fit one another, or a
   bracket does not meet the wave it measures; or a point cannot be chosen by hand or with the keys;
 * the beat's peak does not move toward the pair that gets less current;
-* a neuron turned across the fields sees as large a beat as one along them;
+* the direction lesson draws the two fields at its point with other lengths, another angle or another
+  TI_max than the data, or its sum's ellipse does not open and close in a beat (a line along E1 + E2, then
+  along E1 - E2);
+* the Field vectors page reads out other numbers for an example than the toolbox gives (TI_normal, TI_max,
+  hf_peak with and without a beat, |E1| + |E2| and the angle between n and n*), a drag or the keys move a
+  field without the numbers following, its summed field and its time trace are not at one moment, it plays
+  with reduced motion or not without, it draws while nobody touches it, or without JavaScript it shows a
+  dead control instead of its still;
 * a lesson does not play once when it comes into view, does not come to rest or moves again after
   it has, keeps playing under a person's hand, or plays with reduced motion;
 * a screen reader is read a lesson's sentence at every step of a movement, or never;
@@ -105,15 +113,6 @@ new MutationObserver((list) => { window.draws += list.length; })
   .observe(document, { subtree: true, attributes: true, attributeFilter: ['d', 'transform', 'x1', 'x2', 'y1', 'y2'] });
 """
 # Each slider's way: how far it went, where it is, and since when.
-# How far the summed field's ellipse reaches along the neuron, and the height of the plot at that time.
-REACH = """
-(ms) => {
-  const points = (name) => document.querySelector(`#direction [data-trace="${name}"]`).getAttribute('d').match(/-?[\\d.]+ -?[\\d.]+/g).map((p) => p.split(' ').map(Number));
-  const angle = document.querySelector('#direction-angle').valueAsNumber * Math.PI / 180;
-  const reach = Math.max(...points('ellipse').map(([x, y]) => Math.abs(x * Math.cos(angle) - y * Math.sin(angle))));
-  return [reach, 95 - points('band').slice(1).find(([x]) => x === ms * 5)[1]];
-}
-"""
 WAYS = """
 window.ways = {}; window.said = [];
 const look = () => {
@@ -148,7 +147,7 @@ class Visit:
         self.context = browser.new_context(
             viewport={"width": context.pop("width", 1288), "height": context.pop("height", 678)},
             reduced_motion=context.pop("reduced_motion", "reduce"),
-            **{k: v for k, v in context.items() if k not in ("script", "lose")},
+            **{k: v for k, v in context.items() if k not in ("script", "lose", "path")},
         )
         self.page = self.context.new_page()
         for script in context.get("script", []):
@@ -159,7 +158,7 @@ class Visit:
         self.asked: list[str] = []
         self.page.on("request", lambda r: self.asked.append(r.url.split("?")[0]))
         check_pages.watch(self.page, faults)
-        self.page.goto(server.url + "learn/", wait_until="load")
+        self.page.goto(server.url + context.get("path", "learn/"), wait_until="load")
 
     def text(self, selector: str) -> str:
         return " ".join((self.page.text_content(selector) or "").split())
@@ -353,7 +352,7 @@ def check_controls(visit: Visit) -> None:
         "fast": lambda: slide(page, "#fast-frequency", 0.6),
         "beat": lambda: slide(page, "#beat-second", 2025),
         "weaker": lambda: slide(page, "#split-above", 0.5),
-        "direction": lambda: slide(page, "#direction-angle", 10),
+        "direction": lambda: slide(page, "#direction-time", 80),  # not a whole beat from where it rests
     }
     # The picture without its words, which change with the control on their own.
     page.add_style_tag(content=".lesson__stage figcaption, .lesson__stage .scale { visibility: hidden !important }")
@@ -387,35 +386,175 @@ def check_physics(visit: Visit) -> None:
     # More current in the blue pair (left) moves the place where the fields are equal to the right.
     if not peaks[0] < peaks[1] < peaks[2]:
         visit.faults.append(f"weaker: the beat's peak moves {peaks} mm as the blue pair gets more, not to the right")
+
+
+# The lab's pictures (docs/assets/js/learn/lab.js): 440 units wide, the origin in the middle, 170 units to the
+# outer ring, which stands for `unit` V/m; up is the head's front. An arrow's head starts at its tip.
+LAB_MIDDLE, LAB_RING = 220, 170
+TIP = """(e) => e.querySelector('path').getAttribute('d').match(/M(-?[\\d.]+),(-?[\\d.]+)/).slice(1).map(Number)"""
+ELLIPSE = """(e) => e.getAttribute('d').slice(1).split('L').map((p) => p.split(',').map(Number))"""
+
+
+def lab_point(xy: list[float], unit: float) -> tuple[float, float]:
+    """A point of a lab picture in V/m."""
+    return ((xy[0] - LAB_MIDDLE) / LAB_RING * unit, (LAB_MIDDLE - xy[1]) / LAB_RING * unit)
+
+
+def check_direction(visit: Visit, expected: dict) -> None:
+    """At the lesson's point the two fields have the data's lengths and angle and TI_max its size; the sum's
+    tip runs along E1 + E2 where the beat begins and along E1 - E2 half a beat later, and the ellipse is open
+    between. The sentence says the same numbers."""
+    page, want, unit = visit.page, expected["vectors"]["lesson"], 0.15
     visit.near("direction")
-    start = page.locator("#direction-angle").input_value()
-    beat = lambda: float(re.search(r"the beat is ([\d.]+) V/m", visit.text("#direction [data-now]")).group(1))  # noqa: E731
-    along = beat()
-    slide(page, "#direction-angle", (int(start) + 90) % 180)
-    across = beat()
-    if not along > 2 * across:
-        visit.faults.append(f"direction: along the fields the neuron sees {along} V/m, across them {across} V/m")
-    # The sum's peak swings from one direction to another across it and back within a beat of 100 ms.
-    slide(page, "#direction-angle", int(start))
-    off = []
-    for ms in (0, 50, 100):
+    slide(page, "#direction-time", 0)
+    settle(page)
+    e1, e2 = (lab_point(page.locator(f'#direction [data-trace="{k}"]').evaluate(TIP), unit) for k in ("e1", "e2"))
+    lengths = [math.hypot(*e1), math.hypot(*e2)]
+    if abs(lengths[0] - want["blue"]) > 0.002 or abs(lengths[1] - want["yellow"]) > 0.002:
+        visit.faults.append(f"direction: the fields are drawn {lengths} V/m long, the data says {want['blue']} and {want['yellow']}")
+    angle = math.degrees(math.acos(abs(e1[0] * e2[0] + e1[1] * e2[1]) / (lengths[0] * lengths[1])))
+    if abs(angle - want["angle"]) > 1:
+        visit.faults.append(f"direction: the fields are drawn {angle:.1f}° apart, the data says {want['angle']}°")
+    top = math.hypot(*lab_point(page.locator('#direction [data-trace="ti-max-dot"]').evaluate("(e) => [+e.getAttribute('cx'), +e.getAttribute('cy')]"), unit))
+    if abs(top - want["tiMax"]) > 0.002:
+        visit.faults.append(f"direction: TI_max is drawn {top:.4f} V/m long, the data says {want['tiMax']}")
+    sum_, gap = want["head"]["hfPeakCarrierOnly"], math.sqrt(max(0.0, 2 * want["blue"] ** 2 + 2 * want["yellow"] ** 2 - want["head"]["hfPeakCarrierOnly"] ** 2))
+    reach = {}
+    for ms in (0, 25, 50):
         slide(page, "#direction-time", ms)
-        off.append(int(re.search(r"(\d+)° from this neuron", visit.text("#direction [data-now]")).group(1)))
-    if not off[0] == off[2] < 20 or off[1] < 70:
-        visit.faults.append(f"direction: the summed field peaks {off} degrees from the neuron at 0, 50 and 100 ms")
-    # At every time and for every neuron, the ellipse reaches as far along the neuron as the plot is high.
-    ratios = []
-    for turn in (0, 20, 60, 90, 120):
-        slide(page, "#direction-angle", (int(start) + turn) % 180)
-        for ms in (5, 30, 57, 85):
-            slide(page, "#direction-time", ms)
-            reach, high = page.evaluate(REACH, ms)
-            if high > 5:
-                ratios.append(reach / high)
-            elif reach > 5:
-                visit.faults.append(f"direction: the sum reaches {reach} along the neuron where the plot shows {high}")
-    if len(ratios) < 10 or max(ratios) > 1.04 * min(ratios):
-        visit.faults.append(f"direction: the ellipse and the plot disagree: {[round(r, 3) for r in ratios]}")
+        settle(page)
+        points = [math.hypot(*lab_point(q, unit)) for q in page.locator('#direction [data-trace="ellipse"]').evaluate(ELLIPSE)]
+        reach[ms] = (max(points), min(points))
+    if abs(reach[0][0] - sum_) > 0.002 or abs(reach[50][0] - gap) > 0.002 or reach[0][1] > 0.002 or reach[50][1] > 0.002:
+        visit.faults.append(f"direction: the sum runs {reach[0]} and {reach[50]} V/m out and in at 0 and 50 ms, not along E1 + E2 ({sum_}) and E1 - E2 ({gap:.4f})")
+    if reach[25][1] < 0.2 * reach[25][0]:
+        visit.faults.append(f"direction: a quarter of a beat in, the sum's ellipse is not open: {reach[25]}")
+    text = visit.text("#direction [data-now]")
+    for wanted in (volts(want["blue"]), volts(want["yellow"]), f"{round(want['angle'])}° apart", f"TImax here is {volts(want['tiMax'])}"):
+        if wanted not in text:
+            visit.faults.append(f"direction: the sentence {text!r} should say {wanted!r}")
+
+
+READOUT = """() => Object.fromEntries([...document.querySelectorAll('#vectors [data-says]')].map((e) => [e.dataset.says, e.textContent]))"""
+
+
+def ti_max(e1, e2) -> float:
+    """Grossman 2017's two cases, as the field definitions write them: the larger field first, the other
+    flipped to within 90 degrees."""
+    big, small = (e1, e2) if math.hypot(*e1) >= math.hypot(*e2) else (e2, e1)
+    if big[0] * small[0] + big[1] * small[1] < 0:
+        small = (-small[0], -small[1])
+    nb, ns = math.hypot(*big), math.hypot(*small)
+    if ns <= (big[0] * small[0] + big[1] * small[1]) / nb:
+        return 2 * ns
+    d = (big[0] - small[0], big[1] - small[1])
+    return 2 * abs(small[0] * d[1] - small[1] * d[0]) / math.hypot(*d)
+
+
+def check_lab(visit: Visit, expected: dict) -> None:
+    """Every example reads out the numbers the toolbox gives, for TI and for carrier-only; a drag and the
+    keys move a field and the numbers follow; the summed field and the trace show one moment."""
+    page = visit.page
+    page.wait_for_selector("#vectors.is-live")
+    examples = {**expected["vectors"]["presets"], "head": expected["vectors"]["lesson"]["head"]}
+
+    def says(what: str) -> str:
+        return page.evaluate(READOUT).get(what, "")
+
+    def number(what: str) -> float:
+        return float(says(what).split()[0].rstrip("°"))
+
+    for name, want in examples.items():
+        page.locator(f'#vectors [data-preset="{name}"]').click()
+        page.wait_for_function("(n) => document.querySelector(`#vectors [data-preset=${n}]`).getAttribute('aria-pressed') === 'true'", arg=name)
+        settle(page)
+        for key, what in (("tiMax", "max"), ("hfPeak", "peak"), ("sum", "sum"), ("tiNormal", "normal")):
+            if key in want and says(what) != f"{want[key]:.3f}\u00a0V/m":
+                visit.faults.append(f"{name}: reads {what} {says(what)!r}, the toolbox gives {want[key]:.3f} V/m")
+        if want.get("toBest") is not None and abs(number("toBest") - want["toBest"]) > 0.15:
+            visit.faults.append(f"{name}: reads n* {says('toBest')} from n, the toolbox gives {want['toBest']}°")
+        page.locator('#vectors [data-mode="co"]').click()
+        settle(page)
+        if says("peak") != f"{want['hfPeakCarrierOnly']:.3f}\u00a0V/m" or says("max") != "undefined" or says("normal") != "undefined":
+            visit.faults.append(f"{name}, carrier-only: reads {page.evaluate(READOUT)}, expected hf_peak {want['hfPeakCarrierOnly']:.3f} V/m and no envelope")
+        page.locator('#vectors [data-mode="ti"]').click()
+
+    # The keys: E2 of the first example, ten steps of 0.01 V/m to the right.
+    page.locator('#vectors [data-preset="study"]').click()
+    svg = page.locator("#vectors [data-lab=vectors]")
+    svg.focus()
+    page.keyboard.press("2")
+    for _ in range(10):
+        page.keyboard.press("ArrowRight")
+    settle(page)
+    e1, e2 = (0.42, 0.08), (0.26, 0.26)
+    if abs(number("max") - ti_max(e1, e2)) > 0.0015 or abs(number("sum") - math.hypot(*e1) - math.hypot(*e2)) > 0.0015:
+        visit.faults.append(f"the keys: E2 at {e2} reads {page.evaluate(READOUT)}, expected TI_max {ti_max(e1, e2):.3f}")
+    if page.locator('#vectors [data-preset][aria-pressed="true"]').count():
+        visit.faults.append("the keys moved a field, and an example still stands chosen")
+
+    # A drag: E1 of "Equal, parallel" from the right to the front, so that the two stand at right angles.
+    page.locator('#vectors [data-preset="eqpar"]').click()
+    settle(page)
+    box = svg.bounding_box()
+    at = lambda x, y: (box["x"] + (LAB_MIDDLE + x * LAB_RING) / 440 * box["width"], box["y"] + (LAB_MIDDLE - y * LAB_RING) / 440 * box["height"])  # noqa: E731
+    page.mouse.move(*at(0.3, 0.0))
+    page.mouse.down()
+    for k in range(1, 11):
+        turn = math.radians(9 * k)
+        page.mouse.move(*at(0.3 * math.cos(turn), 0.3 * math.sin(turn)))
+    page.mouse.up()
+    settle(page)
+    want = ti_max((0.0, 0.3), (0.3, 0.0))
+    if abs(number("max") - want) > 0.004 or abs(number("sum") - 0.6) > 0.004 or number("normal") > 0.004:
+        visit.faults.append(f"a drag of E1 to the front reads {page.evaluate(READOUT)}, expected TI_max {want:.3f}, TI_normal 0 along n")
+
+    # One moment: a beat in, the carriers are back in phase and the sum is E1 + E2; half a beat in, E1 - E2.
+    page.locator('#vectors [data-preset="study"]').click()
+    for value, (x, y) in ((500, (0.58, 0.34)), (250, (0.26, -0.18))):
+        slide(page, "#lab-time", value)
+        settle(page)
+        tip = lab_point(page.locator('#vectors [data-trace="sum"]').evaluate(TIP), 1)
+        cursor = page.locator("#vectors [data-lab=trace] line[stroke-opacity]").evaluate("(e) => +e.getAttribute('x1')")
+        if math.hypot(tip[0] - x, tip[1] - y) > 0.005:
+            visit.faults.append(f"at {value / 500:.1f} beats the summed field is drawn at {tip}, not at {(x, y)}")
+        if abs(cursor - (44 + value / 1000 * 386)) > 0.5:
+            visit.faults.append(f"at {value / 500:.1f} beats the trace's moment stands at {cursor}, not at {44 + value / 1000 * 386}")
+
+
+LAB_DRAWS = """window.labDraws = 0;
+addEventListener('DOMContentLoaded', () => new MutationObserver((list) => { labDraws += list.length; })
+  .observe(document.getElementById('vectors'), { subtree: true, childList: true, attributes: true }));"""
+
+
+def check_lab_motion(visit: Visit, moving: bool) -> None:
+    """It plays from the start where motion is welcome, and with reduced motion it waits for Play and
+    draws nothing meanwhile."""
+    page = visit.page
+    page.wait_for_selector("#vectors.is-live")
+    settle(page)
+    before = page.evaluate("[labDraws, +document.getElementById('lab-time').value]")
+    page.wait_for_timeout(1500)  # the point is whether anything happens
+    after = page.evaluate("[labDraws, +document.getElementById('lab-time').value]")
+    pressed = page.locator("#vectors [data-play]").get_attribute("aria-pressed")
+    if moving and (pressed != "true" or after[1] == before[1]):
+        visit.faults.append(f"the lab does not play by itself (Play pressed: {pressed}, time {before[1]} then {after[1]})")
+    if not moving and (pressed != "false" or after != before):
+        visit.faults.append(f"with reduced motion the lab plays or draws by itself (Play pressed: {pressed}, {before} then {after})")
+
+
+def lab_still(visit: Visit) -> None:
+    """Without JavaScript the lab's still stands there and no control does."""
+    page = visit.page
+    still = page.locator("#vectors .lesson__still img:visible")
+    if still.count() != 1:
+        visit.faults.append(f"without JavaScript the lab shows {still.count()} still pictures")
+        return
+    page.wait_for_function("(e) => e.complete && e.naturalWidth", arg=still.element_handle(), timeout=30_000)
+    if page.locator("#vectors button:visible, #vectors input:visible").count():
+        visit.faults.append("without JavaScript the lab shows controls that do nothing")
+    if "\\mathrm{TI}_{\\max}" not in page.content():
+        visit.faults.append("without JavaScript the page loses its equations")
 
 
 # At one point: each bracket's two ends, and the same levels read off the drawn waves themselves, in px
@@ -494,7 +633,7 @@ MARKS = """() => {
   const token = (name) => { const e = document.body.appendChild(document.createElement('i')); e.style.color = `var(${name})`; const c = getComputedStyle(e).color; e.remove(); return c; };
   const [blue, yellow, beat] = ['--pair-a', '--pair-b-line', '--wave-envelope'].map(token);
   const due = { '#beat first': blue, '#beat second': yellow, '#beat envelope': beat, '#weaker blue': blue, '#weaker yellow': yellow,
-    '#weaker beat': beat, '#direction blue': blue, '#direction yellow': yellow, '#slow meet': beat };
+    '#weaker beat': beat, '#direction e1': blue, '#direction e2': yellow, '#direction ti-max': beat, '#slow meet': beat };
   const faults = [];
   for (const [name, color] of Object.entries(due)) {
     const [lesson, trace] = name.split(' '), seen = getComputedStyle(document.querySelector(`${lesson} [data-trace="${trace}"]`)).stroke;
@@ -585,12 +724,12 @@ def check_plays(visit: Visit) -> None:
     ended = {}  # when each play was seen to have ended, on the page's clock
     for lesson, (low, high) in PLAYS.items():
         page.locator(f"#{lesson} .lesson__picture").evaluate("(e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })")
-        # play.js marks the end of a play. A play lasts 2.6 to 6.3 s, and no frame may move a slider more
-        # than 160 ms, so where one frame takes 2.4 s (CI in software rendering) the longest takes 94 s:
-        # stillness for a while is no sign of an end there. A lesson that has not ended in 150 s does not
+        # play.js marks the end of a play. A play lasts 2.6 to 10.4 s, and no frame may move a slider more
+        # than 160 ms, so where one frame takes 2.4 s (CI in software rendering) the longest takes 156 s:
+        # stillness for a while is no sign of an end there. A lesson that has not ended in 160 s does not
         # play; the rest would only wait as long, so the round ends with it.
         try:
-            page.wait_for_selector(f"#{lesson}[data-played]", state="attached", timeout=150_000)
+            page.wait_for_selector(f"#{lesson}[data-played]", state="attached", timeout=160_000)
         except Exception:
             visit.faults.append(f"{lesson}: does not play when it comes into view, or does not come to rest")
             break
@@ -622,7 +761,7 @@ def check_plays(visit: Visit) -> None:
     if not before or drawn:
         visit.faults.append(f"at rest the page drew {drawn} times in 2 s ({before} before)")
     # Ten quick steps are one sentence, the last.
-    page.locator("#direction-angle").evaluate(
+    page.locator("#direction-time").evaluate(
         "(e) => { for (let k = 0; k < 10; k++) { e.value = 20 + k; e.dispatchEvent(new Event('input', { bubbles: true })); } }"
     )
     page.wait_for_function("said.length", timeout=10_000)
@@ -661,7 +800,7 @@ def check_lazy(visit: Visit) -> None:
     page = visit.page
     settle(page)
     page.wait_for_timeout(1500)  # the point is that nothing more loads
-    for name in ("learn-heads.bin", "heads.js", "direction.js", "search.js"):
+    for name in ("learn-heads.bin", "heads.js", "direction.js", "lab.js", "search.js"):
         if any(url.endswith(name) for url in visit.asked):
             visit.faults.append(f"{name} loads before its lesson comes near")
     for lesson in LESSONS:
@@ -882,6 +1021,13 @@ def main(site: Path) -> int:
         run("pictures", lambda v: check_pictures(v, expected))
         run("controls", check_controls)
         run("physics", check_physics)
+        run("direction", lambda v: check_direction(v, expected))
+        lab = {"path": "learn/vectors/"}
+        run("field vectors", lambda v: check_lab(v, expected), **lab)
+        run("field vectors, playing", lambda v: check_lab_motion(v, True), script=[LAB_DRAWS], **lab, **moving)
+        run("field vectors, reduced motion", lambda v: check_lab_motion(v, False), script=[LAB_DRAWS], **lab)
+        run("field vectors, no JavaScript", lab_still, java_script_enabled=False, **lab)
+        run("field vectors, phone", lambda v: v.faults.extend([f"scrolls {w} px sideways" for w in [v.page.evaluate("document.documentElement.scrollWidth - innerWidth")] if w > 0]), width=360, height=780, **lab)
         run("arrival", check_arrival, script=[SHIFTS], **moving)
         run("plays once", check_plays, script=[WAYS, COUNT], **moving)
         run("a hand on it", check_hand, script=[WAYS], **moving)
@@ -907,7 +1053,7 @@ def main(site: Path) -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or not (Path(sys.argv[1]) / "learn" / "index.html").is_file():
+    if len(sys.argv) != 2 or not (Path(sys.argv[1]) / "learn" / "index.html").is_file() or not (Path(sys.argv[1]) / "learn" / "vectors" / "index.html").is_file():
         print("usage: check_learn.py <built site>")
         sys.exit(2)
     try:
