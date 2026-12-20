@@ -120,6 +120,20 @@
     });
   });
 
+  // The search field says "Search the docs" where those words fit in it, else "Search" (header.html).
+  var field = document.getElementById('search-input');
+  if (field && field.dataset.placeholder && window.ResizeObserver) {
+    var short = field.placeholder, pen = document.createElement('canvas').getContext('2d');
+    var fit = function () {
+      var cs = getComputedStyle(field);
+      pen.font = cs.font;
+      var room = field.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      field.placeholder = pen.measureText(field.dataset.placeholder).width <= room ? field.dataset.placeholder : short;
+    };
+    new ResizeObserver(fit).observe(field);
+    if (document.fonts) document.fonts.ready.then(fit);
+  }
+
   // An empty search stays on the page.
   var search = document.querySelector('.site-search');
   if (search) search.addEventListener('submit', function (e) {

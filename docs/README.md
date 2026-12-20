@@ -105,7 +105,9 @@ not check (no site, a missing package); 2 is never a pass.
   The header's Learn TI menu (`check_header_menu`) must list the `learn` pages of `_data/nav.yml`,
   open by pointer, keyboard and its chevron, close on Escape, on leaving and on a click elsewhere,
   stand above everything on `/`, `/learn/` and a guide page, and open without JavaScript on hover
-  and focus. The docs pages' column lines (`check_lines`) are checked for colour, width and height
+  and focus. The header's tools (`check_header_tools`) must stand whole at 1021, 1024, 1100 and 1240 px:
+  the search field's words never cut short ("Search" where "Search the docs" does not fit), the theme
+  switch and GitHub at full size and inside the header. The docs pages' column lines (`check_lines`) are checked for colour, width and height
   at 1440, 1100 and 390 px, and the folding sidebar groups (`check_sidebar_memory`) for the page's
   own group open from the first frame, the reader's choices kept across a section's pages and
   not into another, and a fold of at most 150 ms, none with reduced motion. No request leaves the machine: KaTeX, Mermaid, YouTube, Google Analytics and

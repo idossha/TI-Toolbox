@@ -113,6 +113,7 @@ html:not(.js) .has-menu:is(:hover, :focus-within) > .site-nav__menu,
 @media (prefers-reduced-motion: reduce) { .site-nav__more svg { transition: none; } }
 
 .site-nav__tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.site-nav__tools > .icon-button { flex: none; } // the theme switch and GitHub keep their size; the search field gives way
 
 .icon-button {
   display: inline-grid;
@@ -145,7 +146,8 @@ html:not(.js) .has-menu:is(:hover, :focus-within) > .site-nav__menu,
 }
 .js .github.is-counted .github__counts { visibility: visible; }
 // Where the header runs short the counts give way first, then the search field's width (below);
-// the links never do. 1240 px is where all of them last fit (docs/tests/check_pages.py, check_header).
+// the links, the theme switch and GitHub never do. 1240 px is where all of them last fit
+// (docs/tests/check_pages.py, check_header_tools).
 @media (max-width: 1239px) { .js .github__counts { display: none; } }
 
 // One of the two icons shows: the theme a press switches to.
@@ -163,7 +165,7 @@ html:not(.js) .theme-toggle { display: none; }
   // Safari sizes the tools by the field's own width, not by this 190 px, unless it is given: the icons then
   // end 38 px short of the page's edge.
   width: 190px;
-  min-width: 120px;
+  min-width: 0;
   height: 36px;
   margin-right: 6px;
   padding: 0 10px;
@@ -185,6 +187,9 @@ html:not(.js) .theme-toggle { display: none; }
     &::-webkit-search-cancel-button { -webkit-appearance: none; }
   }
 }
+
+// Where the links leave the least room (to 1099 px), the field drops its magnifier for the word "Search".
+@media (min-width: 1021px) and (max-width: 1099px) { .site-search { margin-right: 2px; padding: 0 8px; svg { display: none; } } }
 
 .nav-toggle { display: none; margin-left: auto; }
 

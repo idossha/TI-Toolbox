@@ -25,7 +25,9 @@ the same way, because only a browser sees them:
 * a header menu that does not open by pointer, key or tap, does not close on Escape, hides under the
   page, or lists other links than ``_data/nav.yml``; a sidebar whose page's group is shut or whose
   entry is out of view at first paint, that forgets the reader's open and closed groups, or whose
-  lines between the columns are missing, thick, short or where they should not be.
+  lines between the columns are missing, thick, short or where they should not be;
+* a header whose search field shows its words cut short, or whose theme switch or GitHub link is
+  squeezed, covered or past the page's edge, between the phone header and a wide window.
 
 Each page runs in a fresh browser context (a first visit) in both themes at 390, 768 and
 1440 px. Third-party hosts never answer: the browser resolves no name except the local server
@@ -505,6 +507,47 @@ def check_header(browser, server: Server, pages: list[str]) -> list[str]:
             faults.append(f"header link {text!r}: its page does not mark it as the current section (marked: {active})")
     ctx.close()
     return faults + [f"header: {x}" for x in f]
+
+
+# The header's tools where the links leave them least room (the phone header takes over at 1020 px):
+# for each width, the search field's placeholder, the width its words need in the field's own font and
+# the width they have, and for the theme switch and the GitHub link their box, whether the point at their
+# middle is theirs, and the right edge of the header's content.
+HEADER_TOOLS = """() => { const input = document.getElementById('search-input'), cs = getComputedStyle(input);
+  const pen = document.createElement('canvas').getContext('2d'); pen.font = cs.font;
+  const inner = document.querySelector('.site-header__inner'), edge = inner.getBoundingClientRect().right - parseFloat(getComputedStyle(inner).paddingRight);
+  const tool = (e) => { const r = e.getBoundingClientRect(), hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    return { width: Math.round(r.width), height: Math.round(r.height), right: Math.round(r.right), own: !!hit && e.contains(hit) }; };
+  return { placeholder: input.placeholder, label: input.getAttribute('aria-label'), need: pen.measureText(input.placeholder).width,
+    room: input.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), edge: Math.round(edge),
+    theme: tool(document.getElementById('theme-toggle')), github: tool(document.querySelector('.site-nav__tools .github')) }; }"""
+HEADER_WIDTHS = (1021, 1024, 1100, 1240)
+
+
+def check_header_tools(browser, server: Server, pages: list[str]) -> list[str]:
+    """From the phone header's last width up, the search field says "Search the docs" or "Search",
+    whole, in the room it has, and the theme switch and the GitHub link stand whole, clickable and
+    inside the header, in both themes."""
+    faults: list[str] = []
+    for theme in ("light", "dark"):
+        ctx, page, f, _, _ = open_page(browser, server, "", color_scheme=theme)
+        for width in HEADER_WIDTHS:
+            page.set_viewport_size({"width": width, "height": HEIGHT})
+            settle(page)
+            g = page.evaluate(HEADER_TOOLS)
+            where = f"header at {width} px ({theme})"
+            if g["placeholder"] not in ("Search the docs", "Search") or g["need"] > g["room"] + 0.5:
+                faults.append(f"{where}: the search field shows {g['placeholder']!r}, {g['need']:.0f} px of words in {g['room']:.0f} px")
+            if g["label"] != "Search the documentation":
+                faults.append(f"{where}: the search field is named {g['label']!r}")
+            for name in ("theme", "github"):
+                tool = g[name]
+                if tool["width"] < 36 or tool["height"] < 36 or not tool["own"] or tool["right"] > g["edge"] + 0.5:
+                    faults.append(f"{where}: the {'theme switch' if name == 'theme' else 'GitHub link'} is {tool['width']} x {tool['height']} px, "
+                                  f"{'clickable' if tool['own'] else 'covered'}, its right edge at {tool['right']} (the header's at {g['edge']})")
+        ctx.close()
+        faults += f
+    return faults
 
 
 def check_widths(browser, server: Server, pages: list[str]) -> list[str]:
@@ -1429,7 +1472,7 @@ def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
 ONCE: Sequence[Callable] = (
     check_header, check_widths, check_first_screen, check_search, check_search_answers, check_search_order,
     check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_copy, check_missing,
-    check_header_menu, check_lines, check_sidebar_memory,
+    check_header_menu, check_header_tools, check_lines, check_sidebar_memory,
 )
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
 
