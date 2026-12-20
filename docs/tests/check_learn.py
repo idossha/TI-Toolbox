@@ -29,6 +29,11 @@ prevents:
   field without the numbers following, its summed field and its time trace are not at one moment, it plays
   with reduced motion or not without, it draws while nobody touches it, or without JavaScript it shows a
   dead control instead of its still;
+* the Field vectors lab does not fit the window on arrival, under the header, at the laptop and desktop
+  sizes of FIT_SIZES (the maintainer's 1223 x 756 among them), in either theme or mode, with any example,
+  playing or paused or with its hint open; a part of it leaves it or scrolls; a text is under 12 px, a
+  button or the select under 30 px, the picture under 320 px (also in a 1440 x 600 window); a phone of 390 px
+  scrolls sideways; or the live lab takes another box than its still did;
 * a lesson does not play once when it comes into view, does not come to rest or moves again after
   it has, keeps playing under a person's hand, or plays with reduced motion;
 * a screen reader is read a lesson's sentence at every step of a movement, or never;
@@ -511,6 +516,7 @@ def check_lab(visit: Visit, expected: dict) -> None:
 
     # One moment: a beat in, the carriers are back in phase and the sum is E1 + E2; half a beat in, E1 - E2.
     page.locator('#vectors [data-preset="study"]').click()
+    right = page.locator("#vectors [data-lab=trace]").evaluate("(e) => e.viewBox.baseVal.width - 10")  # the time axis, 44 to 10 short of the box's edge
     for value, (x, y) in ((500, (0.58, 0.34)), (250, (0.26, -0.18))):
         slide(page, "#lab-time", value)
         settle(page)
@@ -518,8 +524,8 @@ def check_lab(visit: Visit, expected: dict) -> None:
         cursor = page.locator("#vectors [data-lab=trace] line[stroke-opacity]").evaluate("(e) => +e.getAttribute('x1')")
         if math.hypot(tip[0] - x, tip[1] - y) > 0.005:
             visit.faults.append(f"at {value / 500:.1f} beats the summed field is drawn at {tip}, not at {(x, y)}")
-        if abs(cursor - (44 + value / 1000 * 386)) > 0.5:
-            visit.faults.append(f"at {value / 500:.1f} beats the trace's moment stands at {cursor}, not at {44 + value / 1000 * 386}")
+        if abs(cursor - (44 + value / 1000 * (right - 44))) > 0.5:
+            visit.faults.append(f"at {value / 500:.1f} beats the trace's moment stands at {cursor}, not at {44 + value / 1000 * (right - 44)}")
 
 
 LAB_DRAWS = """window.labDraws = 0;
@@ -555,6 +561,104 @@ def lab_still(visit: Visit) -> None:
         visit.faults.append("without JavaScript the lab shows controls that do nothing")
     if "\\mathrm{TI}_{\\max}" not in page.content():
         visit.faults.append("without JavaScript the page loses its equations")
+
+
+# The windows the whole lab must fit, under the header and with nothing to scroll: the maintainer's laptop
+# (1223 x 756, a Retina screenshot of 2446 x 1512) and the common laptop and desktop windows around it.
+FIT_SIZES = ((1223, 756), (1280, 720), (1366, 768), (1440, 800), (1440, 900), (1512, 860), (1920, 1080), (2560, 1440))
+FIT_FLOORS = {"text": 12, "control": 30, "picture": 320}  # px: the smallest text, button or select, picture side
+LAB_PRESETS = ("study", "eqpar", "uneqpar", "orth", "opp", "miss", "head")
+# Every box of the lab, measured: the lab between the header's foot and the window's foot, no part of it
+# outside it or with more to scroll than it shows, no text, button or select under its floor, the picture
+# no smaller than its floor. SVG text is measured as drawn: its font size times the picture's scale.
+FIT = r"""(floors) => {
+  const lab = document.getElementById('vectors'), box = lab.getBoundingClientRect();
+  const top = document.querySelector('.site-header').getBoundingClientRect().bottom;
+  const faults = [];
+  const name = (e) => e.tagName.toLowerCase() + (e.dataset.lab ? `[data-lab=${e.dataset.lab}]` : '') + ((e.getAttribute('class') || '').split(' ')[0] ? '.' + e.getAttribute('class').split(' ')[0] : '') + (e.textContent.trim() ? ` "${e.textContent.trim().slice(0, 24)}"` : '');
+  if (box.top < top - 0.5 || box.bottom > innerHeight + 0.5)
+    faults.push(`the lab runs from ${box.top.toFixed(0)} to ${box.bottom.toFixed(0)} px, the window shows ${top.toFixed(0)} to ${innerHeight}`);
+  for (const e of lab.querySelectorAll('*')) {
+    const r = e.getBoundingClientRect(), style = getComputedStyle(e);
+    if (r.width < 1 || r.height < 1 || style.visibility !== 'visible') continue;
+    if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5)
+      faults.push(`${name(e)} leaves the lab: ${r.left.toFixed(0)}..${r.right.toFixed(0)} x ${r.top.toFixed(0)}..${r.bottom.toFixed(0)}`);
+    const svg = e instanceof SVGElement;
+    if (!svg && e.scrollHeight > e.clientHeight + 1 && !['SELECT', 'INPUT'].includes(e.tagName))
+      faults.push(`${name(e)} holds ${e.scrollHeight} px in ${e.clientHeight}`);
+    if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) {
+      const size = parseFloat(style.fontSize) * (svg ? e.ownerSVGElement.getScreenCTM().a : 1);
+      if (size < floors.text - 0.05) faults.push(`${name(e)} is ${size.toFixed(1)} px text`);
+    }
+    if (e.matches('button, select') && r.height < floors.control - 0.5) faults.push(`${name(e)} is ${r.height.toFixed(0)} px tall`);
+  }
+  const side = lab.querySelector('[data-lab=vectors]').getBoundingClientRect();
+  if (Math.min(side.width, side.height) < floors.picture - 0.5) faults.push(`the picture is ${side.width.toFixed(0)} x ${side.height.toFixed(0)} px`);
+  return faults;
+}"""
+
+
+def check_fit(visit: Visit, every: bool) -> None:
+    """At each window of FIT_SIZES the whole lab is in view on arrival, under the header and above the
+    window's foot, and stays so in both modes, with each example, playing and paused and with the hint open;
+    nothing in it leaves it or scrolls, and its text, controls and picture keep their floors. ``every`` runs
+    each example in each mode (the dark theme's visit); otherwise the first example in both modes. Below the
+    range: a short wide window keeps the floors, and a phone does not scroll sideways."""
+    page = visit.page
+    page.wait_for_selector("#vectors.is-live")
+    seen: dict[str, list[str]] = {}
+
+    def measure(where: str, whole: bool = True) -> None:
+        settle(page)
+        for fault in page.evaluate(FIT, FIT_FLOORS):
+            if whole or "the lab runs" not in fault:
+                seen.setdefault(fault.split(":")[0] if " leaves " in fault else fault, []).append(where)
+
+    def press(selector: str) -> None:  # by script: a click by the mouse would scroll the button into view
+        page.evaluate("(s) => document.querySelector(s).click()", selector)
+
+    for w, h in FIT_SIZES:
+        page.set_viewport_size({"width": w, "height": h})
+        page.evaluate("scrollTo(0, 0)")
+        measure(f"{w}x{h} on arrival")
+        title = page.evaluate("document.querySelector('.page__title').getBoundingClientRect().top")
+        if not 0 < title < h:
+            seen.setdefault("the page's heading is not in view on arrival", []).append(f"{w}x{h}")
+        for mode in ("ti", "co"):
+            press(f'#vectors [data-mode="{mode}"]')
+            for name in LAB_PRESETS if every else LAB_PRESETS[:1]:
+                press(f'#vectors [data-preset="{name}"]')
+                page.wait_for_function("(n) => document.querySelector(`#vectors [data-preset=${n}]`).getAttribute('aria-pressed') === 'true'", arg=name)
+                measure(f"{w}x{h} {mode} {name}")
+        press('#vectors [data-mode="ti"]')
+        press('#vectors [data-preset="study"]')
+        press("#vectors [data-play]")
+        measure(f"{w}x{h} play pressed")
+        press("#vectors [data-play]")
+        page.evaluate("(() => { const d = document.querySelector('#vectors details'); if (d) d.open = true; })()")
+        measure(f"{w}x{h} hint open")
+        page.evaluate("(() => { const d = document.querySelector('#vectors details'); if (d) d.open = false; })()")
+    # Shorter than the range: the page may scroll, but nothing shrinks below its floor.
+    page.set_viewport_size({"width": 1440, "height": 600})
+    measure("1440x600", whole=False)
+    page.set_viewport_size({"width": 390, "height": 844})
+    settle(page)
+    if (wide := page.evaluate("document.documentElement.scrollWidth - innerWidth")) > 0:
+        seen.setdefault(f"scrolls {wide} px sideways", []).append("390x844")
+    for fault, where in seen.items():
+        visit.faults.append(f"{fault} (at {', '.join(where[:3])}{f' and {len(where) - 3} more' if len(where) > 3 else ''})")
+
+
+LAB_BOX = "(() => { const b = document.getElementById('vectors').getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; })()"
+
+
+def check_live_box(visit: Visit, still: list[int] | None) -> None:
+    """The live lab takes the box its still picture held (measured without JavaScript): no jump as it goes live."""
+    visit.page.wait_for_selector("#vectors.is-live")
+    settle(visit.page)
+    live = visit.page.evaluate(LAB_BOX)
+    if still is None or abs(live[0] - still[0]) > 1 or abs(live[1] - still[1]) > 1:
+        visit.faults.append(f"the lab is {live[0]} x {live[1]} px live and {still} px as its still")
 
 
 # At one point: each bracket's two ends, and the same levels read off the drawn waves themselves, in px
@@ -1028,6 +1132,12 @@ def main(site: Path) -> int:
         run("field vectors, reduced motion", lambda v: check_lab_motion(v, False), script=[LAB_DRAWS], **lab)
         run("field vectors, no JavaScript", lab_still, java_script_enabled=False, **lab)
         run("field vectors, phone", lambda v: v.faults.extend([f"scrolls {w} px sideways" for w in [v.page.evaluate("document.documentElement.scrollWidth - innerWidth")] if w > 0]), width=360, height=780, **lab)
+        run("field vectors, in one view", lambda v: check_fit(v, True), color_scheme="dark", **lab, **moving)
+        run("field vectors, in one view, light", lambda v: check_fit(v, False), color_scheme="light", **lab, **moving)
+        for w, h in ((1223, 756), (1920, 1080)):
+            boxes: dict[str, list[int]] = {}
+            run(f"field vectors, still {w}x{h}", lambda v: boxes.update(still=v.page.evaluate(LAB_BOX)), java_script_enabled=False, width=w, height=h, **lab)
+            run(f"field vectors, live {w}x{h}", lambda v: check_live_box(v, boxes.get("still")), width=w, height=h, **lab)
         run("arrival", check_arrival, script=[SHIFTS], **moving)
         run("plays once", check_plays, script=[WAYS, COUNT], **moving)
         run("a hand on it", check_hand, script=[WAYS], **moving)

@@ -110,6 +110,8 @@ def vectors(browser, url: str, out: Path) -> None:
         )
         page.goto(url + "learn/vectors/")
         page.wait_for_selector("#vectors.is-live", timeout=60_000)
+        # The still stands where a control does nothing: no hint to open, and no rule over it.
+        page.add_style_tag(content="#vectors .lab__hint { visibility: hidden; } #vectors .lab__grid { border-top-color: transparent; }")
         page.locator("#lab-time").evaluate("(input) => { input.value = '150'; input.dispatchEvent(new Event('input')); }")
         page.wait_for_timeout(300)
         picture = Image.open(io.BytesIO(page.locator("#vectors .lab__grid").screenshot()))

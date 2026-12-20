@@ -7,7 +7,7 @@ description: Two electrode pairs' fields at one point as vectors you can move. T
 
 {%- assign v = site.time | date: '%s' -%}
 
-The two fields of a TI montage at one point, drawn as vectors from one origin in the plane they span. Drag the tips of E<sub>1</sub> and E<sub>2</sub>, or the direction n, and watch the summed field over two beats, the beat along n and TI<sub>max</sub>. The quantities are defined in the [field definitions]({{ '/wiki/field-definitions/' | relative_url }}); the lesson [Does field direction matter?]({{ '/learn/' | relative_url }}#direction) shows one state of this picture.
+Two fields of a TI montage at one point, as vectors you can move.
 
 <section class="lab" id="vectors" data-file="{{ '/assets/demo/opening-thalamus.bin' | relative_url }}?v={{ v }}" aria-label="Field vector lab">
   <div class="lab__bar">
@@ -15,17 +15,6 @@ The two fields of a TI montage at one point, drawn as vectors from one origin in
       <button type="button" data-mode="ti" aria-pressed="true">TI (Δf &gt; 0)</button>
       <button type="button" data-mode="co" aria-pressed="false">Carrier-only (Δf = 0)</button>
     </div>
-    <div class="lab__presets" role="group" aria-label="Examples">
-      <button type="button" data-preset="study" aria-pressed="true">Unequal, oblique</button>
-      <button type="button" data-preset="eqpar" aria-pressed="false">Equal, parallel</button>
-      <button type="button" data-preset="uneqpar" aria-pressed="false">Unequal, parallel</button>
-      <button type="button" data-preset="orth" aria-pressed="false">Equal, orthogonal</button>
-      <button type="button" data-preset="opp" aria-pressed="false">Opposed (120°)</button>
-      <button type="button" data-preset="miss" aria-pressed="false">n misses n*</button>
-      <button type="button" data-preset="head" aria-pressed="false">Example head, left thalamus</button>
-    </div>
-  </div>
-  <div class="lab__bar lab__bar--time">
     <button type="button" class="lab__play" data-play aria-pressed="false">Play</button>
     <label class="lab__option">Speed <select id="lab-speed"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
     <label class="lab__option"><input type="checkbox" id="lab-spin-n"> Rotate n</label>
@@ -33,12 +22,22 @@ The two fields of a TI montage at one point, drawn as vectors from one origin in
     <input class="lab__time" id="lab-time" type="range" min="0" max="1000" step="1" value="0" aria-label="Time, two beats">
     <output class="lab__clock" data-lab="time-label" for="lab-time"></output>
   </div>
-  {% include learn/still.html name="vectors" w="2276" h="1394" alt="Two field vectors E1 and E2 from one origin, the beat along every direction as a lobe, its largest along n*, a direction n, and beside them the field along n* and along n over two beats with its envelopes and the readouts TI normal, TI max, hf peak and the sum of the two lengths." %}
+  <div class="lab__bar lab__presets" role="group" aria-label="Examples">
+    <span class="lab__label" aria-hidden="true">Examples</span>
+    <button type="button" data-preset="study" aria-pressed="true">Unequal, oblique</button>
+    <button type="button" data-preset="eqpar" aria-pressed="false">Equal, parallel</button>
+    <button type="button" data-preset="uneqpar" aria-pressed="false">Unequal, parallel</button>
+    <button type="button" data-preset="orth" aria-pressed="false">Equal, orthogonal</button>
+    <button type="button" data-preset="opp" aria-pressed="false">Opposed (120°)</button>
+    <button type="button" data-preset="miss" aria-pressed="false">n misses n*</button>
+    <button type="button" data-preset="head" aria-pressed="false">Example head, left thalamus</button>
+  </div>
+  {% include learn/still.html name="vectors" w="2304" h="1136" alt="Two field vectors E1 and E2 from one origin, the beat along every direction as a lobe, its largest along n*, a direction n, and beside them the field along n* and along n over two beats with its envelopes and the readouts TI normal, TI max, hf peak and the sum of the two lengths." %}
   <div class="lab__grid">
     <div class="lab__pane">
       <svg class="lab__vectors" data-lab="vectors" viewBox="0 0 440 440" tabindex="0" role="img" aria-label="E1, E2 and the direction n. Drag a tip, or press 1, 2 or n and then the arrow keys."></svg>
       <p class="lab__legend"><span class="key key--a">E<sub>1</sub></span> <span class="key key--b">E<sub>2</sub></span> <span class="key key--most">E<sub>AM</sub>(n) lobe, largest along n*</span> <span class="key key--hf">|a| + |b|</span> <span class="key key--n">n</span> <span class="key key--sum">E(t)</span></p>
-      <p class="lab__hint">Drag near the tip of E<sub>1</sub>, E<sub>2</sub> or the n handle; Shift snaps to 15°. Keyboard: focus the picture, press 1, 2 or n, then the arrow keys.</p>
+      <details class="lab__hint"><summary>Moving the vectors</summary><p>Drag near the tip of E<sub>1</sub>, E<sub>2</sub> or the n handle; Shift snaps to 15°. Keyboard: focus the picture, press 1, 2 or n, then the arrow keys.</p></details>
     </div>
     <div class="lab__pane">
       <svg class="lab__trace" data-lab="trace" viewBox="0 0 440 260" role="img" aria-label="The field along n* and along n over two beats"></svg>
@@ -47,8 +46,11 @@ The two fields of a TI montage at one point, drawn as vectors from one origin in
       <p class="lab__angle" data-lab="angle"></p>
     </div>
   </div>
-  <p class="lab__note">The plane of E<sub>1</sub> and E<sub>2</sub> holds every quantity drawn: TI<sub>max</sub> and hf<sub>peak</sub> are reached in it. The carriers are drawn at 30 cycles per beat, far fewer than the kHz carriers have. The example head's fields are those of the lesson, 1&nbsp;mA in each pair, laid into their own plane.</p>
 </section>
+
+The two fields of a TI montage at one point, drawn as vectors from one origin in the plane they span. Drag the tips of E<sub>1</sub> and E<sub>2</sub>, or the direction n, and watch the summed field over two beats, the beat along n and TI<sub>max</sub>. The quantities are defined in the [field definitions]({{ '/wiki/field-definitions/' | relative_url }}); the lesson [Does field direction matter?]({{ '/learn/' | relative_url }}#direction) shows one state of this picture.
+
+The plane of E<sub>1</sub> and E<sub>2</sub> holds every quantity drawn: TI<sub>max</sub> and hf<sub>peak</sub> are reached in it. The carriers are drawn at 30 cycles per beat, far fewer than the kHz carriers have. The example head's fields are those of the lesson, 1&nbsp;mA in each pair, laid into their own plane.
 
 ## Equations {#equations}
 

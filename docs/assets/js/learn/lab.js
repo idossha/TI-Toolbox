@@ -10,7 +10,7 @@
 const NS = 'http://www.w3.org/2000/svg';
 const C = 220; // the vector picture's middle, in its 440-unit box
 const R0 = 170; // units of the picture for one `unit` of field (V/m)
-const HIT = 30; // units around a handle that grab it
+const HIT = 34; // px around a handle that grab it, at any size of the picture
 export const BEATS = 2; // the window, in beats
 export const LOOP = 40; // s that the window lasts at 1x
 
@@ -148,7 +148,10 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
   }
 
   // ---------- static layers ----------
-  const [L, Rt, MID] = [44, 430, 118];
+  // The trace is 260 units tall and as wide as its place on the page makes it (fit, below), so that the time runs
+  // across all of it; Rt is its right edge.
+  const [L, MID] = [44, 118];
+  let Rt = 430;
   const Y = (x) => MID - ((x / st.unit) * 95) / 1.1;
   const X = (tt) => L + tt * (Rt - L);
   const f2 = () => (mode === 'ti' ? F1 + 1 : F1);
@@ -218,7 +221,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     if (drag) {
       const hN = P(scl(u, 1.15 * st.unit));
       for (const [k, p, c] of [['n', hN, col.n], ['e1', P(e1), col.e1], ['e2', P(e2), col.e2]]) {
-        el('circle', { cx: p[0], cy: p[1], r: k === 'n' ? 11 : 10, fill: c, 'fill-opacity': sel === k ? 0.3 : 0.12, stroke: c, 'stroke-width': sel === k ? 2.5 : 1.5, class: 'lab__handle', 'data-handle': k }, g);
+        el('circle', { cx: p[0], cy: p[1], r: (k === 'n' ? 12 : 11) * px, fill: c, 'fill-opacity': sel === k ? 0.3 : 0.12, stroke: c, 'stroke-width': sel === k ? 2.5 : 1.5, class: 'lab__handle', 'data-handle': k }, g);
       }
       text(g, hN[0] + 14, hN[1] + 4, 'n', col.n);
     }
@@ -285,7 +288,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     ];
     const mx = Math.max(...rows.map((r) => r[3] || 0), 1e-6);
     box.innerHTML = rows.map(([key, lab, what, val, c]) =>
-      `<span class="lab__name">${lab}<small>${what}</small></span><span class="lab__meter"><i style="--c: var(${c}); width: ${(((val || 0) / mx) * 100).toFixed(1)}%"></i></span><span class="lab__value" data-says="${key}">${val === null ? '<span class="lab__none">undefined</span>' : f3(val) + '\u00a0V/m'}</span>`).join('');
+      `<span class="lab__name"><span>${lab}</span><small>${what}</small></span><span class="lab__meter"><i style="--c: var(${c}); width: ${(((val || 0) / mx) * 100).toFixed(1)}%"></i></span><span class="lab__value" data-says="${key}">${val === null ? '<span class="lab__none">undefined</span>' : f3(val) + '\u00a0V/m'}</span>`).join('');
     const angle = part('angle');
     if (angle) angle.innerHTML = ti
       ? `Angle between n* and n: <b data-says="toBest">${cur.ang.toFixed(1)}°</b>. TI<sub>normal</sub> / TI<sub>max</sub> = <b>${(cur.ti.tm > 0 ? cur.ti.tn / cur.ti.tm : 0).toFixed(2)}</b>`
@@ -375,7 +378,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     };
     const toModel = (q) => [(q.x - C) / S(), (C - q.y) / S()];
     const nearest = (q) => {
-      let [best, bd] = [null, HIT];
+      let [best, bd] = [null, HIT * px];
       for (const [k, p] of [['e1', P(st.e1)], ['e2', P(st.e2)], ['n', P(scl(nvec(st.th), 1.15 * st.unit))]]) {
         const d = Math.hypot(q.x - p[0], q.y - p[1]);
         if (d < bd) [bd, best] = [d, k];
@@ -383,7 +386,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       if (!best) { // anywhere along the n axis grabs n too
         const m = toModel(q);
         const u = nvec(st.th);
-        if (len(m) > 0.3 * st.unit && Math.abs(m[0] * u[1] - m[1] * u[0]) * S() < 10) best = 'n';
+        if (len(m) > 0.3 * st.unit && Math.abs(m[0] * u[1] - m[1] * u[0]) * S() < 11 * px) best = 'n';
       }
       return best;
     };
@@ -437,6 +440,28 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       root.dispatchEvent(new Event('lab:edit'));
       invalidate();
     });
+  }
+  // On the Field vectors page the picture and the trace take the size the window leaves them (_lab.scss): the
+  // trace's box takes the shape of its place, and the text (--u, units per CSS px) and the handles keep their
+  // size on the screen. The direction lesson's picture keeps its plain box.
+  let [px, size] = [1, ''];
+  const fit = () => {
+    const now = [svg.clientWidth, tr?.clientWidth, tr?.clientHeight].join();
+    if (now === size || !svg.clientWidth) return;
+    size = now;
+    px = 440 / svg.clientWidth;
+    svg.style.setProperty('--u', px.toFixed(4));
+    if (tr?.clientHeight) {
+      const u = 260 / tr.clientHeight;
+      Rt = Math.round(tr.clientWidth * u) - 10;
+      tr.setAttribute('viewBox', `0 0 ${Rt + 10} 260`);
+      tr.style.setProperty('--u', u.toFixed(4));
+    }
+    invalidate();
+  };
+  if (drag) {
+    const watch = new ResizeObserver(fit);
+    for (const e of [svg, tr]) if (e) watch.observe(e);
   }
   const redraw = () => invalidate();
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', redraw);
