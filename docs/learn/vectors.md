@@ -77,7 +77,7 @@ $$
 
 ## TI and carrier-only {#carrier-only}
 
-With two different frequencies ($$\Delta f > 0$$) the carriers drift through every relative phase, so the peak carrier field is the worst case over signs, $$\mathrm{hf}_{\mathrm{peak}} = \max\bigl(\lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert, \lVert \mathbf{E}_1 - \mathbf{E}_2 \rVert\bigr)$$, and `TI_max`, `TI_normal` and `TI_avg` are defined.
+With two different frequencies ($$\Delta f > 0$$) the carriers drift through every relative phase, so the summed carrier field reaches its largest magnitude, in V/m, when they are in phase or in antiphase, $$\mathrm{hf}_{\mathrm{peak}} = \max\bigl(\lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert, \lVert \mathbf{E}_1 - \mathbf{E}_2 \rVert\bigr)$$, and `TI_max`, `TI_normal` and `TI_avg` are defined.
 
 A carrier-only control runs both channels at one frequency, in phase ($$\Delta f = 0$$). The fields add into one fixed field at that frequency, $$\mathrm{hf}_{\mathrm{peak}} = \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert$$, and there is no beat, so the envelope fields are undefined. Choose Carrier-only above to see it.
 
