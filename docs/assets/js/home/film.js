@@ -6,6 +6,7 @@
 const DEPART = 160; // ms from a still into the film
 const ARRIVE = 12; // frames in which the film turns into the still it comes to rest on
 const CUT = 220; // ms from what was drawn into the film, where the film jumps or turns round
+const STALL = 1500; // ms without a frame after which a crossing gives way to its step's still
 
 const VERTEX = `attribute vec2 p;
 varying vec2 uv;
@@ -156,15 +157,23 @@ export async function loadFilm(root, canvas, stills) {
     drawn = done ? stops[goal] : from[file](n);
     draw(drawn, n, done ? 1 : Math.max(0, 1 - (to - n) / ARRIVE), still);
     if (done) {
+      clearTimeout(stalled);
       [rest, goal] = [goal, -1];
       park(rest);
       film.onrest(rest, Boolean(still));
       return;
     }
     film.onframe(drawn);
-    watch(video, plan);
+    watch(video, plan, n !== shown);
+    shown = n;
   }
-  function watch(video, plan) {
+  let [stalled, shown] = [0, -1];
+  function watch(video, plan, moved = true) {
+    // A decoder that stops (one that claims H.264 and plays none) leaves the step's still, not a frozen frame.
+    if (moved) {
+      clearTimeout(stalled);
+      stalled = setTimeout(() => plan === turn && goal >= 0 && stand(goal), STALL);
+    }
     if (video.requestVideoFrameCallback) video.requestVideoFrameCallback((now, meta) => frame(video, plan, meta.mediaTime));
     else requestAnimationFrame(() => frame(video, plan, video.currentTime));
   }

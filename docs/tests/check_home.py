@@ -22,8 +22,8 @@ faults this prevents:
   the way back from step 3, plays more than the last crossing on a jump, does not turn round where it
   is, jumps as it comes to rest or does not rest on the crisp still, keeps playing at rest, loads
   before the section comes into view or where the stills should stand (a phone, reduced motion,
-  Save-Data), or does not give way to the stills where it cannot load; or a still does not match its
-  step's frame in both files;
+  Save-Data), or does not give way to the stills where it cannot load or its decoder stops; or a
+  still does not match its step's frame in both files;
 * the story's title stands at another place at one step than at the others, under the header, over
   the picture or the words, or does not come and go with the picture and the words, which reach the
   next section's heading: at 1288 x 678, 1440 x 900, 1920 x 1080, 2560 x 1440 and in a low window;
@@ -117,6 +117,13 @@ HTMLCanvasElement.prototype.getContext = function (kind, options) {
 window.videos = new Set();
 const play = HTMLMediaElement.prototype.play;
 HTMLMediaElement.prototype.play = function () { videos.add(this); return play.call(this); };
+"""
+# A decoder that stops: once `stallAt` is set, after that many more frames the video stands still and
+# calls back no more.
+STALLS = """
+const real = HTMLVideoElement.prototype.requestVideoFrameCallback;
+window.stallAt = Infinity;
+HTMLVideoElement.prototype.requestVideoFrameCallback = function (f) { return --window.stallAt < 0 ? (this.pause(), 0) : real.call(this, f); };
 """
 # The story's films decoded here, apart from the page's player: frame n of file 0 (forward) or 1
 # (backward), as the browser's own video draws it on a 2D canvas, scaled to w x h; the colour above,
@@ -1201,6 +1208,27 @@ FILM_FILES = """async () => {
 }"""
 
 
+def check_stall(home: Home) -> None:
+    """Where the decoder stops in the middle of a crossing, the step's still takes over the picture."""
+    page = home.page
+    page.locator("#story").scroll_into_view_if_needed()
+    page.wait_for_selector("#story.has-film", timeout=60_000)
+    page.mouse.move(5, 300)
+    page.locator(".story__steps > li").nth(0).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
+    page.evaluate(WATCH, [0, 60_000])
+    page.evaluate(STANDS)
+    page.evaluate("""() => { window.stallAt = 3; window.shown = []; const film = document.querySelector('.story__film');  // a few frames on
+      const look = () => { if (getComputedStyle(film).opacity === '1') shown.push(Number(film.dataset.frame)); requestAnimationFrame(look); };
+      requestAnimationFrame(look); }""")
+    page.mouse.wheel(0, 120)
+    page.evaluate(WATCH, [1, 8_000])
+    now = page.evaluate(STORY)
+    if (top := max(page.evaluate("shown"), default=0)) > 100:  # the film drew most of the crossing
+        home.faults.append(f"the decoder did not stop before the film reached frame {top}: nothing was checked")
+    if now["film"] or now["opacity"][1] != 1:
+        home.faults.append(f"where the decoder stops, the story keeps the film's frame (film at opacity {now['film']}, stills at {now['opacity']})")
+
+
 def check_film_files(home: Home) -> None:
     """Each still is its step's frame in both files, at most 4 of 255 apart on average on the dark page
     and on white (a still with a ground baked in differs on one of the two), and the backward file is
@@ -1371,6 +1399,7 @@ def main(site: Path) -> int:
         run("story, Save-Data", lambda h: check_story(h, False), script=SAVE_DATA, reduced_motion="no-preference")
         run("story, no film", lambda h: check_story(h, False, "fails"), abort="**/story-film*", reduced_motion="no-preference")
         run("story, film files", check_film_files, reduced_motion="no-preference")
+        run("story, a decoder that stops", check_stall, width=1288, height=678, reduced_motion="no-preference", script=STALLS)
         for width, height in TITLE_SIZES:
             run(f"story's title, {width}x{height}", check_title, width=width, height=height, reduced_motion="no-preference")
         run("search", lambda h: check_search(h, expected, header("search.bin")), script=COUNT_WORKERS, reduced_motion="no-preference")
