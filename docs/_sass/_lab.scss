@@ -1,6 +1,7 @@
 // The vector lab (assets/js/learn/lab.js): the Field vectors page, and its picture in the direction lesson.
 
 .lab__vectors, .lab__trace { display: block; width: 100%; height: auto; overflow: visible; touch-action: none; user-select: none; }
+.lab :is(.lab__vectors, .lab__trace) { overflow: hidden; } // on the page each picture clips its own marks
 .lab__text { font: 500 13px var(--font-ui); }
 .lab__text--small { font-size: 11px; font-family: var(--font-mono); }
 .lab__text--side { font-weight: 700; }

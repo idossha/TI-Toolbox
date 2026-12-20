@@ -37,7 +37,7 @@ Two fields of a TI montage at one point, as vectors you can move.
     <div class="lab__pane">
       <svg class="lab__vectors" data-lab="vectors" viewBox="0 0 440 440" tabindex="0" role="img" aria-label="E1, E2 and the direction n. Drag a tip, or press 1, 2 or n and then the arrow keys."></svg>
       <p class="lab__legend"><span class="key key--a">E<sub>1</sub></span> <span class="key key--b">E<sub>2</sub></span> <span class="key key--most">E<sub>AM</sub>(n) lobe, largest along n*</span> <span class="key key--hf">|a| + |b|</span> <span class="key key--n">n</span> <span class="key key--sum">E(t)</span></p>
-      <details class="lab__hint"><summary>Moving the vectors</summary><p>Drag near the tip of E<sub>1</sub>, E<sub>2</sub> or the n handle; Shift snaps to 15°. Keyboard: focus the picture, press 1, 2 or n, then the arrow keys.</p></details>
+      <details class="lab__hint"><summary>Moving the vectors</summary><p>Drag near the tip of E<sub>1</sub>, E<sub>2</sub> or the n handle; Shift snaps to 15°. Keyboard: focus the picture, press 1, 2 or n, then the arrow keys. |E<sub>1</sub>|&nbsp;+&nbsp;|E<sub>2</sub>| goes up to the outer ring's value (1&nbsp;V/m; 0.15&nbsp;V/m for the example head), the range of the picture: nothing drawn is longer than that sum. Each field keeps at least a twentieth of it, so that its direction stays defined.</p></details>
     </div>
     <div class="lab__pane">
       <svg class="lab__trace" data-lab="trace" viewBox="0 0 440 260" role="img" aria-label="The field along n* and along n over two beats"></svg>

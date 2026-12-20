@@ -8,6 +8,7 @@ montage of the example head to the home page's.
 
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -147,6 +148,28 @@ class TestFieldVectors:
         assert p["uneqpar"]["tiMax"] == pytest.approx(2 * 0.12)  # parallel: twice the weaker
         assert p["opp"]["hfPeakCarrierOnly"] < p["opp"]["hfPeak"]  # opposed: in phase they cancel in part
         assert p["miss"]["tiNormal"] < 0.01 < p["miss"]["toBest"] - 45  # n misses n*
+
+    def test_the_limits_keep_the_drawing_in_its_pictures(self, learn, expected):
+        """lab.js lets |E1| + |E2| reach MOST rings and no field go under LEAST. Nothing drawn reaches farther
+        from the middle than |E1| + |E2| (the lobe 2 min(|a|, |b|), |a| + |b|, E(t)), so at the limit a tip and
+        its label, 10 units beyond it and a word of 30 at most, stay in the 440-unit picture; every trace curve,
+        at most |E1| + |E2| from zero on the fixed axis, stays between the moment's line's ends (14 to 222); and
+        every example lies inside the limits as it is. check_learn.py checks the page against the same limits."""
+        js = (ROOT / "docs" / "assets" / "js" / "learn" / "lab.js").read_text()
+        num = lambda pattern: [float(x) for x in re.search(pattern, js).groups()]  # noqa: E731
+        (most,), (least,), (c,), (r0,) = (num(rf"const {k} = ([\d.]+);") for k in ("MOST", "LEAST", "C", "R0"))
+        (mid,), (height, at) = num(r"const MID = (\d+);"), num(r"const Y = .*\* (\d+)\) / ([\d.]+);")
+        assert 0 < least < most / 2
+        assert most * r0 + 10 + 30 <= c
+        assert 14 <= mid - most * height / at and mid + most * height / at <= 222
+        check = (ROOT / "docs" / "tests" / "check_learn.py").read_text()
+        assert [float(x) for x in re.search(r"LAB_MOST, LAB_LEAST = ([\d.]+), ([\d.]+)", check).groups()] == [most, least]
+        head_unit = float(re.search(r"HEAD_UNIT = ([\d.]+);", (ROOT / "docs" / "assets" / "js" / "learn" / "vectors.js").read_text()).group(1))
+        lesson = expected["vectors"]["lesson"]
+        examples = {k: (np.hypot(*e1), np.hypot(*e2), 1.0) for k, (e1, e2, _) in learn.LAB_PRESETS.items()}
+        examples["head"] = (lesson["blue"], lesson["yellow"], head_unit)
+        for name, (a, b, unit) in examples.items():
+            assert a + b <= most * unit and min(a, b) >= least * unit, name
 
 
 @pytest.mark.unit

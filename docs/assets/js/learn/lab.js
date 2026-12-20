@@ -11,6 +11,12 @@ const NS = 'http://www.w3.org/2000/svg';
 const C = 220; // the vector picture's middle, in its 440-unit box
 const R0 = 170; // units of the picture for one `unit` of field (V/m)
 const HIT = 34; // px around a handle that grab it, at any size of the picture
+// What the reader may do with the fields, in `unit`s: |E1| + |E2| at most the outer ring, since nothing drawn
+// reaches farther than that sum (the lobe, |a| + |b|, E(t), E1 + E2) and so all of it stays in the picture and
+// the trace's fixed axis; and each field at least a twentieth of it, so that its direction, n* and the angles
+// stay defined. The examples lie inside (tests/test_site_learn.py).
+export const MOST = 1;
+export const LEAST = 0.05;
 export const BEATS = 2; // the window, in beats
 export const LOOP = 40; // s that the window lasts at 1x
 
@@ -126,7 +132,16 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
   function text(parent, x, y, s, color, extra = {}) {
     const e = el('text', { x, y, fill: color, class: 'lab__text', stroke: col.panel, 'stroke-width': 4, 'paint-order': 'stroke', 'pointer-events': 'none', ...extra }, parent);
     e.textContent = s;
+    if (drag && !extra.transform) keepIn(e); // on the page a word never leaves its picture; the lesson's stand as they were
     return e;
+  }
+  function keepIn(e) {
+    const [b, box] = [e.getBBox(), e.ownerSVGElement.viewBox.baseVal];
+    if (!b.width) return; // not laid out
+    const dx = Math.max(2 - b.x, Math.min(0, box.width - 2 - b.x - b.width));
+    const dy = Math.max(2 - b.y, Math.min(0, box.height - 2 - b.y - b.height));
+    if (dx) e.setAttribute('x', +e.getAttribute('x') + dx);
+    if (dy) e.setAttribute('y', +e.getAttribute('y') + dy);
   }
   const line = (parent, pts, color, w, dash, op) => el('path', { d: 'M' + pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L'), fill: 'none', stroke: color, 'stroke-width': w, 'stroke-dasharray': dash || '', 'stroke-opacity': op ?? 1 }, parent);
   const axisLine = (parent, u, color, w, dash, extra = {}) => {
@@ -149,9 +164,9 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
 
   // ---------- static layers ----------
   // The trace is 260 units tall and as wide as its place on the page makes it (fit, below), so that the time runs
-  // across all of it; Rt is its right edge.
-  const [L, MID] = [44, 118];
-  let Rt = 430;
+  // across all of it; L and Rt are its left and right edges.
+  const MID = 118;
+  let [L, Rt] = [44, 430];
   const Y = (x) => MID - ((x / st.unit) * 95) / 1.1;
   const X = (tt) => L + tt * (Rt - L);
   const f2 = () => (mode === 'ti' ? F1 + 1 : F1);
@@ -271,8 +286,14 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       text(g, Rt - 2, Y(cur.co.peak) - 4, 'hf_peak = |E₁+E₂|', col.hf, { 'text-anchor': 'end', class: 'lab__text lab__text--small' });
       if (legend) legend.innerHTML = '<span style="--c: var(--color-text-muted)">field along E₁+E₂ (no envelope)</span><span style="--c: var(--color-primary)">field along n</span>';
     }
-    text(g, 10, MID, 'V/m', col.ink2, { transform: `rotate(-90 10 ${MID})`, 'text-anchor': 'middle', class: 'lab__text lab__text--small', 'stroke-width': 0 });
-    text(g, (L + Rt) / 2, 252, mode === 'ti' ? 'time: two beats (the carriers drawn far slower than kHz)' : 'time: the same window; f₁ = f₂, a constant amplitude', col.ink2, { 'text-anchor': 'middle', class: 'lab__text lab__text--small', 'stroke-width': 0 });
+    const vx = Math.max(10, 11 * tu); // the rotated word's tops stay inside the trace's left edge
+    text(g, vx, MID, 'V/m', col.ink2, { transform: `rotate(-90 ${vx} ${MID})`, 'text-anchor': 'middle', class: 'lab__text lab__text--small', 'stroke-width': 0 });
+    const caption = text(g, (L + Rt) / 2, 252, mode === 'ti' ? 'time: two beats (the carriers drawn far slower than kHz)' : 'time: the same window; f₁ = f₂, a constant amplitude', col.ink2, { 'text-anchor': 'middle', class: 'lab__text lab__text--small', 'stroke-width': 0 });
+    if (caption.getBBox().width > Rt + 6) { // a narrow trace (a phone) keeps the caption's first words
+      caption.textContent = mode === 'ti' ? 'time: two beats' : 'time: the same window';
+      caption.setAttribute('x', (L + Rt) / 2);
+      keepIn(caption);
+    }
   }
 
   function readout() {
@@ -377,6 +398,8 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       return pt.matrixTransform(svg.getScreenCTM().inverse());
     };
     const toModel = (q) => [(q.x - C) / S(), (C - q.y) / S()];
+    // The lengths field k may take: the other field keeps its own, the moving one gives way.
+    const room = (k) => [LEAST * st.unit, MOST * st.unit - len(st[k === 'e1' ? 'e2' : 'e1'])];
     const nearest = (q) => {
       let [best, bd] = [null, HIT * px];
       for (const [k, p] of [['e1', P(st.e1)], ['e2', P(st.e2)], ['n', P(scl(nvec(st.th), 1.15 * st.unit))]]) {
@@ -396,9 +419,10 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
         if (snap) th = Math.round(th / 15) * 15;
         st.th = th;
       } else {
-        let th = Math.atan2(m[1], m[0]);
+        const [lo, hi] = room(k);
+        let th = len(m) ? Math.atan2(m[1], m[0]) : Math.atan2(st[k][1], st[k][0]);
         if (snap) th = Math.round(th / (Math.PI / 12)) * (Math.PI / 12);
-        const l = Math.min(1.1 * st.unit, len(m));
+        const l = Math.min(hi, Math.max(lo, len(m))); // the tip follows the pointer's direction along the limit
         st[k] = [l * Math.cos(th), l * Math.sin(th)];
       }
       root.dispatchEvent(new Event('lab:edit'));
@@ -433,8 +457,14 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       else if (e.key === 'n') sel = 'n';
       else if (sel === 'n') st.th += ((k[0] + k[1]) / st.unit) * 100;
       else {
-        const v = add(st[sel], k);
-        st[sel] = len(v) > 1.1 * st.unit ? scl(v, (1.1 * st.unit) / len(v)) : v;
+        const [lo, hi] = room(sel);
+        let v = add(st[sel], k);
+        if (len(v) < lo) { // across the least circle round the middle along the key's line, never stuck at it
+          const d = scl(k, 1 / len(k));
+          const b = dot(v, d);
+          v = add(v, scl(d, Math.sqrt(b * b - dot(v, v) + lo * lo) - b));
+        }
+        st[sel] = len(v) > hi ? scl(v, hi / len(v)) : v;
       }
       e.preventDefault();
       root.dispatchEvent(new Event('lab:edit'));
@@ -444,7 +474,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
   // On the Field vectors page the picture and the trace take the size the window leaves them (_lab.scss): the
   // trace's box takes the shape of its place, and the text (--u, units per CSS px) and the handles keep their
   // size on the screen. The direction lesson's picture keeps its plain box.
-  let [px, size] = [1, ''];
+  let [px, tu, size] = [1, 1, ''];
   const fit = () => {
     const now = [svg.clientWidth, tr?.clientWidth, tr?.clientHeight].join();
     if (now === size || !svg.clientWidth) return;
@@ -454,6 +484,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     if (tr?.clientHeight) {
       const u = 260 / tr.clientHeight;
       Rt = Math.round(tr.clientWidth * u) - 10;
+      [L, tu] = [Math.max(44, Math.round(64 * u)), u]; // 64 px on the screen for the ticks and "V/m", whatever its size
       tr.setAttribute('viewBox', `0 0 ${Rt + 10} 260`);
       tr.style.setProperty('--u', u.toFixed(4));
     }

@@ -34,6 +34,10 @@ prevents:
   playing or paused or with its hint open; a part of it leaves it or scrolls; a text is under 12 px, a
   button or the select under 30 px, the picture under 320 px (also in a 1440 x 600 or 640 window); a phone of 390 px
   scrolls sideways; or the live lab takes another box than its still did;
+* a drag or the keys, at the windows of LIMIT_SIZES (1440 x 900 and 2560 x 1440 among them), in either mode,
+  paused or playing with both rotations on, take |E1| + |E2| past the outer ring or a field under a twentieth
+  of it, change the other field, leave the held tip off the limit or pointing elsewhere than the pointer, stop
+  at the middle, or let a mark of the picture or of the trace leave its own svg or lie over a control;
 * a lesson does not play once when it comes into view, does not come to rest or moves again after
   it has, keeps playing under a person's hand, or plays with reduced motion;
 * a screen reader is read a lesson's sentence at every step of a movement, or never;
@@ -516,7 +520,8 @@ def check_lab(visit: Visit, expected: dict) -> None:
 
     # One moment: a beat in, the carriers are back in phase and the sum is E1 + E2; half a beat in, E1 - E2.
     page.locator('#vectors [data-preset="study"]').click()
-    right = page.locator("#vectors [data-lab=trace]").evaluate("(e) => e.viewBox.baseVal.width - 10")  # the time axis, 44 to 10 short of the box's edge
+    trace = page.locator("#vectors [data-lab=trace]")
+    left, right = trace.evaluate("(e) => [+e.querySelector('line').getAttribute('x1'), e.viewBox.baseVal.width - 10]")  # the time axis: from its grid's left end to 10 short of the box's edge
     for value, (x, y) in ((500, (0.58, 0.34)), (250, (0.26, -0.18))):
         slide(page, "#lab-time", value)
         settle(page)
@@ -524,8 +529,8 @@ def check_lab(visit: Visit, expected: dict) -> None:
         cursor = page.locator("#vectors [data-lab=trace] line[stroke-opacity]").evaluate("(e) => +e.getAttribute('x1')")
         if math.hypot(tip[0] - x, tip[1] - y) > 0.005:
             visit.faults.append(f"at {value / 500:.1f} beats the summed field is drawn at {tip}, not at {(x, y)}")
-        if abs(cursor - (44 + value / 1000 * (right - 44))) > 0.5:
-            visit.faults.append(f"at {value / 500:.1f} beats the trace's moment stands at {cursor}, not at {44 + value / 1000 * (right - 44)}")
+        if abs(cursor - (left + value / 1000 * (right - left))) > 0.5:
+            visit.faults.append(f"at {value / 500:.1f} beats the trace's moment stands at {cursor}, not at {left + value / 1000 * (right - left)}")
 
 
 LAB_DRAWS = """window.labDraws = 0;
@@ -664,6 +669,143 @@ def check_live_box(visit: Visit, still: list[int] | None) -> None:
     live = visit.page.evaluate(LAB_BOX)
     if still is None or abs(live[0] - still[0]) > 1 or abs(live[1] - still[1]) > 1:
         visit.faults.append(f"the lab is {live[0]} x {live[1]} px live and {still} px as its still")
+
+
+# The limits a reader moves the fields within, in rings (the outer ring is 1, `unit` V/m): |E1| + |E2| at most
+# the outer ring, each field at least a twentieth of it (lab.js MOST and LEAST; tests/test_site_learn.py ties
+# the two files together and to the picture's size).
+LAB_MOST, LAB_LEAST = 1.0, 0.05
+LIMIT_SIZES = ((1440, 900), (2560, 1440), (1223, 756), (1440, 600), (390, 844))
+# Every mark of the picture and of the trace inside its own svg, as laid out (a clip does not hide a mark
+# from this), no control of the bars under a mark, and the two tips in rings, read off their arrows.
+LIMITS = r"""() => {
+  const lab = document.getElementById('vectors'), faults = [], marks = [];
+  const name = (e) => e.tagName.toLowerCase() + (e.dataset.trace ? `[data-trace=${e.dataset.trace}]` : '') + (e.textContent.trim() ? ` "${e.textContent.trim().slice(0, 24)}"` : '');
+  for (const svg of lab.querySelectorAll('svg[data-lab]')) {
+    const box = svg.getBoundingClientRect();
+    for (const e of svg.querySelectorAll('line, path, circle, text')) {
+      const r = e.getBoundingClientRect();
+      if (!r.width && !r.height) continue;
+      marks.push(r);
+      const out = Math.max(box.left - r.left, r.right - box.right, box.top - r.top, r.bottom - box.bottom);
+      if (out > 0.5) faults.push(`${name(e)} leaves the ${svg.dataset.lab} picture by ${out.toFixed(0)} px`);
+    }
+  }
+  for (const c of lab.querySelectorAll('.lab__bar :is(button, input, select, output)')) {
+    const q = c.getBoundingClientRect();
+    if (q.width && marks.some((r) => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top))
+      faults.push(`a mark is drawn over ${c.matches('output') ? 'the clock' : name(c)}`);
+  }
+  const tip = (k) => {
+    const head = lab.querySelector(`[data-trace=${k}] path`); // an arrow under 4 units has no head
+    const [x, y] = head ? head.getAttribute('d').match(/M(-?[\d.e-]+),(-?[\d.e-]+)/).slice(1).map(Number) : [220, 220];
+    return [(x - 220) / 170, (220 - y) / 170];
+  };
+  return { faults, e1: tip('e1'), e2: tip('e2') };
+}"""
+
+
+def check_lab_limits(visit: Visit) -> None:
+    """No reach of the reader's hand draws outside the lab's two pictures. At each window of LIMIT_SIZES, for
+    TI and carrier-only, paused and playing with both rotations on, each tip is dragged out beyond the
+    limit, round the picture at two and a half rings, into the middle, and moved by the keys thirty steps each
+    way and through the middle: every mark stays inside its own svg and off the controls, |E1| + |E2| never
+    passes the outer ring and neither field gets under a twentieth of it; past the limit the held tip points
+    where the pointer does at the length the other leaves (it slides along the limit), and the other field
+    keeps its length. The example head (0.15 V/m at the outer ring) once more at 1440 x 900."""
+    page = visit.page
+    page.wait_for_selector("#vectors.is-live")
+    svg = page.locator("#vectors [data-lab=vectors]")
+    seen: dict[str, list[str]] = {}
+
+    def press(selector: str) -> None:
+        page.evaluate("(s) => document.querySelector(s).click()", selector)
+
+    if page.locator("#vectors [data-play]").get_attribute("aria-pressed") == "true":
+        press("#vectors [data-play]")  # it plays on arrival; the first round is paused
+
+    def look(where: str) -> dict:
+        settle(page)
+        got = page.evaluate(LIMITS)
+        for fault in got["faults"]:
+            seen.setdefault(fault.split(" by ")[0], []).append(where)
+        lengths = [math.hypot(*got["e1"]), math.hypot(*got["e2"])]
+        if sum(lengths) > LAB_MOST + 1e-6:
+            seen.setdefault("|E1| + |E2| passes the outer ring", []).append(f"{where} ({sum(lengths):.3f})")
+        if min(lengths) < LAB_LEAST - 1e-6:
+            seen.setdefault(f"a field is shorter than {LAB_LEAST} of the outer ring", []).append(f"{where} ({min(lengths):.3f})")
+        return got
+
+    def to_px(xy) -> tuple[float, float]:
+        b = svg.bounding_box()
+        return (b["x"] + (LAB_MIDDLE + xy[0] * LAB_RING) / 440 * b["width"], b["y"] + (LAB_MIDDLE - xy[1] * LAB_RING) / 440 * b["height"])
+
+    def drag(k: str, path: list[tuple[float, float]], where: str) -> dict:
+        other = "e2" if k == "e1" else "e1"
+        start = look(where)
+        page.mouse.move(*to_px(start[k]))
+        page.mouse.down()
+        for xy in path:
+            page.mouse.move(*to_px(xy))
+            got = look(where)
+            room = LAB_MOST - math.hypot(*got[other])
+            reach, held = math.hypot(*xy), math.hypot(*got[k])
+            if abs(math.hypot(*got[other]) - math.hypot(*start[other])) > 1e-6:
+                seen.setdefault(f"holding {k} changes the other field's length", []).append(where)
+            if reach > room + 0.01 and abs(held - room) > 0.003:
+                seen.setdefault(f"{k} held beyond the limit is not at the limit", []).append(f"{where} ({held:.3f}, room {room:.3f})")
+            if reach > LAB_LEAST + 0.01:
+                turn = math.degrees(math.atan2(got[k][1], got[k][0]) - math.atan2(xy[1], xy[0]))
+                if abs((turn + 180) % 360 - 180) > 1.5:
+                    seen.setdefault(f"{k} held does not point where the pointer is", []).append(f"{where} ({turn:.1f}°)")
+        page.mouse.up()
+        return look(where)
+
+    def run(where: str) -> None:
+        for k in ("e1", "e2"):
+            press('#vectors [data-preset="study"]')
+            at = look(where)[k]
+            a = math.atan2(at[1], at[0])
+            out = [(r * math.cos(a), r * math.sin(a)) for r in (0.6, 1.2, 2.5)]
+            round_ = [(2.5 * math.cos(a + math.radians(15 * i)), 2.5 * math.sin(a + math.radians(15 * i))) for i in range(1, 25)]
+            drag(k, out + round_ + [(0.0, 0.0), (0.01, 0.004)], f"{where}, {k} dragged")
+            press('#vectors [data-preset="study"]')
+            svg.focus()
+            page.keyboard.press(k[1])
+            for key in ("ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown"):
+                for _ in range(30):
+                    page.keyboard.press(f"Shift+{key}")
+                look(f"{where}, {k} by the keys {key}")
+            drag(k, [(0.3, 0.0)], f"{where}, {k} to the right")
+            svg.focus()
+            page.keyboard.press(k[1])
+            for _ in range(14):
+                page.keyboard.press("Shift+ArrowLeft")
+                got = look(f"{where}, {k} by the keys through the middle")
+            if got[k][0] > -0.2:
+                seen.setdefault(f"{k} moved left by the keys stops at the middle", []).append(f"{where} ({got[k]})")
+
+    for w, h in LIMIT_SIZES:
+        page.set_viewport_size({"width": w, "height": h})
+        svg.scroll_into_view_if_needed()
+        for mode in ("ti", "co"):
+            press(f'#vectors [data-mode="{mode}"]')
+            run(f"{w}x{h} {mode} paused")
+            for spin in ("#lab-spin-n", "#lab-spin-e", "#vectors [data-play]"):
+                press(spin)
+            run(f"{w}x{h} {mode} playing, rotating")
+            for spin in ("#lab-spin-n", "#lab-spin-e", "#vectors [data-play]"):
+                press(spin)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    press('#vectors [data-mode="ti"]')
+    press('#vectors [data-preset="head"]')
+    page.wait_for_function("() => document.querySelector('#vectors [data-preset=head]').getAttribute('aria-pressed') === 'true'")
+    head = look("the example head")
+    at = head["e1"]
+    a = math.atan2(at[1], at[0])
+    drag("e1", [(2.5 * math.cos(a + math.radians(15 * i)), 2.5 * math.sin(a + math.radians(15 * i))) for i in range(25)], "the example head, e1 dragged")
+    for fault, where in seen.items():
+        visit.faults.append(f"{fault} (at {', '.join(where[:3])}{f' and {len(where) - 3} more' if len(where) > 3 else ''})")
 
 
 # At one point: each bracket's two ends, and the same levels read off the drawn waves themselves, in px
@@ -1139,6 +1281,7 @@ def main(site: Path) -> int:
         run("field vectors, phone", lambda v: v.faults.extend([f"scrolls {w} px sideways" for w in [v.page.evaluate("document.documentElement.scrollWidth - innerWidth")] if w > 0]), width=360, height=780, **lab)
         run("field vectors, in one view", lambda v: check_fit(v, True), color_scheme="dark", **lab, **moving)
         run("field vectors, in one view, light", lambda v: check_fit(v, False), color_scheme="light", **lab, **moving)
+        run("field vectors, within its limits", check_lab_limits, color_scheme="dark", **lab, **moving)
         for w, h in ((1223, 756), (1920, 1080)):
             boxes: dict[str, list[int]] = {}
             run(f"field vectors, still {w}x{h}", lambda v: boxes.update(still=v.page.evaluate(LAB_BOX)), java_script_enabled=False, width=w, height=h, **lab)
