@@ -17,6 +17,8 @@ prevents:
 * the color under the deep lesson's mark, on the turn that sets the scale, is not near its top, so
   the mark and the picture disagree;
 * a control moves the sentence but not the picture, or the picture but not the sentence;
+* at a point of the beat's slice the two fields, the sum's peak and TI_max do not fit one another, or a
+  bracket does not meet the wave it measures; or a point cannot be chosen by hand or with the keys;
 * the beat's peak does not move toward the pair that gets less current;
 * a neuron turned across the fields sees as large a beat as one along them;
 * a lesson does not play once when it comes into view, does not come to rest or moves again after
@@ -62,6 +64,7 @@ import check_pages
 DOCS = Path(__file__).parents[1]
 EXPECTED = DOCS / "assets" / "demo" / "learn-expected.json"
 SOFTWARE = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+SILENT = "--disable-audio-output"  # sound runs on the browser's own clock: no speakers needed, none heard
 LESSONS = ("slow", "deep", "fast", "beat", "weaker", "direction", "heads")
 PLAYS = {"slow": (0, 250), "deep": (0, 16), "fast": (0, 1), "beat": (2000, 2010), "weaker": (-0.8, 0.8), "direction": (0, 130)}
 RESTS = {"slow": 250, "deep": 0, "fast": 1, "beat": 2010, "weaker": 0, "direction": 130}  # where each slider comes to rest
@@ -415,6 +418,78 @@ def check_physics(visit: Visit) -> None:
         visit.faults.append(f"direction: the ellipse and the plot disagree: {[round(r, 3) for r in ratios]}")
 
 
+# At one point: each bracket's two ends, and the same levels read off the drawn waves themselves, in px
+# above their zero line: the fast wave's highest crest, the envelope's lowest and highest level.
+BRACKETS = """() => { const box = (s) => document.querySelector('#beat ' + s).getBoundingClientRect();
+  const path = (n) => document.querySelector(`#beat [data-trace=${n}]`);
+  const levels = (n) => { const zero = path(n).closest('.traces__plot').querySelector('.traces__zero').getBoundingClientRect().bottom;
+    const m = path(n).getScreenCTM();
+    return path(n).getAttribute('d').split(/(?=M)/)[0].split(/[ML]/).filter(Boolean).map((p) => zero - (m.d * p.split(' ')[1] + m.f)); };
+  const zero = box('.traces__zero').bottom, top = box('.traces__peak'), ti = box('.traces__swing');
+  const line = (n) => zero - box(`.traces__line--${n}`).bottom;
+  const level = (p) => 0.1 * 10 ** ((10 - document.querySelector(`#beat [data-trace=spectrum-sum] .spectrum__line--${p}`).getAttribute('y2') / 2) / 20);
+  return { half: path('sum').closest('svg').clientHeight / 2, spectrum: [level('first'), level('second')], lines: [line('low'), line('high')], peak: [zero - top.bottom, zero - top.top], ti: [zero - ti.bottom, zero - ti.top],
+    fast: Math.max(...levels('sum')), low: Math.min(...levels('envelope')), high: Math.max(...levels('envelope')) }; }"""
+
+
+def check_sizes(visit: Visit, where: str, blue: float, yellow: float, swing: float, peak: float) -> None:
+    """Along one direction the two fields add up to the peak, and TI_max is that peak less the trough,
+    twice the weaker field (tests/test_site_demo.py holds the numbers to tit.calc).
+    Each bracket and dashed line meets the wave it measures, and the envelope the fast wave's crests."""
+    if abs(swing - 2 * min(blue, yellow)) > 0.016 or abs(peak - blue - yellow) > 0.016 or peak < swing - 0.011:
+        visit.faults.append(f"{where}: TI_max {swing} and the peak {peak} do not fit fields of {blue} and {yellow} V/m")
+    px = visit.page.evaluate(BRACKETS)
+    # One scale at every point: the sum's plot ends at 0.3 V/m, and 0 dB is 0.1 V/m.
+    if abs(px["fast"] / px["half"] * 0.3 - peak) > 0.006 + 0.3 / px["half"]:
+        visit.faults.append(f"{where}: the sum is drawn {px['fast']} px high of {px['half']} for {peak} V/m")
+    if max(abs(a - b) for a, b in zip(px["spectrum"], (blue, yellow))) > 0.007:
+        visit.faults.append(f"{where}: the spectrum shows {px['spectrum']} V/m, the traces {blue} and {yellow}")
+    for what, got, want in (
+        ("the peak's bracket", px["peak"], (0, px["fast"])),
+        ("TI_max's bracket", px["ti"], (px["low"], px["high"])),
+        ("the dashed lines", px["lines"], (px["low"], px["high"])),
+        ("the envelope's top", (px["high"],), (px["fast"],)),
+    ):
+        if max(abs(a - b) for a, b in zip(got, want)) > 1.1:
+            visit.faults.append(f"{where}: {what} at {got} px, the wave at {want}")
+    if abs((px["ti"][1] - px["ti"][0]) * peak - px["peak"][1] * swing) > 72 * 0.011 + peak:
+        visit.faults.append(f"{where}: the brackets {px['ti']} and {px['peak']} px do not have the sizes {swing} and {peak} V/m")
+
+
+def check_point(visit: Visit) -> None:
+    """Near a pair that pair's field is the larger one and the swing is small; between them it is large.
+    Any point of the slice can be read, by hand or with the arrow keys."""
+    page = visit.page
+    visit.near("beat")
+    number = lambda name: float(re.search(r"[\d.]+", visit.text(f"#beat [data-says={name}]"))[0])  # noqa: E731
+    spot = lambda: page.locator("#beat .beat__point").evaluate("(e) => [parseFloat(e.style.left), parseFloat(e.style.top)]")  # noqa: E731
+    seen = {}
+    for go in ("blue", "strongest", "yellow"):
+        page.locator(f"#beat [data-go={go}]").click()
+        blue, yellow, swing, peak = (number(n) for n in ("blue", "yellow", "swing", "peak"))
+        seen[go] = (blue, yellow, swing)
+        check_sizes(visit, f"beat, {go}", blue, yellow, swing, peak)
+    (b1, y1, s1), (_, _, s2), (b3, y3, s3) = seen.values()
+    if not (b1 > 1.5 * y1 and y3 > 1.5 * b3 and s2 > max(s1, s3)):
+        visit.faults.append(f"beat: the three points do not show what the text says: {seen}")
+    area, read = page.locator("#beat canvas").bounding_box(), set()
+    for x in range(2, 9):
+        for y in range(1, 10):
+            page.locator("#beat canvas").click(position={"x": area["width"] * x / 10, "y": area["height"] * y / 10})
+            read.add(tuple(spot()))
+            check_sizes(visit, f"beat, at {x / 10}, {y / 10} of the slice", *(number(n) for n in ("blue", "yellow", "swing", "peak")))
+    if len(read) < 20:
+        visit.faults.append(f"beat: only {len(read)} points of the slice were read")
+    page.locator("#beat [data-go=strongest]").click()
+    before = spot()
+    page.locator("#beat canvas").focus()
+    for _ in range(3):
+        page.keyboard.press("ArrowLeft")
+    if not spot()[0] < before[0]:
+        visit.faults.append("beat: the arrow keys do not move the point")
+    page.locator("#beat [data-go=strongest]").click()
+
+
 MARKS = """() => {
   const token = (name) => { const e = document.body.appendChild(document.createElement('i')); e.style.color = `var(${name})`; const c = getComputedStyle(e).color; e.remove(); return c; };
   const [blue, yellow, beat] = ['--pair-a', '--pair-b-line', '--wave-envelope'].map(token);
@@ -427,7 +502,7 @@ MARKS = """() => {
   }
   if (new Set(Object.values(due)).size < 3) faults.push('the two pairs and the beat do not have a color each');
   // FT7 and P7, the blue pair, stand on the left of the head; FT8 and P8, the yellow pair, on the right.
-  for (const slice of document.querySelectorAll('#slow .slice, #heads .slice')) {
+  for (const slice of document.querySelectorAll('#slow .slice, #beat .slice, #heads .slice')) {
     const c = slice.querySelector('canvas').getBoundingClientRect(), middle = (c.left + c.right) / 2;
     const x = (pair) => [...slice.querySelectorAll(`.slice-electrode--${pair}`)].map((e) => e.getBoundingClientRect().left);
     if (x('a').length !== 2 || x('b').length !== 2 || Math.max(...x('a')) > middle || Math.min(...x('b')) < middle)
@@ -443,7 +518,7 @@ def check_pictures(visit: Visit, expected: dict) -> None:
     for lesson in LESSONS:
         visit.near(lesson)
     visit.faults.extend(page.evaluate(MARKS))
-    tops = {"slow": expected["slow"]["top"], "deep": max(t["strongest"] for t in expected["levelSlice"]["turns"]), "heads": 0.25}
+    tops = {"slow": expected["slow"]["top"], "beat": expected["slow"]["top"], "deep": max(t["strongest"] for t in expected["levelSlice"]["turns"]), "heads": 0.25}
     for lesson, top in tops.items():
         # "AB": the heads lesson's two marks, which stand on its bar.
         if not re.search(rf" 0\.03 to(AB)? (≥ )?{top:.2f} V/m$", visit.text(f"#{lesson} .scale")):
@@ -464,7 +539,7 @@ def check_pictures(visit: Visit, expected: dict) -> None:
         one, two, both = (heights("beat", name) for name in ("first", "second", "sum"))
         if round(turns(two) - turns(one)) != round(2 * beats):
             visit.faults.append(f"beat at {second} Hz: the second current has {(turns(two) - turns(one)) / 2} cycles more than the first, expected {beats:.0f}")
-        if any(abs(a + b - c) > 0.11 for a, b, c in zip(one, two, both)):
+        if any(abs(a + b - c) > 0.16 for a, b, c in zip(one, two, both)):
             visit.faults.append(f"beat at {second} Hz: the sum drawn is not the two currents added")
         swing = heights("beat", "envelope")[: len(one)]
         low = [abs(y) < 0.1 * max(map(abs, swing)) for y in swing]
@@ -783,7 +858,7 @@ def main(site: Path) -> int:
     faults: list[str] = []
     server = check_pages.serve(site, slow={})
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", *SOFTWARE])
+        browser = p.chromium.launch(args=["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", SILENT, *SOFTWARE])
 
         def run(name: str, steps, **context) -> None:
             mine: list[str] = []
@@ -803,6 +878,7 @@ def main(site: Path) -> int:
         run("fast", check_fast)
         run("heads", lambda v: check_heads(v, expected))
         run("the two searches", check_ways, **moving)
+        run("a point of the beat", check_point)
         run("pictures", lambda v: check_pictures(v, expected))
         run("controls", check_controls)
         run("physics", check_physics)

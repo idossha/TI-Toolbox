@@ -13,6 +13,8 @@ The Simulator computes the temporal interference field of a montage on a subject
 3. Set each channel's current on the row's second line. The electrodes, conductivity and output fields come from your defaults; change them for this job under its settings (see [Job settings](#job-settings)).
 4. Press **Run simulation** (**Run N simulations** for several rows, one job each), and follow the job on [Jobs]({{ site.baseurl }}/wiki/jobs/).
 
+A simulation assumes that the device delivers exactly the currents you set. The community site TI Stimulation has [protocols](https://www.tistimulation.com/docs/) for testing a stimulator's output and worksheets for a session with a participant.
+
 ## In the application
 
 {% include figure.html src="/assets/imgs/v3/simulator-run-page.png" alt="The Simulator page: a job row on subject ernie with the net EEG10-10_UI_Jurak_2007 and the montage Thalamus, beside the Scene pane, which shows ernie's scalp from the left with the net's electrodes and the first pair in blue" caption="One row is one job, here ernie with a two-channel TI montage. The Scene pane draws the active row's electrodes on that subject's own head. The chips above it (E1+ FT7 · E1- P7) pick a channel; **Electrode names** and **Actual size** switch how the electrodes are drawn. The second pair is on the far side of the head." class="figure--wide" %}

@@ -10,7 +10,7 @@ export async function loadFilm(url, canvas, ready) {
   if (!reply.ok) throw new Error(`${url}: ${reply.status}`);
   const bytes = await reply.arrayBuffer();
   const size = new DataView(bytes).getUint32(0, true);
-  const { width, height, stops, sizes } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, size)));
+  const { width, height, stops, skip, sizes } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, size)));
   const starts = [4 + size];
   sizes.forEach((s, i) => starts.push(starts[i] + s));
   if (starts.at(-1) > bytes.byteLength) throw new Error(`${url} is cut short`);
@@ -40,23 +40,31 @@ export async function loadFilm(url, canvas, ready) {
    * Draws the film at a frame position: the frames around it blended, the nearer the stronger. The
    * blend narrows toward a stop, where the still stands alone. Until all of them are decoded, what
    * stands there stays. Returns how many frames the drawn one is off, Infinity while nothing is drawn.
+   * With `fade`, two frame numbers, what lies between them is not played: the one fades into the other.
    */
-  function show(at) {
+  function show(at, fade = null) {
     const way = drawn === null || at >= drawn ? 1 : -1;
-    const i = Math.min(Math.floor(at), sizes.length - 1);
+    const [low, high] = fade ?? [Infinity, Infinity];
+    const fading = at > low && at < high;
+    const i = fading ? (way > 0 ? high : low) : Math.min(Math.floor(at), sizes.length - 1);
     for (const [k, frame] of frames) {
-      if (Math.abs(k - i) > KEEP) {
+      if (Math.abs(k - i) > KEEP && !fade?.includes(k)) {
         frame?.close();
         frames.delete(k);
       }
     }
     const reach = 1 + Math.min(SOFT, ...stops.map((stop) => Math.abs(stop - at)));
     const blend = []; // [frame, weight]
-    for (let k = Math.max(Math.ceil(at - reach), 0); k <= Math.min(at + reach, sizes.length - 1); k++) {
+    const most = at <= low ? Math.min(low, sizes.length - 1) : sizes.length - 1;
+    for (let k = Math.max(Math.ceil(at - reach), 0); k <= Math.min(at + reach, most) && !fading; k++) {
       const weight = 1 - Math.abs(k - at) / reach;
       if (weight < 1e-6) continue;
       want(k);
       blend.push([frameAt(k), weight, rests.has(k)]);
+    }
+    for (const k of fade ?? []) {
+      want(k);
+      if (fading) blend.push([frameAt(k), k === low ? (high - at) / (high - low) : (at - low) / (high - low), rests.has(k)]);
     }
     for (let k = 1; k <= AHEAD; k++) want(way > 0 ? i + k : i + 1 - k);
     if (at === drawn) return 0;
@@ -79,5 +87,5 @@ export async function loadFilm(url, canvas, ready) {
     canvas.dataset.frame = at.toFixed(3);
     return 0;
   }
-  return { stops, show, rest: (stop, still) => rests.set(stops[stop], still) };
+  return { stops, skip, show, rest: (stop, still) => rests.set(stops[stop], still) };
 }

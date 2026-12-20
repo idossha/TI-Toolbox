@@ -9,8 +9,6 @@ faults this prevents:
   place and its position must be the expected ones, and the colour drawn there must be the colour
   the scale gives that value, whose top is the target's own strongest value;
 * the target is shown strongest somewhere else: at an even split the place named must be the target;
-* the opening and the beat drift apart: a split chosen in one must show in the other, and the spot
-  must move toward the pair that gets less;
 * the opening's welcome does not swing to both sides, does not come to rest in the middle, keeps
   going after the visitor's first input, or runs with reduced motion;
 * a turn of the wheel, a flick of a trackpad or a key does not land exactly on the next bay of the
@@ -216,10 +214,9 @@ def check_opening(home: Home, expected: dict, opening: dict) -> None:
                 home.faults.append(f"{target}: at an even split the strongest point is {place}, {far:.1f} mm from the target")
             if head["near"] and not (0 < far <= head["near"] and place == f"beside the {head['name'].lower()}"):
                 home.faults.append(f"{target}: at an even split the strongest point is {far:.1f} mm from the target and reads {place!r}")
-        for area in ("#opening", "#beat"):
-            for pair, current in (("blue", 1 + split), ("yellow", 1 - split)):
-                home.expect(f"{name}: {area} {pair} pair", home.text(f"{area} [data-names={pair}]"), "–".join(head["pairs"][pair]))
-                home.expect(f"{name}: {area} {pair} current", home.text(f"{area} [data-current={pair}]"), f"{current:.1f} mA")
+        for pair, current in (("blue", 1 + split), ("yellow", 1 - split)):
+            home.expect(f"{name}: {pair} pair", home.text(f"#opening [data-names={pair}]"), "–".join(head["pairs"][pair]))
+            home.expect(f"{name}: {pair} current", home.text(f"#opening [data-current={pair}]"), f"{current:.1f} mA")
         over = case["strongest"] > head["top"] + 0.005  # more than the scale's last number
         home.expect(f"{name}: the scale says ≥", page.locator("[data-above]").is_visible(), over)
 
@@ -244,7 +241,7 @@ def check_opening(home: Home, expected: dict, opening: dict) -> None:
 
 def check_welcome(home: Home, interrupt: str = "") -> None:
     """The opening swings once to both sides and rests in the middle. A scroll elsewhere brings it
-    back to the middle, which the beat below shares; the slider stops it where the visitor puts it."""
+    back to the middle; the slider stops it where the visitor puts it."""
     page = home.page
     if interrupt == "reduced motion":
         page.wait_for_selector("html[data-opening=rest]", timeout=60_000)
@@ -266,9 +263,9 @@ def check_welcome(home: Home, interrupt: str = "") -> None:
         at = page.evaluate("window.splits.length")
         page.wait_for_timeout(300)  # the point is that nothing moves
         after = page.evaluate(f"window.splits.slice({at})")
-        values = (float(page.locator("#split-face").input_value()), -float(page.locator("#split-above").input_value()))
-        if values != (want, want) or len(set(after)) > 1:
-            home.faults.append(f"after {interrupt} during the welcome the sliders stand at {values}, then move through {sorted(set(after))}; expected {want}")
+        stands = float(page.locator("#split-face").input_value())
+        if stands != want or len(set(after)) > 1:
+            home.faults.append(f"after {interrupt} during the welcome the slider stands at {stands}, then move through {sorted(set(after))}; expected {want}")
         return
     page.wait_for_selector("html[data-opening=rest]", timeout=120_000)
     settle(page)
@@ -322,90 +319,6 @@ def check_point(home: Home) -> None:
         home.faults.append("the arrow keys do not turn the head")
     if not (scene["x"] < before[0] < scene["x"] + scene["width"] and scene["y"] < before[1] < scene["y"] + scene["height"]):
         home.faults.append("the mark is outside the scene")
-
-
-# At one point: each bracket's two ends, and the same levels read off the drawn waves themselves, in px
-# above their zero line: the fast wave's highest crest, the envelope's lowest and highest level.
-BRACKETS = """() => { const box = (s) => document.querySelector(s).getBoundingClientRect();
-  const path = (n) => document.querySelector(`[data-trace=${n}]`);
-  const levels = (n) => { const zero = path(n).closest('.traces__plot').querySelector('.traces__zero').getBoundingClientRect().bottom;
-    const m = path(n).getScreenCTM();
-    return path(n).getAttribute('d').split(/(?=M)/)[0].split(/[ML]/).filter(Boolean).map((p) => zero - (m.d * p.split(' ')[1] + m.f)); };
-  const zero = box('.traces__zero').bottom, top = box('.traces__peak'), ti = box('.traces__swing');
-  const line = (n) => zero - box(`.traces__line--${n}`).bottom;
-  return { lines: [line('low'), line('high')], peak: [zero - top.bottom, zero - top.top], ti: [zero - ti.bottom, zero - ti.top],
-    fast: Math.max(...levels('fast')), low: Math.min(...levels('envelope')), high: Math.max(...levels('envelope')) }; }"""
-
-
-def check_sizes(home: Home, where: str, blue: float, yellow: float, swing: float, peak: float) -> None:
-    """Along one direction the two fields add up to the peak, and TI_max is that peak less the trough,
-    twice the weaker field (tests/test_site_demo.py holds the numbers to tit.calc).
-    Each bracket and dashed line meets the wave it measures, and the envelope the fast wave's crests."""
-    if abs(swing - 2 * min(blue, yellow)) > 0.016 or abs(peak - blue - yellow) > 0.016 or peak < swing - 0.011:
-        home.faults.append(f"{where}: TI_max {swing} and the peak {peak} do not fit fields of {blue} and {yellow} V/m")
-    px = home.page.evaluate(BRACKETS)
-    for what, got, want in (
-        ("the peak's bracket", px["peak"], (0, px["fast"])),
-        ("TI_max's bracket", px["ti"], (px["low"], px["high"])),
-        ("the dashed lines", px["lines"], (px["low"], px["high"])),
-        ("the envelope's top", (px["high"],), (px["fast"],)),
-    ):
-        if max(abs(a - b) for a, b in zip(got, want)) > 1.1:
-            home.faults.append(f"{where}: {what} at {got} px, the wave at {want}")
-    if abs((px["ti"][1] - px["ti"][0]) * peak - px["peak"][1] * swing) > 72 * 0.011 + peak:
-        home.faults.append(f"{where}: the brackets {px['ti']} and {px['peak']} px do not have the sizes {swing} and {peak} V/m")
-
-
-def check_beat(home: Home, opening: dict) -> None:
-    """Near a pair that pair's field is the larger one and the swing is small; between them it is large."""
-    page = home.page
-    page.locator("#beat .beat__map").scroll_into_view_if_needed()
-    number = lambda name: float(re.search(r"[\d.]+", home.text(f"[data-says={name}]"))[0])  # noqa: E731
-    at = lambda s: page.locator(s).evaluate_all("es => es.map(e => [parseFloat(e.style.left), parseFloat(e.style.top)])")  # noqa: E731
-    spot = lambda: at(".beat__point")[0]  # noqa: E731
-    for target in TARGETS:
-        seen = {}
-        for label in ("Near the blue pair", "Strongest beat", "Near the yellow pair"):
-            page.get_by_role("button", name=label).click()
-            settle(page)
-            blue, yellow, swing, peak = (number(n) for n in ("blue", "yellow", "sum", "peak"))
-            seen[label] = (blue, yellow, swing)
-            check_sizes(home, f"{target}, {label}", blue, yellow, swing, peak)
-        (b1, y1, s1), (_, _, s2), (b3, y3, s3) = seen.values()
-        if not (b1 > 1.5 * y1 and y3 > 1.5 * b3 and s2 > max(s1, s3)):
-            home.faults.append(f"{target}: the three points do not show what the text says: {seen}")
-        # The spot moves toward the pair that gets less: in % of the slice, nearer that pair's middle.
-        page.get_by_role("button", name="Strongest beat").click()
-        middles = [[sum(c) / 2 for c in zip(*at(f"#beat .slice-electrode--{k}"))] for k in "ab"]
-        far = {}
-        for value in (-0.6, 0.6):  # blue gets 0.4 mA, then yellow does
-            slide(page, "#split-above", value)
-            settle(page)
-            far[value] = [((spot()[0] - m[0]) ** 2 + (spot()[1] - m[1]) ** 2) ** 0.5 for m in middles]
-            home.expect("the split chosen in the beat, in the opening", float(page.locator("#split-face").input_value()), -value)
-        if not (far[-0.6][0] < far[0.6][0] and far[0.6][1] < far[-0.6][1]):
-            home.faults.append(f"{target}: the spot does not move toward the pair that gets less: {far}")
-        slide(page, "#split-above", 0)
-    # Anywhere on the slice, at any split.
-    area, seen = page.locator("#beat canvas").bounding_box(), set()
-    for value in (0, -0.6, 0.6):
-        slide(page, "#split-above", value)
-        for x in range(2, 9):
-            for y in range(1, 10):
-                page.locator("#beat canvas").click(position={"x": area["width"] * x / 10, "y": area["height"] * y / 10})
-                got = tuple(number(n) for n in ("blue", "yellow", "sum", "peak"))
-                seen.add((value, *spot()))
-                check_sizes(home, f"at {x / 10}, {y / 10} of the slice, split {value}", *got)
-    if len(seen) < 60:
-        home.faults.append(f"only {len(seen)} points of the slice were read")
-    slide(page, "#split-above", 0)
-    page.get_by_role("button", name="Strongest beat").click()
-    before = spot()
-    page.locator("#beat canvas").focus()
-    for _ in range(3):
-        page.keyboard.press("ArrowLeft")
-    if not spot() < before:
-        home.faults.append("the arrow keys do not move the point")
 
 
 def scores(home: Home, name: str, pairs: list, want: dict) -> None:
@@ -664,9 +577,11 @@ FILM_PIXELS = """async () => {
     pen.drawImage(frame, 0, 0, width, height);
     return pen.getImageData(0, 0, width, height).data;
   };
+  const [low, high] = storyFilm.skip; // on the way back its last frame fades into its first
+  const fading = at > low && at < high;
   const reach = 1 + Math.min(3, ...storyFilm.stops.map((s) => Math.abs(s - at)));
-  const mix = [];
-  for (let i = 0; i < sizes.length; i++) if (Math.abs(i - at) < reach) mix.push([await pixels(i), 1 - Math.abs(i - at) / reach]);
+  const mix = fading ? [[await pixels(low), (high - at) / (high - low)], [await pixels(high), (at - low) / (high - low)]] : [];
+  for (let i = 0; i < sizes.length && !fading; i++) if (!(at <= low && i > low) && Math.abs(i - at) < reach) mix.push([await pixels(i), 1 - Math.abs(i - at) / reach]);
   const all = mix.reduce((s, [, w]) => s + w, 0);
   let [sum, count] = [0, 0];
   for (let p = 0; p < f.length; p += 28) {
@@ -803,7 +718,7 @@ def check_bays(home: Home, route: str = "") -> None:
 
 def check_story(home: Home, scrolls: bool) -> None:
     """Every step shows its own picture and no other. On a wide page the film plays from one
-    step to the next once the page has landed, and rests on the step's still, and a button scrolls; on a phone and with
+    step to the next as the page sets off for it, and rests on the step's still, and a button scrolls; on a phone and with
     reduced motion a button switches, and the film never loads."""
     page = home.page
     steps = page.locator(".story__steps > li")
@@ -849,10 +764,10 @@ def check_story(home: Home, scrolls: bool) -> None:
             way = 1 if j > i else -1
             if frames != sorted(frames, reverse=way < 0):
                 home.faults.append(f"{how}: the film does not run one way from step {i + 1} to {j + 1}: {frames}")
-            # Half a pixel is left of the way when the page slows down into the bay.
-            early = [f for y, f, _ in seen if abs(y - seen[-1][0]) > 8 and abs(f - film["stops"][i]) > 0.001]
-            if early:
-                home.faults.append(f"{how}: the film moves {len(early)} frames of the screen before the page has landed")
+            # A turn glides: the film is on its way before the page has landed. A jump lands at once.
+            gliding = [f for y, f, _ in seen if abs(y - seen[-1][0]) > 8]
+            if len(gliding) > 5 and abs(gliding[-1] - film["stops"][i]) < 0.5:
+                home.faults.append(f"{how}: the film waits until the page has landed")
             if blank := sum(not shown for *_, shown in seen):
                 home.faults.append(f"{how}: no picture in {blank} of {len(seen)} frames of the screen")
             if len(set(frames)) < 4:
@@ -869,6 +784,10 @@ def check_story(home: Home, scrolls: bool) -> None:
         apart = page.evaluate(FILM_PIXELS)
         if apart is None or apart > 2:  # WebP decoders agree to the bit; 2 of 255 is the canvas's rounding, up to 8 times over
             home.faults.append(f"on its way the film's picture differs from the file's frames by {apart} of 255")
+        page.wait_for_function("(([low, high], at) => at > low + 2 && at < high - 2)(storyFilm.skip, Number(document.querySelector('.story__film').dataset.frame))", timeout=30_000, polling="raf")
+        apart = page.evaluate(FILM_PIXELS)
+        if apart is None or apart > 3:  # the last frame stands there as its still
+            home.faults.append(f"on the way back the search does not fade out at once: {apart} of 255 from the two frames' mix")
         arrive(0, "after a jump back")
     for i in (*range(count - 1, -1, -1), count - 1):
         steps.nth(i).locator("button").click()
@@ -1178,7 +1097,6 @@ def check_missing(home: Home, without: str, expected: dict) -> None:
         (".scene__still", True),
         ("#split-face", False),
         ("#opening .choices", False),
-        ("#beat .beat__split", scripted),
         ("#search .plot__still", True),  # until the search has run
         ("#search .search__bar", scripted),
         (".story__pictures > .scale", False),  # the story's first step shows the scan
@@ -1219,7 +1137,6 @@ def main(site: Path) -> int:
         opening = {t: header(f"opening-{t}.bin") for t in TARGETS}
         run("opening", lambda h: check_opening(h, expected, opening))
         run("reading a point", check_point)
-        run("beat", lambda h: check_beat(h, opening))
         run("welcome", check_welcome, script=SAMPLE_SPLIT, reduced_motion="no-preference")
         run("welcome, a scroll", lambda h: check_welcome(h, "a scroll"), script=SAMPLE_SPLIT, reduced_motion="no-preference")
         run("welcome, the slider", lambda h: check_welcome(h, "the slider"), script=SAMPLE_SPLIT, reduced_motion="no-preference")

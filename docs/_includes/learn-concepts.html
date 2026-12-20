@@ -7,7 +7,7 @@
     <div>
       <dt>{{ c.term }}{% if c.also %} <small>{{ c.also }}</small>{% endif %}</dt>
       <dd>{% if c.symbol %}<span class="concepts__symbol">{{ c.symbol }}</span>{% endif %}{{ c.text }} <span class="concepts__refs">
-        {%- for key in c.refs %}{% for field in site.data.references %}{% for r in field.items %}{% if r.key == key %}<a href="https://doi.org/{{ r.doi }}">{{ r.by }}</a>{% endif %}{% endfor %}{% endfor %}{% unless forloop.last %}, {% endunless %}{% endfor -%}
+        {%- for key in c.refs %}{% for field in site.data.references %}{% for r in field.items %}{% if r.key == key %}<a href="{% if r.doi %}https://doi.org/{{ r.doi }}{% else %}{{ r.url }}{% endif %}">{{ r.by }}</a>{% endif %}{% endfor %}{% endfor %}{% unless forloop.last %}, {% endunless %}{% endfor -%}
       </span></dd>
     </div>
   {%- endfor %}

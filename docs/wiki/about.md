@@ -37,7 +37,7 @@ TI-Toolbox is open-source software for temporal interference (TI) stimulation re
 
 ## Take part
 
-Built in the open on [GitHub](https://github.com/idossha/TI-toolbox). Questions and fault reports: [open an issue](https://github.com/idossha/TI-toolbox/issues). To contribute, start with the [developer pages]({{ site.baseurl }}/wiki/development/).
+Built in the open on [GitHub](https://github.com/idossha/TI-toolbox). Questions and fault reports: [open an issue](https://github.com/idossha/TI-toolbox/issues). To contribute, start with the [developer pages]({{ site.baseurl }}/wiki/development/). The field's community site: [TI Stimulation](https://www.tistimulation.com/).
 
 </section>
 <section markdown="1">

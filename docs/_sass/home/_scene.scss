@@ -164,8 +164,7 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
 .split { visibility: hidden; }
 .is-live .split { visibility: visible; }
 // What only a script can fill: gone without one, or where the scene's file did not load.
-html:not(.js) { .split, .beat__split, .search__bar { display: none; } }
-.is-missing .beat__split { display: none; }
+html:not(.js) { .split, .search__bar { display: none; } }
 
 // The track is the 2 mA: each pair's colour as long as its share.
 .split--face { --from: var(--pair-b); --to: var(--pair-a); }

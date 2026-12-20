@@ -7,8 +7,8 @@
       text: "Two or more sinusoidal currents at high, slightly different frequencies, each through its own pair of electrodes. Where their fields overlap, the sum is a fast field whose amplitude is modulated at the difference of the frequencies. The nomenclature consensus classes it as a form of tACS."
       refs: [grossman2017, bikson2019]
     - term: Channel
-      text: "One current source with its electrode pair, at its own frequency. Standard TI has two channels and so four electrodes; multipolar TI has more."
-      refs: [wessel2023]
+      text: "One current source with its electrode pair, at its own frequency. Standard TI has two channels and so four electrodes; multipolar TI has more. The channels have to be isolated from each other, which can be tested on the bench."
+      refs: [wessel2023, tistcrosstalk]
     - term: Carrier frequency
       symbol: "<i>f</i><sub>1</sub>, <i>f</i><sub>2</sub>; Hz"
       text: "The fast frequency of a channel, typically 1 to several kHz. Some authors instead call the mean of the two, (<i>f</i><sub>1</sub> + <i>f</i><sub>2</sub>) / 2, the carrier of the summed field."
@@ -20,13 +20,14 @@
       refs: [grossman2017]
     - term: Envelope
       text: "The slow outline of the fast summed field. It is not a slow field: before any nonlinear step, the field in the tissue holds only <i>f</i><sub>1</sub> and <i>f</i><sub>2</sub>, and nothing at Δ<i>f</i>."
-      refs: [mirzakhalili2020]
+      refs: [mirzakhalili2020, tistbench]
     - term: Montage
       text: "Where the electrodes sit, how they pair into channels and how much current each channel carries. The share of current between channels steers the envelope's peak."
       refs: [grossman2017, rampersad2019]
     - term: Dose
-      text: "All settings of the device that shape the field in the body: electrodes, waveform, amplitude, frequency and timing. Dose is what is applied; the electric field is what results from it in one head."
-      refs: [peterchev2012, bikson2019]
+      also: delivered and received dose
+      text: "The magnitude, the timing and the spatial configuration of stimulation. The delivered dose is what the device applies at the scalp: electrodes, currents, frequencies and duration. The received dose is what results in the brain tissue, for TI the electric field, and it differs between heads. A simulated field is an estimate of the received dose. Earlier definitions use dose for the delivered part alone."
+      refs: [soleimani2026, peterchev2012, bikson2019]
 - title: The field
   items:
     - term: Electric field
@@ -53,7 +54,7 @@
       refs: [cassara2025b]
     - term: Focality
       text: "How far the field is confined to the target. There is no single definition: ratios of means, volumes above a threshold and others are in use, and they trade off against strength. Report the measure and any threshold with the number."
-      refs: [dmochowski2011, rampersad2019]
+      refs: [dmochowski2011, rampersad2019, soleimani2026]
 - title: The head model
   items:
     - term: Volume conductor model
@@ -109,4 +110,4 @@
       refs: [mirzakhalili2020, cassara2025a]
     - term: Hardware intermodulation
       text: "A component at Δ<i>f</i> made by nonlinear stimulators or recording amplifiers, not by the brain. It can pass for a neural response, so it has to be measured and ruled out."
-      refs: [kasten2018, kim2026]
+      refs: [kasten2018, kim2026, tistimd]

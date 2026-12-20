@@ -5,7 +5,7 @@
   <h3>{{ field.title }}</h3>
   <ul>
   {%- for r in field.items %}
-    <li><a href="https://doi.org/{{ r.doi }}">{{ r.by }}</a> {{ r.title }}. <cite>{{ r.in }}</cite></li>
+    <li><a href="{% if r.doi %}https://doi.org/{{ r.doi }}{% else %}{{ r.url }}{% endif %}">{{ r.by }}</a> {{ r.title }}. <cite>{{ r.in }}</cite></li>
   {%- endfor %}
   </ul>
 </section>

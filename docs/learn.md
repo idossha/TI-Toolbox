@@ -90,29 +90,54 @@ description: What temporal interference is, in short lessons with fields compute
   </figure>
 </section>
 
-<section class="lesson" data-bay="A slow beat" id="beat" data-lesson="beat" aria-labelledby="beat-title">
+<section class="lesson lesson--wide" data-bay="A slow beat" id="beat" data-lesson="beat" data-file="{{ cut }}" aria-labelledby="beat-title">
   <div class="lesson__words">
-    <h2 id="beat-title">Two fast currents make a slow beat</h2>
-    <p>Two currents of slightly different frequency drift in and out of phase, so the amplitude of their sum rises and falls at the difference of the two frequencies: the beat. The sum contains no slow current, only the two fast ones, as its power spectrum shows. A linear system, such as a passive membrane, cannot add a frequency that is not there, so a neuron must be nonlinear to respond to the beat. Rectification, for example, creates a component at the difference frequency ({{ doi }}10.1016/j.cels.2020.10.004">Mirzakhalili 2020</a>). By which mechanism neurons do so, and which ones, is still debated.</p>
+    <h2 id="beat-title">Two fast fields make a slow beat</h2>
+    <p>Each electrode pair delivers a sinusoidal current at its own carrier frequency. The two fields drift in and out of phase, so the amplitude of their sum is modulated at the difference frequency: the beat. Close to one pair, its field is much stronger than the other, and the modulation is shallow. The toolbox maps the largest modulation at every point, TI<sub>max</sub> (<a href="{{ '/wiki/field-definitions/' | relative_url }}">definitions</a>).</p>
+    <p>The sum contains no slow component, only the two carriers, as its power spectrum shows. A linear system, such as a passive membrane, cannot add a frequency, so a neuron must be nonlinear to respond to the beat. Rectification, for example, creates a component at the difference frequency ({{ doi }}10.1016/j.cels.2020.10.004">Mirzakhalili 2020</a>). By which mechanism neurons do so, and which ones, is still debated.</p>
   </div>
   <figure class="lesson__picture">
-    <div class="lesson__stage lesson__stage--traces">
-      {% include learn/still.html name="beat" w="1218" h="908" alt="Two currents, 2,000 and 2,010 hertz, over 0.2 seconds, and their sum, whose amplitude rises and falls twice, outlined in orange. Below, two power spectra: the sum has power only at 2,000 and 2,010 hertz; after rectification it also has power at 10 hertz and its multiples." %}
-      <figure class="lesson__trace"><figcaption>The first current, 2,000&nbsp;Hz</figcaption><svg class="trace trace--half" viewBox="0 -50 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--a" data-trace="first"/></svg></figure>
-      <figure class="lesson__trace"><figcaption>The second, <span data-says="second">2,010 Hz</span></figcaption><svg class="trace trace--half" viewBox="0 -50 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--b" data-trace="second"/></svg></figure>
-      <figure class="lesson__trace"><figcaption class="lesson__key">Sum of both <span class="key key--meet">the beat</span></figcaption><svg class="trace trace--whole" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave" data-trace="sum"/><path class="wave wave--envelope" data-trace="envelope"/></svg></figure>
+    <div class="lesson__stage lesson__stage--beat">
+      {% include learn/still.html name="beat" w="2384" h="744" alt="A cut through the example head with a point marked in the right thalamus. Beside it the two pairs' fields at that point, 2,000 and 2,010 hertz, over 0.2 seconds, and their sum, whose amplitude rises and falls twice, with its peak and its peak-to-trough modulation marked. Two power spectra: the sum has power only at 2,000 and 2,010 hertz; after rectification it also has power at 10 hertz and its multiples." %}
+      <div class="beat__map">
+        <div class="slice">
+          <canvas tabindex="0" role="img" aria-label="The cut from above, with the beat in color. Drag the point over the brain, or move it with the arrow keys."></canvas>
+          <span class="beat__point" aria-hidden="true"></span>
+          <span class="slice__side slice__side--l" aria-hidden="true">L</span>
+          <span class="slice__side slice__side--r" aria-hidden="true">R</span>
+        </div>
+        {% include learn/scale.html of="The beat" top="0.17" %}
+      </div>
+      <div class="lesson__trace traces">
+        <figure><figcaption><span class="pair pair--a">Blue pair, 2,000&nbsp;Hz</span> <span data-says="blue"></span></figcaption><svg class="trace trace--half" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--a" data-trace="first"/></svg></figure>
+        <figure><figcaption><span class="pair pair--b">Yellow pair, <span data-says="second">2,010&nbsp;Hz</span></span> <span data-says="yellow"></span></figcaption><svg class="trace trace--half" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--b" data-trace="second"/></svg></figure>
+        <figure><figcaption><span>Sum of both fields at this point</span></figcaption>
+          <div class="traces__plot" aria-hidden="true">
+            <svg class="trace trace--whole" viewBox="0 -100 1000 200" preserveAspectRatio="none"><path class="wave" data-trace="sum"/><path class="wave wave--envelope" data-trace="envelope"/></svg>
+            <span class="traces__line traces__zero"></span>
+            <span class="traces__line traces__line--high"></span>
+            <span class="traces__line traces__line--low"></span>
+            <span class="traces__peak"></span>
+            <span class="traces__swing"></span>
+          </div>
+          <div class="traces__sizes">
+            <p><span>Peak <strong data-says="peak"></strong></span><br>zero to peak</p>
+            <p><span>TI<sub>max</sub> <strong data-says="swing"></strong></span><br>the envelope, peak to trough</p>
+          </div>
+        </figure>
+      </div>
       {%- comment %} Two spectra, 0 to 80 Hz and 1,980 to 2,060 Hz on one broken axis; the ticks stand where beat.js puts those places. {% endcomment %}
       {%- assign db = "0 dB:20,−20:60,−40:100" | split: "," %}
       {%- assign hz = "0:0,40:23.5,2000:64.75,2040 Hz:88.25" | split: "," %}
       <div class="spectra">
-        <figure class="lesson__trace spectrum"><figcaption>Power spectrum of the sum</figcaption>
+        <figure class="lesson__trace spectrum"><figcaption>Power spectrum of the sum, dB re 0.1&nbsp;V/m</figcaption>
           <div class="spectrum__plot" aria-hidden="true">
             <svg viewBox="0 0 1000 100" preserveAspectRatio="none" data-trace="spectrum-sum"></svg>
             {%- for tick in db %}{% assign t = tick | split: ":" %}<span class="spectrum__db" style="top: {{ t[1] }}%">{{ t[0] }}</span>{% endfor %}
             {%- for tick in hz %}{% assign t = tick | split: ":" %}<span class="spectrum__hz" style="left: {{ t[1] }}%">{{ t[0] }}</span>{% endfor %}
           </div>
         </figure>
-        <figure class="lesson__trace spectrum"><figcaption>Power spectrum after rectification</figcaption>
+        <figure class="lesson__trace spectrum"><figcaption>After rectification</figcaption>
           <div class="spectrum__plot" aria-hidden="true">
             <svg viewBox="0 0 1000 100" preserveAspectRatio="none" data-trace="spectrum-rectified"></svg>
             {%- for tick in db %}{% assign t = tick | split: ":" %}<span class="spectrum__db" style="top: {{ t[1] }}%">{{ t[0] }}</span>{% endfor %}
@@ -123,7 +148,12 @@ description: What temporal interference is, in short lessons with fields compute
     </div>
     <div class="lesson__live">
       <div class="lesson__control">
-        <label for="beat-second">The second current</label>
+        <p class="chips">
+          <button type="button" data-go="blue">Near the blue pair</button>
+          <button type="button" data-go="strongest">Strongest beat</button>
+          <button type="button" data-go="yellow">Near the yellow pair</button>
+        </p>
+        <label for="beat-second">The yellow pair's frequency</label>
         <input id="beat-second" type="range" min="2000" max="2040" step="1" value="2010">
         <button type="button" class="lesson__play" data-listen>Listen</button>
       </div>
@@ -274,7 +304,7 @@ description: What temporal interference is, in short lessons with fields compute
   <div class="lesson__words">
     <h2 id="known-title">What is known, and what is not</h2>
     <p>The field scales linearly with the current. With 1 to 2&nbsp;mA in each pair, the beat in deep targets is modeled at a few tenths of a volt per meter. The skin is less sensitive to kilohertz currents than to slow ones, which allows higher currents: 15&nbsp;mA in each pair has been tested in healthy adults ({{ doi }}10.3389/fnhum.2024.1484593">Wang 2024b</a>). At that current, the strongest montage would give the example head's thalami 3.3&nbsp;V/m on average, and more than 5 in places. Safe levels depend on the frequency and the electrodes ({{ doi }}10.1002/bem.22536">Cassarà 2025b</a>).</p>
-    <p>Low-frequency fields of a few tenths of a volt per meter can shift the timing of spikes, but a beat is not a low-frequency field: in monkeys, TI was about 80&nbsp;% weaker than other noninvasive stimulation ({{ doi }}10.1038/s41467-024-48962-2">Vieira 2024</a>). Even several volts per meter are well below the thresholds at which a resting neuron fires.</p>
+    <p>The effect of a low-frequency field depends on its strength. A review places a bias of spike timing near 1&nbsp;V/m, the entrainment of a network at a few and an imposed rhythm near 10 ({{ doi }}10.1038/s41467-018-07233-7">Liu 2018</a>). A beat is not a low-frequency field: in monkeys, TI was about 80&nbsp;% weaker than other noninvasive stimulation ({{ doi }}10.1038/s41467-024-48962-2">Vieira 2024</a>), and in rat brain slices a beat needed 60&nbsp;V/m or more to modulate a gamma rhythm, where a 5&nbsp;Hz field needed 3 ({{ doi }}10.1016/j.brs.2020.11.007">Esmaeilpour 2021</a>).</p>
     <p>Small studies in humans report changes in deep-brain activity and behavior during TI, such as more accurate memories with the hippocampus as target ({{ doi }}10.1038/s41593-023-01456-8">Violante 2023</a>). A study aimed at the cortex found no difference between TI, ordinary alternating current and a control ({{ doi }}10.1016/j.cortex.2022.05.017">von Conta 2022</a>). Reviews call the evidence early and ask for larger controlled trials ({{ doi }}10.1088/1741-2552/ae0524">Mansourinezhad 2025</a>). In healthy volunteers, reported side effects have been mild, such as tingling or itching under the electrodes ({{ doi }}10.1016/j.brs.2025.10.023">Demchenko 2025</a>).</p>
   </div>
   <figure class="ruler" aria-labelledby="ruler-title">
@@ -288,8 +318,16 @@ description: What temporal interference is, in short lessons with fields compute
       <div class="ruler__track"><span class="ruler__bar" style="left: 15.1%; width: 19.4%"></span><span class="ruler__value" style="left: 34.5%">0.2 to 1.2</span></div>
     </div>
     <div class="ruler__row">
+      <p>TI beats that alter spike timing, awake monkeys <span>neurons measured, field modeled; <a href="https://doi.org/10.1038/s41467-024-48962-2">Vieira 2024</a></span></p>
+      <div class="ruler__track"><span class="ruler__bar" style="left: 22.6%; width: 4.4%"></span><span class="ruler__value" style="left: 27.0%">0.4 to 0.6</span></div>
+    </div>
+    <div class="ruler__row">
       <p>Firing threshold of resting neurons, rat brain slices <span>measured; <a href="https://doi.org/10.1016/j.brs.2009.03.007">Radman 2009</a></span></p>
       <div class="ruler__track"><span class="ruler__bar" style="left: 68.7%; width: 14.3%"></span><span class="ruler__value ruler__value--before" style="left: 68.7%">28 to 104</span></div>
+    </div>
+    <div class="ruler__row">
+      <p>Beats that modulate gamma rhythms, rat brain slices <span>measured, carriers of 1 and 2&nbsp;kHz; <a href="https://doi.org/10.1016/j.brs.2020.11.007">Esmaeilpour 2021</a></span></p>
+      <div class="ruler__track"><span class="ruler__bar" style="left: 77.0%; width: 3.1%"></span><span class="ruler__value ruler__value--before" style="left: 77.0%">60 to 80</span></div>
     </div>
     <div class="ruler__row">
       <p>Firing threshold with TI <span>modeled; <a href="https://doi.org/10.1088/1741-2552/acab30">Wang 2022</a></span></p>
@@ -311,7 +349,7 @@ description: What temporal interference is, in short lessons with fields compute
 <section class="concepts" data-bay="Concepts and terms" id="concepts" aria-labelledby="concepts-title">
   <div class="words">
     <h2 id="concepts-title">Concepts and terms</h2>
-    <p>Key terms as defined in the literature. Where papers use a term in more than one sense, the entry notes it. To suggest a correction, <a href="https://github.com/idossha/TI-Toolbox/issues">open an issue</a>. The full definition of each field is in the <a href="{{ '/wiki/field-definitions/' | relative_url }}">field definitions</a>.</p>
+    <p>Key terms as defined in the literature. To suggest a correction, <a href="https://github.com/idossha/TI-Toolbox/issues">open an issue</a>. The full definition of each field is in the <a href="{{ '/wiki/field-definitions/' | relative_url }}">field definitions</a>.</p>
   </div>
   {% include learn-concepts.html %}
 </section>
@@ -322,7 +360,7 @@ description: What temporal interference is, in short lessons with fields compute
     <p>Selected starting points in each area that TI draws on, not a complete bibliography.</p>
   </div>
   {% include learn-references.html %}
-  <p class="learn-next">Next: <a href="{{ '/installation/' | relative_url }}">install TI-Toolbox</a>, <a href="{{ '/wiki/' | relative_url }}">read the guide</a> or <a href="{{ '/publications/' | relative_url }}">see the studies that use it</a>.</p>
+  <p class="learn-next">Next: <a href="{{ '/installation/' | relative_url }}">install TI-Toolbox</a>, <a href="{{ '/wiki/' | relative_url }}">read the guide</a> or <a href="{{ '/publications/' | relative_url }}">see the studies that use it</a>. For hardware tests, protocols and recorded talks, visit the community site <a href="https://www.tistimulation.com/">TI Stimulation</a>.</p>
 </section>
 
 <script type="module" src="{{ '/assets/js/learn/learn.js' | relative_url }}?v={{ v }}"></script>

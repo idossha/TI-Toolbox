@@ -109,7 +109,7 @@ not check (no site, a missing package); 2 is never a pass.
   that file to `tit.calc`). It turns the wheel through the bays of the home page and of the lessons
   (`assets/js/bays.js`, `_sass/_bays.scss`: every element with `data-bay`,
   whose value names its mark in the rail at the side), which the page must land
-  on exactly. It also follows the story's film, which plays once the page has landed, and compares
+  on exactly. It also follows the story's film, which plays as the page sets off for a step, and compares
   each still with the frame the film rests on there: make the stills and the film together. Where
   Playwright's WebKit is installed it measures the target row and the diagram's words in WebKit
   too, the engine of Safari; the workflow installs Chromium alone, so there they print "not run".

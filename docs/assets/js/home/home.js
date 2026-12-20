@@ -8,9 +8,8 @@ import { startSearch } from './search.js';
 startBays();
 const part = (id) => document.getElementById(id);
 
-startOpening(part('opening'), part('beat')).catch((error) => {
+startOpening(part('opening')).catch((error) => {
   console.warn('The opening stays a still picture.', error);
-  part('beat').classList.add('is-missing');
 });
 startStory(part('story'));
 startSearch(part('search'));

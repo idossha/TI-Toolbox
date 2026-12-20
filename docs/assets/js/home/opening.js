@@ -1,7 +1,6 @@
-// The opening and the beat share one head, one cut through the thalamus, one split of the current and one point.
-import { LOW, alongBeat, envelope, load, volts } from './field.js';
+// The opening: the head cut through the thalamus, the split of the current, and a point to read.
+import { LOW, envelope, load, volts } from './field.js';
 import { createHead } from './head.js';
-import { startBeat } from './beat.js';
 
 const FIRST = 'thalamus';
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -9,17 +8,12 @@ const [SWEEP, BACK] = [3200, 300]; // ms: the welcome, and its way back to the m
 const LONGEST = 160; // ms of the welcome that one frame may cover
 const STOPS = ['input', 'pointerdown', 'keydown', 'wheel', 'touchstart'];
 
-export async function startOpening(root, beat) {
+export async function startOpening(root) {
   const targets = {};
   let scene = null;
   function prepare(id, { head, data }) {
     const [rows, columns] = head.arrays.labels.shape;
     const n = rows * columns;
-    const { origin, axes } = head;
-    let middle = [0, 0, 0];
-    for (let i = 0; i < n; i++) {
-      if (data.inside[i]) middle = [middle[0] + (i % columns), middle[1] + ((i / columns) | 0), middle[2] + 1];
-    }
     scene?.add(id, { head, data });
     // The target's labels are those the atlas names after it ("left thalamus" for "Thalamus"), and
     // `near` marks the points of the cut within 3 mm of one of its points.
@@ -43,10 +37,6 @@ export async function startOpening(root, beat) {
       values: new Float32Array(n),
       /** Both pairs' squared fields and their product at every sample of the cut, 1 mA in each. */
       products: null,
-      /** A point of the head in the cut's frame. */
-      toCut: (p) => axes.map((axis) => axis.reduce((sum, a, i) => sum + a * (p[i] - origin[i]), 0)),
-      // The middle of the brain on the cut, where a walk from a pair inward goes.
-      middle: [head.field.x + (middle[0] / middle[2]) * head.field.step, head.field.y - (middle[1] / middle[2]) * head.field.step],
     });
   }
   const first = prepare(FIRST, await load(root.dataset.file));
@@ -85,11 +75,7 @@ export async function startOpening(root, beat) {
     return {
       index: i,
       at: [head.field.x + (i % columns) * head.field.step, head.field.y - ((i / columns) | 0) * head.field.step],
-      blue: Math.sqrt(aa),
-      yellow: Math.sqrt(bb),
       value: envelope(aa, bb, ab),
-      // What each field has along the direction the beat's plots are drawn in.
-      beating: alongBeat(aa, bb, ab),
       // Where it is: in the target, beside it (within 3 mm), or what the atlas calls the place.
       place: mine.has(data.labels[i]) ? 'in ' + named : near[i] ? 'beside the ' + called : 'in ' + named,
     };
@@ -125,28 +111,20 @@ export async function startOpening(root, beat) {
   const above = root.querySelector('[data-above]');
   const top = root.querySelector('[data-top]');
   const scale = root.querySelector('.scale');
-  // Face to face with the head its right is on the left; from above its left is.
-  const sets = [controls(root, -1), ...(beat ? [controls(beat, 1)] : [])];
-  const other = beat && startBeat(beat, { state, now, currents, pickAt });
-
-  /** A slider. Both show the same; the spot follows the handle. */
-  function controls(area, toward) {
-    const slider = area.querySelector('input[type="range"]');
-    const part = (name, pair) => area.querySelector(`[data-${name}="${pair}"]`);
-    slider.addEventListener('input', () => {
-      setSplit(toward * slider.valueAsNumber);
-    });
-    return () => {
-      const [blue, yellow] = currents().map((mA) => mA.toFixed(1) + ' mA');
-      const { pairs } = now().head;
-      slider.value = String(toward * state.split);
-      slider.style.setProperty('--at', `${(0.5 + (toward * state.split) / 1.6) * 100}%`);
-      slider.setAttribute('aria-valuetext', `blue pair ${blue}, yellow pair ${yellow}`);
-      part('names', 'blue').textContent = pairs.blue.join('–');
-      part('names', 'yellow').textContent = pairs.yellow.join('–');
-      part('current', 'blue').textContent = blue;
-      part('current', 'yellow').textContent = yellow;
-    };
+  // Face to face with the head its right is on the left, so the slider runs the other way.
+  const slider = root.querySelector('input[type="range"]');
+  const part = (name, pair) => root.querySelector(`[data-${name}="${pair}"]`);
+  slider.addEventListener('input', () => setSplit(-slider.valueAsNumber));
+  function showSplit() {
+    const [blue, yellow] = currents().map((mA) => mA.toFixed(1) + ' mA');
+    const { pairs } = now().head;
+    slider.value = String(-state.split);
+    slider.style.setProperty('--at', `${(0.5 - state.split / 1.6) * 100}%`);
+    slider.setAttribute('aria-valuetext', `blue pair ${blue}, yellow pair ${yellow}`);
+    part('names', 'blue').textContent = pairs.blue.join('–');
+    part('names', 'yellow').textContent = pairs.yellow.join('–');
+    part('current', 'blue').textContent = blue;
+    part('current', 'yellow').textContent = yellow;
   }
 
   const reading = () => (state.point === null ? strongest : read(state.point));
@@ -173,8 +151,7 @@ export async function startOpening(root, beat) {
     top.textContent = highest.toFixed(2);
     above.hidden = strongest.value < highest + 0.005;
     scale.setAttribute('aria-label', `Color scale from ${LOW.toFixed(2)} to ${highest.toFixed(2)}${above.hidden ? '' : ' or more'} volts per meter`);
-    sets.forEach((show) => show());
-    other?.update(shown);
+    showSplit();
   }
   function setSplit(split) {
     state.split = Math.round(split * 100) / 100;
@@ -208,8 +185,7 @@ export async function startOpening(root, beat) {
 
   // Once, when the page opens: the spot swings to one side, across to the other and back to rest in
   // the middle, where the still picture had it. Input on a slider or the head ends it where it is;
-  // any other (a scroll, a key, a touch elsewhere) brings it back to the middle in a short ease, so
-  // that the beat below, which shares the split, is never left at an odd one.
+  // any other (a scroll, a key, a touch elsewhere) brings it back to the middle in a short ease.
   // The reading is announced from the first change that the visitor makes.
   const announce = () => value.parentNode.setAttribute('aria-live', 'polite');
   for (const type of ['input', 'pointerdown', 'keydown']) root.addEventListener(type, announce, { once: true });
@@ -237,7 +213,7 @@ export async function startOpening(root, beat) {
   }
   function stop(e) {
     if (!sweep) return;
-    if (e.target === canvas || e.target.closest?.('.split')) return end(); // either slider, or the head
+    if (e.target === canvas || e.target.closest?.('.split')) return end(); // the slider, or the head
     for (const type of STOPS) removeEventListener(type, stop, true);
     const from = state.split;
     [gone, length, path] = [0, BACK, (t) => from * (1 - t) ** 3];

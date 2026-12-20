@@ -6,7 +6,6 @@ description: TI-Toolbox plans and analyzes temporal interference stimulation in 
 
 {% include home/opening.html %}
 {% include home/story.html %}
-{% include home/beat.html %}
 {% include home/search.html %}
 {% include home/run.html %}
 {% include home/literature.html %}

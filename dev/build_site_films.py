@@ -512,7 +512,7 @@ RENDER_SIZE, STILL_SIZE, FILM_SIZE = (3200, 2400), (1600, 1200), (1200, 900)
 FILM_BYTES = 4_000_000  # loaded once, after the page, and never on a phone
 FILM_ALPHA = 20  # the frames' alpha quality: smooth edges, without the steps that a few levels leave
 STOP_QUALITY = 90
-STILL_QUALITY = 84  # the five stills at most 120 kB each, 350 kB together (2026-12-16)
+STILL_QUALITY = 84  # the five stills at most 160 kB each, 430 kB together: the mesh's lines are most of the second
 CLOSED = 250.0  # a clip offset above the whole head: the cut closed
 NO_FIELD = 0.3  # a threshold (V/m) above the whole field: nothing of it shows
 #: Step 5 moves in on the thalami, a little (1.03 times): the chin must stay in the picture.
@@ -522,6 +522,11 @@ TARGET_CAM = {"distance": 440.0, "target": [11.0, 9.0, -22.0]}
 TRIED, TRIED_RANGE = 3, (0.04, 0.08)
 #: The brain's opacity at step 3: thinner than the diagram's montage, so the thalami keep their colour.
 STORY_GM = 0.12
+#: The brain's opacity at step 5: there to place the thalami, thinner still so that they keep the field's colours.
+TARGET_GM = 0.08
+#: The mesh's own lines at step 2, on the skin and on the cut.
+MESH_LINE = [0.08, 0.08, 0.1]
+MESH_ALPHA = 0.25
 
 
 class Shot:
@@ -530,6 +535,7 @@ class Shot:
 
     def __init__(self, setup: list):
         self.acts, self.n, self.keep, self.stops, self.coloured = list(setup), 0, [], [], []
+        self.skip = None  # the last frame before the search, which the page skips on its way back
         self.cam = {"distance": float(STEP_CAM["distance"]), "target": [float(v) for v in STEP_CAM["target"]]}
 
     def set(self, *acts):
@@ -677,6 +683,7 @@ def story_job(project: Path, work: Path, leadfield: Path):
     brain = lambda o, w=None: {"opacity": o, "tagStyle": {
         str(t): {"visible": t in grey or w is not None, "color": BRAIN_GREY, "opacity": 1.0 if t in grey else w or 0.0}
         for t in (*grey, *white)}}
+    lines = lambda o: {"edgeColor": [*MESH_LINE, o]}
     off = lambda layer: s(layer=layer.name, patch={"visible": False})
     overlay = {"overlay": {"name": "TI_max", "component": "mag"}, "colormap": FIELD["colormap"], "scale": FIELD["scale"],
                "threshold": {"lo": 0, "hi": BIG, "symmetric": False, "mode": "hide", "softEdge": 0}}
@@ -686,7 +693,8 @@ def story_job(project: Path, work: Path, leadfield: Path):
         s(layer=scan.name, patch={"showIn3D": True, "showColorbar": False, **window(win)}),
         s(cursor=[SCAN_CURSOR[0], SCAN_CURSOR[1], AXIAL_Z + 0.4]),  # just above the head's cut
         s(layer=head.name, patch={"colorMode": "tag", "showColorbar": False, "tagStyle": tissue_style(),
-                                  "faceMode": "both", "clip": level(bottom - 5)}),
+                                  "faceMode": "both", "clip": level(bottom - 5),
+                                  "edges": {"surface": True, "caps": True}, "edgeWidthPx": 1.2, **lines(0.0)}),
         s(layer=scalp.name, patch={"colorMode": "solid", "showColorbar": False, "visible": False,
                                    **glass(1.0, TISSUE_RGB[SCALP]), "clip": cut(CLOSED, on=False, caps=False)}),
         s(layer=brain_mesh.name, patch={"colorMode": "tag", "showColorbar": False, "visible": False,
@@ -703,20 +711,22 @@ def story_job(project: Path, work: Path, leadfield: Path):
         *camera(**STEP_CAM),
     ])
     # 1 -> 2: the head model grows up from the neck under the scan's planes, then the scan's voxels
-    # go, darkest first (a plane's opacity fades it to black), and the tissues' colours show on the cut.
+    # go, darkest first (a plane's opacity fades it to black), and the tissues' colours show on the cut,
+    # with the lines of the mesh.
     shot.hold(1)
     shot.stop()
     shot.set(s(layer=head.name, patch={"clip": level(bottom - 1)}))
     shot.tween(26, layers=[(head.name, planes(AXIAL_Z))])
-    shot.tween(11, layers=[(scan.name, {"clearBackground": {"value": top_value}})])
+    shot.tween(11, layers=[(scan.name, {"clearBackground": {"value": top_value}}), (head.name, lines(MESH_ALPHA))])
     shot.set(off(scan))
     shot.stop()
     # 2 -> 3: the cut closes, the skin turns to glass over the brain, the thalami and the cap's
     # positions appear, and montages are tried in rising order of the thalami's mean, the study's last:
     # each one's electrodes grow in while the thalami take its colour, stand, and shrink away.
-    shot.tween(11, layers=[(head.name, planes(top + 5))])
+    shot.tween(11, layers=[(head.name, {**planes(top + 5), **lines(0.0)})])
     shot.set(s(layer=scalp.name, patch={"visible": True}), s(layer=brain_mesh.name, patch={"visible": True}), off(head))
     shot.tween(10, layers=[(scalp.name, glass(GLASS, GLASS_RGB)), (brain_mesh.name, brain(STORY_GM))])
+    shot.skip = len(shot.keep) - 1
     # A standing electrode is drawn opaque, so the cap's discs grow in rather than fade.
     shot.set(s(layer=thal.name, patch={"visible": True}), s(layer=cap.name, patch={"visible": True}))
     shot.tween(5, layers=[(thal.name, {"opacity": 1.0}), (cap.name, {"radiusMm": CAP_MM})])
@@ -740,14 +750,15 @@ def story_job(project: Path, work: Path, leadfield: Path):
                            (ti.name, planes(TOP_CUT[1] + 0.4))])
     shot.tween(16, ease="out", layers=[(ti.name, {"threshold": {"lo": FIELD["threshold"]["lo"]}})])
     shot.stop(coloured=True)
-    # 4 -> 5: the head stays open; the field draws back as it came, the brain fades, and the thalami
-    # stay whole in the field's colours; then the glass closes over them as the camera moves in.
+    # 4 -> 5: the head stays open; the field draws back as it came, the brain fades to a thin grey, and the
+    # thalami stay whole in the field's colours; then brain and glass close over them as the camera moves in.
     shot.set(s(layer=thal.name, patch={"visible": True, "opacity": 1.0}))
-    shot.tween(17, layers=[(brain_mesh.name, brain(0.0, 1.0)), (ti.name, {"threshold": {"lo": NO_FIELD}}),
+    shot.tween(17, layers=[(brain_mesh.name, brain(TARGET_GM, 0.0)), (ti.name, {"threshold": {"lo": NO_FIELD}}),
                            (thal.name, planes(CLOSED))])
-    shot.set(off(brain_mesh), off(ti))
-    shot.tween(22, **TARGET_CAM, layers=[(scalp.name, planes(CLOSED))])
+    shot.set(off(ti))
+    shot.tween(22, **TARGET_CAM, layers=[(scalp.name, planes(CLOSED)), (brain_mesh.name, planes(CLOSED))])
     shot.set(s(layer=scalp.name, patch={"clip": cut(CLOSED, on=False, caps=False)}),
+             s(layer=brain_mesh.name, patch={"clip": cut(CLOSED, NECK, on=False)}),
              s(layer=thal.name, patch={"clip": cut(CLOSED, on=False, caps=False)}))
     shot.hold(1)
     shot.stop(coloured=True)
@@ -771,7 +782,7 @@ def colour(v: float) -> list[float]:
     return [*map(float, np.clip((want - VEIL_ADD) / VEIL_GAIN, 0, 1)), 1.0]
 
 
-def pack(frames: list, stops: list[int], path: Path) -> dict:
+def pack(frames: list, stops: list[int], skip: list[int], path: Path) -> dict:
     """story-film.bin: uint32 LE header length, the JSON header padded with spaces to a multiple of 4,
     then each frame as WebP (transparent), in order, back to back."""
     import io
@@ -786,7 +797,7 @@ def pack(frames: list, stops: list[int], path: Path) -> dict:
     rest = {k: webp(frames[k], STOP_QUALITY, 100) for k in stops}
     for q in (72, 66, 60, 52, 45, 38, 32, 26, 20):
         blobs = [rest.get(k) or webp(f, q, FILM_ALPHA) for k, f in enumerate(frames)]
-        head = json.dumps({"width": FILM_SIZE[0], "height": FILM_SIZE[1], "stops": stops,
+        head = json.dumps({"width": FILM_SIZE[0], "height": FILM_SIZE[1], "stops": stops, "skip": skip,
                            "sizes": [len(b) for b in blobs]}, separators=(",", ":")).encode()
         head += b" " * (-len(head) % 4)
         data = len(head).to_bytes(4, "little") + head + b"".join(blobs)
@@ -824,14 +835,15 @@ def story(project: Path, work: Path, leadfield: Path, film: Path, stills: Path) 
     # Where nothing moves for several frames (a tween's slow ends), one is kept: the scroll always moves something.
     small = [np.asarray(f.resize((480, 360)), float) for f in frames]
     same = [False] + [float(np.abs(a - b).mean()) < 0.02 for a, b in itertools.pairwise(small)]
-    keep = [k for k in range(len(frames)) if k in shot.stops or not (same[k] and same[k - 1])]
+    keep = [k for k in range(len(frames)) if k in (*shot.stops, shot.skip) or not (same[k] and same[k - 1])]
     shot.stops = [keep.index(k) for k in shot.stops]
+    skip = [keep.index(shot.skip), shot.stops[2]]
     frames, seq = [frames[k] for k in keep], [seq[k] for k in keep]
     for k, f in enumerate(frames):  # the whole head in every frame: nothing touches the picture's edge
         alpha = np.asarray(f)[..., 3]
         edge = max(alpha[0].max(), alpha[-1].max(), alpha[:, 0].max(), alpha[:, -1].max())
         assert edge <= 20, f"frame {k} reaches the edge of the picture (alpha {edge})"
-    numbers["film"] = pack(frames, shot.stops, film)
+    numbers["film"] = pack(frames, shot.stops, skip, film)
     numbers["stills_vs_stops_mad"] = {}
     blobs = unpack(film)
     for name, k in zip(STORY_STILLS, shot.stops):

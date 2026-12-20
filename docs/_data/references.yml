@@ -64,8 +64,18 @@
     - { key: kasten2018, by: Kasten 2018, title: "Non-linear transfer characteristics of stimulation and recording hardware account for spurious low-frequency artifacts during amplitude modulated transcranial alternating current stimulation (AM-tACS)", in: NeuroImage, doi: 10.1016/j.neuroimage.2018.05.068 }
     - { key: kim2026, by: Kim 2026, title: "Temporal interference stimulation devices: a comprehensive review of hardware design and implementation", in: Biomedical Engineering Letters, doi: 10.1007/s13534-026-00564-1 }
     - { key: peterchev2012, by: Peterchev 2012, title: "Fundamentals of transcranial electric and magnetic stimulation dose: definition, selection, and reporting practices", in: Brain Stimulation, doi: 10.1016/j.brs.2011.10.001 }
+    - { key: soleimani2026, by: Soleimani 2026, title: "Dose-response relationships in transcranial brain stimulation: physics, physiology and mechanism", in: Brain Stimulation, doi: 10.1016/j.brs.2026.103067 }
     - { key: bikson2019, by: Bikson 2019, title: "Transcranial electrical stimulation nomenclature", in: Brain Stimulation, doi: 10.1016/j.brs.2019.07.010 }
     - { key: antal2025, by: Antal 2025, title: "Low intensity transcranial electric stimulation: safety, ethical, legal regulatory and application guidelines (2017–2025: an update)", in: Clinical Neurophysiology, doi: 10.1016/j.clinph.2025.2111436 }
     - { key: cassara2025a, by: Cassarà 2025a, title: "Recommendations for the safe application of temporal interference stimulation in the human brain. Part I: principles of electrical neuromodulation and adverse effects", in: Bioelectromagnetics, doi: 10.1002/bem.22542 }
     - { key: cassara2025b, by: Cassarà 2025b, title: "Recommendations for the safe application of temporal interference stimulation in the human brain. Part II: biophysics, dosimetry, and safety recommendations", in: Bioelectromagnetics, doi: 10.1002/bem.22536 }
     - { key: wang2024b, by: Wang 2024b, title: "The safety and efficacy of applying a high-current temporal interference electrical stimulation in humans", in: Frontiers in Human Neuroscience, doi: 10.3389/fnhum.2024.1484593 }
+# Pages without a DOI give `url` instead.
+- title: Community resources
+  items:
+    - { key: tist, by: TI Stimulation, title: "News, modeling software, testing protocols and worksheets for TI experiments", in: tistimulation.com, url: "https://www.tistimulation.com/" }
+    - { key: tistbench, by: Virtual test bench, title: "Two currents in a resistor network: waveforms and spectra, in the browser", in: tistimulation.com, url: "https://www.tistimulation.com/simulator/" }
+    - { key: tistcrosstalk, by: Channel isolation test, title: "Bench test for crosstalk between the channels of a stimulator", in: tistimulation.com, url: "https://www.tistimulation.com/docs/stim_output/channel_isolation.html" }
+    - { key: tistimd, by: Intermodulation test, title: "Bench test for intermodulation distortion in the stimulator and the EEG amplifier", in: tistimulation.com, url: "https://www.tistimulation.com/docs/concurrent_eeg/intermodulation_distortion.html" }
+    - { key: tisthuman, by: Human deployment worksheet, title: "Electrode placement, contact quality and reported sensations in a session", in: tistimulation.com, url: "https://www.tistimulation.com/docs/human_deployment/worksheet.html" }
+    - { key: tisttalks, by: Recorded talks, title: "First International Meeting on Temporal Interference Brain Stimulation, London 2024", in: tistimulation.com, url: "https://www.tistimulation.com/update/ti/talks/conference/2025/02/26/international-ti-meeting-recordings.html" }

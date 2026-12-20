@@ -1,7 +1,8 @@
 // The home page and the lessons stop in bays: every element with data-bay, the last one with all that
 // follows it. One turn of the wheel, flick of a trackpad or press of a key goes to the next bay and
 // lands exactly on it, however hard it was. A bay taller than the window scrolls freely between its two
-// ends and stops there; the next turn leaves it. What moves in a bay waits for the landing (`landed`).
+// ends and stops there; the next turn leaves it. What moves in a bay waits for the landing (`landed`),
+// or starts as the page sets off for it (`heading`).
 // Where a finger scrolls, the browser's own snapping does this (_bays.scss). On a phone and with
 // reduced motion the page scrolls as any other.
 const on = matchMedia('(min-width: 901px) and (prefers-reduced-motion: no-preference) and (hover: hover)');
@@ -12,6 +13,8 @@ const EDGE = 2; // px
 
 let gliding = 0; // the frame asked for, while the page moves by itself
 let waiting = [];
+/** The bay the page is on its way to, or null. */
+export let heading = null;
 
 /** Resolves once the page is not on its way to a bay. */
 export const landed = () => (gliding ? new Promise((go) => waiting.push(go)) : Promise.resolve());
@@ -77,6 +80,7 @@ export function startBays() {
   function stop() {
     cancelAnimationFrame(gliding);
     gliding = 0;
+    heading = null;
     const go = waiting;
     waiting = [];
     go.forEach((f) => f());
@@ -84,6 +88,7 @@ export function startBays() {
   /** Glides to a place in bay i, worked out anew each frame: a picture may load on the way. */
   function glide(i, place) {
     stop();
+    heading = bays[i];
     const from = scrollY;
     let start = 0;
     const step = (time) => {

@@ -122,9 +122,13 @@ class TestConceptsAndReferences:
                 assert c["refs"], c["term"]
                 assert set(c["refs"]) <= keys, c["term"]
 
+    def test_every_reference_has_one_address(self, data):
+        for r in data[1]:
+            assert ("doi" in r) != ("url" in r), r["key"]
+
     def test_no_reference_stands_twice(self, data):
-        for what in ("key", "by", "doi"):
-            values = [r[what].lower() for r in data[1]]
+        for what in ("key", "by", "doi", "url"):
+            values = [r[what].lower() for r in data[1] if what in r]
             assert len(values) == len(set(values)), what
 
 
@@ -140,19 +144,20 @@ def test_lesson_shows_the_default_in_the_reported_range():
 @pytest.mark.unit
 @pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's code")
 @pytest.mark.parametrize("d", [0, 1, 10, 40])
-def test_the_beats_spectra(d):
-    """The lines the beat lesson draws are those of a Fourier transform of the two currents' sum, plain
+@pytest.mark.parametrize("b", [1, 0.6, 0.15])
+def test_the_beats_spectra(d, b):
+    """The lines the beat lesson draws are those of a Fourier transform of the two fields' sum, equal or not, plain
     and rectified; where it draws none below 1,990 Hz there is no power, the constant part aside."""
     code = (
         "const { lines } = await import('data:text/javascript;base64,' + Buffer.from("
         "(await import('node:fs')).readFileSync(process.argv[1])).toString('base64'));"
-        "console.log(JSON.stringify(lines(2000, +process.argv[2])));"
+        "console.log(JSON.stringify(lines(2000, +process.argv[2], 1, +process.argv[3])));"
     )
     file = ROOT / "docs/assets/js/learn/spectrum.js"
-    out = subprocess.run(["node", "--input-type=module", "-e", code, str(file), str(d)], capture_output=True, text=True, check=True)
+    out = subprocess.run(["node", "--input-type=module", "-e", code, str(file), str(d), str(b)], capture_output=True, text=True, check=True)
     drawn = json.loads(out.stdout)
     t = np.arange(2**20) / 2**20  # 1 s, so that bin k is k Hz
-    both = np.cos(2 * np.pi * 2000 * t) + np.cos(2 * np.pi * (2000 + d) * t)
+    both = np.cos(2 * np.pi * 2000 * t) + b * np.cos(2 * np.pi * (2000 + d) * t)
     for name, wave in (("sum", both), ("rectified", np.maximum(both, 0))):
         size = 2 * np.abs(np.fft.rfft(wave)) / len(t)
         for hertz, amplitude in drawn[name]:

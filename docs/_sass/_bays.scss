@@ -12,6 +12,7 @@ $bays: "(min-width: 901px) and (prefers-reduced-motion: no-preference)";
       padding-block: 1rem;
       align-content: center;
     }
+    > .lesson--wide { padding-block: 0.5rem; }
     // The last one ends with the page: what follows it, and the footer, stand in it too.
     > .bay--last { min-height: 0; padding-top: clamp(2rem, 8svh, 6rem); }
     > .bay--last ~ section { padding-top: clamp(2.5rem, 8svh, 6rem); }
