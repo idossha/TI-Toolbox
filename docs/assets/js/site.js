@@ -11,6 +11,19 @@
   toggles(document.querySelector('.docs__toc-toggle'), document.getElementById('docs-toc'));
   document.querySelectorAll('.sidebar-nav__toggle').forEach(function (b) { toggles(b, b.parentNode); });
 
+  // A sidebar group the reader opens or closes stays so on the section's next page; docs.html
+  // applies the choice before the first paint.
+  var sidebar = document.querySelector('.sidebar-nav[data-store]');
+  if (sidebar) sidebar.addEventListener('click', function (e) {
+    var group = e.target.closest('.sidebar-nav__label') && e.target.closest('.sidebar-nav__group');
+    if (!group) return;
+    try {
+      var kept = JSON.parse(sessionStorage.getItem(sidebar.dataset.store) || '{}');
+      kept[group.dataset.group] = group.classList.contains('is-open');
+      sessionStorage.setItem(sidebar.dataset.store, JSON.stringify(kept));
+    } catch (err) { /* private window: for this page only */ }
+  });
+
   // A header entry with a menu (Learn TI): it opens on hover, on keyboard focus and with its chevron,
   // and closes on Escape, when the pointer or focus leaves and on a click elsewhere. A click on the
   // chevron holds it open until the next click. Without this script it opens on hover and focus.

@@ -23,7 +23,9 @@ the same way, because only a browser sees them:
   focus ring that is not there, sidebar groups that stay shut without JavaScript, motion that
   ignores prefers-reduced-motion;
 * a header menu that does not open by pointer, key or tap, does not close on Escape, hides under the
-  page, or lists other links than ``_data/nav.yml``.
+  page, or lists other links than ``_data/nav.yml``; a sidebar whose page's group is shut or whose
+  entry is out of view at first paint, that forgets the reader's open and closed groups, or whose
+  lines between the columns are missing, thick, short or where they should not be.
 
 Each page runs in a fresh browser context (a first visit) in both themes at 390, 768 and
 1440 px. Third-party hosts never answer: the browser resolves no name except the local server
@@ -284,6 +286,20 @@ requestAnimationFrame(() => {
   const r = document.documentElement;
   window.__first = { theme: r.dataset.theme || '', bg: getComputedStyle(r).backgroundColor };
 });
+// The first frame that shows a sidebar: is the group that holds the page open, is the page's entry in
+// view in the list (null where the list is folded away, on a phone), and does anything in it move.
+(function sidebar() {
+  const s = document.getElementById('docs-sidebar'), a = s && s.querySelector('.sidebar-nav a.is-active');
+  if (!a || !document.querySelector('.docs__article')) return document.readyState === 'complete' || requestAnimationFrame(sidebar);
+  const g = a.closest('.sidebar-nav__group'), b = s.getBoundingClientRect(), e = a.getBoundingClientRect();
+  window.__sidebar = {
+    entry: a.textContent.trim(),
+    group: !g || (g.classList.contains('is-open') && g.firstElementChild.getAttribute('aria-expanded') === 'true'),
+    seen: getComputedStyle(s).display === 'none' ? null
+      : e.height > 0 && e.top >= b.top && e.bottom <= b.bottom && getComputedStyle(a).visibility === 'visible',
+    moving: document.getAnimations().filter(x => s.contains(x.effect?.target)).length,
+  };
+})();
 """
 
 MEASURE = """async () => {
@@ -451,6 +467,14 @@ def check_view(browser, server: Server, route: str, theme: str, width: int) -> t
         if not response or response.status != 200:
             return [f"answered {response.status if response else 'nothing'}"], 0
         settle(page)
+        side = page.evaluate("window.__sidebar || null")
+        if side:
+            if not side["group"]:
+                faults.append(f"sidebar: the group holding {side['entry']!r} is shut at first paint")
+            if side["seen"] is False:
+                faults.append(f"sidebar: {side['entry']!r} is outside the list's view at first paint")
+            if side["moving"]:
+                faults.append(f"sidebar: {side['moving']} animation(s) running in the list at first paint")
         m = page.evaluate(MEASURE)
         faults += m["faults"]
         if m["shift"] >= MAX_SHIFT:
@@ -653,11 +677,11 @@ def check_phone(browser, server: Server, pages: list[str]) -> list[str]:
         if not page.is_visible(button):
             faults.append(f"phone: {button} is not shown")
             continue
-        if page.is_visible(f"{panel} a"):
+        if page.locator(f"{panel} a:visible").count():
             faults.append(f"phone: {panel} is open before the tap")
         page.tap(button)
         page.wait_for_timeout(400)
-        first = page.locator(f"{panel} a").first
+        first = page.locator(f"{panel} a:visible").first
         if page.get_attribute(button, "aria-expanded") != "true" or not first.is_visible():
             faults.append(f"phone: tapping {button} does not open {panel}")
         elif page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 1"):
@@ -790,6 +814,104 @@ def check_header_menu(browser, server: Server, pages: list[str]) -> list[str]:
         if not all(g["shown"] for g in item.evaluate(MENU_LINKS)):
             faults.append(f"menu {title!r} without JavaScript: focus does not show its pages")
         ctx.close()
+    return faults
+
+
+LINES = """() => {
+  const probe = document.body.appendChild(document.createElement('i'));
+  probe.style.color = 'var(--color-border)';
+  const border = getComputedStyle(probe).color; probe.remove();
+  const side = (sel, edge) => { const e = document.querySelector(sel); if (!e) return null; const s = getComputedStyle(e);
+    return { shown: s.display !== 'none', width: parseFloat(s[`border${edge}Width`]), color: s[`border${edge}Color`],
+             height: e.getBoundingClientRect().height }; };
+  return { border, header: document.querySelector('.site-header').getBoundingClientRect().height, view: innerHeight,
+           sidebar: side('.docs__sidebar', 'Right'), toc: side('.docs__toc', 'Left') };
+}"""
+
+
+def check_lines(browser, server: Server, pages: list[str]) -> list[str]:
+    """Thin lines between a docs page's columns, as tall as the window below the header: two at 1440 px,
+    the sidebar's alone at 1100 px, none stacked on a phone; in --color-border, in both themes."""
+    faults: list[str] = []
+    for route in [r for r in ("wiki/analyzer-results/", "wiki/desktop-app/", "installation/") if r in pages]:
+        for theme in THEMES:
+            for width, want in ((1440, {"sidebar": True, "toc": True}), (1100, {"sidebar": True, "toc": False}),
+                                (390, {"sidebar": False, "toc": False})):
+                ctx, page, f, _, _ = open_page(browser, server, route, width=width, color_scheme=theme)
+                m = page.evaluate(LINES)
+                for col, on in want.items():
+                    c = m[col]
+                    where = f"lines: /{route} ({theme}, {width} px): the {col}"
+                    has = bool(c and c["shown"] and c["width"] >= 1)
+                    if has != on:
+                        faults.append(f"{where} {'has no' if on else 'has a'} line ({c})")
+                    elif on and c["width"] > 1:
+                        faults.append(f"{where} line is {c['width']} px, not a thin 1 px")
+                    elif on and c["color"] != m["border"]:
+                        faults.append(f"{where} line is {c['color']}, not --color-border ({m['border']})")
+                    elif on and c["height"] < m["view"] - m["header"] - 1:
+                        faults.append(f"{where} line is {c['height']:.0f} px tall, the window below the header {m['view'] - m['header']:.0f}")
+                ctx.close()
+                faults += [f"lines: /{route}: {x}" for x in f]
+    return faults
+
+
+SIDEBAR_STATE = """() => Object.fromEntries([...document.querySelectorAll('.sidebar-nav__group')].map(g => {
+  const b = g.querySelector('.sidebar-nav__label'), list = document.getElementById(b.getAttribute('aria-controls'));
+  const shown = !!list && [...list.querySelectorAll(':scope > li > a, :scope > li > button')].every(a => a.getBoundingClientRect().height > 0 && getComputedStyle(a).visibility === 'visible');
+  return [g.dataset.group, { open: b.getAttribute('aria-expanded') === 'true', shown, list: !!list,
+          ms: Math.max(...getComputedStyle(g.querySelector('.sidebar-nav__fold')).transitionDuration.split(',').map(t => parseFloat(t) * 1000)) }];
+}))"""
+
+
+def check_sidebar_memory(browser, server: Server, pages: list[str]) -> list[str]:
+    """Sidebar groups: aria-expanded true to what shows, a group the reader opened or closed stays so on the
+    section's next page from the first frame (the page's own group always open), opening takes 150 ms at
+    most and none with reduced motion."""
+    faults: list[str] = []
+    steps = ("wiki/simulator/", "wiki/electrode-placement/", "wiki/flex-search/", "installation/macos/")
+    if not all(s in pages for s in steps):
+        return []
+    for motion, limit in (("no-preference", 150), ("reduce", 0)):
+        ctx, page, f, _, _ = open_page(browser, server, steps[0], reduced_motion=motion)
+        settle(page)
+
+        def state(where: str) -> dict:
+            got = page.evaluate(SIDEBAR_STATE)
+            for name, g in got.items():
+                if not g["list"]:
+                    faults.append(f"sidebar: {where}: {name!r} names no list in aria-controls")
+                elif g["open"] != g["shown"]:
+                    faults.append(f"sidebar: {where}: {name!r} says aria-expanded {g['open']} but its pages {'show' if g['shown'] else 'do not show'}")
+                if g["ms"] > limit:
+                    faults.append(f"sidebar: {where}: {name!r} folds in {g['ms']:.0f} ms, over {limit} ms ({motion} motion)")
+            return got
+
+        start = state(steps[0])
+        if not start.get("Simulate", {}).get("open") or [n for n, g in start.items() if g["open"]] != ["Simulate"]:
+            faults.append(f"sidebar: on /{steps[0]} the open groups are {[n for n, g in start.items() if g['open']]}, not only 'Simulate'")
+        for name in ("Measure", "Simulate"):  # open one, close the page's own
+            page.locator(".sidebar-nav__group", has_text=name).locator(".sidebar-nav__label").click()
+        page.wait_for_timeout(300)
+        after = state(f"/{steps[0]} after two clicks")
+        if not after["Measure"]["open"] or after["Simulate"]["open"]:
+            faults.append(f"sidebar: a click does not open 'Measure' and close 'Simulate' ({after})")
+        for route, want in ((steps[1], {"Simulate", "Measure"}), (steps[2], {"Find the electrodes", "Measure"})):
+            page.goto(server.url + route, wait_until="load")
+            first = page.evaluate("window.__sidebar")
+            got = {n for n, g in state(f"/{route}").items() if g["open"]}
+            if got != want:
+                faults.append(f"sidebar: on /{route} after the reader's clicks the open groups are {sorted(got)}, not {sorted(want)}")
+            if not first or not first["group"]:
+                faults.append(f"sidebar: on /{route} the page's own group was shut at first paint ({first})")
+            if first and first["moving"]:
+                faults.append(f"sidebar: on /{route} the list moved at first paint ({first['moving']} animations)")
+        page.goto(server.url + steps[3], wait_until="load")
+        got = {n for n, g in state(f"/{steps[3]}").items() if g["open"]}
+        if got != {"Your system"}:
+            faults.append(f"sidebar: another section takes the guide's choices: open on /{steps[3]} {sorted(got)}")
+        ctx.close()
+        faults += [f"sidebar: {x}" for x in f]
     return faults
 
 
@@ -1192,6 +1314,21 @@ def check_keyboard(browser, server: Server, pages: list[str]) -> list[str]:
         page.keyboard.press("Enter")
         if toggle.get_attribute("aria-expanded") == before:
             faults.append("keyboard: Enter on a sidebar group does not open or close it")
+    shut = page.locator(".sidebar-nav__label[aria-expanded=false]").first
+    if not shut.count():
+        faults.append("keyboard: no shut sidebar group on wiki/analyzer/ to open")
+    else:
+        controls = shut.get_attribute("aria-controls")
+        shut = page.locator(f".sidebar-nav__label[aria-controls='{controls}']")  # the same one once it opens
+        shut.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(250)
+        first = page.locator(f"#{controls} > li > :is(a, button)").first  # a page, or a page with pages of its own
+        page.keyboard.press("Tab")
+        if shut.get_attribute("aria-expanded") != "true" or not first.is_visible():
+            faults.append("keyboard: Enter on a shut sidebar group does not open it")
+        elif not first.evaluate("e => e === document.activeElement"):
+            faults.append("keyboard: Tab after opening a sidebar group does not go to its first entry")
     picture = page.locator("[role=button][aria-label^='See in full']").first
     if not picture.count():
         faults.append("keyboard: no picture to open in the viewer on wiki/analyzer/")
@@ -1251,9 +1388,9 @@ def check_no_script(browser, server: Server, route: str) -> list[str]:
     page.goto(server.url + route)
     if page.locator("h1:visible").count() != 1:
         faults.append("does not show one heading")
-    shut = page.locator(".sidebar-nav__children").evaluate_all("l => l.filter(e => !e.offsetHeight).length")
+    shut = page.locator(".sidebar-nav a").evaluate_all("l => l.filter(e => !e.offsetHeight || getComputedStyle(e).visibility !== 'visible').length")
     if shut:
-        faults.append(f"{shut} sidebar group(s) shut")
+        faults.append(f"{shut} sidebar entr{'y' if shut == 1 else 'ies'} hidden")
     if route == "installation/" and page.locator(".download-options a:visible").count() < 3:
         faults.append(f"shows {page.locator('.download-options a:visible').count()} download links")
     ctx.close()
@@ -1292,7 +1429,7 @@ def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
 ONCE: Sequence[Callable] = (
     check_header, check_widths, check_first_screen, check_search, check_search_answers, check_search_order,
     check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_copy, check_missing,
-    check_header_menu,
+    check_header_menu, check_lines, check_sidebar_memory,
 )
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
 

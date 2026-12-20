@@ -21,7 +21,10 @@
   scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;
 }
-.docs__sidebar { padding-right: 12px; }
+// A thin line between the columns, as tall as the window below the header whatever the column holds:
+// two lines in three columns, the sidebar's alone in two, none stacked (docs/tests/check_pages.py, check_lines).
+.docs__sidebar { min-height: calc(100vh - var(--header-height)); padding-right: 16px; border-right: 1px solid var(--color-border); }
+.docs__toc { min-height: calc(100vh - var(--header-height)); padding-left: 20px; border-left: 1px solid var(--color-border); }
 
 .docs__sidebar-toggle, .docs__toc-toggle { display: none; }
 
@@ -68,6 +71,9 @@
 
 // Section sidebar -------------------------------------------------------------
 
+// Quiet: no boxes and no icons but the chevron. A group's label is small, uppercase and letter-spaced,
+// muted until it is open; an open group's pages stand behind a thin line; the current page has a soft
+// background and an accent bar at its left (cues from fluxsci.org's documentation).
 .sidebar-nav {
   font-size: 0.92rem;
   ul { margin: 0; padding: 0; list-style: none; }
@@ -75,38 +81,65 @@
   a, .sidebar-nav__toggle {
     display: block;
     width: 100%;
-    padding: 5px 0;
+    padding: 5px 10px;
+    border-left: 2px solid transparent;
+    border-radius: 0 var(--radius) var(--radius) 0;
     line-height: 1.4;
     color: var(--color-text-muted);
-    &:hover { color: var(--color-text); text-decoration: none; }
+    &:hover { color: var(--color-text); background: var(--color-hover); text-decoration: none; }
   }
-  a.is-active { color: var(--color-primary); font-weight: 600; }
-}
-
-.sidebar-nav__group {
-  margin: 0;
-  padding: 22px 0 5px;
-  font-weight: 600;
-  color: var(--color-text);
-  &:first-child { padding-top: 0; }
+  a.is-active, a.is-active:hover { border-left-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+  :focus-visible { outline-offset: -2px; }
 }
 
 .sidebar-nav .sidebar-nav__toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border: 0;
+  gap: 8px;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
   background: none;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.sidebar-nav__chev { flex: none; margin-right: 4px; transition: transform 0.15s; }
-.sidebar-nav__parent.is-open > .sidebar-nav__toggle .sidebar-nav__chev { transform: rotate(90deg); }
+.sidebar-nav__chev { flex: none; margin-right: 2px; transition: transform 0.15s; }
+.sidebar-nav .is-open > .sidebar-nav__toggle .sidebar-nav__chev { transform: rotate(90deg); }
 .sidebar-nav__parent.contains-active > .sidebar-nav__toggle { color: var(--color-text); }
-.sidebar-nav .sidebar-nav__children { margin: 2px 0 6px; padding-left: 14px; border-left: 1px solid var(--color-border); }
+.sidebar-nav .sidebar-nav__children { margin: 2px 0 6px 10px; border-left: 1px solid var(--color-border); a { margin-left: -1px; padding-left: 14px; } }
 // Collapsed only once JS is running; without JS every group renders open.
 .js .sidebar-nav__parent:not(.is-open) > .sidebar-nav__children { display: none; }
+
+.sidebar-nav > ul {
+  > .sidebar-nav__group + li { margin-top: 4px; }
+  > .sidebar-nav__group + li:not(.sidebar-nav__group), > li:not(.sidebar-nav__group) + .sidebar-nav__group { margin-top: 18px; }
+}
+.sidebar-nav .sidebar-nav__label {
+  padding-block: 7px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  &:hover { background: none; }
+}
+.sidebar-nav .is-open > .sidebar-nav__label { color: var(--color-text); }
+// The pages fold away by their row's height: 0fr closed, 1fr open; their margin goes with them, as it
+// counts in the row. visibility takes them out of the tab order once closed, and holds while they close.
+.sidebar-nav__fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.15s ease-out, visibility 0.15s; }
+.sidebar-nav__pages {
+  min-height: 0;
+  overflow: hidden;
+  transition: margin-bottom 0.15s ease-out;
+  .sidebar-nav & { margin: 0 0 8px 10px; border-left: 1px solid var(--color-border); }
+  > li > a, > li > .sidebar-nav__toggle { margin-left: -1px; padding-left: 14px; }
+}
+.js .sidebar-nav__group:not(.is-open) > .sidebar-nav__fold { grid-template-rows: 0fr; visibility: hidden; }
+.js .sidebar-nav .sidebar-nav__group:not(.is-open) .sidebar-nav__pages { margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-nav__fold, .sidebar-nav__pages, .sidebar-nav__chev { transition: none; }
+}
 
 // The next and previous page of the section, in sidebar order.
 .docs__pager {
@@ -133,6 +166,8 @@
     z-index: 2;
     overflow: visible;
     padding: 42px 0 0;
+    min-height: 0;
+    border-left: 0;
   }
   .docs__toc-title { display: none; }
   .js .docs__toc-toggle { display: flex; }
@@ -197,7 +232,9 @@
     grid-column: 1 / -1;
     position: static;
     max-height: none;
+    min-height: 0;
     padding: 18px 14px 8px;
+    border-right: 0;
     border-bottom: 1px solid var(--color-border);
   }
   .js .docs__sidebar:not(.is-open) { display: none; }

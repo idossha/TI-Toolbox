@@ -14,9 +14,18 @@
     {%- include sidebar.html nav=nav -%}
   </aside>
   <script>
-    // Before first paint: keep the sidebar where it was on the previous page, and bring the
-    // current page's entry into view if it is outside it (e.g. arrived from search).
+    // Before first paint: open and close the groups as the reader left them in this section (the
+    // page's own group stays open), keep the sidebar where it was on the previous page, and bring
+    // the current page's entry into view if it is outside it (e.g. arrived from search).
     (function (s, key) {
+      try {
+        var kept = JSON.parse(sessionStorage.getItem(s.querySelector('[data-store]').dataset.store) || '{}');
+        s.querySelectorAll('.sidebar-nav__group:not(.contains-active)').forEach(function (g) {
+          if (!Object.prototype.hasOwnProperty.call(kept, g.dataset.group)) return;
+          g.classList.toggle('is-open', !!kept[g.dataset.group]);
+          g.firstElementChild.setAttribute('aria-expanded', String(!!kept[g.dataset.group]));
+        });
+      } catch (e) {}
       try { var y = sessionStorage.getItem(key); if (y !== null) s.scrollTop = +y; } catch (e) {}
       var a = s.querySelector('a.is-active'), r = a && a.getBoundingClientRect(), b = s.getBoundingClientRect();
       if (r && (r.top < b.top || r.bottom > b.bottom)) s.scrollTop += r.top - b.top - s.clientHeight / 3;

@@ -2,7 +2,7 @@
 
 What: the local GitHub Pages server and the first-screen rule (check_pages.py), the picture step (optimize_images.py), the
 asset addresses (check_assets.py), the navigation rules (check_nav.py), the pipeline diagram's data
-(check_pages.py) and the private-data rules (check_private.py). The browser checks themselves are proved by planting faults in a built site.
+(check_pages.py), the sidebar's pre-paint script (check_no_flash.py) and the private-data rules (check_private.py). The browser checks themselves are proved by planting faults in a built site.
 Expected values are written from GitHub Pages' documented behaviour and from the HTML standard,
 never read back from the code under test. Run (2026-12-20)::
 
@@ -27,6 +27,7 @@ import yaml  # noqa: E402
 
 import check_assets  # noqa: E402
 import check_nav  # noqa: E402
+import check_no_flash  # noqa: E402
 import check_pages  # noqa: E402
 import check_private  # noqa: E402
 import optimize_images  # noqa: E402
@@ -275,6 +276,28 @@ class Navigation(unittest.TestCase):
         self.assertEqual(len(check_nav.menu_faults({"header": [entry]})), 1)  # no such list
         self.assertEqual(len(check_nav.menu_faults({"header": [entry], "learn": {"title": "Learn", "items": []}})), 1)
         self.assertEqual(len(check_nav.menu_faults({"header": [dict(entry, url="/elsewhere/")], "learn": learn})), 1)
+
+
+class NoFlash(unittest.TestCase):
+    ASIDE = '<aside class="docs__sidebar"><nav data-store="k"></nav></aside>'
+    ARTICLE = '<article class="docs__article">'
+    GROUPS = "var kept = JSON.parse(sessionStorage.getItem(s.querySelector('[data-store]').dataset.store)); s.querySelectorAll('.sidebar-nav__group');"
+    SCROLL = "var y = sessionStorage.getItem(key); s.scrollTop = +y;"
+
+    def page(self, script: str) -> str:
+        return f"{self.ASIDE}<script>{script}</script>{self.ARTICLE}"
+
+    def test_the_sites_own_docs_layout_passes(self):
+        docs = (Path(__file__).parents[1] / "_includes" / "docs.html").read_text(encoding="utf-8")
+        self.assertEqual(check_no_flash.sidebar_problems(docs), [])
+
+    def test_groups_then_scroll_before_the_article_passes(self):
+        self.assertEqual(check_no_flash.sidebar_problems(self.page(self.GROUPS + self.SCROLL)), [])
+
+    def test_no_script_no_groups_or_groups_after_the_scroll_fail(self):
+        for docs in (self.ASIDE + self.ARTICLE, self.page(self.SCROLL), self.page(self.SCROLL + self.GROUPS),
+                     self.ASIDE + self.ARTICLE + f"<script>{self.GROUPS + self.SCROLL}</script>"):
+            self.assertEqual(len(check_no_flash.sidebar_problems(docs)), 1, docs)
 
 
 class Pipeline(unittest.TestCase):
