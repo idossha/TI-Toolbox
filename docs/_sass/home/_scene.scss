@@ -16,13 +16,13 @@
 }
 
 .scene-box {
-  --scene: min(calc(100svh - var(--header-height) - 13rem), 620px);
+  --scene: min(calc(100svh - var(--header-height) - 13rem), 38.75rem);
   min-width: 0;
 }
 .scene {
   position: relative;
   height: var(--scene);
-  min-height: 300px;
+  min-height: 18.75rem;
   img, canvas {
     position: absolute;
     inset: 0;
@@ -70,7 +70,7 @@ $inferno: #000004, #210c4a, #57106e, #8a226a, #bc3754, #e45a31, #f98e09, #f9cb35
   bottom: 8px;
   display: flex;
   gap: 8px;
-  height: 96px;
+  height: 6rem;
   font-size: 0.8rem;
   line-height: 1;
   color: var(--color-text-muted);

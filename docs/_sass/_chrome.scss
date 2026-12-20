@@ -16,7 +16,7 @@
   padding: 0 var(--gutter);
   display: flex;
   align-items: center;
-  gap: 32px;
+  gap: 2rem;
 }
 
 .site-brand {
@@ -30,6 +30,11 @@
   white-space: nowrap;
   &:hover { text-decoration: none; }
 }
+// The icons' own sizes, in rem, so that they grow with the page in a large window (_base.scss, html).
+.site-brand img { width: 1.75rem; height: 1.75rem; }
+.site-search > svg { width: 1rem; height: 1rem; flex: none; }
+.theme-toggle svg { width: 1.1875rem; height: 1.1875rem; }
+.github > svg { width: 1.25rem; height: 1.25rem; }
 
 .site-nav {
   flex: 1;
@@ -71,7 +76,7 @@
   display: inline-grid;
   place-items: center;
   width: 22px;
-  height: 32px;
+  height: 2rem;
   padding: 0;
   border: 0;
   border-radius: var(--radius);
@@ -118,8 +123,8 @@ html:not(.js) .has-menu:is(:hover, :focus-within) > .site-nav__menu,
 .icon-button {
   display: inline-grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 2.25rem;
+  height: 2.25rem;
   padding: 0;
   border: 0;
   border-radius: var(--radius);
@@ -131,7 +136,7 @@ html:not(.js) .has-menu:is(:hover, :focus-within) > .site-nav__menu,
 
 // The repository's stars and forks, filled by site.js from GitHub's API. Their room is kept from the
 // start, so that nothing moves when they come; offline or without a script the icon stands alone.
-.github { width: auto; min-width: 36px; gap: 8px; padding: 0 8px; grid-auto-flow: column; }
+.github { width: auto; min-width: 2.25rem; gap: 8px; padding: 0 8px; grid-auto-flow: column; }
 .github__counts { display: none; }
 .js .github__counts {
   display: inline-flex;
@@ -161,12 +166,12 @@ html:not(.js) .theme-toggle { display: none; }
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 190px; // gives way, after the counts, where the links are wider than here
+  flex: 0 1 11.875rem; // gives way, after the counts, where the links are wider than here
   // Safari sizes the tools by the field's own width, not by this 190 px, unless it is given: the icons then
   // end 38 px short of the page's edge.
-  width: 190px;
+  width: 11.875rem;
   min-width: 0;
-  height: 36px;
+  height: 2.25rem;
   margin-right: 6px;
   padding: 0 10px;
   border: 1px solid transparent;
@@ -279,10 +284,10 @@ html:not(.js) .theme-toggle { display: none; }
 .site-footer__inner {
   max-width: var(--page-docs);
   margin: 0 auto;
-  padding: 40px var(--gutter) 48px;
+  padding: 2.5rem var(--gutter) 3rem;
   display: grid;
-  grid-template-columns: minmax(220px, 1.6fr) repeat(3, minmax(120px, 1fr));
-  gap: 32px 40px;
+  grid-template-columns: minmax(13.75rem, 1.6fr) repeat(3, minmax(7.5rem, 1fr));
+  gap: 2rem 2.5rem;
   p { margin: 0 0 6px; max-width: 34ch; }
 }
 .site-footer__brand { font-family: var(--font-display); font-size: 1.1rem; font-weight: 500; color: var(--color-heading); }

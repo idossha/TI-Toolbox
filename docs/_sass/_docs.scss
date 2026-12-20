@@ -3,7 +3,7 @@
 .docs {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--toc-width);
-  column-gap: clamp(28px, 4vw, 72px);
+  column-gap: clamp(1.75rem, 4vw, 4.5rem);
   max-width: var(--page-docs);
   margin: 0 auto;
   padding: 0 var(--gutter);
@@ -17,7 +17,7 @@
   max-height: calc(100vh - var(--header-height));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 36px 0 48px;
+  padding: 2.25rem 0 3rem;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;
 }
@@ -28,7 +28,7 @@
 
 .docs__sidebar-toggle, .docs__toc-toggle { display: none; }
 
-.docs__article { grid-column: 2; grid-row: 1; min-width: 0; padding: 40px 0 24px; container-type: inline-size; }
+.docs__article { grid-column: 2; grid-row: 1; min-width: 0; padding: 2.5rem 0 1.5rem; container-type: inline-size; }
 .docs__toc { grid-column: 3; grid-row: 1; }
 .wiki-content-inner { max-width: var(--measure); }
 .wiki-content-inner, .wiki-content-inner > details {
@@ -45,7 +45,7 @@
 // at or below the window's foot, so it never stands there alone (docs/tests/check_pages.py,
 // check_first_screen). It clears an empty float that ends at the foot: as tall as the window, less the
 // header and the article's 40 px top padding (below 920 px the article starts lower, and so does the float).
-.docs__article:has(.next-screen)::before { content: ""; float: left; height: calc(100svh - var(--header-height) - 40px); }
+.docs__article:has(.next-screen)::before { content: ""; float: left; height: calc(100svh - var(--header-height) - 2.5rem); }
 .next-screen { clear: left; }
 
 .docs__toc { font-size: 0.85rem; &[hidden] { display: none; } }

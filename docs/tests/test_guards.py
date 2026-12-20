@@ -206,6 +206,8 @@ class Pictures(unittest.TestCase):
             self.assertIn('src="/TI-Toolbox/assets/big-800.webp"', html)
             self.assertIn('srcset="/TI-Toolbox/assets/big-800.webp 800w, /TI-Toolbox/assets/big-1600.webp 1600w"', html)
             self.assertIn('width="2400" height="1200"', html)
+            # A window over 1920 x 1080 draws the page up to 1.75 times (_base.scss): the 800 px column then asks for 1400 px.
+            self.assertIn('sizes="(max-width: 800px) 100vw, (min-width: 1921px) and (min-height: 1081px) 1400px, 800px"', html)
             self.assertIn('data-full="/TI-Toolbox/assets/big-2400.webp"', html)
             self.assertIn('<img src="/TI-Toolbox/assets/small.png" alt="small" width="300" height="200">', html)
             with Image.open(site / "assets" / "big-800.webp") as small:

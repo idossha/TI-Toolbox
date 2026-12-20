@@ -13,7 +13,7 @@
   // sized for macOS's, and a wider one (a Linux runner's) spilled past the boxes.
   font-family: var(--font-display);
   position: relative;
-  height: 516px;
+  height: 32.25rem; // the boxes' places, from _data/pipeline.yml, are in rem too (_includes/pipeline.html)
   svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
   polyline { fill: none; stroke: var(--color-border-strong); stroke-width: 1.25px; }
   path { fill: var(--color-border-strong); }
@@ -130,7 +130,7 @@
 .pipeline__pictures {
   display: grid;
   margin: 0 0 0.6rem;
-  img { grid-area: 1 / 1; display: block; width: auto; height: 250px; max-width: 100%; object-fit: contain; }
+  img { grid-area: 1 / 1; display: block; width: auto; height: 15.625rem; max-width: 100%; object-fit: contain; }
   img[data-show] { opacity: 0; transition: opacity 0.35s; }
   img.is-shown { opacity: 1; }
   // A picture whose colors are a field has its color scale beside its bottom-right corner, clear of
@@ -145,7 +145,7 @@
 // The hand that taps a montage onto the cap (pipeline.js plays it; at rest it is not there).
 .pipeline__hand {
   grid-area: 1 / 1;
-  height: 250px;
+  height: 15.625rem;
   width: auto;
   aspect-ratio: 1;
   max-width: 100%;
@@ -167,7 +167,7 @@
   td:last-child { text-align: left; font-family: inherit; color: var(--color-text-muted); }
 }
 // The table stands where a picture would, at a picture's height.
-.pipeline__pictures:has(table) { height: 250px; align-content: center; }
+.pipeline__pictures:has(table) { height: 15.625rem; align-content: center; }
 
 .pipeline__detail .pipeline__row {
   display: grid;
@@ -190,16 +190,16 @@ button.pipeline__row { cursor: pointer; }
 button.pipeline__row:hover > span:last-child { color: var(--color-heading); }
 
 // In the guide there is less room beside the diagram: with a smaller picture the text ends with it.
-@container (max-width: 860px) {
+@container (max-width: 53.75rem) { // 860 px: in rem, so a larger page keeps its layout
   // A box is a share of the diagram's width (pipeline.yml) and its height is fixed, so its words
   // shrink with the diagram, as far as each needs to keep its line (the guide's box is 104 px wide):
   // never past its border (check_home.py, check_diagram).
   .pipeline__step { padding: 2px; }
   .pipeline__step b { font-size: #{"min(1rem, 2.3cqi)"}; }
   .pipeline__step span { font-size: #{"max(0.66rem, min(0.8rem, 1.8cqi))"}; }
-  .pipeline__pictures img, .pipeline__hand { height: 180px; }
+  .pipeline__pictures img, .pipeline__hand { height: 11.25rem; }
   .pipeline__pictures .scale { left: calc(100% + 2px); gap: 5px; } // beside a picture with 51 px to spare
-  .pipeline__pictures:has(table) { height: 180px; }
+  .pipeline__pictures:has(table) { height: 11.25rem; }
   .pipeline__table th, .pipeline__table td { padding-block: 0.15rem; }
 }
 
@@ -210,14 +210,14 @@ button.pipeline__row:hover > span:last-child { color: var(--color-heading); }
   .pipeline__data--end .pipeline__mark { top: auto; bottom: 100%; right: 6px; margin: 0 0 2px; transform: none; }
   .pipeline__split { margin-top: 14px; }
 }
-@container (max-width: 410px) {
+@container (max-width: 25.625rem) {
   @include mark-over-name;
   .pipeline__data--end .pipeline__name { padding-right: 2px; } // its words end at the slot's edge, not 6 px before it
 }
-@container (min-width: 601px) and (max-width: 710px) { @include mark-over-name; }
+@container (min-width: 37.5625rem) and (max-width: 44.375rem) { @include mark-over-name; }
 
 // Under the diagram the panel stays at the foot of the window, in sight of the part just tapped.
-@container (max-width: 600px) {
+@container (max-width: 37.5rem) {
   .pipeline__split { display: block; }
   // The diagram is the phone's width: where a subtitle still takes two lines, three fit in the box.
   .pipeline__step { padding: 0 1px; line-height: 1.15; }

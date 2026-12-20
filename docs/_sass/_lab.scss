@@ -40,9 +40,9 @@
     &[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-heading); }
     &:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   }
-  // Its text keeps its size on the screen whatever the size of the picture (lab.js sets --u).
-  .lab__text { font-size: calc(14px * var(--u, 1)); }
-  .lab__text--small { font-size: calc(12px * var(--u, 1)); }
+  // Its text keeps the page's text size on the screen whatever the size of the picture (lab.js sets --u).
+  .lab__text { font-size: calc(0.875rem * var(--u, 1)); }
+  .lab__text--small { font-size: calc(0.75rem * var(--u, 1)); }
 }
 .lab__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
 .lab__bar + .lab__bar { margin-top: 0.5rem; }

@@ -29,10 +29,10 @@ color scale. A step with `hand` points gets a hand that taps them on its first p
 {%- for id in pl.order %}
 {%- assign step = pl.steps | where: "id", id | first %}
 {%- if step %}
-<button type="button" class="pipeline__step" data-part="{{ id }}" aria-controls="pipeline-detail" aria-pressed="{% if id == first %}true{% else %}false{% endif %}" style="left:{{ step.at[0] }}%;width:{{ step.at[1] }}%;top:{{ step.at[2] }}px;height:{{ step.at[3] }}px"><b>{{ step.name }}</b> <span>{{ step.sub }}</span><span class="pipeline__mark" aria-hidden="true"></span></button>
+<button type="button" class="pipeline__step" data-part="{{ id }}" aria-controls="pipeline-detail" aria-pressed="{% if id == first %}true{% else %}false{% endif %}" style="left:{{ step.at[0] }}%;width:{{ step.at[1] }}%;top:calc({{ step.at[2] }}rem / 16);height:calc({{ step.at[3] }}rem / 16)"><b>{{ step.name }}</b> <span>{{ step.sub }}</span><span class="pipeline__mark" aria-hidden="true"></span></button>
 {%- else %}
 {%- assign d = pl.data | where: "id", id | first %}
-<div class="pipeline__data{% if d.align %} pipeline__data--{{ d.align }}{% endif %}" data-node="{{ id }}" style="left:{{ d.at[0] }}%;width:{{ d.at[1] }}%;top:{{ d.at[2] }}px">
+<div class="pipeline__data{% if d.align %} pipeline__data--{{ d.align }}{% endif %}" data-node="{{ id }}" style="left:{{ d.at[0] }}%;width:{{ d.at[1] }}%;top:calc({{ d.at[2] }}rem / 16)">
 <button type="button" class="pipeline__name" data-part="{{ id }}" aria-controls="pipeline-detail" aria-pressed="false">{{ d.name }}<span class="pipeline__mark" aria-hidden="true"></span></button>
 {%- if d.forms %}
 <span class="pipeline__forms">{% for f in d.forms %}{% unless forloop.first %}<span aria-hidden="true"> · </span>{% endunless %}<button type="button" data-part="{{ id }}.{{ f.id }}" aria-controls="pipeline-detail" aria-pressed="false" aria-label="{{ d.name }}: {{ f.name }}">{{ f.name }}</button>{% endfor %}</span>

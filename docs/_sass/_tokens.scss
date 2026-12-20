@@ -124,12 +124,13 @@
   --radius: 6px;
   --radius-lg: 10px;
 
-  --header-height: 60px;
-  --sidebar-width: 256px;
-  --toc-width: 200px;
-  --page: 1280px;
-  --page-docs: 1440px;
-  --measure: 800px; // figures, tables and code
+  // In rem, so that the layout grows with the text on a large screen (_base.scss, html).
+  --header-height: 3.75rem; // 60 px
+  --sidebar-width: 16rem; // 256 px
+  --toc-width: 12.5rem; // 200 px
+  --page: 80rem; // 1280 px
+  --page-docs: 90rem; // 1440 px
+  --measure: 50rem; // 800 px: figures, tables and code
   --text: 41rem; // lines of about 80 characters
   --gutter: clamp(1.25rem, 4vw, 3rem);
   --section: clamp(5rem, 3rem + 7vw, 9rem);

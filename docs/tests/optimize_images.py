@@ -9,7 +9,8 @@ like ``build_search_index.py``; it changes only the built site, never ``docs/``.
 
 * writes WebP copies at 800 and 1600 px wide (never wider than the original) and one at the
   original size, beside the original, which stays because other places link to it;
-* sets ``src`` (800 px), ``srcset``, ``sizes``, ``width`` and ``height`` (the original's, so the
+* sets ``src`` (800 px), ``srcset``, ``sizes`` (larger in a window that draws the page larger),
+  ``width`` and ``height`` (the original's, so the
   page reserves the space before the picture arrives) and ``data-full`` (the full-size WebP,
   which ``assets/js/lightbox.js`` opens);
 * leaves pictures that are already small (at most 800 px wide, or WebP would not be smaller)
@@ -37,6 +38,10 @@ from urllib.parse import unquote
 BASEURL = "/TI-Toolbox"
 WIDTHS = (800, 1600)
 COLUMN = 800  # the article column; figure--wide is 1000 (docs/_sass/_prose.scss)
+# A window over 1920 x 1080 draws the page larger, up to 1.75 times (docs/_sass/_base.scss, html): there a
+# column picture asks for the larger copy instead of being drawn past its pixels.
+LARGE = "(min-width: 1921px) and (min-height: 1081px)"
+LARGEST = 1.75
 # Chosen 2026-12-15 by looking at 2x crops of v3/simulator-run-page.png at 800 px (11 px labels)
 # and flex-search/flex-search_Normal_field.png at 1600 px (a smooth field, since removed). q70 blurred the labels,
 # washed out the blue of the selected entry and flattened the field's facets; q80 matched the PNG
@@ -203,7 +208,7 @@ def optimize(site: Path, log=print) -> tuple[int, dict[str, tuple[int, int, int]
             new |= {
                 "src": variant(src, widths[0]),
                 "srcset": ", ".join(f"{variant(src, x)} {x}w" for x in listed),
-                "sizes": f"{shown[file]}px" if shown[file] < COLUMN else f"(max-width: {dw}px) 100vw, {dw}px",
+                "sizes": f"{shown[file]}px" if shown[file] < COLUMN else f"(max-width: {dw}px) 100vw, {LARGE} {round(dw * LARGEST)}px, {dw}px",
                 "data-full": variant(src, w),
             }
             one += made[variant(str(file), widths[0])]

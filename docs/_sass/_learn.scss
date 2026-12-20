@@ -64,9 +64,9 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
-.trace { display: block; width: 100%; height: 88px; margin-top: 0.4rem; overflow: visible; }
-.trace--half { height: 60px; }
-.trace--whole { height: 120px; } // twice the height for twice the range: the two traces above add up by eye
+.trace { display: block; width: 100%; height: 5.5rem; margin-top: 0.4rem; overflow: visible; }
+.trace--half { height: 3.75rem; }
+.trace--whole { height: 7.5rem; } // twice the height for twice the range: the two traces above add up by eye
 
 // The beat: one wide lesson, its words side by side over the slice, the traces and the spectra.
 .lesson--wide {
@@ -86,7 +86,7 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
   .lesson__now { min-height: 1lh; }
 }
 .lesson__stage--beat {
-  --half: #{"clamp(32px, 7svh - 14px, 64px)"}; // the height of a pair's plot, and of each half of the sum's
+  --half: #{"clamp(2rem, 7svh - 0.875rem, 4rem)"}; // the height of a pair's plot, and of each half of the sum's
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 5fr);
   align-items: center;
@@ -96,7 +96,7 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
   canvas { aspect-ratio: 199 / 250; touch-action: none; cursor: crosshair; }
   .lesson__still { grid-column: 1 / -1; }
   .trace--half { height: var(--half); }
-  .spectrum__plot { height: #{"clamp(60px, 16svh - 44px, 96px)"}; }
+  .spectrum__plot { height: #{"clamp(3.75rem, 16svh - 2.75rem, 6rem)"}; }
   .trace--whole { height: calc(2 * var(--half)); }
 }
 .beat__point {
@@ -321,7 +321,7 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 // The walk from ear to ear: the key, the plot and its ticks.
 .profile__area { position: relative; }
 .profile__area { margin-top: 0.8rem; }
-.profile__plot { display: block; width: 100%; height: 230px; overflow: hidden; }
+.profile__plot { display: block; width: 100%; height: 14.375rem; overflow: hidden; }
 .profile__grid { stroke: var(--color-border); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .profile__beat { fill: var(--wave-envelope); fill-opacity: 0.22; stroke: var(--wave-envelope); stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .profile__tick {
@@ -391,7 +391,8 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 // cover the head where the film is small. Its last frame, what a page without a script shows, keeps
 // the scale: unlike the other stills, it has none painted in.
 .search__picture {
-  width: #{"min(100%, max(14rem, 100svh - var(--header-height) - 17.8rem))"};
+  // 800 px at the most: its film is 640 px wide, and is not drawn past 1.25 times that in a large window.
+  width: #{"min(100%, max(14rem, 100svh - var(--header-height) - 17.8rem), 800px)"};
   margin: 0 auto;
   img { display: block; width: 100%; height: auto; border-radius: var(--radius); }
 }

@@ -52,7 +52,7 @@
   container-type: inline-size;
   position: relative;
   flex: 1;
-  min-height: 320px;
+  min-height: 20rem;
   border-left: 1px solid var(--color-border-strong);
   border-bottom: 1px solid var(--color-border-strong);
   img, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -121,6 +121,6 @@
 @media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
   .search__bar { margin: 1.2rem 0 1rem; }
   .search__view { margin-bottom: 0; }
-  .search__result .slice { max-width: #{"clamp(13rem, (100svh - 465px) * 0.79, 19rem)"}; }
-  .plot__area { min-height: 260px; }
+  .search__result .slice { max-width: #{"clamp(13rem, (100svh - 29.0625rem) * 0.79, 19rem)"}; }
+  .plot__area { min-height: 16.25rem; }
 }

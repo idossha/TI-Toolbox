@@ -1,6 +1,6 @@
 // Pages with a layout of their own.
 
-.page { max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 24px; }
+.page { max-width: var(--page); margin: 0 auto; padding: 3rem var(--gutter) 1.5rem; }
 .page__inner {
   > :not(.people, .pubs, .page__first, .about-more), .page__first > :not(.people) { max-width: #{"min(100%, var(--text))"}; } // never wider than a phone: a table then scrolls by itself (_base.scss)
   > p, > ul, > ol { font-size: var(--size-text); }
@@ -9,7 +9,7 @@
 // The first screen (_layouts/about.html) is as tall as the window below the header and the 48 px above, its
 // words in the middle where there is room, as the home page's and Learn TI's are: what follows starts below
 // the window's foot, never as a heading alone there (docs/tests/check_pages.py, check_first_screen).
-.page__first { min-height: calc(100svh - var(--header-height) - 48px); align-content: center; }
+.page__first { min-height: calc(100svh - var(--header-height) - 3rem); align-content: center; }
 // About fits one screen of 1160 x 660 px or more (the owner's 1288 x 678 among them); in a smaller window its first part fills the window
 // and Take part starts below it.
 .page__first:has(.people) { min-height: 0; }
@@ -17,7 +17,7 @@
 
 // Search ----------------------------------------------------------------------
 
-.search-page { max-width: 860px; margin: 0 auto; padding: 48px var(--gutter) 24px; }
+.search-page { max-width: 53.75rem; margin: 0 auto; padding: 3rem var(--gutter) 1.5rem; }
 .search-input-container { display: flex; gap: 10px; margin: 1.4rem 0; }
 .search-input-large {
   flex: 1;
@@ -157,9 +157,9 @@
 // The page fills the window from the top, and grows with a taller window (portraits, spacing, words),
 // so the space is used and the footer is always below the fold.
 .page:has(.people) { min-height: calc(100svh - var(--header-height)); }
-.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 270px)"}, 1fr)); gap: 1.6rem 3.2rem; margin: #{"clamp(1.25rem, 12svh - 4.5rem, 7rem)"} 0 0; padding: 0; list-style: none; }
+.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 16.875rem)"}, 1fr)); gap: 1.6rem 3.2rem; margin: #{"clamp(1.25rem, 12svh - 4.5rem, 7rem)"} 0 0; padding: 0; list-style: none; }
 .page__inner > .about-more {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 320px)"}, 1fr)); gap: 1rem 3.2rem;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(#{"min(100%, 20rem)"}, 1fr)); gap: 1rem 3.2rem;
   max-width: none; margin-top: #{"clamp(1.1rem, 12svh - 4.7rem, 6.5rem)"}; padding-top: #{"clamp(1rem, 5svh - 1.1rem, 3rem)"}; border-top: 1px solid var(--color-border);
   @media (min-width: 900px) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); } // the thanks is the longer
   h2 { margin: 0 0 0.35rem; font-size: 1.1rem; }
@@ -167,7 +167,7 @@
 }
 .person {
   display: grid;
-  --portrait: #{"clamp(76px, 30svh - 128px, 168px)"};
+  --portrait: #{"clamp(4.75rem, 30svh - 8rem, 10.5rem)"};
   grid-template-columns: var(--portrait) minmax(0, 1fr);
   column-gap: 1rem;
   margin: 0;
@@ -240,7 +240,7 @@ html:not(.js) .atlas-viewer { display: none; }
 
 // About seven rows, then the box scrolls; its header stays.
 .atlas-table-scroll {
-  max-height: 360px;
+  max-height: 22.5rem;
   overflow: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
