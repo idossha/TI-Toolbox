@@ -47,6 +47,29 @@ $bays: "(min-width: 901px) and (prefers-reduced-motion: no-preference)";
 @starting-style {
   .story__pictures:has(img.is-on[data-field]) > .scale { opacity: 0; }
 }
+// What the Analyzer gives for the target, in the bottom-left corner of the picture that measures it
+// (story.html marks it data-readout), while the picture rests there: real text, in the page's colors.
+.story__readout {
+  position: absolute;
+  bottom: 8px;
+  left: #{"max(0px, (100% - var(--story-tall) * 4 / 3) / 2)"};
+  display: none;
+  opacity: 0;
+  transition: opacity 0.6s, display 0.6s allow-discrete;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  color: var(--color-text-muted);
+  text-shadow: 0 0 3px var(--color-bg), 0 0 3px var(--color-bg), 0 0 6px var(--color-bg);
+  p { margin: 0 0 0.35rem; }
+  dl { display: grid; grid-template-columns: auto auto; gap: 0.15rem 0.9rem; margin: 0; }
+  div { display: contents; }
+  dd { margin: 0; color: var(--color-text); font-variant-numeric: tabular-nums; text-align: right; }
+}
+.story:not(.is-moving) .story__pictures:has(img.is-on[data-readout]) > .story__readout { display: block; opacity: 1; }
+.story.is-moving .story__readout { transition: none; }
+@starting-style {
+  .story:not(.is-moving) .story__pictures:has(img.is-on[data-readout]) > .story__readout { opacity: 0; }
+}
 .has-film .story__film { display: block; }
 // The film is the crossing: the stills stand in for its ends at once.
 .has-film .story__pictures img { transition: none; }
@@ -81,7 +104,7 @@ $bays: "(min-width: 901px) and (prefers-reduced-motion: no-preference)";
   // A picture above five rows that open: a pinned one would cover half a phone.
   // The scale smaller, its unit under its top number: in the 4 by 3 picture of a phone, a scale of
   // the desktop's size would cover the head.
-  .story__pictures { max-height: none; > .scale { right: 0; height: 64px; } }
+  .story__pictures { max-height: none; > .scale { right: 0; height: 64px; } > .story__readout { left: 0; } }
   .story__pictures .scale__ends > :first-child { width: min-content; }
   .story__steps {
     li { margin: 0; border-top: 1px solid var(--color-border); }
@@ -140,4 +163,4 @@ $bays: "(min-width: 901px) and (prefers-reduced-motion: no-preference)";
     padding: calc(var(--story-top) + var(--story-head)) 0 var(--story-top);
   }
 }
-@media (prefers-reduced-motion: reduce) { .story__pictures img, .story__pictures > .scale { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .story__pictures img, .story__pictures > .scale, .story__readout { transition: none; } }

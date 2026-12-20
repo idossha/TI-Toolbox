@@ -28,9 +28,10 @@ The home page, written by dev/build_site_demo.py:
 
 The home page's story, written by dev/build_site_films.py:
 
-  story-film.bin pictures drawn by Tetravox of ernie's T1, its head model, its FastSurfer thalami, the
-                 cap's positions, eight montages scored from the same leadfield, and the simulated
-                 field of the last one.
+  story-film.mp4, story-film-back.mp4
+                 pictures drawn by Tetravox of ernie's T1, its head model, its FastSurfer thalami, the
+                 cap's positions, montages scored from the same leadfield, and the simulated field of
+                 the last one, played forward and backward.
 
 The learning page (/learn/), written by dev/build_site_learn.py:
 

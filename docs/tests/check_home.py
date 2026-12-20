@@ -18,12 +18,17 @@ faults this prevents:
 * the story shows another picture than the step the page stands at, or two at once, or a step's
   button does nothing;
 * the story's film moves while the page still does, runs the wrong way, goes blank, shows other
-  pixels than its file holds, does not rest on the crisp still at a step, loads before the section
-  comes into view or where the stills should stand (a phone, reduced motion), or a still does not
-  match its stop in the film;
+  pixels than its files hold (decoded here apart from the page's player), plays the search again on
+  the way back from step 3, plays more than the last crossing on a jump, does not turn round where it
+  is, jumps as it comes to rest or does not rest on the crisp still, keeps playing at rest, loads
+  before the section comes into view or where the stills should stand (a phone, reduced motion,
+  Save-Data), or does not give way to the stills where it cannot load; or a still does not match its
+  step's frame in both files;
 * the story's title stands at another place at one step than at the others, under the header, over
   the picture or the words, or does not come and go with the picture and the words, which reach the
   next section's heading: at 1288 x 678, 1440 x 900, 1920 x 1080, 2560 x 1440 and in a low window;
+* step 5's readout or text says other numbers than the Analyzer gave (``docs/_data/story.json``,
+  by ``dev/build_site_films.py story``), or the readout shows at another step or while the film plays;
 * the search finds another best montage or other scores than the toolbox's formula does, loads or
   starts before its button is pressed, does not start when it is, starts twice, leaves the plot empty
   while it loads, or animates with reduced motion; where its file cannot load the still pictures of
@@ -73,6 +78,7 @@ import check_pages
 
 DEMO = Path(__file__).parents[1] / "assets" / "demo"
 SCALES = json.loads((Path(__file__).parents[1] / "_data" / "scales.json").read_text())  # by the picture builders
+STORY_DATA = json.loads((Path(__file__).parents[1] / "_data" / "story.json").read_text())  # by build_site_films.py
 SOFTWARE = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]  # the same picture on every machine
 NO_WEBGL2 = """
 const real = HTMLCanvasElement.prototype.getContext;
@@ -91,15 +97,57 @@ requestAnimationFrame(sample);
 """
 COUNT_DRAWS = """
 window.draws = 0;
-for (const name of ['drawElements', 'drawArrays']) {
-  const real = WebGL2RenderingContext.prototype[name];
-  WebGL2RenderingContext.prototype[name] = function (...a) { window.draws++; return real.apply(this, a); };
+for (const gl of [WebGLRenderingContext, WebGL2RenderingContext]) for (const name of ['drawElements', 'drawArrays']) {
+  const real = gl.prototype[name];
+  gl.prototype[name] = function (...a) { window.draws++; return real.apply(this, a); };
 }
 for (const name of ['putImageData', 'fillRect', 'drawImage']) {
   const real = CanvasRenderingContext2D.prototype[name];
   CanvasRenderingContext2D.prototype[name] = function (...a) { window.draws++; return real.apply(this, a); };
 }
 """
+
+# The story's film, open to the check: its canvas keeps what it drew (the same picture, kept after it is
+# shown, to be read), and the videos that play are counted.
+FILM_OPEN = """
+const real = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (kind, options) {
+  return real.call(this, kind, kind === 'webgl' ? { ...options, preserveDrawingBuffer: true } : options);
+};
+window.videos = new Set();
+const play = HTMLMediaElement.prototype.play;
+HTMLMediaElement.prototype.play = function () { videos.add(this); return play.call(this); };
+"""
+# The story's films decoded here, apart from the page's player: frame n of file 0 (forward) or 1
+# (backward), as the browser's own video draws it on a 2D canvas, scaled to w x h; the colour above,
+# the alpha below as grey; returned premultiplied, colour no more than alpha, as RGBA bytes.
+DECODER = """() => {
+  const root = document.getElementById('story');
+  const film = JSON.parse(root.dataset.film);
+  const files = [root.dataset.ahead, root.dataset.back].map(async (url) => {
+    const video = Object.assign(document.createElement('video'), { muted: true, preload: 'auto' });
+    video.src = URL.createObjectURL(await (await fetch(url)).blob());
+    await new Promise((done) => video.addEventListener('loadeddata', done, { once: true }));
+    return video;
+  });
+  let queue = Promise.resolve();
+  window.storyFrame = (file, n, w, h) => (queue = queue.then(async () => {
+    const video = await files[file];
+    video.currentTime = (n + 0.5) / film.fps;
+    await new Promise((done) => video.addEventListener('seeked', done, { once: true }));
+    const pen = new OffscreenCanvas(w, 2 * h).getContext('2d', { willReadFrequently: true });
+    pen.drawImage(video, 0, 0, w, 2 * h);
+    const both = pen.getImageData(0, 0, w, 2 * h).data, out = new Uint8ClampedArray(4 * w * h);
+    for (let p = 0; p < out.length; p += 4) {
+      const a = both[out.length + p + 1];
+      for (let c = 0; c < 3; c++) out[p + c] = Math.min(both[p + c], a);
+      out[p + 3] = a;
+    }
+    return out;
+  }));
+  window.storyFilm = film;
+  return film;
+}"""
 
 
 def header(name: str) -> dict:
@@ -554,52 +602,44 @@ STORY = """() => ({
   film: (() => { const c = document.querySelector('.story__film'); return c && c.offsetHeight ? Number(getComputedStyle(c).opacity) : 0; })(),
   frame: Number(document.querySelector('.story__film')?.dataset.frame ?? NaN),
   scale: !!document.querySelector('.story__pictures > .scale')?.offsetHeight,
+  readout: (() => { const r = document.querySelector('.story__readout'); return !!r?.offsetHeight && getComputedStyle(r).opacity === '1'; })(),
 })"""
-# The film's header, read here from the file the page names, independently of the page's own player.
-READ_FILM = """async () => { const bytes = await (await fetch(document.getElementById('story').dataset.film)).arrayBuffer();
-    const n = new DataView(bytes).getUint32(0, true);
-    window.storyFilm = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, n)));
-    window.storyBytes = bytes; window.storyStart = 4 + n; return storyFilm; }"""
-# The film as it plays: the mean difference, of 255, between its canvas and the file's frames at the
-# position it names, mixed by their weights (a triangle 4 frames to each side, narrower within 3 frames
-# of a stop, down to 1), in premultiplied colour (what the canvas holds), over
-# every 7th pixel; null while no film shows.
+# The film as it plays: the mean difference, of 255, between its canvas and the frame of the file that
+# it names, decoded apart (DECODER) and scaled to the canvas, in premultiplied colour (what the canvas
+# holds), over every 7th pixel, and the share of those pixels it draws on; null while no film shows, or
+# while it mixes two pictures (where it sets off, turns round or comes to rest).
 FILM_PIXELS = """async () => {
   const film = document.querySelector('.story__film');
-  const at = Number(film.dataset.frame);
-  if (getComputedStyle(film).opacity !== '1' || storyFilm.stops.some((s) => Math.abs(s - at) < 1)) return null;
-  const f = film.getContext('2d').getImageData(0, 0, film.width, film.height).data;
-  const { sizes } = storyFilm;
-  const pixels = async (i) => {
-    const from = storyStart + sizes.slice(0, i).reduce((a, b) => a + b, 0);
-    const frame = await createImageBitmap(new Blob([new Uint8Array(storyBytes, from, sizes[i])], { type: 'image/webp' }));
-    // As the page draws it: on a canvas of the stills' size.
-    const { width, height } = document.querySelector('.story__film');
-    const pen = new OffscreenCanvas(width, height).getContext('2d');
-    pen.imageSmoothingQuality = 'high';
-    pen.drawImage(frame, 0, 0, width, height);
-    return pen.getImageData(0, 0, width, height).data;
-  };
-  const [low, high] = storyFilm.skip; // on the way back its last frame fades into its first
-  const fading = at > low && at < high;
-  const reach = 1 + Math.min(3, ...storyFilm.stops.map((s) => Math.abs(s - at)));
-  const mix = fading ? [[await pixels(low), (high - at) / (high - low)], [await pixels(high), (at - low) / (high - low)]] : [];
-  for (let i = 0; i < sizes.length && !fading; i++) if (!(at <= low && i > low) && Math.abs(i - at) < reach) mix.push([await pixels(i), 1 - Math.abs(i - at) / reach]);
-  const all = mix.reduce((s, [, w]) => s + w, 0);
-  let [sum, count] = [0, 0];
+  if (getComputedStyle(film).opacity !== '1' || film.dataset.mix !== 'film') return null;
+  const [file, n] = [Number(film.dataset.file), Number(film.dataset.n)];
+  const pen = new OffscreenCanvas(film.width, film.height).getContext('2d');
+  pen.drawImage(film, 0, 0);
+  const f = pen.getImageData(0, 0, film.width, film.height).data;
+  const ref = await storyFrame(file, n, film.width, film.height);
+  let [sum, count, drawn] = [0, 0, 0];
   for (let p = 0; p < f.length; p += 28) {
-    for (let c = 0; c < 4; c++) {
-      const one = (x) => (c === 3 ? x[p + 3] : (x[p + c] * x[p + 3]) / 255);
-      sum += Math.abs(mix.reduce((s, [x, w]) => s + (w / all) * one(x), 0) - one(f));
-      count++;
-    }
+    for (let c = 0; c < 4; c++) sum += Math.abs((c === 3 ? f[p + 3] : (f[p + c] * f[p + 3]) / 255) - ref[p + c]);
+    count += 4;
+    drawn += f[p + 3] > 0;
   }
-  return sum / count;
+  return { apart: sum / count, drawn: (4 * drawn) / count, file, n };
+}"""
+# What the canvas holds against the still of step i, both at the canvas's size: the mean difference, of
+# 255, in premultiplied colour over every 7th pixel. At rest the canvas has turned into the still.
+REST_PIXELS = """async (i) => {
+  const film = document.querySelector('.story__film'), img = document.querySelectorAll('.story__pictures img')[i];
+  const read = (picture) => { const pen = new OffscreenCanvas(film.width, film.height).getContext('2d');
+    pen.drawImage(picture, 0, 0, film.width, film.height); return pen.getImageData(0, 0, film.width, film.height).data; };
+  const [f, g] = [read(film), read(img)];
+  let sum = 0;
+  for (let p = 0; p < f.length; p += 28) for (let c = 0; c < 4; c++) sum += Math.abs(c === 3 ? f[p + 3] - g[p + 3] : (f[p + c] * f[p + 3] - g[p + c] * g[p + 3]) / 255);
+  return sum / (f.length / 7);
 }"""
 # Every frame of the screen until the page stands at a step with its still shown: where the page is,
-# the film's frame, and whether a picture shows (a still that has loaded, or the film drawn on).
+# the film's frame, whether a picture shows (a still that has loaded, or the film drawn on), and
+# whether the readout shows while the film does.
 WATCH = """async ([i, ms]) => {
-  const film = document.querySelector('.story__film');
+  const film = document.querySelector('.story__film'), readout = document.querySelector('.story__readout');
   const stills = [...document.querySelectorAll('.story__pictures img')];
   const shows = (e) => getComputedStyle(e).opacity === '1';
   const seen = [];
@@ -607,11 +647,14 @@ WATCH = """async ([i, ms]) => {
   while (performance.now() < end) {
     await new Promise(requestAnimationFrame);
     const rest = stills.findIndex((e) => shows(e) && e.complete && e.naturalWidth);
-    seen.push([Math.round(scrollY), Number(film.dataset.frame), rest >= 0 || shows(film)]);
+    seen.push([Math.round(scrollY), Number(film.dataset.frame), rest >= 0 || shows(film), shows(film) && !!readout.offsetHeight && getComputedStyle(readout).opacity !== '0']);
     if (rest === i && !shows(film) && document.documentElement.dataset.at === String(i + 1)) break;
   }
   return seen;
 }"""
+# The film's frame in every frame of the screen, from now on.
+RECORD = """() => { window.played = []; const film = document.querySelector('.story__film');
+  const look = () => { played.push(Number(film.dataset.frame)); requestAnimationFrame(look); }; requestAnimationFrame(look); }"""
 # The bays: for each the first and the last scroll position, and where the page is.
 BAYS = """() => { const top = document.querySelector('.site-header').offsetHeight, most = document.documentElement.scrollHeight - innerHeight;
   const starts = [...document.querySelectorAll('[data-bay]')].map((e) => Math.min(Math.round(e.getBoundingClientRect().top + scrollY - top), most));
@@ -719,29 +762,47 @@ def check_bays(home: Home, route: str = "") -> None:
         home.faults.append("an arrow key on a slider moves the page, or not the slider")
 
 
-def check_story(home: Home, scrolls: bool) -> None:
-    """Every step shows its own picture and no other. On a wide page the film plays from one
-    step to the next as the page sets off for it, and rests on the step's still, and a button scrolls; on a phone and with
-    reduced motion a button switches, and the film never loads."""
+def readout(home: Home) -> None:
+    """Step 5's readout and words say the Analyzer's numbers as story.json holds them."""
+    t = STORY_DATA["target"]
+    want = {"mean": f"{t['mean']:.2f}", "max": f"{t['max']:.2f}", "focality": f"{t['focality']:.1f}"}
+    said = home.page.evaluate("""() => [...document.querySelectorAll('#story [data-reads]')].map((e) =>
+      [e.dataset.reads, e.textContent.trim(), !!e.closest('.story__readout')])""")
+    for name, text, panel in said:
+        if text != want[name] + (" V/m" if panel and name != "focality" else ""):
+            home.faults.append(f"step 5 says {text!r} for the {name} {'in its readout' if panel else 'in its words'}, story.json {want[name]}")
+    if sorted({(n, p) for n, _, p in said}) != sorted({*((n, True) for n in want), ("mean", False), ("focality", False)}):
+        home.faults.append(f"step 5 says {said}: its readout says the mean, the max and the focality ratio, its words the mean and the ratio")
+
+
+def check_story(home: Home, scrolls: bool, film: str = "") -> None:
+    """Every step shows its own picture and no other. On a wide page the film plays from one step to
+    the next as the page sets off for it, and rests on the step's still, and a button scrolls; on a
+    phone, with reduced motion and with Save-Data a button switches, and the film never loads
+    (`film` "never"); where it cannot load (`film` "fails") the stills stand in for it."""
+    film = film or ("plays" if scrolls else "never")
     page = home.page
     steps = page.locator(".story__steps > li")
     count = steps.count()
     home.expect("the story's steps and pictures", page.locator(".story__pictures img").count(), count)
-    if scrolls:
+    if scrolls or film == "fails":
         page.wait_for_function("document.readyState === 'complete'")
         settle(page)
         page.wait_for_timeout(500)  # the point is that nothing loads yet
-        if home.loaded("story-film.bin"):
+        if home.loaded("story-film"):
             home.faults.append("the story's film loads before the section is near")
     page.locator("#story").scroll_into_view_if_needed()
     if scrolls:
         page.wait_for_selector("#story.has-film", timeout=60_000)
-        film = page.evaluate(READ_FILM)
+        movie = page.evaluate(DECODER)
+        stops = movie["stops"]
+    elif film == "fails":
+        page.wait_for_function("performance.getEntriesByType('resource').some((r) => r.name.includes('story-film'))", timeout=30_000)
 
     def arrive(i: int, how: str, **more) -> None:
         one = [k == i for k in range(count)]
         colors = i + 1 in SCALES.get("story", {}).get("steps", [])  # the scale stands over these steps only
-        want = {"shown": i, "hidden": [not v for v in one], "pressed": one, "scale": colors, **more}
+        want = {"shown": i, "hidden": [not v for v in one], "pressed": one, "scale": colors, "readout": i == count - 1, **more}
         for _ in range(300):  # a button's scroll and the film take a moment, longer in software rendering
             now = page.evaluate(STORY)
             # The pictures lie on one another: the topmost one that is not clear is the one seen.
@@ -753,54 +814,93 @@ def check_story(home: Home, scrolls: bool) -> None:
             page.wait_for_timeout(100)
         home.faults.append(f"step {i + 1} {how}: {got}, expected {want}")
 
+    def pixels(how: str, when: str, most: float) -> None:
+        """The film's pixels against its file's, at the first frame of the screen where `when` holds."""
+        for _ in range(5):  # it may come to rest, or mix, between the two calls
+            page.wait_for_function(f"(() => {{ const f = document.querySelector('.story__film').dataset; return f.mix === 'film' && {when}; }})()",
+                                   timeout=30_000, polling="raf")
+            if (got := page.evaluate(FILM_PIXELS)) is not None:
+                break
+        else:
+            return home.faults.append(f"{how}: the film never shows one of its frames unmixed")
+        if got["apart"] > most or got["drawn"] < 0.05:
+            home.faults.append(f"{how}: the film draws frame {got['n']} of file {got['file']} on {got['drawn']:.0%} of its pixels, "
+                               f"{got['apart']:.2f} of 255 from the file's")
+
     if scrolls:
         page.mouse.move(5, 300)
         steps.nth(0).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
         arrive(0, "where the page lands", pinned=True)
 
-        def cross(how: str, go, i: int, j: int) -> None:
+        def cross(how: str, go, i: int, j: int, sample: str = "") -> None:
             page.evaluate(STANDS)
             go()
+            if sample:
+                pixels(how, sample, 3)
             seen = page.evaluate(WATCH, [j, 60_000])
             arrive(j, how, pinned=True)
-            frames = [f for _, f, _ in seen]
+            frames = [f for _, f, *_ in seen]
             way = 1 if j > i else -1
             if frames != sorted(frames, reverse=way < 0):
                 home.faults.append(f"{how}: the film does not run one way from step {i + 1} to {j + 1}: {frames}")
             # A turn glides: the film is on its way before the page has landed. A jump lands at once.
-            gliding = [f for y, f, _ in seen if abs(y - seen[-1][0]) > 8]
-            if len(gliding) > 5 and abs(gliding[-1] - film["stops"][i]) < 0.5:
+            gliding = [f for y, f, *_ in seen if abs(y - seen[-1][0]) > 8]
+            if len(gliding) > 5 and abs(gliding[-1] - stops[i]) < 0.5:
                 home.faults.append(f"{how}: the film waits until the page has landed")
-            if blank := sum(not shown for *_, shown in seen):
+            if blank := sum(not shown for _, _, shown, _ in seen):
                 home.faults.append(f"{how}: no picture in {blank} of {len(seen)} frames of the screen")
             if len(set(frames)) < 4:
                 home.faults.append(f"{how}: the film does not play from step {i + 1} to {j + 1}: {sorted(set(frames))}")
+            # Two steps or more away, the film plays the last crossing only.
+            if abs(j - i) > 1 and (far := [f for f in frames if f != stops[i] and not min(stops[j - way], stops[j]) - 0.5 <= f <= max(stops[j - way], stops[j]) + 0.5]):
+                home.faults.append(f"{how}: the film plays more than the crossing to step {j + 1}: {sorted(set(far))[:6]}")
+            if any(readout for *_, readout in seen):
+                home.faults.append(f"{how}: the readout shows while the film plays")
+            # At rest the canvas has turned into the still, so the still takes over with no jump.
+            if (apart := page.evaluate(REST_PIXELS, j)) > 1:
+                home.faults.append(f"{how}: the film comes to rest {apart:.2f} of 255 from the still")
 
         for i in range(count - 1):
-            cross(f"a turn from step {i + 1}", lambda: page.mouse.wheel(0, 120), i, i + 1)
+            cross(f"a turn from step {i + 1}", lambda: page.mouse.wheel(0, 120), i, i + 1,
+                  sample=f"f.file === '0' && Number(f.frame) > {stops[i] + 6}" if i == 1 else "")
         for i in range(count - 1, 0, -1):
-            cross(f"a turn back from step {i + 1}", lambda: page.mouse.wheel(0, -120), i, i - 1)
+            # From step 3 the film goes back by a dissolve that leaves out the search.
+            cross(f"a turn back from step {i + 1}", lambda: page.mouse.wheel(0, -120), i, i - 1,
+                  sample=f"f.file === '1' && Number(f.frame) < {stops[i] - 6} && Number(f.frame) > {stops[i - 1] + 6}" if i in (2, 4) else "")
         cross("a jump", lambda: steps.nth(count - 1).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })"), 0, count - 1)
-        # The pixels of the film on its way back.
-        steps.nth(0).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
-        page.wait_for_function("!storyFilm.stops.some((s) => Math.abs(s - document.querySelector('.story__film').dataset.frame) < 2)", timeout=30_000)
-        apart = page.evaluate(FILM_PIXELS)
-        if apart is None or apart > 2:  # WebP decoders agree to the bit; 2 of 255 is the canvas's rounding, up to 8 times over
-            home.faults.append(f"on its way the film's picture differs from the file's frames by {apart} of 255")
-        page.wait_for_function("(([low, high], at) => at > low + 2 && at < high - 2)(storyFilm.skip, Number(document.querySelector('.story__film').dataset.frame))", timeout=30_000, polling="raf")
-        apart = page.evaluate(FILM_PIXELS)
-        if apart is None or apart > 3:  # the last frame stands there as its still
-            home.faults.append(f"on the way back the search does not fade out at once: {apart} of 255 from the two frames' mix")
-        arrive(0, "after a jump back")
+        cross("a jump back", lambda: steps.nth(0).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })"), count - 1, 0,
+              sample=f"f.file === '1' && Number(f.frame) < {stops[1] - 6} && Number(f.frame) > {stops[0] + 6}")
+        # Turned round on its way, the film goes back from where it is, and rests where it set off: a
+        # turn from step 2 lands in step 3's bay long before the film gets there, and a turn back goes.
+        steps.nth(1).locator("button").click()
+        arrive(1, "pressed")
+        page.evaluate(STANDS)
+        page.evaluate(RECORD)
+        page.mouse.wheel(0, 120)
+        page.wait_for_function("document.documentElement.dataset.at === '3'", timeout=30_000)  # the page has landed
+        page.mouse.wheel(0, -120)
+        seen = page.evaluate(WATCH, [1, 60_000])
+        arrive(1, "turned round", pinned=True)
+        played = page.evaluate("played")
+        top = played.index(max(played))
+        steps_back = [b - a for a, b in zip(played[top:], played[top + 1:])]
+        if (played[: top + 1] != sorted(played[: top + 1]) or steps_back and max(steps_back) > 0 or played[top] - played[0] < 15
+                or played[top] > stops[2] - 15 or min(steps_back, default=0) < -8 or played[-1] != stops[1]):
+            home.faults.append(f"turned round, the film does not go back from where it is: {played[: top + 3]} ... {played[-3:]}")
+        if blank := sum(not shown for _, _, shown, _ in seen):
+            home.faults.append(f"turned round: no picture in {blank} of {len(seen)} frames of the screen")
     for i in (*range(count - 1, -1, -1), count - 1):
         steps.nth(i).locator("button").click()
         arrive(i, "pressed")
+    readout(home)
     if home.page.viewport_size["width"] < 900:
         home.expect("the texts open on a phone", page.evaluate(STORY)["texts"], 1)
-    if not scrolls:
+    if film == "never":
         page.wait_for_timeout(500)  # the point is that nothing loads
-        if home.loaded("story-film.bin") or page.locator("#story.has-film").count():
+        if home.loaded("story-film") or page.locator("#story.has-film").count():
             home.faults.append("the story's film loads where the stills should stand")
+    if film == "fails" and page.locator("#story.has-film, .story__film[data-frame]").count():
+        home.faults.append("the story's film does not give way to the stills where it cannot load")
 
 
 def written(v: float) -> str:
@@ -827,7 +927,7 @@ SCALE_READ = """() => [...document.querySelectorAll('[data-scale]')].map((e) => 
     box: [r.left, r.top, r.right, r.bottom], within: [x, y, x + w, y + h], place: [place.left, place.top, place.right, place.bottom],
     files: story ? [...story.querySelectorAll('img')].map((i) => url(i.getAttribute('src')))
       : film ? [url(film), url(film.replace(/[.]webp$/, '-end.webp'))] : [url(img.getAttribute('src'))],
-    film: story ? url(document.getElementById('story').dataset.film) : null };
+    film: story ? url(document.getElementById('story').dataset.ahead) : null };
 })"""
 # The diagram's pictures: the name of each (a film is named by its film) and the scale beside it.
 PICTURES = """() => [...document.querySelectorAll('.pipeline__pictures img')].map((i) => ({
@@ -836,10 +936,10 @@ PICTURES = """() => [...document.querySelectorAll('.pipeline__pictures img')].ma
 GROUND = 8  # px round a scale where its picture shows nothing either
 
 
-def scale_faults(scales: list[dict]) -> list[str]:
+def scale_faults(scales: list[dict], page=None) -> list[str]:
     """What is wrong with these scales (SCALE_READ): numbers other than scales.json's, a box outside
     its picture's place, a scale that shows while its picture in the diagram does not or the other way,
-    or a scale over anything but the picture's ground (ground_faults)."""
+    or a scale over anything but the picture's ground (ground_faults). `page` decodes the story's film."""
     faults = []
     for s in scales:
         entry = SCALES.get(s["name"])
@@ -857,48 +957,76 @@ def scale_faults(scales: list[dict]) -> list[str]:
         if s["picture"] is not None and s["laid"] and (s["opacity"] > 0) != (s["picture"] > 0):
             faults.append(f"the scale of {s['name']} is at opacity {s['opacity']} while its picture is at {s['picture']}")
         if s["laid"]:
-            faults.extend(ground_faults(s))
+            faults.extend(ground_faults(s, page))
     return faults
 
 
+# The ground of the story's film: the largest alpha of each pixel over the frames of both files that
+# count (as `ground` says), decoded here: each file played once, every frame taken as it shows, and any
+# frame missed sought after; a PNG at the film's size.
+FILM_GROUND = """async (colors) => {
+  const root = document.getElementById('story'), { fps, width, height, stops, knots } = JSON.parse(root.dataset.film);
+  const counts = (f) => { const i = Math.max(stops.findLastIndex((s) => s <= f + 1e-6), 0);
+    const u = i + 1 < stops.length ? (f - stops[i]) / (stops[i + 1] - stops[i]) : 0;
+    return (u <= 0.55 && colors.includes(i + 1)) || (u >= 0.45 && colors.includes(i + 2)); };
+  const along = (x, xs, ys) => { let k = 1; while (k < xs.length - 1 && x > xs[k]) k++; return ys[k - 1] + ((ys[k] - ys[k - 1]) * (x - xs[k - 1])) / (xs[k] - xs[k - 1]); };
+  const behind = knots.map(([, b]) => b).reverse(), ahead = knots.map(([f]) => f).reverse();
+  const pen = new OffscreenCanvas(width, height).getContext('2d');
+  pen.globalCompositeOperation = 'lighten';
+  for (const [k, url] of [root.dataset.ahead, root.dataset.back].entries()) {
+    const video = Object.assign(document.createElement('video'), { muted: true, preload: 'auto' });
+    video.src = URL.createObjectURL(await (await fetch(url)).blob());
+    await new Promise((done) => video.addEventListener('loadeddata', done, { once: true }));
+    const want = new Set([...Array(Math.round(video.duration * fps)).keys()].filter((n) => counts(k ? along(n, behind, ahead) : n)));
+    const take = () => pen.drawImage(video, 0, video.videoHeight / 2, video.videoWidth, video.videoHeight / 2, 0, 0, width, height);
+    await new Promise((done) => {
+      const look = (now, meta) => { if (want.delete(Math.round(meta.mediaTime * fps))) take(); video.ended ? done() : video.requestVideoFrameCallback(look); };
+      video.addEventListener('ended', done, { once: true });
+      video.requestVideoFrameCallback(look);
+      video.play();
+    });
+    video.pause();
+    for (const n of want) {
+      video.currentTime = (n + 0.5) / fps;
+      await new Promise((done) => video.addEventListener('seeked', done, { once: true }));
+      take();
+    }
+  }
+  const bytes = new Uint8Array(await (await pen.canvas.convertToBlob()).arrayBuffer());
+  let text = ''; for (const b of bytes) text += String.fromCharCode(b);
+  return btoa(text);
+}"""
+
+
 @functools.cache
-def ground(url: str, colors: tuple[int, ...] = ()):
+def ground(url: str, colors: tuple[int, ...] = (), page=None):
     """Where any frame of the picture or film at `url` draws (the largest alpha of each pixel over its
     frames), as a Pillow image. From the story's film only the frames of the steps in `colors` (1-based)
     count, with a twentieth of the way on either side of the switch halfway to a step: the scale may
-    stand there."""
+    stand there. The film is decoded by the browser of `page`; its alpha, decoded, is ground up to 4."""
+    import base64
     from urllib.request import urlopen
 
     from PIL import Image, ImageChops, ImageSequence
 
-    raw = urlopen(url).read()
-    if url.split("?")[0].endswith(".bin"):  # story-film.bin, as film.js reads it
-        n = int.from_bytes(raw[:4], "little")
-        head, at, shown = json.loads(raw[4 : 4 + n]), 4 + n, []
-        stops = head["stops"]
-        for k, size in enumerate(head["sizes"]):
-            i = max(j for j, stop in enumerate(stops) if stop <= k)  # on the way from step i + 1 to step i + 2
-            u = (k - stops[i]) / (stops[i + 1] - stops[i]) if i + 1 < len(stops) else 0
-            if (u <= 0.55 and i + 1 in colors) or (u >= 0.45 and i + 2 in colors):
-                shown.append(Image.open(io.BytesIO(raw[at : at + size])))
-            at += size
-    else:
-        shown = ImageSequence.Iterator(Image.open(io.BytesIO(raw)))
+    if url.split("?")[0].endswith(".mp4"):  # the story's films, colour above alpha
+        png = base64.b64decode(page.evaluate(FILM_GROUND, list(colors)))
+        return Image.open(io.BytesIO(png)).convert("L").point(lambda a: 0 if a <= 4 else a)
     drawn = None
-    for frame in shown:
+    for frame in ImageSequence.Iterator(Image.open(io.BytesIO(urlopen(url).read()))):
         alpha = frame.convert("RGBA").getchannel("A")
         drawn = alpha if drawn is None else ImageChops.lighter(drawn, alpha)
     return drawn
 
 
-def ground_faults(s: dict) -> list[str]:
+def ground_faults(s: dict, page=None) -> list[str]:
     """Under a scale and GROUND px round it, its picture shows only ground (alpha 0) in every frame
     that can stand there: the scale never covers the head, its electrodes or its field."""
     x0, y0, x1, y1 = s["within"]
     left, top, right, bottom = s["box"]
     colors = tuple(SCALES.get("story", {}).get("steps", []))
     for url in [*s["files"], *([s["film"]] if s["film"] else [])]:
-        drawn = ground(url, colors if url == s["film"] else ())
+        drawn = ground(url, colors, page) if url == s["film"] else ground(url)
         k = drawn.width / (x1 - x0)  # picture px per page px
         box = (max(0, math.floor((left - GROUND - x0) * k)), max(0, math.floor((top - GROUND - y0) * k)),
                min(drawn.width, math.ceil((right + GROUND - x0) * k)), min(drawn.height, math.ceil((bottom + GROUND - y0) * k)))
@@ -927,7 +1055,7 @@ def check_scales(home: Home, steps: bool = True, route: str = "") -> None:
     for picture in page.evaluate(PICTURES):
         if picture["scale"] != (picture["name"] if picture["name"] in SCALES else None):
             home.faults.append(f"the diagram's picture {picture['name']} stands with the scale {picture['scale']!r}")
-    home.faults.extend(scale_faults(page.evaluate(SCALE_READ)))
+    home.faults.extend(scale_faults(page.evaluate(SCALE_READ), page))
     if not steps:
         return
     for step in ("flex", "ex"):
@@ -937,7 +1065,7 @@ def check_scales(home: Home, steps: bool = True, route: str = "") -> None:
         shown = [s for s in page.evaluate(SCALE_READ) if s["name"] == step]
         if not shown or not shown[0]["laid"] or shown[0]["opacity"] != 1:
             home.faults.append(f"the {step} step shows its Out picture without its scale: {shown}")
-        home.faults.extend(f for f in scale_faults(shown) if f not in home.faults)
+        home.faults.extend(f for f in scale_faults(shown, page) if f not in home.faults)
 
 
 def check_opening_scale(home: Home) -> None:
@@ -1032,43 +1160,71 @@ def check_diagram(home: Home) -> None:
             home.faults.extend(f"/{route} at {width} px: {f}" for f in page.evaluate(DIAGRAM_WORDS))
 
 
-def check_film_stills(site: Path) -> list[str]:
-    """Each still is its stop in the film: both transparent, laid on the dark page and on white, the
-    still scaled to the film's size, at most 3 of 255 apart on average over what the frame draws on
-    each. A still with a ground baked in differs on one of the two."""
-    from PIL import Image, ImageChops
+# Each still against its step's frame in both files, both transparent, laid on the dark page and on
+# white: the mean difference, of 255, over what the frame draws on, the still scaled to the film's size.
+# And the backward file against the forward one: the same frames, but for a dissolve from step 3 to the
+# frame before the search, which the knots of story.json name.
+FILM_FILES = """async () => {
+  const film = storyFilm, { width: w, height: h, stops, back, knots } = film;
+  const stills = [...document.querySelectorAll('.story__pictures img')];
+  const out = { stills: [], back: [], fade: [] };
+  const apart = (x, y, ground, where = (p) => x[p + 3] > 0) => { let [sum, n] = [0, 0];
+    for (let p = 0; p < x.length; p += 4) if (where(p)) for (let c = 0; c < 3; c++) { sum += Math.abs(x[p + c] + ground * (255 - x[p + 3]) / 255 - y[p + c] - ground * (255 - y[p + 3]) / 255); n++; }
+    return n ? sum / n : -1; };
+  for (let i = 0; i < stops.length; i++) {
+    const pen = new OffscreenCanvas(w, h).getContext('2d');
+    pen.imageSmoothingQuality = 'high';
+    pen.drawImage(await createImageBitmap(await (await fetch(stills[i].src)).blob()), 0, 0, w, h);
+    const s = pen.getImageData(0, 0, w, h).data;
+    for (let p = 0; p < s.length; p += 4) for (let c = 0; c < 3; c++) s[p + c] = (s[p + c] * s[p + 3]) / 255;
+    const frames = [await storyFrame(0, stops[i], w, h), await storyFrame(1, back[i], w, h)];
+    out.stills.push(frames.map((f) => [0x16, 255].map((g) => apart(f, s, g))));
+  }
+  // Where the knots join one frame of one file to one of the other, the two frames are the same.
+  const ahead = knots.map(([f]) => f), behind = knots.map(([, b]) => b);
+  const along = (x, xs, ys) => { let k = 1; while (k < xs.length - 1 && x > xs[k]) k++; return ys[k - 1] + ((ys[k] - ys[k - 1]) * (x - xs[k - 1])) / (xs[k] - xs[k - 1]); };
+  const dissolve = knots.find(([f, b]) => b > back[2] && b < back[1]);
+  if (!dissolve) return { ...out, fade: null };
+  const [s3, skip] = [stops[2], dissolve[0]];
+  const [f3, fskip] = [back[2], dissolve[1]];
+  for (const f of [stops[4] - 30, stops[3] + 30, s3 + 0, skip, stops[1] - 30]) {
+    const n = Math.round(along(f, ahead, behind));
+    out.back.push([f, n, apart(await storyFrame(1, n, w, h), await storyFrame(0, f, w, h), 0x16, () => true)]);
+  }
+  // In the dissolve each frame is the two frames mixed: step 3 and the frame before the search.
+  const [x3, xs] = [await storyFrame(0, s3, w, h), await storyFrame(0, skip, w, h)];
+  for (const n of [f3 + Math.round((fskip - f3) / 4), f3 + Math.round((fskip - f3) / 2), f3 + Math.round((3 * (fskip - f3)) / 4)]) {
+    const t = (n - f3) / (fskip - f3), mix = x3.map((v, p) => (1 - t) * v + t * xs[p]);
+    out.fade.push([n, apart(await storyFrame(1, n, w, h), mix, 0x16, () => true)]);
+  }
+  return out;
+}"""
 
-    path = site / "assets" / "demo" / "story-film.bin"
-    if not path.is_file():
-        return [f"{path.relative_to(site)} is missing: the story has no film"]
-    raw = path.read_bytes()
-    size = int.from_bytes(raw[:4], "little")
-    film = json.loads(raw[4 : 4 + size])
-    starts = [4 + size]
-    for s in film["sizes"]:
-        starts.append(starts[-1] + s)
-    faults = []
-    if starts[-1] != len(raw) or size % 4:
-        faults.append(f"story-film.bin holds {len(raw)} bytes, its header accounts for {starts[-1]}")
-    stills = sorted((site / "assets" / "imgs" / "home").glob("story-[1-9]-*.webp"))
-    if len(film["stops"]) != len(stills):
-        return [*faults, f"the film has {len(film['stops'])} stops for {len(stills)} stills"]
-    for still_path, stop in zip(stills, film["stops"]):
-        frame = Image.open(io.BytesIO(raw[starts[stop] : starts[stop + 1]])).convert("RGBA")
-        still = Image.open(still_path).convert("RGBA").resize(frame.size, Image.LANCZOS)
-        subject = frame.getchannel("A").point(lambda a: 255 if a else 0)
-        if not subject.getbbox():
-            faults.append(f"frame {stop} of the film is empty")
-            continue
-        shown = subject.histogram()[255]
-        for page, colour in (("dark", (0x16, 0x18, 0x1C)), ("light", (255, 255, 255))):
-            ground = Image.new("RGBA", frame.size, (*colour, 255))
-            on = lambda im, ground=ground: Image.alpha_composite(ground, im).convert("RGB")
-            apart = ImageChops.difference(on(frame), on(still)).convert("L")
-            mean = sum(v * n for v, n in enumerate(ImageChops.multiply(apart, subject).histogram())) / shown
-            if mean > 3:
-                faults.append(f"on the {page} page {still_path.name} differs from frame {stop} of the film by {mean:.1f} of 255 over the subject")
-    return faults
+
+def check_film_files(home: Home) -> None:
+    """Each still is its step's frame in both files, at most 4 of 255 apart on average on the dark page
+    and on white (a still with a ground baked in differs on one of the two), and the backward file is
+    the forward one played back, the search left out for a dissolve (at most 3 of 255)."""
+    page = home.page
+    page.locator("#story").scroll_into_view_if_needed()
+    page.wait_for_selector("#story.has-film", timeout=60_000)
+    page.evaluate(DECODER)
+    got = page.evaluate(FILM_FILES)
+    for i, files in enumerate(got["stills"]):
+        for name, pages in zip(("forward", "backward"), files):
+            for ground, mean in zip(("dark", "light"), pages):
+                if not 0 <= mean <= 4:
+                    home.faults.append(f"on the {ground} page still {i + 1} differs from its frame of the {name} file by {mean:.2f} of 255"
+                                       + (" (the frame is empty)" if mean < 0 else ""))
+    for f, n, mean in got["back"]:
+        if mean > 3:
+            home.faults.append(f"frame {n} of the backward file is {mean:.2f} of 255 from frame {f} of the forward one, which the knots join")
+    if got["fade"] is None:
+        return home.faults.append("the knots name no dissolve from step 3 to the frame before the search: the way back plays the search")
+    for n, mean in got["fade"]:
+        if mean > 3:
+            home.faults.append(f"frame {n} of the backward file is {mean:.2f} of 255 from step 3 and the frame before the search mixed: "
+                               "the way back plays the search")
 
 
 # The story's title, picture and words, where they stand: boxes [left, top, right, bottom] in px, the
@@ -1131,18 +1287,25 @@ def check_rest(home: Home) -> None:
     page.wait_for_selector("html[data-opening=rest]", timeout=120_000)
     settle(page)
     for where in ("the opening", "the story's film"):
-        if where != "the opening":
+        if where != "the opening":  # a crossing from step 1 to step 2, played to its end
             page.locator("#story").scroll_into_view_if_needed()
             page.wait_for_selector("#story.has-film", timeout=60_000)
-            page.evaluate(READ_FILM)
-            page.locator(".story__steps > li").nth(1).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
+            page.mouse.move(5, 300)
+            page.locator(".story__steps > li").nth(0).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
+            page.evaluate(WATCH, [0, 60_000])
+            page.evaluate(STANDS)
+            page.mouse.wheel(0, 120)
             page.evaluate(WATCH, [1, 60_000])
             settle(page)
+            if not page.evaluate("videos.size"):
+                home.faults.append("the story's film never played")
         before = page.evaluate("window.draws")
         page.wait_for_timeout(2000)  # the point is that nothing happens
         drawn = page.evaluate("window.draws") - before
         if not before or drawn:
             home.faults.append(f"{where} at rest drew {drawn} times in 2 s ({before} before)")
+        if playing := page.evaluate("[...videos].filter((v) => !v.paused).length"):
+            home.faults.append(f"{where} at rest plays {playing} videos")
 
 
 def check_missing(home: Home, without: str, expected: dict) -> None:
@@ -1157,6 +1320,7 @@ def check_missing(home: Home, without: str, expected: dict) -> None:
         ("#search .plot__still", True),  # until the search has run
         ("#search .search__bar", scripted),
         (".story__pictures > .scale", False),  # the story's first step shows the scan
+        (".story__readout", False),  # and measures nothing yet
     ):
         if shown(selector) != wanted:
             home.faults.append(f"without {without}, {selector} is {'hidden' if wanted else 'shown'}")
@@ -1201,9 +1365,12 @@ def main(site: Path) -> int:
         for width, height in ((1288, 678), (1440, 900), (1920, 1080)):
             run(f"bays, {width}x{height}", check_bays, width=width, height=height, reduced_motion="no-preference")
             run(f"bays of the lessons, {width}x{height}", lambda h: check_bays(h, "learn/"), width=width, height=height, reduced_motion="no-preference")
-        run("story, scrolled", lambda h: check_story(h, True), width=1288, height=678, reduced_motion="no-preference")
+        run("story, scrolled", lambda h: check_story(h, True), width=1288, height=678, reduced_motion="no-preference", script=FILM_OPEN)
         run("story, reduced motion", lambda h: check_story(h, False))
         run("story, phone", lambda h: check_story(h, False), width=390, reduced_motion="no-preference")
+        run("story, Save-Data", lambda h: check_story(h, False), script=SAVE_DATA, reduced_motion="no-preference")
+        run("story, no film", lambda h: check_story(h, False, "fails"), abort="**/story-film*", reduced_motion="no-preference")
+        run("story, film files", check_film_files, reduced_motion="no-preference")
         for width, height in TITLE_SIZES:
             run(f"story's title, {width}x{height}", check_title, width=width, height=height, reduced_motion="no-preference")
         run("search", lambda h: check_search(h, expected, header("search.bin")), script=COUNT_WORKERS, reduced_motion="no-preference")
@@ -1212,7 +1379,7 @@ def main(site: Path) -> int:
         run("search, Save-Data", lambda h: check_search_waits(h, "Save-Data", expected), script=[SAVE_DATA, COUNT_WORKERS], reduced_motion="no-preference")
         run("search, reduced motion", lambda h: check_search_waits(h, "reduced motion", expected))
         run("search, no file", lambda h: check_search_waits(h, "no file", expected), abort="**/search.bin*", reduced_motion="no-preference")
-        run("at rest", check_rest, script=COUNT_DRAWS, reduced_motion="no-preference")
+        run("at rest", check_rest, script=[COUNT_DRAWS, FILM_OPEN], reduced_motion="no-preference")
         run("no JavaScript", without_script, java_script_enabled=False)
         run("still picture", lambda h: check_still(h, stills["opening"]))
         run("color scales", check_scales, width=1288, height=678)  # the owner's window
@@ -1234,9 +1401,6 @@ def main(site: Path) -> int:
             webkit.close()
         browser.close()
     server.close()
-    mine = check_film_stills(site)
-    print(f"film stills: {'clean' if not mine else f'{len(mine)} faults'}")
-    faults.extend(f"film stills: {f}" for f in mine)
     for f in faults:
         print("FAULT", f)
     print(f"Home page: {len(faults)} faults.")
