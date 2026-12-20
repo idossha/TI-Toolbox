@@ -117,7 +117,11 @@ not check (no site, a missing package); 2 is never a pass.
   (`assets/js/bays.js`, `_sass/_bays.scss`: every element with `data-bay`,
   whose value names its mark in the rail at the side), which the page must land
   on exactly. It also follows the story's film, which plays as the page sets off for a step, and compares
-  each still with the frame the film rests on there: make the stills and the film together. Where
+  each still with the frame the film rests on there: make the stills and the film together. The
+  film must give way to the stills for the rest of the visit where the browser refuses to play it,
+  its decoder stops a second time or its WebGL context is lost, and not where the tab was only
+  hidden or a seek never ended; leaving the tab or narrowing the window mid-crossing must end on a
+  step's still with no video playing. Where
   Playwright's WebKit is installed it measures the target row and the diagram's words in WebKit
   too, the engine of Safari; the workflow installs Chromium alone, so there they print "not run".
 - `check_learn.py` does the same for the lessons of `/learn/` and the Field vectors page against

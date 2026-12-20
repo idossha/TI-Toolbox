@@ -91,12 +91,19 @@ export function startStory(root) {
     }),
   );
   function mode() {
-    root.classList.toggle('has-film', Boolean(film) && !still.matches);
-    if (still.matches) {
-      [...pictures, ...steps, canvas].forEach((e) => e?.style.removeProperty('opacity'));
+    const live = Boolean(film) && !still.matches;
+    root.classList.toggle('has-film', live);
+    if (!live) {
+      [...pictures, ...(still.matches ? steps : []), canvas].forEach((e) => e?.style.removeProperty('opacity'));
       root.classList.remove('is-moving');
-    } else film?.stand(on);
+    }
+    film?.stand(on); // where the stills take over, nothing plays on behind them
     scrolled();
+  }
+  /** The film has stopped for good: the stills for the rest of the visit, as where it never loaded. */
+  function quit() {
+    film = null;
+    mode();
   }
   root.classList.add('is-live');
   still.addEventListener('change', mode);
@@ -112,7 +119,7 @@ export function startStory(root) {
     near.disconnect();
     loadFilm(root, canvas, pictures).then(
       (made) => {
-        film = Object.assign(made, { onframe: played, onrest: rested });
+        film = Object.assign(made, { onframe: played, onrest: rested, onquit: quit });
         mode();
       },
       (error) => console.warn('The story stays five pictures.', error),

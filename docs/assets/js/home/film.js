@@ -6,7 +6,7 @@
 const DEPART = 160; // ms from a still into the film
 const ARRIVE = 12; // frames in which the film turns into the still it comes to rest on
 const CUT = 220; // ms from what was drawn into the film, where the film jumps or turns round
-const STALL = 1500; // ms without a frame after which a crossing gives way to its step's still
+const STALL = 1500; // ms without a frame after which a crossing gives way to its step's still; the second time, for good
 
 const VERTEX = `attribute vec2 p;
 varying vec2 uv;
@@ -31,7 +31,7 @@ async function open(url) {
   const reply = await fetch(url);
   if (!reply.ok) throw new Error(`${url}: ${reply.status}`);
   const video = document.createElement('video');
-  Object.assign(video, { muted: true, playsInline: true, preload: 'auto', src: URL.createObjectURL(await reply.blob()) });
+  Object.assign(video, { muted: true, defaultMuted: true, playsInline: true, disableRemotePlayback: true, preload: 'auto', src: URL.createObjectURL(await reply.blob()) });
   await new Promise((done, fail) => {
     video.addEventListener('loadeddata', done, { once: true });
     video.addEventListener('error', () => fail(video.error), { once: true });
@@ -52,7 +52,8 @@ function along(x, xs, ys) {
  * steps' pictures. Rejects where the browser cannot play it. `film.go(i)` crosses to step i,
  * `film.stand(i)` is there at once; `film.onframe(frame)` follows each frame drawn (its number in the
  * forward file), `film.onrest(i, still)` each rest, `still` false where the film came to rest before
- * that picture had loaded: the canvas then keeps the film's frame.
+ * that picture had loaded: the canvas then keeps the film's frame. `film.onquit()` says the film has
+ * stopped for good (a refused play, a second stall, a lost WebGL context): the stills take over.
  */
 export async function loadFilm(root, canvas, stills) {
   const { fps, stops, back, knots } = JSON.parse(root.dataset.film);
@@ -111,7 +112,7 @@ export async function loadFilm(root, canvas, stills) {
   const later = window.requestIdleCallback ?? setTimeout;
   stills.forEach((img, i) => (img.complete ? later(() => picture(i)) : img.addEventListener('load', () => later(() => picture(i)), { once: true })));
 
-  const film = { onframe() {}, onrest() {}, go, stand };
+  const film = { onframe() {}, onrest() {}, onquit() {}, go, stand };
   let file = 0; // the file that plays
   let live = 0; // the texture it plays into
   let goal = -1; // the step it plays to, or -1 at rest
@@ -167,13 +168,20 @@ export async function loadFilm(root, canvas, stills) {
     watch(video, plan, n !== shown);
     shown = n;
   }
-  let [stalled, shown] = [0, -1];
+  let [stalled, shown, strikes] = [0, -1, 0];
+  /** Where no frame comes for STALL ms, the step's still shows; the second time, the stills stay. */
+  function arm(plan, due) {
+    clearTimeout(stalled);
+    stalled = setTimeout(() => {
+      if (plan !== turn || goal < 0) return;
+      // A seek is not a frame due, and a hidden tab draws none: neither is a broken decoder.
+      if (due && !document.hidden && strikes++) quit();
+      else stand(goal);
+    }, STALL);
+  }
   function watch(video, plan, moved = true) {
     // A decoder that stops (one that claims H.264 and plays none) leaves the step's still, not a frozen frame.
-    if (moved) {
-      clearTimeout(stalled);
-      stalled = setTimeout(() => plan === turn && goal >= 0 && stand(goal), STALL);
-    }
+    if (moved) arm(plan, true);
     if (video.requestVideoFrameCallback) video.requestVideoFrameCallback((now, meta) => frame(video, plan, meta.mediaTime));
     else requestAnimationFrame(() => frame(video, plan, video.currentTime));
   }
@@ -186,12 +194,15 @@ export async function loadFilm(root, canvas, stills) {
     const n = into[way](at);
     if (way !== file || Math.abs(video.currentTime * fps - 0.25 - n) > 0.5) {
       files[file].pause();
+      arm(plan, false); // a seek that never ends
       video.currentTime = (n + 0.25) / fps;
       await new Promise((done) => video.addEventListener('seeked', done, { once: true }));
       if (plan !== turn) return;
     }
     file = way;
-    await video.play().catch(() => {});
+    // Refused (Low Power Mode, an autoplay rule), it would be refused again: the stills stay. A pause cuts
+    // a play short with AbortError, which is no refusal.
+    await video.play().catch((error) => error.name !== 'AbortError' && quit());
     if (plan === turn) watch(video, plan);
   }
 
@@ -219,6 +230,17 @@ export async function loadFilm(root, canvas, stills) {
     goal = i;
     play(way, between ? stops[i + (way ? 1 : -1)] : drawn, plan);
   }
+
+  /** No more films this visit: nothing plays or waits, and the page shows its stills. */
+  function quit() {
+    ++turn;
+    goal = -1;
+    clearTimeout(stalled);
+    files.forEach((video) => video.pause());
+    film.onquit();
+  }
+  // A GPU reset leaves a canvas that draws nothing: the stills take over rather than a restored context.
+  canvas.addEventListener('webglcontextlost', quit, { once: true });
 
   /** At step i at once, nothing played: where nobody sees the picture. */
   function stand(i) {

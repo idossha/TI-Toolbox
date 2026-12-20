@@ -24,6 +24,10 @@ faults this prevents:
   before the section comes into view or where the stills should stand (a phone, reduced motion,
   Save-Data), or does not give way to the stills where it cannot load or its decoder stops; or a
   still does not match its step's frame in both files;
+* the story's film does not give way to its stills for the rest of the visit where the browser
+  refuses to play it, where its decoder stops a second time or where its WebGL context is lost; gives
+  way where the tab was only hidden or a seek was slow; keeps a frozen frame where a seek never ends; or leaves a video playing or another step's picture after the
+  tab is left mid-crossing or the window narrows to a phone's;
 * the story's title stands at another place at one step than at the others, under the header, over
   the picture or the words, or does not come and go with the picture and the words, which reach the
   next section's heading: at 1288 x 678, 1440 x 900, 1920 x 1080, 2560 x 1440 and in a low window;
@@ -115,8 +119,9 @@ HTMLCanvasElement.prototype.getContext = function (kind, options) {
   return real.call(this, kind, kind === 'webgl' ? { ...options, preserveDrawingBuffer: true } : options);
 };
 window.videos = new Set();
+window.plays = 0;
 const play = HTMLMediaElement.prototype.play;
-HTMLMediaElement.prototype.play = function () { videos.add(this); return play.call(this); };
+HTMLMediaElement.prototype.play = function () { videos.add(this); plays++; return play.call(this); };
 """
 # A decoder that stops: once `stallAt` is set, after that many more frames the video stands still and
 # calls back no more.
@@ -124,6 +129,35 @@ STALLS = """
 const real = HTMLVideoElement.prototype.requestVideoFrameCallback;
 window.stallAt = Infinity;
 HTMLVideoElement.prototype.requestVideoFrameCallback = function (f) { return --window.stallAt < 0 ? (this.pause(), 0) : real.call(this, f); };
+"""
+# A browser that refuses to play (Safari in Low Power Mode, an autoplay rule); each video asked to play
+# is kept, with what it was asked as, and `stills` is when the story gave up its film.
+REFUSES = """
+window.asked = [];
+HTMLMediaElement.prototype.play = function () {
+  asked.push({ at: performance.now(), muted: this.muted, inline: this.playsInline, remote: this.disableRemotePlayback, preload: this.preload });
+  return Promise.reject(new DOMException('The request is not allowed', 'NotAllowedError'));
+};
+addEventListener('DOMContentLoaded', () => { const story = document.getElementById('story');
+  new MutationObserver(() => { if (story.classList.contains('has-film')) window.stills = undefined; else window.stills ??= performance.now(); })
+    .observe(story, { attributes: true, attributeFilter: ['class'] }); });
+"""
+# A seek that never ends while `seekHangs` is set: the video takes no more `seeked` listeners.
+SEEKS = """
+window.seekHangs = false;
+const listen = HTMLMediaElement.prototype.addEventListener;
+HTMLMediaElement.prototype.addEventListener = function (type, ...rest) { return type === 'seeked' && seekHangs ? undefined : listen.call(this, type, ...rest); };
+"""
+# A tab the visitor leaves (`leave()`) and comes back to (`back()`): hidden meanwhile, and its videos
+# call back no frames until it shows again, as a browser's that draws nothing in a hidden tab.
+AWAY = """
+window.away = false;
+const held = [], frames = HTMLVideoElement.prototype.requestVideoFrameCallback;
+Object.defineProperty(Document.prototype, 'hidden', { get: () => away, configurable: true });
+Object.defineProperty(Document.prototype, 'visibilityState', { get: () => (away ? 'hidden' : 'visible'), configurable: true });
+HTMLVideoElement.prototype.requestVideoFrameCallback = function (f) { if (!away) return frames.call(this, f); held.push([this, f]); return 0; };
+window.leave = () => { away = true; document.dispatchEvent(new Event('visibilitychange')); };
+window.back = () => { away = false; document.dispatchEvent(new Event('visibilitychange')); held.splice(0).forEach(([v, f]) => frames.call(v, f)); };
 """
 # The story's films decoded here, apart from the page's player: frame n of file 0 (forward) or 1
 # (backward), as the browser's own video draws it on a 2D canvas, scaled to w x h; the colour above,
@@ -1208,15 +1242,44 @@ FILM_FILES = """async () => {
 }"""
 
 
-def check_stall(home: Home) -> None:
-    """Where the decoder stops in the middle of a crossing, the step's still takes over the picture."""
-    page = home.page
+def first_step(page) -> None:
+    """The story on screen, its film loaded and the page standing at step 1."""
     page.locator("#story").scroll_into_view_if_needed()
     page.wait_for_selector("#story.has-film", timeout=60_000)
     page.mouse.move(5, 300)
     page.locator(".story__steps > li").nth(0).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
     page.evaluate(WATCH, [0, 60_000])
     page.evaluate(STANDS)
+
+
+def into_crossing(page, frames: int = 3) -> None:
+    """A turn of the wheel to the next step, waited on until the film has drawn `frames` frames of it."""
+    start = page.evaluate("Number(document.querySelector('.story__film').dataset.frame)")
+    page.mouse.wheel(0, 120)
+    page.wait_for_function(f"Number(document.querySelector('.story__film').dataset.frame) >= {start + frames}", timeout=30_000, polling="raf")
+
+
+def at_still(home: Home, i: int, how: str, film: bool, tries: int = 100) -> None:
+    """Step i's still shows alone, loaded, with no film over it; the film is still the story's (`film`)
+    or has given way to the stills for good; no video plays. Waits `tries` tenths of a second."""
+    want = {"still": i, "has film": film, "playing": 0}
+    for _ in range(tries):  # the stills fade in over 0.5 s, longer in software rendering
+        now = home.page.evaluate(STORY)
+        got = {"still": next((k for k, v in enumerate(now["opacity"]) if v == 1 and now["loaded"][k]), None) if not now["film"]
+               and sum(v > 0 for v in now["opacity"]) == 1 else now["opacity"],
+               "has film": bool(home.page.locator("#story.has-film").count()),
+               "playing": home.page.evaluate("[...(window.videos ?? [])].filter((v) => !v.paused).length")}
+        if got == want:
+            return
+        home.page.wait_for_timeout(100)
+    home.faults.append(f"{how}: {got}, expected {want}")
+
+
+def check_stall(home: Home) -> None:
+    """Where the decoder stops in the middle of a crossing, the step's still takes over the picture; the
+    film plays the next crossing, and where it stops a second time the stills stay for the visit."""
+    page = home.page
+    first_step(page)
     page.evaluate("""() => { window.stallAt = 3; window.shown = []; const film = document.querySelector('.story__film');  // a few frames on
       const look = () => { if (getComputedStyle(film).opacity === '1') shown.push(Number(film.dataset.frame)); requestAnimationFrame(look); };
       requestAnimationFrame(look); }""")
@@ -1227,6 +1290,124 @@ def check_stall(home: Home) -> None:
         home.faults.append(f"the decoder did not stop before the film reached frame {top}: nothing was checked")
     if now["film"] or now["opacity"][1] != 1:
         home.faults.append(f"where the decoder stops, the story keeps the film's frame (film at opacity {now['film']}, stills at {now['opacity']})")
+    at_still(home, 1, "after one stop of the decoder", film=True)
+    page.evaluate(STANDS)
+    page.evaluate("window.stallAt = 3")
+    page.mouse.wheel(0, 120)
+    at_still(home, 2, "after a second stop of the decoder", film=False)
+    plays = page.evaluate("plays")
+    page.evaluate(STANDS)
+    page.mouse.wheel(0, 120)
+    at_still(home, 3, "the crossing after the second stop", film=False)
+    if (more := page.evaluate("plays") - plays):
+        home.faults.append(f"after the decoder stopped twice, the story asks its film to play {more} times more")
+
+
+def check_refused(home: Home) -> None:
+    """Where the browser refuses to play, the step's still shows at once (before the 1.5 s a stopped
+    decoder is given) and the stills stay: the film is asked no more. The videos are muted, inline,
+    not for a remote screen and preloaded, so a browser has no reason of the page's to refuse."""
+    page = home.page
+    first_step(page)
+    page.mouse.wheel(0, 120)
+    page.wait_for_function("asked.length > 0", timeout=30_000)
+    late = page.evaluate("""async () => { const end = asked[0].at + 10000;  // the point is that it may never come
+      while (window.stills === undefined && performance.now() < end) await new Promise(requestAnimationFrame);
+      return (window.stills ?? performance.now()) - asked[0].at; }""")
+    if late > 1000:
+        home.faults.append(f"a refused play gives way to the stills {late:.0f} ms after the film was asked (the film keeps its place {'for good' if late >= 10000 else 'until then'})")
+    at_still(home, 1, "after a refused play", film=False)
+    asked = page.evaluate("asked.length")
+    page.evaluate(STANDS)
+    page.mouse.wheel(0, 120)
+    at_still(home, 2, "the crossing after a refused play", film=False)
+    if (more := page.evaluate("asked.length") - asked):
+        home.faults.append(f"after a refused play, the story asks its film to play {more} times more")
+    for v in page.evaluate("asked"):
+        if not (v["muted"] and v["inline"] and v["remote"] and v["preload"] == "auto"):
+            home.faults.append(f"the story's video is asked to play as {v}: muted, inline, remote playback off and preloaded, expected")
+            break
+
+
+def check_away(home: Home) -> None:
+    """A visitor who leaves the tab in the middle of a crossing finds the step's still on coming back,
+    and no video playing; twice over, the film still plays the next crossing: a hidden tab is not a
+    stopped decoder."""
+    page = home.page
+    first_step(page)
+    for i in (1, 2):
+        page.evaluate(STANDS)
+        into_crossing(page)
+        page.evaluate("leave()")
+        page.wait_for_function(f"getComputedStyle(document.querySelectorAll('.story__pictures img')[{i}]).opacity === '1'", timeout=10_000)
+        page.evaluate("back()")
+        at_still(home, i, f"back in the tab after leaving it on the way to step {i + 1}", film=True, tries=3)  # at once
+    page.evaluate(STANDS)
+    page.evaluate(RECORD)
+    page.mouse.wheel(0, 120)
+    page.evaluate(WATCH, [3, 60_000])
+    at_still(home, 3, "the crossing after two visits away", film=True)
+    if len(set(page.evaluate("played"))) < 4:
+        home.faults.append("after the visitor left the tab twice, the film no longer plays")
+
+
+def check_seek(home: Home) -> None:
+    """Where the film turns round and its seek never ends, the still of the step it turned to shows;
+    twice over, the film still plays the next crossing: a seek is not a frame that was due."""
+    page = home.page
+    first_step(page)
+    for _ in range(2):
+        page.evaluate(STANDS)
+        into_crossing(page)
+        page.wait_for_function("document.documentElement.dataset.at === '2'", timeout=30_000)  # the page has landed
+        page.evaluate("seekHangs = true")
+        page.mouse.wheel(0, -120)  # turned round: the film goes back in the other file, from where it is
+        at_still(home, 0, "turned round with a seek that never ends", film=True)
+        page.evaluate("seekHangs = false")
+    page.evaluate(STANDS)
+    page.evaluate(RECORD)
+    page.mouse.wheel(0, 120)
+    page.evaluate(WATCH, [1, 60_000])
+    at_still(home, 1, "the crossing after two seeks that never ended", film=True)
+    if len(set(page.evaluate("played"))) < 4:
+        home.faults.append("after two seeks that never ended, the film no longer plays")
+
+
+def check_lost(home: Home) -> None:
+    """Where the film's WebGL context is lost in the middle of a crossing (a GPU reset), the step's
+    still takes over and the stills stay for the visit."""
+    page = home.page
+    first_step(page)
+    into_crossing(page)
+    page.evaluate("document.querySelector('.story__film').getContext('webgl').getExtension('WEBGL_lose_context').loseContext()")
+    at_still(home, 1, "after the film's WebGL context is lost", film=False)
+    plays = page.evaluate("plays")
+    page.evaluate(STANDS)
+    page.mouse.wheel(0, 120)
+    at_still(home, 2, "the crossing after the context was lost", film=False)
+    if (more := page.evaluate("plays") - plays):
+        home.faults.append(f"after its WebGL context was lost, the story asks its film to play {more} times more")
+
+
+def check_narrowed(home: Home) -> None:
+    """A window narrowed to a phone's in the middle of a crossing shows the still of the step it marks,
+    with no video playing from the moment the stills take over; widened again, the film is back and
+    rests on the still of the step the page goes to."""
+    page = home.page
+    first_step(page)
+    into_crossing(page)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_function("!document.querySelector('#story.has-film')", timeout=10_000)
+    now = page.evaluate(STORY)
+    playing = page.evaluate("[...videos].filter((v) => !v.paused).length")  # the moment the stills take over
+    at_still(home, now["pressed"].index(True), "narrowed to a phone in a crossing", film=False)
+    if playing:
+        home.faults.append(f"narrowed to a phone in a crossing, the story still plays {playing} videos")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.wait_for_selector("#story.has-film", timeout=10_000)
+    page.locator(".story__steps > li").nth(0).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
+    page.evaluate(WATCH, [0, 60_000])
+    at_still(home, 0, "widened again, back at step 1", film=True)
 
 
 def check_film_files(home: Home) -> None:
@@ -1399,7 +1580,12 @@ def main(site: Path) -> int:
         run("story, Save-Data", lambda h: check_story(h, False), script=SAVE_DATA, reduced_motion="no-preference")
         run("story, no film", lambda h: check_story(h, False, "fails"), abort="**/story-film*", reduced_motion="no-preference")
         run("story, film files", check_film_files, reduced_motion="no-preference")
-        run("story, a decoder that stops", check_stall, width=1288, height=678, reduced_motion="no-preference", script=STALLS)
+        run("story, a decoder that stops", check_stall, width=1288, height=678, reduced_motion="no-preference", script=[FILM_OPEN, STALLS])
+        run("story, a refused play", check_refused, width=1288, height=678, reduced_motion="no-preference", script=REFUSES)
+        run("story, a tab left and come back to", check_away, width=1288, height=678, reduced_motion="no-preference", script=[FILM_OPEN, AWAY])
+        run("story, a seek that never ends", check_seek, width=1288, height=678, reduced_motion="no-preference", script=[FILM_OPEN, SEEKS])
+        run("story, a lost WebGL context", check_lost, width=1288, height=678, reduced_motion="no-preference", script=FILM_OPEN)
+        run("story, narrowed to a phone", check_narrowed, reduced_motion="no-preference", script=FILM_OPEN)
         for width, height in TITLE_SIZES:
             run(f"story's title, {width}x{height}", check_title, width=width, height=height, reduced_motion="no-preference")
         run("search", lambda h: check_search(h, expected, header("search.bin")), script=COUNT_WORKERS, reduced_motion="no-preference")
