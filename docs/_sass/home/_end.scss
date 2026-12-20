@@ -5,7 +5,7 @@
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 1.2rem clamp(2rem, 5vw, 5rem);
   margin-top: 1.2rem;
-  p { margin: 0; color: var(--color-text-muted); }
+  p { max-width: 62ch; margin: 0; color: var(--color-text-muted); }
 }
 
 .get__split {

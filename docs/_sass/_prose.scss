@@ -19,6 +19,7 @@
 .figure .only-light { display: var(--on-light); }
 .figure .only-dark { display: var(--on-dark); }
 .figure figcaption {
+  max-width: 62ch; // about 90 characters a line, under a wide picture too
   margin-top: 0.75rem;
   font-size: var(--size-note);
   line-height: 1.55;

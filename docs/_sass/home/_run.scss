@@ -19,7 +19,7 @@
   > div { display: contents; }
   > div > p { grid-row: 1; }
   .copy { grid-row: 2; min-width: 0; }
-  p { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--color-text-muted); }
+  p { max-width: 62ch; margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--color-text-muted); }
   p b { font-weight: 600; color: var(--color-text); }
 }
 .run__shot {
@@ -51,7 +51,7 @@
 @media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
   // The whole diagram stands in the window the page lands on.
   .run h2 { max-width: none; span { display: inline; } }
-  .run .words p { max-width: none; margin-top: 0.8rem; }
+  .run .words p { max-width: 40em; margin-top: 0.8rem; } // about 90 characters a line
   .run .words { max-width: 56rem; }
   .run .pipeline { margin-top: 1.5rem; }
 }

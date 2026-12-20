@@ -119,7 +119,7 @@
     border-top: 1px solid var(--color-border-soft);
   }
   h3 { margin: 0; font-family: var(--font-ui); font-size: 1.125rem; font-weight: 600; line-height: 1.4; letter-spacing: 0; text-wrap: pretty; }
-  p { margin: 0.45rem 0 0; font-size: 0.95rem; line-height: 1.5; color: var(--color-text-muted); }
+  p { max-width: 62ch; margin: 0.45rem 0 0; font-size: 0.95rem; line-height: 1.5; color: var(--color-text-muted); }
   .pub-list__topic { margin: 0; line-height: 1.65; }
 }
 .pubs__list > p { margin: 1.4rem 0 0; }
@@ -191,7 +191,7 @@ html:not(.js) .atlas-viewer { display: none; }
 
 // One column: the slices, then the selected atlas's description and its region table.
 .atlas-viewer { margin: 1.8rem 0 2.4rem; }
-#atlas-desc { margin-top: 1.4rem; font-size: 0.925rem; }
+#atlas-desc { margin-top: 1.4rem; font-size: 0.925rem; :is(p, li) { max-width: 62ch; } }
 .atlas-controls, .atlas-table-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 0 0 12px; }
 .atlas-controls label { font-weight: 600; }
 .atlas-select, .atlas-filter {
