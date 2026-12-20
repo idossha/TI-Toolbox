@@ -141,12 +141,12 @@ layout or style is used):
 | Colour scales beside the field pictures and films | `docs/_data/scales.json`, written by `dev/build_site_pictures.py` and `dev/build_site_films.py` with the range each picture was drawn with, never typed by hand; drawn by `docs/_includes/home/scale.html` beside or under its picture, never over what it shows (`check_home.py`) |
 | The story's film, on the home page | `docs/assets/demo/story-film.bin` and the five stills it rests on, `docs/assets/imgs/home/story-*.webp`, both from `dev/build_site_films.py story`; played by `docs/assets/js/home/film.js` as the reader scrolls |
 | The page that teaches temporal interference | `docs/learn.md`, `docs/_sass/_learn.scss`, one file per lesson in `docs/assets/js/learn/` (`play.js` moves each one once when it comes into view), a lesson's still and color scale in `docs/_includes/learn/`; its data and `learn-expected.json`: `dev/build_site_learn.py` |
-| Terminology and Key references (`/learn/terms/`, `/learn/references/`) | `docs/learn/terms.md`, `docs/learn/references.md`; `docs/_data/concepts.yml`, whose `refs` are keys of `docs/_data/references.yml`; `docs/_includes/learn-concepts.html`, `learn-references.html` |
+| Terminology and Key references (`/learn/terms/`, `/learn/references/`) | `docs/learn/terms.md`, `docs/learn/references.md` on the `learn` docs layout (each group of terms or references a heading in "On this page"); `docs/_data/concepts.yml`, whose `refs` are keys of `docs/_data/references.yml`; `docs/_includes/learn-concepts.html`, `learn-references.html` |
 | Field vectors (`/learn/vectors/`) and the direction lesson's picture | `docs/learn/vectors.md`, `docs/assets/js/learn/lab.js` (the picture, its drag and time), `vectors.js` (the page's controls and examples), `docs/_sass/_lab.scss`; its examples' numbers in `learn-expected.json` from `dev/build_site_learn.py`, the equations held to `tit.calc` by `tests/test_site_learn.py` |
 | Tissue conductivity figures, on the Learn and Tissue conductivity pages | `docs/_includes/tissue/`, drawn by `dev/build_tissue_figures.py` from `docs/_data/tissue_conductivity.json`; `docs/_sass/_tissue.scss` |
 | Still pictures of the live scenes, for a page without JavaScript | `docs/assets/imgs/home/{opening,search-cloud,search-slice,search-input}.webp` and `docs/assets/imgs/learn/`, taken from the served pages by `dev/build_site_stills.py`; a lesson's still has one picture for each theme |
 
-Content pages keep `layout: wiki|installation|releases` in their front matter; those layouts are one-liners that include `docs.html` with the matching nav key.
+Content pages keep `layout: wiki|installation|releases|learn` in their front matter; those layouts are one-liners that include `docs.html` with the matching nav key.
 
 The API reference (MkDocs Material) takes the same colours and type from
 `docs/api_mkdocs/docs/stylesheets/site.css`; its logo and its last tab lead back to the site.

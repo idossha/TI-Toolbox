@@ -1,5 +1,5 @@
 ---
-layout: page
+layout: learn
 title: Terminology
 permalink: /learn/terms/
 description: The terms of temporal interference stimulation as the literature defines them, from carrier and difference frequency to TI max, focality, the quasi-static approximation and the activating function, each with its sources.

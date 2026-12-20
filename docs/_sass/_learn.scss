@@ -427,8 +427,9 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
   span { position: absolute; top: 0.3rem; translate: -50% 0; font-size: var(--size-note); color: var(--color-text-muted); }
 }
 
-// Terminology (learn/terms.md) and Key references (learn/references.md): reading pages on the page layout,
-// one column of the text's width. The terms, a group at a time: its name, then each term beside its definition.
+// Terminology (learn/terms.md) and Key references (learn/references.md): reading pages on the learn layout, the
+// docs columns with the Learn TI list beside them and their groups in "On this page". The terms, a group at a
+// time: its name, then each term beside its definition.
 .concepts__group {
   margin-top: 2.5rem;
   padding-top: 1.2rem;

@@ -7,9 +7,10 @@ says which is which. Before the lists were checked, a new page appeared in no si
 reachable only from search, and a user's "Next" button led into developer pages. This guard
 reads the sources and the built site:
 
-* every page under ``wiki/``, ``installation/`` and ``releases/`` with a permalink is listed
-  exactly once, in the sidebar its layout belongs to (``wiki`` pages in ``wiki`` or
-  ``developers``), or is in ``EXCEPTIONS`` with the reason;
+* every page under ``wiki/``, ``installation/``, ``releases/`` and ``learn/`` with a permalink is
+  listed exactly once, in the sidebar its layout belongs to (``wiki`` pages in ``wiki`` or
+  ``developers``), or is in ``EXCEPTIONS`` with the reason; a page under ``learn/`` belongs in the
+  ``learn`` list whatever its layout (the header's Learn TI menu, ``_includes/nav-key.html``);
 * every address the navigation lists (header, footer, sidebars) is a built page, and has the
   anchor the address names;
 * a header entry with ``menu: true`` names, in ``nav``, a list whose pages include the entry's own
@@ -40,16 +41,17 @@ EXCEPTIONS = {
 }
 RELEASE_PAGE = re.compile(r"^/releases/v\d+\.\d+\.\d+/$")  # each release, linked from Releases and the changelog
 SIDEBAR_OF = {"wiki": ("wiki", "developers"), "installation": ("installation",), "releases": ("releases",)}
+SIDEBAR_OF_DIR = {"learn/": ("learn",)}  # the menu's list, not the layout: Field vectors is a page, the others docs
 MAX_CROSS = 8  # user pages may point a curious reader at developer pages, but rarely
 FRONT = re.compile(r"---[ \t]*\r?\n(.*?)\r?\n---", re.S)
 
 
 def sources(docs: Path) -> dict[str, tuple[str, str]]:
-    """{permalink: (source path, layout)} for the pages under wiki/, installation/ and releases/."""
+    """{permalink: (source path, layout)} for the pages under wiki/, installation/, releases/ and learn/."""
     pages = {}
     for path in sorted(docs.glob("*/*.md")) + sorted(docs.glob("*/*.html")):
         rel = path.relative_to(docs).as_posix()
-        if not rel.startswith(("wiki/", "installation/", "releases/")):
+        if not rel.startswith(("wiki/", "installation/", "releases/", *SIDEBAR_OF_DIR)):
             continue
         m = FRONT.match(path.read_text(encoding="utf-8", errors="ignore"))
         if not m:
@@ -94,7 +96,7 @@ def placement_faults(pages: dict[str, tuple[str, str]], where: dict[str, list[st
             faults.append(f"{rel}: {url} is in no sidebar of _data/nav.yml (list it, or add it to EXCEPTIONS with a reason)")
         elif len(lists) > 1:
             faults.append(f"{rel}: {url} is listed {len(lists)} times ({lists})")
-        elif lists[0] not in SIDEBAR_OF.get(layout, ()):
+        elif lists[0] not in next((v for d, v in SIDEBAR_OF_DIR.items() if rel.startswith(d)), SIDEBAR_OF.get(layout, ())):
             faults.append(f"{rel}: {url} has layout {layout!r} but is listed in {lists[0]!r}")
     return faults
 

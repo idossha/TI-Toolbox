@@ -1,7 +1,7 @@
 {%- comment -%} The terms of /learn/terms/ (_data/concepts.yml), each with an anchor of its own and links to what it rests on (_data/references.yml). {%- endcomment -%}
 {%- for group in site.data.concepts %}
 <div class="concepts__group">
-  <h2>{{ group.title }}</h2>
+  <h2 id="{{ group.title | slugify }}">{{ group.title }}</h2>
   <dl>
   {%- for c in group.items %}
     <div id="{{ c.term | strip_html | slugify }}">

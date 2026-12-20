@@ -238,17 +238,28 @@ class Assets(unittest.TestCase):
 
 class Navigation(unittest.TestCase):
     PAGES = {"/wiki/a/": ("wiki/a.md", "wiki"), "/installation/": ("wiki/installation.md", "installation"),
-             "/search/": ("wiki/search.md", "default"), "/releases/v1.0.0/": ("releases/v1.0.0.md", "releases")}
+             "/search/": ("wiki/search.md", "default"), "/releases/v1.0.0/": ("releases/v1.0.0.md", "releases"),
+             "/learn/terms/": ("learn/terms.md", "learn"), "/learn/vectors/": ("learn/vectors.md", "page")}
+    LEARN = {"/learn/terms/": ["learn"], "/learn/vectors/": ["learn"]}
 
     def test_placed_pages_pass(self):
-        where = {"/wiki/a/": ["wiki"], "/installation/": ["installation"]}
+        where = {"/wiki/a/": ["wiki"], "/installation/": ["installation"], **self.LEARN}
         self.assertEqual(check_nav.placement_faults(self.PAGES, where), [])
 
+    def test_learn_pages_belong_in_the_learn_list_whatever_their_layout(self):
+        placed = {"/wiki/a/": ["wiki"], "/installation/": ["installation"], **self.LEARN}
+        self.assertEqual(len(check_nav.placement_faults(self.PAGES, dict(placed, **{"/learn/vectors/": ["wiki"]}))), 1)
+        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {k: v for k, v in placed.items() if k != "/learn/terms/"})), 1)
+        with tempfile.TemporaryDirectory() as tmp:  # sources() reads learn/ as well
+            (Path(tmp) / "learn").mkdir()
+            (Path(tmp) / "learn" / "terms.md").write_text("---\nlayout: learn\npermalink: /learn/terms/\n---\n")
+            self.assertEqual(check_nav.sources(Path(tmp)), {"/learn/terms/": ("learn/terms.md", "learn")})
+
     def test_unlisted_twice_listed_and_misplaced_pages_fail(self):
-        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {"/installation/": ["installation"]})), 1)
-        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {"/wiki/a/": ["wiki", "developers"], "/installation/": ["installation"]})), 1)
-        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {"/wiki/a/": ["installation"], "/installation/": ["installation"]})), 1)
-        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {"/wiki/a/": ["wiki"], "/installation/": ["installation"], "/search/": ["wiki"]})), 1)
+        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {**self.LEARN, "/installation/": ["installation"]})), 1)
+        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {**self.LEARN, "/wiki/a/": ["wiki", "developers"], "/installation/": ["installation"]})), 1)
+        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {**self.LEARN, "/wiki/a/": ["installation"], "/installation/": ["installation"]})), 1)
+        self.assertEqual(len(check_nav.placement_faults(self.PAGES, {**self.LEARN, "/wiki/a/": ["wiki"], "/installation/": ["installation"], "/search/": ["wiki"]})), 1)
 
     def test_a_listed_address_is_a_page_with_its_anchor(self):
         with tempfile.TemporaryDirectory() as tmp:
