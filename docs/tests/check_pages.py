@@ -21,7 +21,9 @@ the same way, because only a browser sees them:
   that lights other lines or marks than its in and out lists in ``_data/pipeline.yml`` say;
 * a theme that flashes white on the next page, a menu a phone cannot open, a skip link or a
   focus ring that is not there, sidebar groups that stay shut without JavaScript, motion that
-  ignores prefers-reduced-motion.
+  ignores prefers-reduced-motion;
+* a header menu that does not open by pointer, key or tap, does not close on Escape, hides under the
+  page, or lists other links than ``_data/nav.yml``.
 
 Each page runs in a fresh browser context (a first visit) in both themes at 390, 768 and
 1440 px. Third-party hosts never answer: the browser resolves no name except the local server
@@ -664,8 +666,131 @@ def check_phone(browser, server: Server, pages: list[str]) -> list[str]:
         page.wait_for_timeout(400)
         if page.get_attribute(button, "aria-expanded") != "false":
             faults.append(f"phone: a second tap on {button} does not close it")
+    # The pages of a header menu stand indented under their entry in the phone menu, no hover needed.
+    page.tap(".nav-toggle")
+    page.wait_for_timeout(400)
+    for entry in page.locator(".has-menu").all():
+        head = entry.locator(".site-nav__link").bounding_box()
+        subs = entry.locator(".site-nav__menu a")
+        shown = [b for b in (subs.nth(i).bounding_box() for i in range(subs.count())) if b]
+        if not subs.count() or len(shown) != subs.count() or not subs.first.is_visible():
+            faults.append(f"phone: the pages under {entry.locator('.site-nav__link').inner_text()!r} are not all shown")
+        elif any(b["x"] <= head["x"] + 4 or b["y"] < head["y"] + head["height"] - 1 for b in shown):
+            faults.append(f"phone: the pages under {entry.locator('.site-nav__link').inner_text()!r} are not indented below it")
     ctx.close()
     return faults + [f"phone: {x}" for x in f]
+
+
+NAV_DATA = Path(__file__).resolve().parents[1] / "_data" / "nav.yml"
+MENU_LINKS = """(item) => [...item.querySelectorAll('.site-nav__menu a')].map(a => {
+  const r = a.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return { title: a.textContent.trim(), href: a.getAttribute('href'), shown: r.height > 0 && getComputedStyle(a).visibility === 'visible',
+           top: !!hit && (hit === a || a.contains(hit)), current: a.getAttribute('aria-current') };
+})"""
+
+
+def menu_expect() -> dict[str, list[tuple[str, str]]]:
+    """{header title: [(title, href)]} for each header entry with a menu, from _data/nav.yml."""
+    import yaml  # docs/tests/requirements.txt
+
+    nav = yaml.safe_load(NAV_DATA.read_text(encoding="utf-8"))
+    return {e["title"]: [(i["title"], BASE.rstrip("/") + i["url"]) for i in nav[e["nav"]]["items"]]
+            for e in nav["header"] if e.get("menu")}
+
+
+def check_header_menu(browser, server: Server, pages: list[str]) -> list[str]:
+    """A header menu: its links are the data's, it opens by pointer, keyboard and chevron, closes on
+    Escape, on leaving and on a click elsewhere, keeps aria-expanded true, stands above the page in both
+    themes, and opens on hover and focus without JavaScript."""
+    faults: list[str] = []
+    expect = menu_expect()
+    if not expect:
+        return ["menu: no header entry has `menu: true` in _data/nav.yml"]
+    routes = [r for r in ("", "learn/", "wiki/simulator/") if r in pages] or pages[:1]
+    for title, want in expect.items():
+        for route in routes:
+            for theme in THEMES:
+                ctx, page, f, _, _ = open_page(browser, server, route, color_scheme=theme, reduced_motion="reduce")
+                settle(page)
+                item = page.locator(".has-menu", has=page.get_by_role("link", name=title, exact=True)).first
+                link, more = item.locator(".site-nav__link"), item.locator(".site-nav__more")
+                where = f"menu {title!r} on /{route} ({theme})"
+                expanded = lambda: more.get_attribute("aria-expanded")
+                got = item.evaluate(MENU_LINKS)
+                if [(g["title"], g["href"]) for g in got] != want:
+                    faults.append(f"{where}: links {[(g['title'], g['href']) for g in got]}, the data says {want}")
+                if any(g["shown"] for g in got) or expanded() != "false":
+                    faults.append(f"{where}: open before anything happened (aria-expanded {expanded()})")
+                # pointer: opens over the page, even half-way down it, and closes on leaving
+                page.evaluate("window.scrollTo(0, Math.min(innerHeight * 1.5, document.body.scrollHeight - innerHeight))")
+                page.wait_for_timeout(200)
+                link.hover()
+                page.wait_for_timeout(250)
+                got = item.evaluate(MENU_LINKS)
+                if not all(g["shown"] for g in got) or expanded() != "true":
+                    faults.append(f"{where}: hovering does not open it (aria-expanded {expanded()})")
+                elif not all(g["top"] for g in got):
+                    faults.append(f"{where}: something on the page covers {[g['title'] for g in got if not g['top']]}")
+                page.mouse.move(5, 600)
+                page.wait_for_timeout(450)
+                if any(g["shown"] for g in item.evaluate(MENU_LINKS)) or expanded() != "false":
+                    faults.append(f"{where}: leaving does not close it (aria-expanded {expanded()})")
+                ctx.close()
+                faults += [f"{where}: {x}" for x in f]
+        # keyboard and chevron, on the page of the menu's first entry
+        route = want[0][1][len(BASE):]
+        ctx, page, f, _, _ = open_page(browser, server, route, reduced_motion="reduce")
+        settle(page)
+        item = page.locator(".has-menu", has=page.get_by_role("link", name=title, exact=True)).first
+        more = item.locator(".site-nav__more")
+        expanded = lambda: more.get_attribute("aria-expanded")
+        where = f"menu {title!r} on /{route}"
+        if [g["current"] for g in item.evaluate(MENU_LINKS)][:1] != ["page"]:
+            faults.append(f"{where}: its own page is not marked current in the menu")
+        for _ in range(12):
+            page.keyboard.press("Tab")
+            if page.evaluate("document.activeElement.textContent.trim()") == title:
+                break
+        else:
+            faults.append(f"{where}: Tab never reaches {title!r}")
+        if not all(g["shown"] for g in item.evaluate(MENU_LINKS)) or expanded() != "true":
+            faults.append(f"{where}: keyboard focus on {title!r} does not open it")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Tab")
+        if page.evaluate("document.activeElement.textContent.trim()") != want[0][0]:
+            faults.append(f"{where}: two Tabs after {title!r} do not reach {want[0][0]!r} (chevron, then the first page)")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(100)
+        if any(g["shown"] for g in item.evaluate(MENU_LINKS)) or expanded() != "false":
+            faults.append(f"{where}: Escape does not close it")
+        elif not page.evaluate("document.activeElement.classList.contains('site-nav__more')"):
+            faults.append(f"{where}: Escape does not leave focus on the chevron")
+        page.mouse.move(5, 600)
+        more.click()
+        page.mouse.move(5, 600)
+        page.wait_for_timeout(450)
+        if not all(g["shown"] for g in item.evaluate(MENU_LINKS)) or expanded() != "true":
+            faults.append(f"{where}: a click on the chevron does not keep it open")
+        page.mouse.click(5, 600)
+        page.wait_for_timeout(100)
+        if any(g["shown"] for g in item.evaluate(MENU_LINKS)) or expanded() != "false":
+            faults.append(f"{where}: a click elsewhere does not close it")
+        ctx.close()
+        faults += [f"{where}: {x}" for x in f]
+        # without JavaScript: hover and focus open it
+        ctx = browser.new_context(java_script_enabled=False, viewport={"width": 1440, "height": HEIGHT})
+        page = ctx.new_page()
+        page.goto(server.url + route)
+        item = page.locator(".has-menu", has=page.get_by_role("link", name=title, exact=True)).first
+        item.locator(".site-nav__link").hover()
+        if not all(g["shown"] for g in item.evaluate(MENU_LINKS)):
+            faults.append(f"menu {title!r} without JavaScript: hovering does not show its pages")
+        page.mouse.move(5, 600)
+        item.locator(".site-nav__link").focus()
+        if not all(g["shown"] for g in item.evaluate(MENU_LINKS)):
+            faults.append(f"menu {title!r} without JavaScript: focus does not show its pages")
+        ctx.close()
+    return faults
 
 
 # The pipeline diagram (_includes/pipeline.html). What it must light comes from _data/pipeline.yml,
@@ -1167,6 +1292,7 @@ def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
 ONCE: Sequence[Callable] = (
     check_header, check_widths, check_first_screen, check_search, check_search_answers, check_search_order,
     check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_copy, check_missing,
+    check_header_menu,
 )
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
 

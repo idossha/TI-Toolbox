@@ -12,6 +12,8 @@ reads the sources and the built site:
   ``developers``), or is in ``EXCEPTIONS`` with the reason;
 * every address the navigation lists (header, footer, sidebars) is a built page, and has the
   anchor the address names;
+* a header entry with ``menu: true`` names, in ``nav``, a list whose pages include the entry's own
+  address (the entry stays a link to the first of them, and the header marks it on all of them);
 * no user page's sidebar or pager leads to a developer page, and the reverse;
 * links inside user pages to developer pages are printed, and at most ``MAX_CROSS``.
 
@@ -97,6 +99,21 @@ def placement_faults(pages: dict[str, tuple[str, str]], where: dict[str, list[st
     return faults
 
 
+def menu_faults(nav: dict) -> list[str]:
+    """Header entries with a menu whose list is missing, empty or leaves out the entry's own page."""
+    faults = []
+    for e in nav.get("header", []):
+        if not e.get("menu"):
+            continue
+        section = nav.get(e.get("nav"))
+        urls = [i["url"] for i in items(section["items"])] if isinstance(section, dict) and section.get("items") else []
+        if not urls:
+            faults.append(f"header entry {e.get('title')!r} has a menu but nav {e.get('nav')!r} names no list with pages")
+        elif e.get("url") not in urls:
+            faults.append(f"header entry {e.get('title')!r} links to {e.get('url')}, which its menu {e['nav']!r} does not list")
+    return faults
+
+
 def nav_urls(nav: dict) -> list[str]:
     """Every site address the navigation names: header, footer and sidebars."""
     urls = [e["url"] for e in nav.get("header", [])]
@@ -170,7 +187,7 @@ def main(argv: Sequence[str] | None = None, log=print) -> int:
         print(f"error: no pages with a permalink under {docs}", file=sys.stderr)
         return 2
     where = listing(nav)
-    faults = placement_faults(pages, where)
+    faults = placement_faults(pages, where) + menu_faults(nav)
     faults += [f"_data/nav.yml lists {u}, which is not a built page" for u in dict.fromkeys(nav_urls(nav)) if not built(site, u)]
     dev = {e["url"] for e in items(nav["developers"]["items"])}
     user = {u for u, lists in where.items() if "developers" not in lists and u.startswith("/wiki/")}

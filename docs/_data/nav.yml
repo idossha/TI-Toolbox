@@ -7,7 +7,7 @@
 header:
   - { title: Guide, url: /wiki/, nav: wiki }
   - { title: Install, url: /installation/, nav: installation }
-  - { title: Learn TI, url: /learn/ }
+  - { title: Learn TI, url: /learn/, nav: learn, menu: true }
   - { title: Publications, url: /publications/ }
   - { title: Releases, url: /releases/, nav: releases }
   - { title: About, url: /about/ }
@@ -32,6 +32,14 @@ footer:
       - { title: Python API, url: /api/ }
       - { title: GitHub, url: "https://github.com/idossha/TI-Toolbox" }
       - { title: Report a problem, url: "https://github.com/idossha/TI-Toolbox/issues" }
+
+learn:
+  title: Learn TI
+  items:
+    - { title: Fundamentals, url: /learn/ }
+    - { title: Field vectors, url: /learn/vectors/ }
+    - { title: Terminology, url: /learn/terms/ }
+    - { title: Key references, url: /learn/references/ }
 
 installation:
   title: Install

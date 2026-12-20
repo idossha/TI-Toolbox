@@ -11,6 +11,35 @@
   toggles(document.querySelector('.docs__toc-toggle'), document.getElementById('docs-toc'));
   document.querySelectorAll('.sidebar-nav__toggle').forEach(function (b) { toggles(b, b.parentNode); });
 
+  // A header entry with a menu (Learn TI): it opens on hover, on keyboard focus and with its chevron,
+  // and closes on Escape, when the pointer or focus leaves and on a click elsewhere. A click on the
+  // chevron holds it open until the next click. Without this script it opens on hover and focus.
+  document.querySelectorAll('.has-menu').forEach(function (item) {
+    var more = item.querySelector('.site-nav__more'), menu = item.querySelector('.site-nav__menu');
+    var timer = 0, held = false, quiet = false;
+    function set(open) {
+      clearTimeout(timer);
+      if (!open) held = false;
+      item.classList.toggle('is-open', open);
+      more.setAttribute('aria-expanded', String(open));
+    }
+    more.disabled = false;
+    set(false);
+    more.addEventListener('click', function () { held = !held; set(held); });
+    item.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') set(true); });
+    item.addEventListener('pointerleave', function (e) {
+      if (e.pointerType === 'mouse' && !held) timer = setTimeout(set, 200, false);
+    });
+    item.addEventListener('focusin', function (e) { if (!quiet && e.target.matches(':focus-visible')) set(true); });
+    item.addEventListener('focusout', function (e) { if (!item.contains(e.relatedTarget)) set(false); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !item.classList.contains('is-open')) return;
+      set(false);
+      if (menu.contains(document.activeElement)) { quiet = true; more.focus(); quiet = false; }
+    });
+    document.addEventListener('click', function (e) { if (!item.contains(e.target)) set(false); });
+  });
+
   // The system's theme holds until the visitor picks one; the head script applies the choice
   // before the first paint. Scenes and diagrams listen for `themechange`.
   var root = document.documentElement;

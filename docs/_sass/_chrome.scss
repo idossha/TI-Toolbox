@@ -63,6 +63,55 @@
   &.is-active { color: var(--color-text); font-weight: 600; }
 }
 
+// An entry with a menu (`menu: true` in _data/nav.yml): its link, a chevron, and the list's pages below.
+// The header is the stacking context above everything a page shows under it (z-index 100).
+.site-nav__item.has-menu { position: relative; display: flex; align-items: center; }
+.has-menu > .site-nav__link { padding-right: 4px; }
+.site-nav__more {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  &:hover { color: var(--color-text); background: var(--color-hover); }
+  &:disabled { cursor: default; background: none; } // until site.js runs; hover and focus still open the menu
+  svg { transition: transform 0.15s; }
+  &[aria-expanded="true"] svg { transform: rotate(180deg); }
+}
+.site-nav__menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 13.5rem;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-raised);
+  box-shadow: 0 12px 32px var(--shadow);
+  &::before { content: ""; position: absolute; inset: -8px 0 auto; height: 8px; } // the pointer crosses the gap
+  a {
+    display: block;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    font-size: 0.93rem;
+    white-space: nowrap;
+    color: var(--color-text-muted);
+    &:hover { color: var(--color-text); background: var(--color-hover); text-decoration: none; }
+    &.is-active { color: var(--color-primary); background: var(--color-primary-soft); font-weight: 600; }
+  }
+}
+html:not(.js) .has-menu:is(:hover, :focus-within) > .site-nav__menu,
+.js .has-menu.is-open > .site-nav__menu { display: block; }
+@media (prefers-reduced-motion: reduce) { .site-nav__more svg { transition: none; } }
+
 .site-nav__tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
 
 .icon-button {
@@ -161,6 +210,24 @@ html:not(.js) .theme-toggle { display: none; }
   html:not(.js) .site-nav { display: flex; position: static; border: 0; padding: 0; flex-basis: 100%; }
   .site-nav__links { flex-direction: column; align-items: stretch; .site-nav__apart { margin-left: 0; } }
   .site-nav__link { margin-inline: -12px; padding-block: 10px; font-size: 1.02rem; }
+  // In the phone menu the pages of a menu stand indented under their entry, always shown.
+  .site-nav__item.has-menu { display: block; }
+  .has-menu > .site-nav__link { padding-right: 12px; }
+  .site-nav__more { display: none; }
+  .has-menu > .site-nav__menu {
+    display: block;
+    position: static;
+    min-width: 0;
+    margin: 0 0 6px 2px;
+    padding: 0 0 0 14px;
+    border: 0;
+    border-left: 1px solid var(--color-border);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    &::before { content: none; }
+    a { padding: 8px 12px; font-size: 0.98rem; }
+  }
   .site-search { flex: 1; height: 42px; }
 }
 

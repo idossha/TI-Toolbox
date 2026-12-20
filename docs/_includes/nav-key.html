@@ -1,8 +1,17 @@
 {%- comment -%}
   Sets `nav_key`: which list of _data/nav.yml the current page belongs to. Developer pages keep
-  their /wiki/ addresses, so the list decides and not the address.
+  their /wiki/ addresses, so the list decides and not the address. A page in the list of a header
+  menu (`menu: true`, e.g. Learn TI) belongs to that list whatever its layout, so its header entry
+  is marked; the layout decides whether a sidebar shows, the list which one.
 {%- endcomment -%}
 {%- assign nav_key = page.layout -%}
 {%- for item in site.data.nav.developers.items -%}
   {%- if item.url == page.url -%}{%- assign nav_key = "developers" -%}{%- endif -%}
+{%- endfor -%}
+{%- for entry in site.data.nav.header -%}
+  {%- if entry.menu -%}
+    {%- for item in site.data.nav[entry.nav].items -%}
+      {%- if item.url == page.url -%}{%- assign nav_key = entry.nav -%}{%- endif -%}
+    {%- endfor -%}
+  {%- endif -%}
 {%- endfor -%}

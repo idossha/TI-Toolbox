@@ -17,7 +17,23 @@
     <nav class="site-nav" id="site-nav" aria-label="Main">
       <ul class="site-nav__links">
         {%- for item in site.data.nav.header %}
+        {%- if item.menu %}
+        {%- assign mid = "menu-" | append: item.nav %}
+        <li class="site-nav__item has-menu{% if item.apart %} site-nav__apart{% endif %}">
+          <a class="site-nav__link{% if item.nav == nav_key or item.url == page.url %} is-active{% endif %}" href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title }}</a>
+          {%- comment -%} Enabled by site.js, which keeps aria-expanded; without it the menu opens on hover and focus (_chrome.scss). {%- endcomment %}
+          <button class="site-nav__more" type="button" aria-controls="{{ mid }}" aria-label="More in {{ item.title }}" disabled>
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>
+          </button>
+          <ul class="site-nav__menu" id="{{ mid }}">
+            {%- for sub in site.data.nav[item.nav].items %}
+            <li><a href="{{ sub.url | relative_url }}"{% if sub.url == page.url %} class="is-active" aria-current="page"{% endif %}>{{ sub.title }}</a></li>
+            {%- endfor %}
+          </ul>
+        </li>
+        {%- else %}
         <li{% if item.apart %} class="site-nav__apart"{% endif %}><a class="site-nav__link{% if item.nav == nav_key or item.url == page.url %} is-active{% endif %}" href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+        {%- endif %}
         {%- endfor %}
       </ul>
 

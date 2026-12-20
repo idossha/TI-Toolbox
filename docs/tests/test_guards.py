@@ -4,7 +4,7 @@ What: the local GitHub Pages server and the first-screen rule (check_pages.py), 
 asset addresses (check_assets.py), the navigation rules (check_nav.py), the pipeline diagram's data
 (check_pages.py) and the private-data rules (check_private.py). The browser checks themselves are proved by planting faults in a built site.
 Expected values are written from GitHub Pages' documented behaviour and from the HTML standard,
-never read back from the code under test. Run (2026-12-15)::
+never read back from the code under test. Run (2026-12-20)::
 
     python -m unittest discover -s docs/tests -p 'test_*.py'
 
@@ -266,6 +266,15 @@ class Navigation(unittest.TestCase):
                 '<nav class="docs__pager"><a href="/TI-Toolbox/wiki/dev/">next</a></nav>')
             faults, cross = check_nav.audience_faults(site, {"/wiki/a/"}, {"/wiki/dev/"})
             self.assertEqual((len(faults), cross), (1, ["/wiki/a/ -> /wiki/dev/"]))
+
+
+    def test_a_menu_names_a_list_that_holds_its_own_page(self):
+        learn = {"title": "Learn", "items": [{"title": "Basics", "url": "/learn/"}, {"title": "Terms", "url": "/learn/terms/"}]}
+        entry = {"title": "Learn TI", "url": "/learn/", "nav": "learn", "menu": True}
+        self.assertEqual(check_nav.menu_faults({"header": [entry, {"title": "About", "url": "/about/"}], "learn": learn}), [])
+        self.assertEqual(len(check_nav.menu_faults({"header": [entry]})), 1)  # no such list
+        self.assertEqual(len(check_nav.menu_faults({"header": [entry], "learn": {"title": "Learn", "items": []}})), 1)
+        self.assertEqual(len(check_nav.menu_faults({"header": [dict(entry, url="/elsewhere/")], "learn": learn})), 1)
 
 
 class Pipeline(unittest.TestCase):
