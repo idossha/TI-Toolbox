@@ -1392,7 +1392,7 @@ def check_lost(home: Home) -> None:
 def check_narrowed(home: Home) -> None:
     """A window narrowed to a phone's in the middle of a crossing shows the still of the step it marks,
     with no video playing from the moment the stills take over; widened again, the film is back and
-    rests on the still of the step the page goes to."""
+    rests on the still of the step the page stands at, and of the step it is sent to."""
     page = home.page
     first_step(page)
     into_crossing(page)
@@ -1405,7 +1405,11 @@ def check_narrowed(home: Home) -> None:
         home.faults.append(f"narrowed to a phone in a crossing, the story still plays {playing} videos")
     page.set_viewport_size({"width": 1440, "height": 900})
     page.wait_for_selector("#story.has-film", timeout=10_000)
+    page.evaluate(STANDS)  # the page may glide on to the bay it was heading for when the window narrowed
+    if 0 <= (at := page.evaluate("Number(document.documentElement.dataset.at) - 1")) < page.locator(".story__steps > li").count():
+        at_still(home, at, f"widened again, the page standing at step {at + 1}", film=True)
     page.locator(".story__steps > li").nth(0).evaluate("(li) => li.scrollIntoView({ block: 'start', behavior: 'instant' })")
+    page.evaluate(STANDS)
     page.evaluate(WATCH, [0, 60_000])
     at_still(home, 0, "widened again, back at step 1", film=True)
 
