@@ -1,11 +1,11 @@
-{%- comment -%} The reference list of /learn/ (_data/references.yml). {%- endcomment -%}
+{%- comment -%} The reference list of /learn/references/ (_data/references.yml), each with its key as anchor. {%- endcomment -%}
 <div class="refs">
 {%- for field in site.data.references %}
 <section>
-  <h3>{{ field.title }}</h3>
+  <h2>{{ field.title }}</h2>
   <ul>
   {%- for r in field.items %}
-    <li><a href="{% if r.doi %}https://doi.org/{{ r.doi }}{% else %}{{ r.url }}{% endif %}">{{ r.by }}</a> {{ r.title }}. <cite>{{ r.in }}</cite></li>
+    <li id="{{ r.key }}"><a href="{% if r.doi %}https://doi.org/{{ r.doi }}{% else %}{{ r.url }}{% endif %}">{{ r.by }}</a> {{ r.title }}. <cite>{{ r.in }}</cite></li>
   {%- endfor %}
   </ul>
 </section>

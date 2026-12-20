@@ -2,6 +2,12 @@
 // A lesson that cannot run keeps its words and its still picture, says so, and tries again when it
 // next comes near.
 import { startBays } from '../bays.js';
+import { readOut } from './words.js';
+
+// Concepts and References have pages of their own now; their old addresses lead there. Without a script
+// the anchors land on the links to them, in the page's last part.
+const moved = { '#concepts': 'terms/', '#references': 'references/' }[location.hash];
+if (moved) location.replace(new URL(moved, location.href.split('#')[0]));
 
 startBays();
 const tried = new Set();
@@ -35,25 +41,4 @@ function missing(lesson) {
   note.className = 'lesson__missing';
   note.textContent = 'The live picture could not load. Reload the page to try again.';
   lesson.querySelector('.lesson__picture').append(note);
-}
-
-/** Reads a lesson's sentence out once it rests, after a person moved something: not at every step, nor on arrival. */
-function readOut(lesson) {
-  const now = lesson.querySelector('[data-now]');
-  if (!now) return;
-  const said = document.createElement('p');
-  said.className = 'sr-only';
-  said.setAttribute('aria-live', 'polite');
-  now.after(said);
-  let acted = false;
-  let timer = 0;
-  for (const type of ['input', 'click']) lesson.addEventListener(type, () => (acted = true), { capture: true });
-  new MutationObserver(() => {
-    clearTimeout(timer);
-    if (!acted) return;
-    timer = setTimeout(() => {
-      said.textContent = now.textContent;
-      timer = setTimeout(() => said.replaceChildren(), 7000); // the page would hold the sentence twice
-    }, 600);
-  }).observe(now, { childList: true });
 }

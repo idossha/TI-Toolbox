@@ -104,5 +104,6 @@ The [Simulator page]({{ '/wiki/simulator/' | relative_url }}#carrier-only-contro
   <li><a href="https://doi.org/10.1016/j.compbiomed.2024.108697">Hirata 2024</a> Electric field envelope focality in superficial brain areas with linear alignment montage in temporal interference stimulation. <cite>Computers in Biology and Medicine</cite> Eq. 2 is the form of TI<sub>max</sub> above, which <code>tit.calc.envelope_max</code> evaluates.</li>
 </ul>
 
+More in [Key references]({{ '/learn/references/' | relative_url }}).
 
 <script type="module" src="{{ '/assets/js/learn/vectors.js' | relative_url }}?v={{ v }}"></script>

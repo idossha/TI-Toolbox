@@ -323,21 +323,17 @@ description: What temporal interference is, in short lessons with fields compute
   {% include tissue/ranges.html %}
 </section>
 
-<section class="concepts" data-bay="Concepts and terms" id="concepts" aria-labelledby="concepts-title">
+<section class="further bay--last" data-bay="Go further" id="further" aria-labelledby="further-title">
   <div class="words">
-    <h2 id="concepts-title">Concepts and terms</h2>
-    <p>Key terms as defined in the literature. To suggest a correction, <a href="https://github.com/idossha/TI-Toolbox/issues">open an issue</a>. The full definition of each field is in the <a href="{{ '/wiki/field-definitions/' | relative_url }}">field definitions</a>.</p>
+    <h2 id="further-title">Go further</h2>
+    <p>Each lesson gives one idea in brief. These pages take it further.</p>
   </div>
-  {% include learn-concepts.html %}
-</section>
-
-<section class="references bay--last" data-bay="References" id="references" aria-labelledby="references-title">
-  <div class="words">
-    <h2 id="references-title">References</h2>
-    <p>Selected starting points in each area that TI draws on, not a complete bibliography.</p>
-  </div>
-  {% include learn-references.html %}
-  <p class="learn-next">Next: <a href="{{ '/installation/' | relative_url }}">install TI-Toolbox</a>, <a href="{{ '/wiki/' | relative_url }}">read the guide</a> or <a href="{{ '/publications/' | relative_url }}">see the studies that use it</a>. For hardware tests, protocols and recorded talks, visit the community site <a href="https://www.tistimulation.com/">TI Stimulation</a>.</p>
+  <ul class="further__list">
+    <li><a href="{{ '/learn/vectors/' | relative_url }}">Field vectors</a> <span>Move the two pairs' fields by hand and watch their sum, the beat along any direction and TI<sub>max</sub>.</span></li>
+    <li id="concepts"><a href="{{ '/learn/terms/' | relative_url }}">Terminology</a> <span>The terms of TI as the literature defines them, each with its sources.</span></li>
+    <li id="references"><a href="{{ '/learn/references/' | relative_url }}">Key references</a> <span>Starting points in each area TI draws on, from the first TI papers to dose and safety.</span></li>
+  </ul>
+  <p class="learn-next">Next: <a href="{{ '/installation/' | relative_url }}">install TI-Toolbox</a>, <a href="{{ '/wiki/' | relative_url }}">read the guide</a> or <a href="{{ '/publications/' | relative_url }}">see the studies that use it</a>.</p>
 </section>
 
 <script type="module" src="{{ '/assets/js/learn/learn.js' | relative_url }}?v={{ v }}"></script>
