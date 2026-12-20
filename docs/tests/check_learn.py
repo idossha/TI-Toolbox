@@ -32,7 +32,7 @@ prevents:
 * the Field vectors lab does not fit the window on arrival, under the header, at the laptop and desktop
   sizes of FIT_SIZES (the maintainer's 1223 x 756 among them), in either theme or mode, with any example,
   playing or paused or with its hint open; a part of it leaves it or scrolls; a text is under 12 px, a
-  button or the select under 30 px, the picture under 320 px (also in a 1440 x 600 window); a phone of 390 px
+  button or the select under 30 px, the picture under 320 px (also in a 1440 x 600 or 640 window); a phone of 390 px
   scrolls sideways; or the live lab takes another box than its still did;
 * a lesson does not play once when it comes into view, does not come to rest or moves again after
   it has, keeps playing under a person's hand, or plays with reduced motion;
@@ -564,8 +564,12 @@ def lab_still(visit: Visit) -> None:
 
 
 # The windows the whole lab must fit, under the header and with nothing to scroll: the maintainer's laptop
-# (1223 x 756, a Retina screenshot of 2446 x 1512) and the common laptop and desktop windows around it.
-FIT_SIZES = ((1223, 756), (1280, 720), (1366, 768), (1440, 800), (1440, 900), (1512, 860), (1920, 1080), (2560, 1440))
+# (1223 x 756, a Retina screenshot of 2446 x 1512), the common laptop and desktop windows round it, narrow
+# desktop windows, ultrawides and 4K at 100 % (where the page is drawn 1.75 times, _base.scss).
+FIT_SIZES = ((1223, 756), (1280, 720), (1280, 800), (1366, 768), (1440, 800), (1440, 900), (1512, 860), (1536, 864),
+             (1600, 900), (1680, 1050), (1920, 1080), (1920, 1200), (2560, 1080), (2560, 1440), (3440, 1440), (3840, 2160),
+             (1024, 768), (1100, 800))
+SHORT_SIZES = ((1440, 600), (1440, 640))  # shorter than the lab: the page scrolls, nothing shrinks below its floor
 FIT_FLOORS = {"text": 12, "control": 30, "picture": 320}  # px: the smallest text, button or select, picture side
 LAB_PRESETS = ("study", "eqpar", "uneqpar", "orth", "opp", "miss", "head")
 # Every box of the lab, measured: the lab between the header's foot and the window's foot, no part of it
@@ -639,8 +643,9 @@ def check_fit(visit: Visit, every: bool) -> None:
         measure(f"{w}x{h} hint open")
         page.evaluate("(() => { const d = document.querySelector('#vectors details'); if (d) d.open = false; })()")
     # Shorter than the range: the page may scroll, but nothing shrinks below its floor.
-    page.set_viewport_size({"width": 1440, "height": 600})
-    measure("1440x600", whole=False)
+    for w, h in SHORT_SIZES:
+        page.set_viewport_size({"width": w, "height": h})
+        measure(f"{w}x{h}", whole=False)
     page.set_viewport_size({"width": 390, "height": 844})
     settle(page)
     if (wide := page.evaluate("document.documentElement.scrollWidth - innerWidth")) > 0:

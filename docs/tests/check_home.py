@@ -30,7 +30,7 @@ faults this prevents:
   tab is left mid-crossing or the window narrows to a phone's;
 * the story's title stands at another place at one step than at the others, under the header, over
   the picture or the words, or does not come and go with the picture and the words, which reach the
-  next section's heading: at 1288 x 678, 1440 x 900, 1920 x 1080, 2560 x 1440 and in a low window;
+  next section's heading: at the sizes of TITLE_SIZES, from 1280 x 720 to 3840 x 2160 and in low windows;
 * step 5's readout or text says other numbers than the Analyzer gave (``docs/_data/story.json``,
   by ``dev/build_site_films.py story``), or the readout shows at another step or while the film plays;
 * the search finds another best montage or other scores than the toolbox's formula does, loads or
@@ -1450,7 +1450,9 @@ TITLE = """() => { const box = (e) => { const r = e.getBoundingClientRect(); ret
     words: steps.map((li) => [box(li.querySelector('h3'))[1], box(li.querySelector('p'))[3]]),
     shown: steps.map((li) => +getComputedStyle(li).opacity), next: box(next),
     above: box(story.previousElementSibling), bays: [...document.querySelectorAll('[data-bay]')].map((e) => story.contains(e)) }; }"""
-TITLE_SIZES = ((1288, 678), (1440, 900), (1920, 1080), (2560, 1440), (1280, 560))  # the last: a low window
+# The owner's window, laptops, desktops, an ultrawide and 4K at 100 % (drawn 1.75 times, _base.scss), then low windows.
+TITLE_SIZES = ((1288, 678), (1280, 720), (1440, 900), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160), (1440, 640), (1280, 560))
+BAY_SIZES = ((1288, 678), (1440, 900), (1920, 1080), (3840, 2160), (1440, 640))
 
 
 def check_title(home: Home) -> None:
@@ -1575,7 +1577,7 @@ def main(site: Path) -> int:
         run("welcome, a scroll", lambda h: check_welcome(h, "a scroll"), script=SAMPLE_SPLIT, reduced_motion="no-preference")
         run("welcome, the slider", lambda h: check_welcome(h, "the slider"), script=SAMPLE_SPLIT, reduced_motion="no-preference")
         run("welcome, reduced motion", lambda h: check_welcome(h, "reduced motion"), script=SAMPLE_SPLIT)
-        for width, height in ((1288, 678), (1440, 900), (1920, 1080)):
+        for width, height in BAY_SIZES:
             run(f"bays, {width}x{height}", check_bays, width=width, height=height, reduced_motion="no-preference")
             run(f"bays of the lessons, {width}x{height}", lambda h: check_bays(h, "learn/"), width=width, height=height, reduced_motion="no-preference")
         run("story, scrolled", lambda h: check_story(h, True), width=1288, height=678, reduced_motion="no-preference", script=FILM_OPEN)
