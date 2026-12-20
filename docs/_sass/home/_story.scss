@@ -3,14 +3,20 @@ $bays: "(min-width: 901px) and (prefers-reduced-motion: no-preference)";
 // Story -------------------------------------------------------------------------
 
 .story { --story-tall: calc(100svh - var(--header-height) - 4rem); }
+// The title, the picture and the step's words: the title above the other two. Where the page stops in
+// bays the title and the picture are one block (.story__stage), pinned together, so they come and go as one.
 .story__split {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
-  gap: clamp(2rem, 5vw, 5rem);
-  margin-top: 2.5rem;
+  grid-template-areas: "title title" "pictures steps";
+  column-gap: clamp(2rem, 5vw, 5rem);
 }
+.story__stage { display: contents; }
+.layout-home .site-main .story__stage > h2 { grid-area: title; margin-bottom: 2.5rem; }
+.story__steps { grid-area: steps; }
 // The pictures and the film are transparent: the head stands on the page in both themes.
 .story__pictures {
+  grid-area: pictures;
   position: relative;
   align-self: start;
   display: grid;
@@ -70,7 +76,8 @@ $bays: "(min-width: 901px) and (prefers-reduced-motion: no-preference)";
 }
 
 @media (max-width: 900px) {
-  .story__split { grid-template-columns: minmax(0, 1fr); }
+  .story__split { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "pictures" "steps"; row-gap: clamp(2rem, 5vw, 5rem); }
+  .layout-home .site-main .story__stage > h2 { margin-bottom: 0.5rem; }
   // A picture above five rows that open: a pinned one would cover half a phone.
   // The scale smaller, its unit under its top number: in the 4 by 3 picture of a phone, a scale of
   // the desktop's size would cover the head.
@@ -88,9 +95,11 @@ $bays: "(min-width: 901px) and (prefers-reduced-motion: no-preference)";
     li:not(.is-on) p { display: none; }
   }
 }
-// Each step is a bay of its own (_bays.scss). The heading and the picture stay pinned as one group in
-// the middle of the window, and the step's words stand beside the middle of the picture. The picture
-// takes two thirds of the page's width, or less where the window is low.
+// Each step is a bay of its own (_bays.scss). The title and the picture stay pinned as one block in the
+// middle of the window, and the step's words stand beside the middle of the picture. The block is pinned
+// from the moment the first step lands to the moment the last one leaves: it arrives with the first step's
+// words and leaves with the last one's. The picture takes two thirds of the page's width, or less where
+// the window is low.
 @media #{$bays} {
   .story {
     --story-head: 5.5rem;
@@ -99,25 +108,28 @@ $bays: "(min-width: 901px) and (prefers-reduced-motion: no-preference)";
     --story-tall: #{"min(100svh - var(--header-height) - var(--story-head) - 1.5rem, var(--story-wide) * 3 / 4)"};
     --story-top: calc((100svh - var(--header-height) - var(--story-head) - var(--story-tall)) / 2);
   }
-  .layout-home .site-main > .story > h2 {
+  .story__split {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-areas: "stage steps";
+    gap: var(--story-gap);
+  }
+  .story__stage {
+    grid-area: stage;
+    display: block;
     position: sticky;
     top: calc(var(--header-height) + var(--story-top));
+    align-self: start;
+    margin: var(--story-top) 0;
+  }
+  .layout-home .site-main .story__stage > h2 {
     display: flex;
     align-items: center;
     height: var(--story-head);
-    margin-top: var(--story-top);
-  }
-  .story__split {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: var(--story-gap);
-    margin-top: calc(-1 * (var(--story-top) + var(--story-head)));
+    margin: 0;
   }
   .story__pictures {
-    position: sticky;
-    top: calc(var(--header-height) + var(--story-top) + var(--story-head));
     aspect-ratio: auto;
     height: var(--story-tall);
-    margin: calc(var(--story-top) + var(--story-head)) 0 var(--story-top);
   }
   .story__steps li {
     display: flex;

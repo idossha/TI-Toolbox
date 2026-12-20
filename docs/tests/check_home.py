@@ -21,6 +21,9 @@ faults this prevents:
   pixels than its file holds, does not rest on the crisp still at a step, loads before the section
   comes into view or where the stills should stand (a phone, reduced motion), or a still does not
   match its stop in the film;
+* the story's title stands at another place at one step than at the others, under the header, over
+  the picture or the words, or does not come and go with the picture and the words, which reach the
+  next section's heading: at 1288 x 678, 1440 x 900, 1920 x 1080, 2560 x 1440 and in a low window;
 * the search finds another best montage or other scores than the toolbox's formula does, loads or
   starts before its button is pressed, does not start when it is, starts twice, leaves the plot empty
   while it loads, or animates with reduced motion; where its file cannot load the still pictures of
@@ -1068,6 +1071,60 @@ def check_film_stills(site: Path) -> list[str]:
     return faults
 
 
+# The story's title, picture and words, where they stand: boxes [left, top, right, bottom] in px, the
+# opacity of each step's words, the header's bottom and the heading of the next section.
+TITLE = """() => { const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  const story = document.getElementById('story'), steps = [...story.querySelectorAll('.story__steps > li')];
+  const next = [...document.querySelectorAll('h2')].find((h) => story.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING && !story.contains(h));
+  return { y: scrollY, height: innerHeight, header: document.querySelector('.site-header').getBoundingClientRect().bottom,
+    title: box(story.querySelector('h2')), picture: box(story.querySelector('.story__pictures')),
+    words: steps.map((li) => [box(li.querySelector('h3'))[1], box(li.querySelector('p'))[3]]),
+    shown: steps.map((li) => +getComputedStyle(li).opacity), next: box(next),
+    above: box(story.previousElementSibling), bays: [...document.querySelectorAll('[data-bay]')].map((e) => story.contains(e)) }; }"""
+TITLE_SIZES = ((1288, 678), (1440, 900), (1920, 1080), (2560, 1440), (1280, 560))  # the last: a low window
+
+
+def check_title(home: Home) -> None:
+    """At each step the title stands whole at one place, under the header and over the picture; the
+    title, the picture and the first step's words arrive together, and leave with the last step's,
+    which never reach the next section's heading; nor does the section above reach the title."""
+    page = home.page
+    page.mouse.move(5, 300)
+    page.evaluate(STANDS)
+    page.evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")  # held: the bays stay where scrolled
+    bays = page.evaluate(BAYS)["bays"]
+    mine = [i for i, inside in enumerate(page.evaluate(TITLE)["bays"]) if inside]
+    first, last = mine[0], mine[-1]
+
+    def at(y: float) -> dict:
+        page.evaluate("(y) => scrollTo({ top: y, behavior: 'instant' })", y)
+        settle(page)
+        return page.evaluate(TITLE)
+
+    rests = [at(bays[b][0]) for b in mine]
+    for k, g in enumerate(rests):
+        t, p = g["title"], g["picture"]
+        if max(abs(a - b) for a, b in zip(t, rests[0]["title"])) > 1:
+            home.faults.append(f"at step {k + 1} the story's title stands at {[round(v) for v in t]}, at step 1 at {[round(v) for v in rests[0]['title']]}")
+        if t[1] < g["header"] - 0.5 or t[3] > p[1] + 0.5 or p[3] > g["height"] + 0.5 or g["words"][k][0] < t[3] - 0.5:
+            home.faults.append(f"at step {k + 1} the story's title {[round(v) for v in t]} is not whole between the header "
+                               f"({g['header']:.0f}) and the picture {[round(v) for v in p]} or the words {[round(v) for v in g['words'][k]]}")
+    ways = {"arriving": (bays[first - 1][1] if first else 0, bays[first][0], 0, rests[0]),
+            "leaving": (bays[last][1], bays[last + 1][0] if last + 1 < len(bays) else bays[last][1] + rests[-1]["height"], len(rests) - 1, rests[-1])}
+    for how, (a, z, k, rest) in ways.items():
+        for n in range(11):
+            g = at(a + (z - a) * n / 10)
+            moved = [g["picture"][1] - g["title"][1] - (rest["picture"][1] - rest["title"][1]),
+                     g["words"][k][0] - g["picture"][1] - (rest["words"][k][0] - rest["picture"][1])]
+            if max(map(abs, moved)) > 1 or g["shown"][k] != 1:
+                home.faults.append(f"{how} at {g['y']:.0f}, the story's picture is {moved[0]:+.0f} px from its title, step {k + 1}'s words "
+                                   f"{moved[1]:+.0f} px from the picture, at opacity {g['shown'][k]}: they do not move as one")
+                break
+            if g["next"][1] < max(g["picture"][3], g["words"][-1][1]) - 0.5 or g["above"][3] > g["title"][1] + 0.5:
+                home.faults.append(f"{how} at {g['y']:.0f}, the story reaches the next heading ({g['next'][1]:.0f}) or the section above it the title")
+                break
+
+
 def check_rest(home: Home) -> None:
     """Nothing draws while nobody touches the page: after the welcome, and in the story's film."""
     page = home.page
@@ -1147,6 +1204,8 @@ def main(site: Path) -> int:
         run("story, scrolled", lambda h: check_story(h, True), width=1288, height=678, reduced_motion="no-preference")
         run("story, reduced motion", lambda h: check_story(h, False))
         run("story, phone", lambda h: check_story(h, False), width=390, reduced_motion="no-preference")
+        for width, height in TITLE_SIZES:
+            run(f"story's title, {width}x{height}", check_title, width=width, height=height, reduced_motion="no-preference")
         run("search", lambda h: check_search(h, expected, header("search.bin")), script=COUNT_WORKERS, reduced_motion="no-preference")
         for width, height in ((1288, 678), (390, 844)):  # the owner's window, and a phone
             run(f"search, before the press, {width}x{height}", check_search_clear, width=width, height=height)

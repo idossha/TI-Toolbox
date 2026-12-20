@@ -45,7 +45,12 @@ export function startStory(root) {
   function scrolled() {
     if (still.matches) return;
     // A step's words are gone before the next one's come, and before they reach the heading.
-    offsets().forEach((off, k) => (steps[k].style.opacity = Math.min(Math.max(1.6 - 4 * Math.abs(off), 0), 1).toFixed(3)));
+    // A step's words are gone before the next one's come, and before they reach the heading. The first
+    // step's arrive with the title and the picture, and the last one's leave with them.
+    offsets().forEach((off, k) => {
+      const edge = (k === 0 && off > 0) || (k === steps.length - 1 && off < 0);
+      steps[k].style.opacity = edge ? '1' : Math.min(Math.max(1.6 - 4 * Math.abs(off), 0), 1).toFixed(3);
+    });
     clearTimeout(timer);
     const i = steps.indexOf(heading);
     if (film && i >= 0) cross(i);
