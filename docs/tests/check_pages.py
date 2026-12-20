@@ -27,7 +27,12 @@ the same way, because only a browser sees them:
   entry is out of view at first paint, that forgets the reader's open and closed groups, or whose
   lines between the columns are missing, thick, short or where they should not be;
 * a header whose search field shows its words cut short, or whose theme switch or GitHub link is
-  squeezed, covered or past the page's edge, between the phone header and a wide window.
+  squeezed, covered or past the page's edge, between the phone header and a wide window;
+* on a computer screen of ``SCREENS``, from a 1280 x 720 laptop (or 1920 x 1080 zoomed to 150 %) to 4K at
+  100 %, a page that scrolls sideways or a header entry past the window or covered; on a window larger than
+  1920 x 1080, a page that sits small in its middle (its content, or its first full-screen section, keeps
+  less than 70 % of its share of a 1920 x 1080 window); a line of text over 95 characters at 1920 x 1080 or
+  3840 x 2160; or a picture drawn more than 1.25 times its own pixels at 3840 x 2160.
 
 Each page runs in a fresh browser context (a first visit) in both themes at 390, 768 and
 1440 px. Third-party hosts never answer: the browser resolves no name except the local server
@@ -1469,12 +1474,120 @@ def check_missing(browser, server: Server, pages: list[str]) -> list[str]:
     return faults
 
 
+# Computer screens, in CSS px: laptops and desktops from 1280 x 720 to 4K at 100 % (3840 x 2160), ultrawides,
+# a short window and narrow desktop windows. Browser zoom is one of these too: 1920 x 1080 at 150 % is 1280 x 720.
+SCREENS = ((1920, 1080), (1280, 720), (1280, 800), (1366, 768), (1440, 900), (1536, 864), (1600, 900), (1680, 1050),
+           (1920, 1200), (2560, 1080), (2560, 1440), (3440, 1440), (3840, 2160), (1440, 640), (1024, 768), (1100, 800))
+MAX_CHARS = 95  # "about 90" characters a line: the article's text runs to 91 (--text, 41rem of 17 px)
+SHARE = 0.7  # of the page's share of a 1920 x 1080 window that a larger one keeps (_base.scss, html)
+BLUR = 1.25  # how far past its own pixels a picture may be drawn
+# About stands in one 1288 x 678 screen (check_about), so its introduction and its thanks run wide: at about
+# 90 characters a line the page ended at 689 px (737 in a wide font), measured 2026-12-20.
+WIDE_ON_PURPOSE = ".page__inner:has(.people) .page__title + p, .about-more p"
+
+# A window's view: does the page scroll sideways; which header entries stand past the window's edge, below the
+# header or under something else; how wide the content is against the window's 16:9 part (an ultrawide's sides
+# are not counted); and how tall the first full-screen section's content is against the room under the header.
+SCREEN = """() => {
+  const vw = document.documentElement.clientWidth, vh = innerHeight;
+  const shown = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width >= 1 && r.height >= 1 && s.visibility === 'visible' && s.display !== 'none'; };
+  const header = document.querySelector('.site-header').getBoundingClientRect();
+  const bad = [...document.querySelectorAll('.site-brand, .site-nav__link, .site-nav__more, #search-input, #theme-toggle, .site-nav__tools .github, .nav-toggle')].filter(shown).filter((e) => {
+    const r = e.getBoundingClientRect(), hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    return r.left < 0 || r.right > vw || r.bottom > header.bottom + 1 || !hit || !(e === hit || e.contains(hit)); })
+    .map((e) => (e.getAttribute('aria-label') || e.placeholder || e.textContent).trim().slice(0, 30));
+  let left = Infinity, right = -Infinity;
+  for (const e of document.querySelectorAll('main :is(p, h1, h2, h3, li, img, canvas, video, svg, table, pre)')) {
+    const r = e.getBoundingClientRect(); if (!shown(e) || r.top > 3 * vh) continue; left = Math.min(left, r.left); right = Math.max(right, r.right); }
+  const bay = document.querySelector('[data-bay], .lab');
+  let tall = null;
+  if (bay && shown(bay)) {
+    let top = Infinity, bottom = -Infinity;
+    for (const e of bay.querySelectorAll('*')) { if (e.children.length || !shown(e)) continue; const r = e.getBoundingClientRect(); top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
+    tall = (bottom - top) / (vh - header.height);
+  }
+  return { over: document.documentElement.scrollWidth - vw, header: bad, wide: (right - left) / Math.min(vw, vh * 16 / 9), tall }; }"""
+
+# Lines longer than MAX_CHARS characters, counted letter by letter, in blocks of text that could hold one
+# (their width over half their font size), not in a table's cells, which the table's columns size; and
+# pictures drawn more than BLUR times their own pixels.
+READING = """([most, blur, skip]) => {
+  const lines = [], blurred = [], range = document.createRange();
+  for (const p of document.querySelectorAll('main :is(p, li, dd, blockquote, figcaption)')) {
+    const r = p.getBoundingClientRect(), size = parseFloat(getComputedStyle(p).fontSize);
+    if (r.width < 1 || r.width / (0.45 * size) < most || p.querySelector('p, li, ul, ol, table, pre, div') || p.matches(skip)) continue;
+    const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), count = new Map();
+    for (let n; (n = walk.nextNode());) for (let i = 0; i < n.data.length; i++) {
+      range.setStart(n, i); range.setEnd(n, i + 1);
+      const b = range.getClientRects()[0]; if (b) count.set(Math.round(b.top / 6), (count.get(Math.round(b.top / 6)) || 0) + 1); }
+    const full = [...count.values()].slice(0, -1);  // the last line of a block is as short as it falls
+    if (full.length && Math.max(...full) > most) lines.push([Math.max(...full), p.textContent.trim().slice(0, 40)]);
+  }
+  for (const i of document.images) {
+    const r = i.getBoundingClientRect();
+    if (r.width > 200 && i.naturalWidth && r.width * devicePixelRatio > blur * i.naturalWidth && getComputedStyle(i).visibility === 'visible')
+      blurred.push([(i.currentSrc || i.src).split('/').pop(), Math.round(r.width), i.naturalWidth]);
+  }
+  return { lines, blurred }; }"""
+
+
+def screen_faults(route: str, views: dict[tuple[int, int], dict]) -> list[str]:
+    """The faults of a page's SCREEN views, by window size (the first is 1920 x 1080, the reference)."""
+    faults: list[str] = []
+    ref = views[SCREENS[0]]
+    for (w, h), v in views.items():
+        at = f"/{route} at {w}x{h}"
+        if v["over"] > 1:
+            faults.append(f"{at} scrolls sideways by {v['over']} px")
+        if v["header"]:
+            faults.append(f"{at}: the header's {', '.join(map(repr, v['header']))} past the window, below the header or covered")
+        if w >= 1920 and h >= 1080 and (w, h) != SCREENS[0]:  # a larger window: the page keeps its share of it
+            if v["wide"] < SHARE * ref["wide"]:
+                faults.append(f"{at}: the content takes {v['wide']:.0%} of the window's width, against {ref['wide']:.0%} at 1920x1080"
+                              " (lost in the empty space round it)")
+            if v["tall"] is not None and ref["tall"] is not None and v["tall"] < SHARE * ref["tall"]:
+                faults.append(f"{at}: the first full-screen section's content takes {v['tall']:.0%} of the window's height,"
+                              f" against {ref['tall']:.0%} at 1920x1080")
+    return faults
+
+
+def check_screens(browser, server: Server, route: str) -> list[str]:
+    """At every computer screen of SCREENS: no sideways scroll, the whole header, and on a larger window than
+    1920 x 1080 the content and the first full-screen section keep their share of it; at 1920 x 1080 and at
+    3840 x 2160 (where px gaps leave the columns widest) no line of text longer than MAX_CHARS characters, and
+    at 3840 x 2160 no picture drawn past its pixels. Each of the two is a first visit at its size, so a picture
+    is the one the browser picks there."""
+    faults: list[str] = []
+    for w, h in ((1920, 1080), (3840, 2160)):
+        ctx, page, f, _, _ = open_page(browser, server, route, width=w, height=h)
+        try:
+            page.evaluate("() => { for (const i of document.images) i.loading = 'eager'; }")
+            page.evaluate("Promise.race([Promise.allSettled([...document.images].map((i) => i.decode())), new Promise((r) => setTimeout(r, 15000))])")
+            settle(page)
+            read = page.evaluate(READING, [MAX_CHARS, BLUR, WIDE_ON_PURPOSE])
+            faults += [f"/{route} at {w}x{h}: a line of {n} characters: {text!r}" for n, text in read["lines"]]
+            if w == 3840:
+                faults += [f"/{route} at {w}x{h}: {name} drawn {shown} px wide from {own} px" for name, shown, own in read["blurred"]]
+                views = {}
+                for size in SCREENS:
+                    page.set_viewport_size({"width": size[0], "height": size[1]})
+                    try:  # a live scene follows the new size with its next frame
+                        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth + 1", timeout=2000)
+                    except Exception:  # still too wide: SCREEN says by how much
+                        pass
+                    views[size] = page.evaluate(SCREEN)
+                faults += screen_faults(route, views)
+        finally:
+            ctx.close()
+        faults += f
+    return faults
+
 ONCE: Sequence[Callable] = (
     check_header, check_widths, check_first_screen, check_search, check_search_answers, check_search_order,
     check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_copy, check_missing,
     check_header_menu, check_header_tools, check_lines, check_sidebar_memory,
 )
-PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion"}
+PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion", check_screens: "computer screens"}
 
 
 # ---------------------------------------------------------------- running it
@@ -1585,7 +1698,8 @@ def main(argv: Sequence[str] | None = None, log=print) -> int:
     if over:
         faults.setdefault("bytes", []).extend(over)
     views = len(pages) * len(THEMES) * len(WIDTHS)
-    log(f"{len(pages)} pages, {views} views, {len(pages) * len(PER_PAGE)} without script or motion and {len(ONCE)} site checks in {seconds:.0f} s on {workers} workers.")
+    log(f"{len(pages)} pages, {views} views, {len(pages) * len(PER_PAGE)} without script, with reduced motion or at {len(SCREENS)} computer screens"
+        f" and {len(ONCE)} site checks in {seconds:.0f} s on {workers} workers.")
     if faults:
         n = sum(len(v) for v in faults.values())
         print(f"{n} fault(s) in {len(faults)} view(s) or check(s):", file=sys.stderr)

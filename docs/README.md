@@ -98,7 +98,11 @@ not check (no site, a missing package); 2 is never a pass.
   1440 px. It also checks the header, search (real questions, and the order and groups of the
   results), the pipeline diagram, theme switch, phone menus, keyboard, the page without
   JavaScript and with reduced motion, and prints the heaviest first views against the limits in
-  `BYTE_LIMITS`. It sweeps the header's pages over windows from 1024 x 600 to 2560 x 1440 and on
+  `BYTE_LIMITS`. Every page is also opened at the computer screens of `SCREENS` (`check_screens`), from a
+  1280 x 720 laptop to 3840 x 2160 (browser zoom is one of these: 1920 x 1080 at 150 % is 1280 x 720): no
+  sideways scroll, the whole header, no line of text over 95 characters, no picture drawn past 1.25 times its
+  pixels, and above 1920 x 1080 a page that grows with the window (`_sass/_base.scss` scales the root font
+  size, up to 1.75 times, so every length of the layout is in rem). It sweeps the header's pages over windows from 1024 x 600 to 2560 x 1440 and on
   phones, and fails when a heading stands at the foot of the first screen without two lines of its
   section (`check_first_screen`): a docs page marks the heading after its first part
   `{: .next-screen}`, a page on the about layout ends that part with `<!-- first screen -->`.

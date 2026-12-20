@@ -135,6 +135,72 @@ class PagesRules(unittest.TestCase):
         self.assertEqual(img.getpixel((35, 10))[:3], (0, 0, 255))
 
 
+class Screens(unittest.TestCase):
+    """check_pages.screen_faults over hand-written views, and READING on a page whose lines and pictures follow
+    from its CSS: in a monospace font a block ``N ch`` wide holds N characters a line, and a picture's own width is
+    the PNG's."""
+
+    def views(self, **at):
+        good = {"over": 0, "header": [], "wide": 0.6, "tall": 0.7}
+        return {size: dict(good, **at.get(f"{size[0]}x{size[1]}", {})) for size in check_pages.SCREENS}
+
+    def test_a_page_that_keeps_its_share_passes(self):
+        self.assertEqual(check_pages.screen_faults("x/", self.views()), [])
+        self.assertEqual(check_pages.screen_faults("x/", self.views(**{"3840x2160": {"wide": 0.6 * 0.7}})), [])
+
+    def test_each_rule_fails(self):
+        cases = {
+            "1280x720": ({"over": 40}, "scrolls sideways by 40 px"),
+            "1024x768": ({"header": ["TI-Toolbox on GitHub"]}, "'TI-Toolbox on GitHub' past the window"),
+            "3840x2160": ({"wide": 0.3}, "takes 30% of the window's width, against 60%"),
+            "2560x1440": ({"tall": 0.3}, "first full-screen section's content takes 30%"),
+        }
+        for size, (view, words) in cases.items():
+            faults = check_pages.screen_faults("x/", self.views(**{size: view}))
+            self.assertEqual(len(faults), 1, faults)
+            self.assertIn(f"/x/ at {size}", faults[0])
+            self.assertIn(words, faults[0])
+
+    def test_share_is_asked_only_of_windows_larger_than_the_reference(self):
+        # A short or narrow window shows less of the page by nature; a page with no full-screen section has no tall.
+        small = self.views(**{"1440x640": {"wide": 0.1, "tall": 0.1}, "1100x800": {"wide": 0.1}, "1280x720": {"tall": 0.1}})
+        self.assertEqual(check_pages.screen_faults("x/", small), [])
+        none = {size: dict(v, tall=None) for size, v in self.views().items()}
+        self.assertEqual(check_pages.screen_faults("x/", none), [])
+
+    def test_reading_counts_lines_and_pictures(self):
+        import base64
+        import io
+
+        from PIL import Image
+
+        png = io.BytesIO()
+        Image.new("RGB", (100, 50), "white").save(png, "PNG")
+        src = "data:image/png;base64," + base64.b64encode(png.getvalue()).decode()
+        words = "abcd " * 80  # 400 characters, words of five with the space
+        html = (f"<style>main * {{ font: 16px monospace; margin: 0 }}</style><main>"
+                f"<p id=long style='width: 100ch'>{words}</p><p style='width: 90ch'>{words}</p>"
+                f"<p class=wide style='width: 100ch'>{words}</p><table><tr><td style='width: 100ch'>{words}</td></tr></table>"
+                f"<img src='{src}' style='width: 300px'><img src='{src}' style='width: 120px'></main>")
+        try:
+            from playwright.sync_api import sync_playwright
+
+            with sync_playwright() as p:
+                browser = check_pages.launch(p)
+                page = browser.new_page(viewport={"width": 1800, "height": 900})
+                page.set_content(html)
+                got = page.evaluate(check_pages.READING, [check_pages.MAX_CHARS, check_pages.BLUR, ".wide"])
+                browser.close()
+        except Exception as e:  # no Playwright or no browser here
+            self.skipTest(f"skipping: no browser ({str(e).splitlines()[0][:80]})")
+        # 100 ch hold twenty words a line: 99 or 100 characters with the space where the line breaks. The 90 ch
+        # block, the skipped one and the table's cell are not reported.
+        self.assertEqual(len(got["lines"]), 1, got["lines"])
+        self.assertIn(got["lines"][0][0], (99, 100))
+        # 300 px from 100 px is three times its pixels; 120 px is under the 200 px a picture must reach to count.
+        self.assertEqual([b[1:] for b in got["blurred"]], [[300, 100]])
+
+
 class FirstScreen(unittest.TestCase):
     """check_pages.FIRST_SCREEN on a page laid out in whole pixels: each answer follows from its CSS, whatever the
     font, since a line's letters sit inside its 20 px."""
