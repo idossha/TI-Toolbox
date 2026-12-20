@@ -110,6 +110,10 @@
 .lab.is-live .lesson__still { display: none; }
 .lab:not(.is-live) { .lab__bar, .lab__grid { visibility: hidden; } }
 
+// Below about 1160 px both rows of controls take a second line (3.75 rem more), so the picture gives it up.
+@media (min-width: 901px) and (max-width: 1179px) {
+  .lab { --side: #{"clamp(20rem, 100svh - var(--header-height) - 25.15rem, 40rem)"}; }
+}
 @media (max-width: 900px) {
   .lab { padding: 1rem 0.8rem; }
   .lab__grid { grid-template-columns: minmax(0, 1fr); }
