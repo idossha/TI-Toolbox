@@ -101,7 +101,14 @@ not check (no site, a missing package); 2 is never a pass.
   `BYTE_LIMITS`. It sweeps the header's pages over windows from 1024 x 600 to 2560 x 1440 and on
   phones, and fails when a heading stands at the foot of the first screen without two lines of its
   section (`check_first_screen`): a docs page marks the heading after its first part
-  `{: .next-screen}`, a page on the about layout ends that part with `<!-- first screen -->`. No request leaves the machine: KaTeX, Mermaid, YouTube, Google Analytics and
+  `{: .next-screen}`, a page on the about layout ends that part with `<!-- first screen -->`.
+  The header's Learn TI menu (`check_header_menu`) must list the `learn` pages of `_data/nav.yml`,
+  open by pointer, keyboard and its chevron, close on Escape, on leaving and on a click elsewhere,
+  stand above everything on `/`, `/learn/` and a guide page, and open without JavaScript on hover
+  and focus. The docs pages' column lines (`check_lines`) are checked for colour, width and height
+  at 1440, 1100 and 390 px, and the folding sidebar groups (`check_sidebar_memory`) for the page's
+  own group open from the first frame, the reader's choices kept across a section's pages and
+  not into another, and a fold of at most 150 ms, none with reduced motion. No request leaves the machine: KaTeX, Mermaid, YouTube, Google Analytics and
   model-viewer never load during the check, so typeset maths, Mermaid diagrams, videos and the 3D
   model are not checked there.
 - `check_home.py` reuses `check_pages.py`'s server and checks the home page's live scenes in
@@ -116,7 +123,11 @@ not check (no site, a missing package); 2 is never a pass.
 - `check_learn.py` does the same for the lessons of `/learn/` and the Field vectors page against
   `docs/assets/demo/learn-expected.json` (`tests/test_site_learn.py`).
 - `check_nav.py` needs every page in a sidebar of `_data/nav.yml` (or on its short list of
-  exceptions) and keeps the guide and the developer pages from leading into each other.
+  exceptions; a page under `learn/` in the `learn` list, whatever its layout), a header menu's
+  list to hold the entry's own page, and keeps the guide and the developer pages from leading into
+  each other.
+- `check_no_flash.py` also requires the inline script after the sidebar to set the groups the
+  reader left open or shut before it restores the sidebar's scroll.
 - `check_private.py` refuses home folders, the account running it and e-mail addresses other
   than the published contact, in pages, scripts, notebooks and picture metadata.
 
@@ -129,9 +140,9 @@ layout or style is used):
 |-------|-------|
 | Colours, type and sizes, light and dark | `docs/_sass/_tokens.scss`, the only file that names a colour |
 | Styles | `docs/assets/css/style.scss` imports `docs/_sass/`: base, chrome (header, footer), docs (sidebar, article, on this page), prose (figures), pages, pipeline, home, learn, lab |
-| Header, footer and section sidebars | `docs/_data/nav.yml`: `header`, `footer`, then one list per section (`installation`, `wiki`, `developers`, `releases`). A new page must be listed there (`check_nav.py`) |
+| Header, footer and section sidebars | `docs/_data/nav.yml`: `header`, `footer`, then one list per section (`installation`, `wiki`, `developers`, `releases`, and `learn`, which is also the header's Learn TI menu: `menu: true` on the entry). A new page must be listed there (`check_nav.py`) |
 | Guide or developer sidebar | a `wiki` page shows the `developers` sidebar when that list names it (`_includes/nav-key.html`) |
-| Three-column docs layout | `docs/_includes/docs.html` (sidebar / article / on this page), with `sidebar.html` and `pager.html` |
+| Three-column docs layout | `docs/_includes/docs.html` (sidebar / article / on this page, thin lines between), with `sidebar.html` (each `group` of the list folds; the reader's choice is kept for the section in `sessionStorage`) and `pager.html` |
 | Pictures with captions | `docs/_includes/figure.html` |
 | Pipeline diagram, on the home page and in the guide | `docs/_data/pipeline.yml` (data, steps with what goes in and comes out, lines; `check_pages.py` reads it too), `docs/_includes/pipeline.html`, `docs/assets/js/pipeline.js`; the numbers of its table: `pipeline_results.csv`; on the home page each step's app picture and Python: `pipeline_run.yml`; its pictures, `docs/assets/imgs/home/pipeline/`: `dev/build_site_pictures.py`, and the films of the two searches `dev/build_site_films.py films` |
 | Papers on the Publications page | `docs/_data/publications.yml`, newest first; the page itself is `docs/wiki/publications.md` |
