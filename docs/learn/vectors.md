@@ -90,7 +90,6 @@ A carrier-only control runs both channels at one frequency, in phase ($$\Delta f
 | TI<sub>avg</sub> | `tit.calc.envelope_mean([E1, E2])`: the mean over all directions | `TI_avg`, opt-in |
 | hf<sub>peak</sub> | `tit.calc.hf_peak([E1, E2])` | `hf_peak`, in the default output fields |
 | Carrier-only | `SimulationConfig(carrier_only=True)`; the carrier fields then use `hf_peak(fields, coherent=True)` | the Simulator's "Carrier-only control (ΔF = 0, coherent carriers)"; envelope fields are refused |
-{: .lab__code}
 
 The [Simulator page]({{ '/wiki/simulator/' | relative_url }}#carrier-only-control) describes the carrier-only control; the [field definitions]({{ '/wiki/field-definitions/' | relative_url }}) derive every field here.
 

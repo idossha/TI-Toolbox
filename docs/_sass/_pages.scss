@@ -2,7 +2,7 @@
 
 .page { max-width: var(--page); margin: 0 auto; padding: 48px var(--gutter) 24px; }
 .page__inner {
-  > :not(.people, .pubs, .page__first, .about-more), .page__first > :not(.people) { max-width: var(--text); }
+  > :not(.people, .pubs, .page__first, .about-more), .page__first > :not(.people) { max-width: #{"min(100%, var(--text))"}; } // never wider than a phone: a table then scrolls by itself (_base.scss)
   > p, > ul, > ol { font-size: var(--size-text); }
 }
 .page__title + p { font-size: var(--size-lead); line-height: 1.6; color: var(--color-text-muted); }

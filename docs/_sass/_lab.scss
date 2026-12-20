@@ -57,7 +57,6 @@
 .lab__value { font: 600 0.95rem var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; color: var(--color-text); }
 .lab__none { font-weight: 400; color: var(--color-text-muted); }
 .lab__angle { margin: 0.8rem 0 0; font-size: 0.9rem; color: var(--color-text-muted); b { color: var(--color-text); font-variant-numeric: tabular-nums; } }
-.page__inner > table.lab__code { max-width: #{"min(100%, var(--text))"}; } // it scrolls by itself on a phone (_base.scss)
 .lab__sources { padding-left: 1.1rem; font-size: var(--size-text); li + li { margin-top: 0.4rem; } }
 
 // Without a script the still stands for the lab; with one, the lab replaces it.
