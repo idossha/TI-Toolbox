@@ -123,7 +123,8 @@ not check (no site, a missing package); 2 is never a pass.
   hidden or a seek never ended; leaving the tab or narrowing the window mid-crossing must end on a
   step's still with no video playing. Where
   Playwright's WebKit is installed it measures the target row and the diagram's words in WebKit
-  too, the engine of Safari; the workflow installs Chromium alone, so there they print "not run".
+  too, the engine of Safari. The workflow installs WebKit beside Chromium; on a machine without it
+  those steps print "not run".
 - `check_learn.py` does the same for the lessons of `/learn/` and the Field vectors page against
   `docs/assets/demo/learn-expected.json` (`tests/test_site_learn.py`).
 - `check_nav.py` needs every page in a sidebar of `_data/nav.yml` (or on its short list of

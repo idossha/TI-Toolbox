@@ -1611,7 +1611,7 @@ def main(site: Path) -> int:
         run("diagram's words", check_diagram)
         try:
             webkit = p.webkit.launch()
-        except Exception as missing:  # the workflow installs Chromium alone
+        except Exception as missing:  # a machine with Chromium alone; the workflow installs WebKit too
             why = str(missing).splitlines()[0].split(" at /")[0][:90]
             print(f"target row, WebKit: not run, {why}\ndiagram's words, WebKit: not run", flush=True)
         else:
