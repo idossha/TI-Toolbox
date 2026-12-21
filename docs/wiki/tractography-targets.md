@@ -84,7 +84,7 @@ On mean `TI_max` in the mask, other montages came close to a tract's own optimum
 
 ### Leadfield against a full simulation
 
-For the same montage, over 20 simulations scored on three tracts (60 pairs), a full simulation minus the leadfield's value has a median of +5.1 % on mask `TI_max` (−5.7 to +19.4 %) and +5.0 % on `ti_along` (−4.4 to +19.3 %). Channel by channel the difference is a scale factor of 0.93 to 1.28, with under 0.6 % difference in the field's shape; its cause is not established.
+For the same montage, over 20 simulations scored on three tracts (60 pairs), a full simulation minus the leadfield's value has a median of +5.1 % on mask `TI_max` (−5.7 to +19.4 %) and +5.0 % on `ti_along` (−4.4 to +19.3 %). Channel by channel the difference is a scale factor of 0.93 to 1.28, with under 0.6 % difference in the field's shape. The two methods fix different boundary conditions. A leadfield prescribes the current at the electrodes, so the injected current is exact by construction. A simulation fixes the electrodes' voltages and then scales its field to the requested current, using an estimate of the current through the electrode-scalp interface. An error in that estimate scales a channel's whole field by one factor and leaves its shape alone, which matches what was measured.
 
 {% include figure.html class="figure--plain figure--wide" src="/assets/imgs/tract-check/fem-light.webp" dark="/assets/imgs/tract-check/fem-dark.webp" width="760" alt="Two scatter plots of the full simulation's value against the leadfield's for the same montage, for the three tracts. Left, mean TI_max in the mask; right, median ti_along. The points lie close to the line of equality, most a little above it." caption="The full simulation's value against the leadfield's for the same montage, in V/m: left, mean `TI_max` in the tract's mask; right, the median over streamlines of each streamline's mean `ti_along`. The dotted line marks equal values." %}
 
@@ -97,5 +97,6 @@ In full simulation, the ex-search optima are +90 % to +137 % over the random mea
 - The comparison is with the mean random montage; the histograms show the whole distribution. The random mean itself is a leadfield value.
 - The exhaustive search used 19 electrode positions and the random reference all 76; an exhaustive search over all 76 was not run.
 - Along-fibre values depend on how the field is sampled within a mesh element: element values and values interpolated from the nodes differ by a median 13 % for `ti_along`.
+- How much of the leadfield-to-simulation difference the boundary conditions account for was not measured.
 - Each flex-search optimum comes from one run with its default single differential-evolution start.
 - The full simulations covered 20 montages on the net and the three flex-search optima, not the `Composite_Index` tops of T2 and T3.
