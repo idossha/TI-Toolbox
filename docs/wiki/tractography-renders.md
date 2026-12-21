@@ -4,28 +4,25 @@ title: Network renders
 permalink: /wiki/tractography-renders/
 ---
 
-Renders a simulation's white-matter network as a PNG figure, with an optional MP4 turntable and Blender scene. Colour shows a field descriptor along the fibres, not a prediction of activation.
+Renders a simulation's white-matter network as a PNG figure, with an optional MP4 turntable and Blender scene. It needs a simulation of a subject with [tractography]({{ site.baseurl }}/wiki/tractography/); without it, the tab says what to run. Colour shows fibre direction or `TI_max` along the fibres; the numbers it records are defined in [The quantities]({{ site.baseurl }}/wiki/tractography-analysis/#the-quantities).
 
-## What you need
+<div class="figures">
+{% include figure.html src="/assets/imgs/tract-renders/direction-anterior.webp" alt="A dark, see-through head seen from the front, with electrodes on both sides. Streamlines run from both thalami, in the middle, up and out into the cortex of each hemisphere, colored green, blue, violet and red by their direction." caption="**Fibre direction (RGB)**: red left–right, green front–back, blue up–down." %}
+{% include figure.html src="/assets/imgs/tract-renders/ti_max-anterior.webp" alt="The same head and streamlines from the front, colored from purple through pink to yellow by TI_max; yellow stretches lie low and to the sides." caption="**TI_max** along each fibre, purple 0 to yellow 0.69 V/m." %}
+</div>
 
-- A simulation of a subject with [tractography]({{ site.baseurl }}/wiki/tractography/). Without it, the tab says what to run.
-- The **3D visual exporter** extension, enabled in **Settings ▸ Extensions**.
+The anterior panel of the two colourings of one subject's posterior thalamocortical preset (1,407 streamlines) for one simulation. The glowing regions are the network's ends: both thalami and its cortical regions, brighter where more streamlines end.
 
 ## Run it
 
-Open **Extensions ▸ 3D visual exporter ▸ Networks**, choose the subject, simulation and network, then press **Run export**. A simulation not yet [assessed]({{ site.baseurl }}/wiki/tractography-analysis/) is assessed first, and the render waits for it.
+Open **Extensions ▸ 3D visual exporter ▸ Networks**, choose the subject, simulation and network, then press **Run export**. A simulation not yet [assessed]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation) is assessed first, and the render waits for it.
 
-### Choosing a network
+### More ways to choose
 
-Each way ends in a list of region pairs, which the 3D pane draws with a streamline count.
+Besides a preset, by region and by connection ([Choosing a network]({{ site.baseurl }}/wiki/tractography/#choosing-a-network)), a render can take:
 
-- **Preset**: frontal, posterior and temporal thalamocortical, hippocampal-cortical, cingulate-cortical, precentral-brainstem, insular-cortical, amygdala-cortical, basal ganglia-cortical and interhemispheric cortical. A preset is a set of regions on the subject's own labels, not an anatomical claim.
-- **By region**: **From** regions and, optionally, **To** regions.
-- **By connection**: seed regions, then edges from their table or by clicking lines in the 3D pane.
 - **Strongest here**: the top N connections of this simulation in a metric you name. None is preselected.
 - **Your own file**: a TRX, TCK or TRK made for this head model, in its world coordinates in millimetres. Coordinates are never converted, and a file with no streamlines or under 95 % of its points in the head model's brain is refused. These checks cannot prove the file was made for this subject.
-
-**Same-side thalamocortical presets.** Thalamocortical presets keep same-hemisphere connections by default, decided by the subject's atlas labels. This is a specificity convention, not a claim that crossed fibres are false. The count line, the Plan and `network.json` state what was left out, and **Include opposite-hemisphere connections** adds it back, with `_with_opposite` on the network's name. No other way of choosing is filtered.
 
 ### Options
 
@@ -47,4 +44,4 @@ visual_exports/sub-<id>/<sim>/networks/<datetime>/
   network.json
 ```
 
-Each figure holds four panels and no text: lateral, superior, anterior and posterior. `network.json` holds the numbers, including the streamlines drawn, the median `TI_max`, `ti_along` and `align_index`, and the config to render it again: `simnibs_python -m tit.blender network.json ti_max`.
+Each figure holds four panels and no text: lateral, superior, anterior and posterior. `network.json` holds the numbers, including the streamlines drawn, the colour range, the median `TI_max`, `ti_along` and `align_index`, and the config to render it again: `simnibs_python -m tit.blender network.json ti_max`.
