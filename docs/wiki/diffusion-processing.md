@@ -6,7 +6,7 @@ permalink: /wiki/diffusion-processing/
 
 Diffusion-weighted imaging (DWI) gives the tensor file SimNIBS needs for anisotropic conductivity, `DTI_coregT1_tensor.nii.gz`. You need it only if you want to simulate with an anisotropic conductivity model; the default model is isotropic.
 
-[QSIPrep](https://qsiprep.readthedocs.io/) preprocesses the DWI; TI-Toolbox then fits the tensor itself with [DIPY](https://dipy.org/) and maps it into the head model with QSIPrep's own transforms. [QSIRecon](https://qsirecon.readthedocs.io/) is an optional extra for tractography, scalar maps and connectivity; the tensor does not need it.
+[QSIPrep](https://qsiprep.readthedocs.io/) preprocesses the DWI; TI-Toolbox then fits the tensor itself with [DIPY](https://dipy.org/) and maps it into the head model with QSIPrep's own transforms. [QSIRecon](https://qsirecon.readthedocs.io/) is an optional extra for tractography, scalar maps and connectivity; the tensor does not need it. The toolbox's own [Tractography]({{ site.baseurl }}/wiki/tractography/) step, which builds the white-matter network the optimizers can target, reads QSIPrep's output and the head model and does not need QSIRecon either.
 
 ## Run it {#usage}
 
@@ -60,6 +60,7 @@ Raw BIDS DWI (+ reverse phase-encoding fieldmap, if acquired)
     v
 DTI_coregT1_tensor.nii.gz + DTI_coregT1_qc.json  -->  SimNIBS anisotropic simulation
 
+[ Tractography ]  (optional, with the head model)  -->  tractogram + network
 [ QSIRecon ]  (optional)  -->  tractography / scalar maps / connectivity
 ```
 
@@ -161,7 +162,7 @@ A QC report is written alongside, to `derivatives/ti-toolbox/reports/sub-<id>/dt
 
 ## Stage 3 (optional): QSIRecon
 
-QSIRecon offers [over 20 reconstruction workflows](https://qsirecon.readthedocs.io/): MRtrix CSD tractography, DIPY DKI, NODDI, MAP-MRI, TORTOISE, DSI Studio and more. Select it only if you want those outputs. The preselected `dsi_studio_gqi` runs a trimmed spec (`resources/qsirecon_pipelines/dsi_studio_gqi_scalar.yaml`: GQI scalar maps, no tractography, no connectivity node, which also avoids QSIRecon's mandatory `--atlases` and a reporting bug in QSIRecon ≥ 1.2.0). Choosing connectivity atlases uses the upstream spec and requires a QSIPrep run with **MNI normalization** enabled.
+QSIRecon offers [over 20 reconstruction workflows](https://qsirecon.readthedocs.io/): MRtrix CSD tractography, DIPY DKI, NODDI, MAP-MRI, TORTOISE, DSI Studio and more. Select it only if you want those outputs; network targets, network analysis and network renders use the [Tractography]({{ site.baseurl }}/wiki/tractography/) step instead. The preselected `dsi_studio_gqi` runs a trimmed spec (`resources/qsirecon_pipelines/dsi_studio_gqi_scalar.yaml`: GQI scalar maps, no tractography, no connectivity node, which also avoids QSIRecon's mandatory `--atlases` and a reporting bug in QSIRecon ≥ 1.2.0). Choosing connectivity atlases uses the upstream spec and requires a QSIPrep run with **MNI normalization** enabled.
 
 ## Good to know
 
