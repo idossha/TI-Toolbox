@@ -147,43 +147,44 @@ def angle(folder, shade, theme, face):
 
 
 def random(folder, shade, theme, face):
-    """200 random montages per tract and score, with the optima and the best random one marked."""
-    W, H = 6.8, 7.7  # inches; the layout below is in inches from the top
+    """Per tract, one panel per optimisation: the 200 random montages on the score it maximised and a line
+    at its optimum; flex-search's optimum, which maximised mean TI_max too, is the second line there."""
+    W, H = 6.8, 7.4  # inches; the layout below is in inches from the top
 
     def y(inch):
         return 1 - inch / H
 
-    c = Canvas(theme, face, (W, H), "Optima against 200 random montages", "Leadfield, 1 mA per channel; grey: the 200 random montages")
-    cols = (("timean_v_per_m", "Mean TI_max in the tract mask"), ("ti_along_v_per_m", "Median streamline-mean ti_along"))
-    marks = (
-        ("optimum (ex-search, mean TI_max in mask)", "optimum by mean TI_max in the mask", theme["keep"], "-"),
-        ("optimum (ranked by ti_along)", "optimum by ti_along (Rank on a network)", theme["skip"], "-"),
-        ("optimum for the grey-matter end region", "optimum for the grey-matter end region", THIRD[shade], (0, (4, 2))),
-        ("best random", "best random montage", theme["text"], (0, (1.2, 1.6))),
-    )
-    for j, (_, heading) in enumerate(cols):
-        c.put(0.09 + j * 0.48, y(1.32), heading, "semi", 10, "text")
+    c = Canvas(theme, face, (W, H), "Each optimum against 200 random montages", "Each panel shows only the score that was optimised")
+    scores = (("mask TI_max", "Optimised for mean TI_max in the tract mask"), ("ti_along", "Optimised for ti_along on the streamlines"))
+    lines = {"optimum": ("Optimum", theme["keep"], "-"), "flex-search optimum (full simulation)": ("Flex-search optimum (full simulation)", theme["skip"], (0, (4, 2)))}
+    data = {t: rows(folder, f"B_random_{t}") for t in TRACTS}
+    for kind in {x["kind"] for r in data.values() for x in r}:
+        assert kind == "random" or kind in lines, f"a line nobody draws: {kind}"
+    for j, (_, heading) in enumerate(scores):
+        c.put(0.09 + j * 0.48, y(1.02), heading, "semi", 10, "text")
     for i, (tract, name) in enumerate(TRACTS.items()):
-        r = rows(folder, f"B_random_{tract}")
-        rnd = [x for x in r if x["kind"] == "random"]
-        assert len(rnd) == 200, f"{tract}: {len(rnd)} random montages"
-        top = 1.62 + i * 2.0
+        top = 1.32 + i * 2.0
         c.put(0.01, y(top), f"{tract}  {name}", "ui", 9.5, "text")
-        for j, (col, _) in enumerate(cols):
-            ax = c.axes((0.09 + j * 0.48, y(top + 1.6), 0.40, 1.35 / H), "V/m" if i == 2 else "", "montages" if j == 0 else "")
-            v = np.array([float(x[col]) for x in rnd])
-            ax.hist(v, bins=np.linspace(0, v.max() * 1.25, 30), color=theme["line"], alpha=0.45, lw=0)
-            for kind, words, color, style in marks:
-                ours = [float(x[col]) for x in r if x["kind"] == kind]
-                if kind == "best random":
-                    assert max(ours) <= v.max() + 1e-9, f"{tract}: a best random montage beats every random one"
-                    ours = [v.max()]
-                for value in ours:
-                    ax.axvline(value, color=color, lw=1.6, ls=style, label=words if i == 0 and j == 0 else None)
-            ax.set_xlim(0, max(v.max(), *(float(x[col]) for x in r)) * 1.08)
+        for j, (score, _) in enumerate(scores):
+            every = [float(x["value_v_per_m"]) for r in data.values() for x in r if x["score"] == score]
+            bins = np.linspace(0, max(every) * 1.04, 36)  # shared by the three tracts on a score
+            r = [x for x in data[tract] if x["score"] == score]
+            rnd = [float(x["value_v_per_m"]) for x in r if x["kind"] == "random"]
+            assert len(rnd) == 200, f"{tract} {score}: {len(rnd)} random montages"
+            ax = c.axes((0.09 + j * 0.48, y(top + 1.6), 0.40, 1.35 / H), "V/m" if i == 2 else "", "Configurations" if j == 0 else "")
+            ax.hist(rnd, bins=bins, color=theme["line"], alpha=0.45, lw=0, label="Random")
+            for x in r:
+                if x["kind"] in lines:
+                    words, color, style = lines[x["kind"]]
+                    ax.axvline(float(x["value_v_per_m"]), color=color, lw=1.8, ls=style, label=words)
+            ax.set_xlim(0, bins[-1])
             c.ticks(ax)
-    leg = c.fig.legend(*c.fig.axes[0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(0.0, y(0.55)),
-                       ncol=2, frameon=False, prop=face["ui"], labelcolor=theme["text"], handlelength=2.4, columnspacing=1.2)
+    handles = {}
+    for ax in c.fig.axes:
+        for h, label in zip(*ax.get_legend_handles_labels()):
+            handles.setdefault(label, h)
+    leg = c.fig.legend(handles.values(), handles.keys(), loc="upper left", bbox_to_anchor=(0.0, y(0.55)), ncol=3,
+                       frameon=False, prop=face["ui"], labelcolor=theme["text"], handlelength=2.4, columnspacing=1.2)
     for text in leg.get_texts():
         text.set_fontsize(9)
     return c.fig
@@ -198,7 +199,7 @@ def specificity(folder, shade, theme, face):
     for o in optima:
         tract, _, score = o.partition(", ")
         label.append(f"{tract}, {SHORT[score]}" if tract in TRACTS else SHORT[o])
-    c = Canvas(theme, face, (6.8, 4.1), "Each optimum scored on every tract", "Gain over the median of 200 random montages, %; ringed: the tract's own optima")
+    c = Canvas(theme, face, (6.8, 4.1), "Each optimum scored on every tract", "Gain over the mean of 200 random montages, %; ringed: the tract's own optima")
     lo = np.array(to_rgb(theme["bg"]))
     hi = np.array(to_rgb(theme["keep"]))
     for j, (col, title) in enumerate((("timean_gain_pct", "mean TI_max in the tract mask"), ("ti_along_gain_pct", "median ti_along on the streamlines"))):
@@ -210,7 +211,7 @@ def specificity(folder, shade, theme, face):
         ax.imshow(lo * (1 - share) + hi * share, aspect="auto", interpolation="nearest")
         for (a, b), v in np.ndenumerate(M):
             ink = theme["on"] if v > 150 else theme["text"]
-            ax.text(b, a, f"{v:+.0f}", ha="center", va="center", fontproperties=face["ui"], fontsize=8.5, color=ink)
+            ax.text(b, a, f"{round(v):+d}" if round(v) else "0", ha="center", va="center", fontproperties=face["ui"], fontsize=8.5, color=ink)
             if optima[a].split(",")[0] == targets[b]:
                 ax.add_patch(plt.Rectangle((b - 0.5, a - 0.5), 1, 1, fc="none", ec=theme["text"], lw=1.4))
         ax.set_xticks(range(len(targets)), [f"on {t}" for t in targets])
