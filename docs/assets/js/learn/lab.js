@@ -113,7 +113,6 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
   const S = () => R0 / st.unit;
   const P = (v) => [C + v[0] * S(), C - v[1] * S()];
   const f3 = (x) => x.toFixed(3);
-  const f2d = (x) => x.toFixed(2);
   const el = (tag, attrs, parent) => {
     const e = document.createElementNS(NS, tag);
     for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -143,6 +142,27 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     e.textContent = s;
     if (drag && !extra.transform) keepIn(e); // on the page a word never leaves its picture; the lesson's stand as they were
     return e;
+  }
+  // Words in the vector picture that must not overlap: tip labels win, then the ring labels, then the sum and
+  // difference lines' names, which are hidden if no nearby place is free.
+  let vecLabels = [];
+  const rank = (e, r, hide) => (vecLabels.push({ e, r, hide }), e);
+  function settleLabels() {
+    const [x0, free] = [(e) => +e.getAttribute('x'), []];
+    const hit = (a, b) => a.x < b.x + b.width + 1 && b.x < a.x + a.width + 1 && a.y < b.y + b.height + 1 && b.y < a.y + a.height + 1;
+    for (const { e, hide } of vecLabels.sort((a, b) => a.r - b.r)) {
+      const [ox, oy] = [x0(e), +e.getAttribute('y')];
+      const spot = [[0, 0], [0, 14], [0, -14], [0, 28], [0, -28], [28, 0], [-28, 0], [28, 14], [-28, -14]].find(([dx, dy]) => {
+        e.setAttribute('x', ox + dx);
+        e.setAttribute('y', oy + dy);
+        keepIn(e);
+        return !free.some((b) => hit(e.getBBox(), b));
+      });
+      if (spot) free.push(e.getBBox());
+      else if (hide) e.remove();
+      else { e.setAttribute('x', ox); e.setAttribute('y', oy); free.push(e.getBBox()); }
+    }
+    vecLabels = [];
   }
   function keepIn(e) {
     const [b, box] = [e.getBBox(), e.ownerSVGElement.viewBox.baseVal];
@@ -179,7 +199,8 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     // The largest |E(t)| in each carrier cycle, at N + 1 moments of the window, where the beat's phase then is.
     const mag = Array.from({ length: N + 1 }, (_, i) => largestPerCycle(e1, e2, 2 * Math.PI * (i / N) * BEATS));
     const parallel = Math.abs(e1[0] * e2[1] - e1[1] * e2[0]) <= 1e-9 * len(e1) * len(e2);
-    cur = { u, ustar, best, ang, twoBest, dsum, parallel, mag, along: { best: swing(ustar), n: swing(u) },
+    const nearParallel = Math.abs(e1[0] * e2[1] - e1[1] * e2[0]) <= Math.sin(Math.PI / 60) * len(e1) * len(e2); // under 3°, or antiparallel
+    cur = { u, ustar, best, ang, twoBest, dsum, parallel, nearParallel, mag, along: { best: swing(ustar), n: swing(u) },
       ti: { tm: tiMax(e1, e2), tn: eam(dot(e1, u), dot(e2, u)), peak: Math.max(len(s), len(d)), low: Math.min(...mag) }, co: { peak: len(s) } };
   }
 
@@ -208,13 +229,14 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     const g = gVecStatic;
     g.replaceChildren();
     for (const r of [0.25, 0.5, 0.75, 1.0]) el('circle', { cx: C, cy: C, r: r * R0, fill: 'none', stroke: col.rule }, g);
-    for (const r of [0.5, 1.0]) text(g, C + r * R0 + 3, C - 4, unitText(r), col.ink2, { class: 'lab__text lab__text--small' });
+    vecLabels = [];
+    for (const r of [0.5, 1.0]) rank(text(g, C + r * R0 + 3, C - 4, unitText(r), col.ink2, { class: 'lab__text lab__text--small' }), 1);
     el('line', { x1: 12, y1: C, x2: 428, y2: C, stroke: col.rule }, g);
     el('line', { x1: C, y1: 12, x2: C, y2: 428, stroke: col.rule }, g);
     if (sides) {
-      text(g, 14, C + 16, 'L', col.ink2, { class: 'lab__text lab__text--side' });
-      text(g, 418, C + 16, 'R', col.ink2, { class: 'lab__text lab__text--side' });
-      text(g, C - 6, 24, 'front', col.ink2, { class: 'lab__text lab__text--small', 'text-anchor': 'end' });
+      rank(text(g, 14, C + 16, 'L', col.ink2, { class: 'lab__text lab__text--side' }), 1);
+      rank(text(g, 418, C + 16, 'R', col.ink2, { class: 'lab__text lab__text--side' }), 1);
+      rank(text(g, C - 6, 24, 'front', col.ink2, { class: 'lab__text lab__text--small', 'text-anchor': 'end' }), 1);
     }
     if (mode === 'ti') {
       if (!quiet) {
@@ -230,13 +252,13 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
         const d = sub(e1, e2);
         for (const [v, name, dy] of [[s, 'E₁+E₂', -6], [d, 'E₁−E₂', 14]]) {
           line(g, [P(scl(v, -1)), P(v)], col.ink2, 1, '', 0.5);
-          if (len(v) > 0.08 * st.unit) text(g, P(v)[0] + 4, P(v)[1] + dy, name, col.ink2, { class: 'lab__text lab__text--small' });
+          if (len(v) > 0.08 * st.unit) rank(text(g, P(v)[0] + 4, P(v)[1] + dy, name, col.ink2, { class: 'lab__text lab__text--small' }), 2, true);
         }
         el('path', { d: 'M' + lobeA.map((p) => p.join(',')).join('L') + 'Z', fill: col.max, 'fill-opacity': 0.12, stroke: col.max, 'stroke-width': 2, 'data-trace': 'lobe' }, g);
       }
       axisLine(g, cur.ustar, col.max, 1.2, '6 4', { 'data-trace': 'best' });
       const pe = P(scl(cur.ustar, 1.2 * st.unit));
-      text(g, pe[0] + 4, pe[1] - 4, 'n*', col.max);
+      rank(text(g, pe[0] + 4, pe[1] - 4, 'n*', col.max), 0);
       if (quiet) arrow(g, [0, 0], scl(cur.ustar, cur.ti.tm), col.max, 4, '', 0.9).dataset.trace = 'ti-max';
       const pm = P(scl(cur.ustar, cur.ti.tm));
       el('circle', { cx: pm[0], cy: pm[1], r: 5, fill: col.max, stroke: col.panel, 'stroke-width': 1.5, 'data-trace': 'ti-max-dot' }, g);
@@ -247,7 +269,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     } else {
       el('path', { d: `M${P([0, 0])}L${P(e1)}L${P(s)}L${P(e2)}Z`, fill: 'none', stroke: col.ink2, 'stroke-width': 1, 'stroke-dasharray': '2 3' }, g);
       arrow(g, [0, 0], s, col.hf, 2.5, '', 0.9);
-      text(g, P(s)[0] + 8, P(s)[1] + 14, 'E₁+E₂', col.hf);
+      rank(text(g, P(s)[0] + 8, P(s)[1] + 14, 'E₁+E₂', col.hf), 2, true);
     }
     if (!quiet) {
       axisLine(g, u, col.n, 1.5, '1 4', { 'stroke-linecap': 'round' });
@@ -260,15 +282,16 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     const ghost = playing && !quiet ? 0.35 : 1; // the carriers fade while the summed field moves
     arrow(g, [0, 0], e1, col.e1, 3, '', ghost).dataset.trace = 'e1';
     arrow(g, [0, 0], e2, col.e2, 3, '', ghost).dataset.trace = 'e2';
-    text(g, P(e1)[0] + 10, P(e1)[1] - 10, 'E₁', col.e1);
-    text(g, P(e2)[0] + 10, P(e2)[1] - 10, 'E₂', col.e2);
+    rank(text(g, P(e1)[0] + 10, P(e1)[1] - 10, 'E₁', col.e1), 0);
+    rank(text(g, P(e2)[0] + 10, P(e2)[1] - 10, 'E₂', col.e2), 0);
     if (drag) {
       const hN = P(scl(u, 1.15 * st.unit));
       for (const [k, p, c] of [['n', hN, col.n], ['e1', P(e1), col.e1], ['e2', P(e2), col.e2]]) {
         el('circle', { cx: p[0], cy: p[1], r: (k === 'n' ? 12 : 11) * px, fill: c, 'fill-opacity': sel === k ? 0.3 : 0.12, stroke: c, 'stroke-width': sel === k ? 2.5 : 1.5, class: 'lab__handle', 'data-handle': k }, g);
       }
-      text(g, hN[0] + 14, hN[1] + 4, 'n', col.n);
+      rank(text(g, hN[0] + 14, hN[1] + 4, 'n', col.n), 0);
     }
+    if (drag) settleLabels();
   }
 
   function drawTraceStatic() {
@@ -319,7 +342,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
         line(g, [[x - 4 * tu, Y(w.pk)], [x, Y(w.pk)], [x, Y(w.tro)], [x - 4 * tu, Y(w.tro)]], c, 2).dataset.trace = key;
         const lx = R + 32 * tu;
         text(g, lx, mids[k] - 2 * tu, name, c, { class: 'lab__text lab__text--small' });
-        text(g, lx, mids[k] + 11 * tu, f2d(value), c, { class: 'lab__text lab__text--small' });
+        text(g, lx, mids[k] + 11 * tu, f3(value), c, { class: 'lab__text lab__text--small' });
       });
       if (legend) legend.innerHTML = '<span style="--c: var(--color-text-muted)">E·n* (carrier)</span><span style="--c: var(--wave-envelope)">envelope along n*</span><span style="--c: var(--color-primary)">envelope along n</span><span style="--c: var(--color-text)">|E(t)|, largest per cycle</span>';
     } else {
@@ -358,21 +381,21 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       ? `Angle between n* and n: <b data-says="toBest">${cur.ang.toFixed(1)}°</b>${cur.twoBest ? ' (E<sub>1</sub> ⟂ E<sub>2</sub>: n* is one of two directions)' : ''}. TI<sub>normal</sub> / TI<sub>max</sub> = <b>${(cur.ti.tm > 0 ? cur.ti.tn / cur.ti.tm : 0).toFixed(2)}</b>`
       : `Carrier-only: one field, E₁ + E₂, at one frequency. hf<sub>peak</sub> with a beat ${f3(cur.ti.peak)}, without ${f3(cur.co.peak)}\u00a0V/m.`;
     const caption = part('caption');
-    if (caption) caption.innerHTML = ti ? tiCaption() : `E(t) swings along E₁+E₂ between ±<span data-says="caption-peak">${f2d(cur.co.peak)}</span>\u00a0V/m, the same in every cycle: nothing beats, so there is no envelope to swing and no TI<sub>max</sub> or TI<sub>normal</sub>.`;
+    if (caption) caption.innerHTML = ti ? tiCaption() : `E(t) swings along E₁+E₂ between ±<span data-says="caption-peak">${f3(cur.co.peak)}</span>\u00a0V/m, the same in every cycle: nothing beats, so there is no envelope to swing and no TI<sub>max</sub> or TI<sub>normal</sub>.`;
   }
 
   // The trace in words, from the numbers the readouts show (to two decimals).
   function tiCaption() {
     const [m, n] = [cur.along.best, cur.along.n];
-    const b = (key, x) => `<span data-says="caption-${key}">${f2d(x)}</span>`;
-    const first = `Along n* the envelope swings from ${f2d(m.tro)} to ${f2d(m.pk)}\u00a0V/m: TI<sub>max</sub> = ${b('max', cur.ti.tm)}.`;
+    const b = (key, x) => `<span data-says="caption-${key}">${f3(x)}</span>`;
+    const first = `Along n* the envelope swings from ${f3(m.tro)} to ${f3(m.pk)}\u00a0V/m: TI<sub>max</sub> = ${b('max', cur.ti.tm)}.`;
     const second = cur.ang < 0.05
       ? ` n lies along n*: TI<sub>normal</sub> = ${b('normal', cur.ti.tn)}.`
       : n.pk > m.pk + 0.005
-        ? ` Along n it peaks higher, at ${f2d(n.pk)}, but swings less, from ${f2d(n.tro)} to ${f2d(n.pk)}: TI<sub>normal</sub> = ${b('normal', cur.ti.tn)}.`
-        : ` Along n it swings from ${f2d(n.tro)} to ${f2d(n.pk)}: TI<sub>normal</sub> = ${b('normal', cur.ti.tn)}.`;
-    const range = `<span data-says="caption-low">${f2d(cur.ti.low)}</span>–${b('peak', cur.ti.peak)}\u00a0V/m`;
-    const third = cur.parallel
+        ? ` Along n it peaks higher, at ${f3(n.pk)}, but swings less, from ${f3(n.tro)} to ${f3(n.pk)}: TI<sub>normal</sub> = ${b('normal', cur.ti.tn)}.`
+        : ` Along n it swings from ${f3(n.tro)} to ${f3(n.pk)}: TI<sub>normal</sub> = ${b('normal', cur.ti.tn)}.`;
+    const range = `<span data-says="caption-low">${f3(cur.ti.low)}</span>–${b('peak', cur.ti.peak)}\u00a0V/m`;
+    const third = cur.nearParallel
       ? ` E₁ and E₂ are parallel, so E(t) keeps one line and its size beats: |E(t)| within ${range}.`
       : cur.ti.low >= 0.8 * cur.ti.peak
         ? ` |E(t)| stays within ${range}: over a beat E(t) mostly turns, from E₁+E₂ to E₁−E₂.`

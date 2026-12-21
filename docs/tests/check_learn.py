@@ -491,9 +491,9 @@ def check_lab(visit: Visit, expected: dict) -> None:
             visit.faults.append(f"{name}: reads |E1| + |E2| ({says('sum')!r}) beside the field quantities")
         if want.get("toBest") is not None and abs(number("toBest") - want["toBest"]) > 0.15:
             visit.faults.append(f"{name}: reads n* {says('toBest')} from n, the toolbox gives {want['toBest']}°")
-        # The sentence under the trace says the readouts' numbers, to two decimals, and |E(t)| runs up to hf_peak.
+        # The sentence under the trace says the readouts' numbers, to three decimals, and |E(t)| runs up to hf_peak.
         for key, what in (("tiMax", "max"), ("hfPeak", "peak"), ("tiNormal", "normal")):
-            if key in want and says(f"caption-{what}") != f"{want[key]:.2f}":
+            if key in want and says(f"caption-{what}") != f"{want[key]:.3f}":
                 visit.faults.append(f"{name}: the sentence under the trace says {what} {says(f'caption-{what}')!r}, the readout {want[key]:.3f} V/m")
         if not 0 <= float(says("caption-low") or "nan") <= number("peak"):
             visit.faults.append(f"{name}: the sentence has |E(t)| from {says('caption-low')!r} up to hf_peak {says('peak')!r}")
@@ -501,8 +501,8 @@ def check_lab(visit: Visit, expected: dict) -> None:
         settle(page)
         if says("peak") != f"{want['hfPeakCarrierOnly']:.3f}\u00a0V/m" or says("max") != "undefined" or says("normal") != "undefined":
             visit.faults.append(f"{name}, carrier-only: reads {page.evaluate(READOUT)}, expected hf_peak {want['hfPeakCarrierOnly']:.3f} V/m and no envelope")
-        if says("caption-peak") != f"{want['hfPeakCarrierOnly']:.2f}" or says("caption-max") or says("caption-normal"):
-            visit.faults.append(f"{name}, carrier-only: the sentence under the trace says {page.evaluate(READOUT)}, expected only hf_peak {want['hfPeakCarrierOnly']:.2f}")
+        if says("caption-peak") != f"{want['hfPeakCarrierOnly']:.3f}" or says("caption-max") or says("caption-normal"):
+            visit.faults.append(f"{name}, carrier-only: the sentence under the trace says {page.evaluate(READOUT)}, expected only hf_peak {want['hfPeakCarrierOnly']:.3f}")
         page.locator('#vectors [data-mode="ti"]').click()
 
     # The keys: E2 of the first example, ten steps of 0.01 V/m to the right.
@@ -535,6 +535,28 @@ def check_lab(visit: Visit, expected: dict) -> None:
     want = ti_max((0.0, 0.3), (0.3, 0.0))
     if abs(number("max") - want) > 0.004 or abs(number("peak") - math.hypot(0.3, 0.3)) > 0.004 or number("normal") > 0.004:
         visit.faults.append(f"a drag of E1 to the front reads {page.evaluate(READOUT)}, expected TI_max {want:.3f}, TI_normal 0 along n")
+
+    # Words in the vector picture never overlap, and a near-parallel pair gets the parallel wording.
+    page.locator('#vectors [data-preset="study"]').click()
+    settle(page)
+    now = [(0.42, 0.08), (0.16, 0.26)]
+    for name, e1, e2 in (("the maintainer's", (0.5, 0.0), (-0.15, 0.48)), ("a tiny E2", (0.85, 0.10), (0.02, 0.06)),
+                         ("near-parallel", (0.5, 0.0), (0.3, 0.01)), ("near-antiparallel", (0.45, 0.0), (-0.3, 0.01))):
+        for k, goal in ((0, (0.1, 0.0)), (1, e2), (0, e1)):  # E1 first shrinks, so the sum limit never blocks a move
+            page.mouse.move(*at(*now[k]))
+            page.mouse.down()
+            page.mouse.move(*at(*goal), steps=12)
+            page.mouse.up()
+            now[k] = goal
+        settle(page)
+        boxes = page.locator("#vectors [data-lab=vectors] text").evaluate_all(
+            "(ts) => ts.map((t) => [t.textContent, t.getBoundingClientRect()])")
+        for i, (a, ra) in enumerate(boxes):
+            for b, rb in boxes[i + 1:]:
+                if ra["left"] < rb["right"] and rb["left"] < ra["right"] and ra["top"] < rb["bottom"] and rb["top"] < ra["bottom"]:
+                    visit.faults.append(f"{name} state: the labels {a!r} and {b!r} overlap in the vector picture")
+        if ("keeps one line" in page.locator("#vectors [data-lab=caption]").text_content()) != name.startswith("near"):
+            visit.faults.append(f"{name} state: the sentence under the trace {'lacks' if name.startswith('near') else 'has'} the parallel wording")
 
     # One moment: a beat in, the carriers are back in phase and the sum is E1 + E2; half a beat in, E1 - E2.
     page.locator('#vectors [data-preset="study"]').click()
