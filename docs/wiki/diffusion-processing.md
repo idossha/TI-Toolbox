@@ -158,7 +158,7 @@ derivatives/SimNIBS/sub-{id}/m2m_{id}/
 └── DTI_coregT1_qc.json         # QC gate record
 ```
 
-A QC report is written alongside, to `derivatives/ti-toolbox/reports/sub-<id>/dti_qc_<timestamp>.html`, and shown under **Results ▸ sub-… ▸ DTI QC report**. It holds FA on the T1, principal direction coloured on **world** axes (red = left-right, green = anterior-posterior, blue = superior-inferior), tensor statistics and the QC gate table. It is written even when the gate fails, so you can see why.
+The step also writes the [DTI QC report]({{ site.baseurl }}/wiki/reports/#the-five-reports), even when the gate fails, so you can see why.
 
 ## Stage 3 (optional): QSIRecon
 
