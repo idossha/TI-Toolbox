@@ -57,6 +57,6 @@ derivatives/ti-toolbox/group_analysis/<simulation>_<space>_<target>_<YYYYMMDD>_<
 ## Good to know {#learn-more}
 
 - <span id="mti-analyses"></span>Multipolar (mTI) simulations are analysed the same way; `TI_max` resolves to `mTI_max`.
-- The fields a simulation can write are under [Simulator output fields]({{ site.baseurl }}/wiki/simulator/#output-fields); an analysis computes a field the simulation did not save, except `hf_power_density`, which must be ticked before the run (see [Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)).
+- The fields a simulation can write are under [Simulator output fields]({{ site.baseurl }}/wiki/simulator/#output-fields). An analysis can compute most fields the simulation did not save: see [Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand).
 - Ex-search scores its candidates with related metrics on the leadfield: see [Ex-search metrics]({{ site.baseurl }}/wiki/ex-search/#metrics).
 - To read a field along the streamlines of a white-matter network instead of in a region, see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/).

@@ -111,7 +111,7 @@ $$
 
 with $$a = \mathbf{E}_1 \cdot \hat{\mathbf{n}}$$ and $$b = \mathbf{E}_2 \cdot \hat{\mathbf{n}}$$ as above; for `TI_mix_normal`, $$\hat{\mathbf{n}}$$ is the central-surface normal `TI_normal` uses. Where $$\lvert a \rvert = \lvert b \rvert$$ the geometric mean equals the minimum, so `TI_mix_normal` equals `TI_normal` there, and `TI_mix` equals `TI_max` for parallel fields of equal magnitude. Elsewhere the geometric mean is larger than the minimum, so `TI_mix` is never below `TI_max`; for two equal orthogonal fields of magnitude $$E$$, `TI_mix` is $$\sqrt{2}\,E$$ and `TI_max` is $$\sqrt{2}\,E$$ too, while for $$\lVert \mathbf{E}_2 \rVert = 0.25 \lVert \mathbf{E}_1 \rVert$$ along one axis `TI_mix` is twice `TI_max`.
 
-Both are defined for two channels (one beating pair) only and are not computed for mTI. `TI_mix` is an optional output (tick it under **Output fields**); a simulation that saves it also writes `TI_mix_normal` on its central surface. Neither is projected to fsaverage.
+Both are defined for two channels (one beating pair) only and are not computed for mTI. A simulation that saves `TI_mix` ([Output fields]({{ site.baseurl }}/wiki/simulator/#output-fields)) also writes `TI_mix_normal` on its central surface. Neither is projected to fsaverage.
 
 <details markdown="1">
 <summary>Details: the closed form</summary>
@@ -219,13 +219,13 @@ Each channel's field oscillates between $$+\mathbf{E}_j$$ and $$-\mathbf{E}_j$$,
 
 For isotropic (`scalar`) conductivity $$p_{HF}$$ is $$\sigma \cdot \mathrm{hf\_power}$$, with each tissue's value including any overrides; for the anisotropic models (`vn`, `dir`, `mc`) each element's full DTI conductivity tensor is used. It is not SAR: SAR is this divided by the tissue density, $$\mathrm{SAR} = p_{HF} / \rho$$ (IEEE C95.1-2019, p. 35; Cassarà Part II, Eq. 1), and the toolbox does not apply $$\rho$$. It is written on the volume mesh and its NIfTIs only, not projected to fsaverage: that projection interpolates the fields onto the cortical surface, not the conductivity.
 
-A simulation saves `TI_max`, `hf_peak` and `hf_rms` by default; `TI_avg`, `TI_mix` and `hf_power_density` only when they are ticked (see [Output Fields on the Simulator page]({{ site.baseurl }}/wiki/simulator/#output-fields)). An analysis of a field the simulation did not save computes it first from the simulation's channel meshes and saves it ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)), except `hf_power_density`, which needs the conductivity of the original solve and must be ticked before the run. The Analyzer treats each like any other field, in its own units.
+Which fields a simulation saves, and which an analysis can still compute later, is under [Output fields on the Simulator page]({{ site.baseurl }}/wiki/simulator/#output-fields).
 
 </details>
 
 #### Carrier-only controls (ΔF = 0) {#carrier-only-controls}
 
-A carrier-only control drives both channels of a two-channel montage at the **same** frequency (for example 15,000 / 15,000 Hz), phase-locked and in phase, so there is no beat and no envelope. The channels then add into one field $$\mathbf{E}_1 + \mathbf{E}_2$$ oscillating at the carrier frequency. Following Cassarà Part II (p. 8: "coherent field superposition was used for identical frequencies"), the fields are summed as vectors first:
+A carrier-only control drives both channels of a two-channel montage at the **same** frequency (for example 15,000 / 15,000 Hz), phase-locked and in phase, so there is no beat and no envelope. The channels then add into one field $$\mathbf{E}_1 + \mathbf{E}_2$$ oscillating at the carrier frequency. Following Cassarà Part II (p. 8: "coherent field superposition was used for identical frequencies"), the fields are summed as vectors first (`tit.calc.hf_peak(fields, coherent=True)` for the peak):
 
 $$
 \mathrm{hf\_peak} = \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert,

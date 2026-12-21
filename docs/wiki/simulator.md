@@ -96,17 +96,13 @@ Open a job's settings with the row's settings button, or double-click the row. A
 
 ### Unipolar mode {#unipolar-mode}
 
-Standard two-channel TI: four electrodes (E1+ and E1-, E2+ and E2-), whose two channels run at slightly different frequencies to produce the envelope. You set one current per channel; each channel has an active and a return electrode. It uses the unipolar (TI) montages.
+Standard TI uses two channels, so four electrodes (E1+ and E1-, E2+ and E2-), with one current per channel. It uses the unipolar (TI) montages.
 
 ### Multipolar mode (mTI) {#multipolar-mode-mti}
 
-Multipolar temporal interference (mTI) uses 8 or more electrodes: 4 or more channels (electrode pairs), beating in pairs at a common difference frequency, and the pairs' phase-aligned beats combine into one modulation envelope (Botzanowski et al. 2025). Channels and beating pairs are explained under [Quantities of Interest on the Field definitions page]({{ site.baseurl }}/wiki/field-definitions/#quantities-of-interest).
+Multipolar temporal interference (mTI) uses 4 or more channels, so 8 or more electrodes, whose beating pairs combine into one modulation envelope (Botzanowski et al. 2025). It is for distributed stimulation, field steering and more complex targets, and uses the multipolar (mTI) montages. What a channel and a beating pair are is under [Field quantities]({{ site.baseurl }}/wiki/field-definitions/#quantities-of-interest), and the envelope's formula under [More beating pairs]({{ site.baseurl }}/wiki/field-definitions/#more-carriers-mti).
 
 {% include figure.html src="/assets/imgs/mti/uti_mti_albantakis2026.png" alt="Unipolar vs multipolar TI: montage, peak HF field, and AM field" caption="Two channels at 8 mA each (top) against four channels at 5 mA each (bottom), aimed at the same deep target; left to right, the montage, the peak carrier field and the envelope. The multipolar montage gives up some intensity in the target (mean 1.00 against 1.45 V/m) for a more focal envelope (focality 1.40 against 1.17) at a lower current per channel. Adapted from [Albantakis and Tononi 2026](https://doi.org/10.1176/appi.ajp.20250873)." class="figure--paper" width="700" %}
-
-An mTI montage has any even number of channels from 4 to 12 (8 to 24 electrodes), with one current per channel. It is for distributed stimulation, field steering and more complex targets, and uses the multipolar (mTI) montages.
-
-For the envelope field math behind these quantities see [Envelope Math and Critical Values]({{ site.baseurl }}/wiki/field-definitions/#envelope-math-and-critical-values) on the Field definitions page.
 
 #### How the toolbox detects mTI {#how-the-toolbox-detects-mti}
 
@@ -124,13 +120,9 @@ Saved montages are kept per EEG net, with TI and mTI montages listed separately.
 
 The assignment is always positional: each two consecutive electrodes in the montage compose a channel, and each two consecutive channels form a beating pair. For an 8-electrode montage that means channels 1 & 2 (E1±, E2±) are the first beating pair and channels 3 & 4 (E3±, E4±) the second — there is no wiring choice to make. On disk the mTI channel files are lettered (`TDCS_A` is channel 1, `TDCS_B` channel 2, …).
 
-The carrier fields `hf_peak`/`hf_rms`/`hf_power_density` include every channel field, each on its own (no two channels share a frequency). Their math lives under [Carrier fields on the Field definitions page]({{ site.baseurl }}/wiki/field-definitions/#safety-metrics).
-
-
-
 ## Output fields {#output-fields}
 
-The **Output fields** in a job's settings choose which volume-mesh fields are computed and written into the simulation's field mesh, for TI and mTI alike: `TI_max`, `hf_peak` and `hf_rms` (ticked by default), `TI_avg`, `TI_mix` and `hf_power_density`. `TI_mix` is defined for two-channel TI only: it cannot be ticked for an mTI job, and a script that asks for it with an mTI montage is refused. A simulation that saves `TI_mix` also writes `TI_mix_normal` on its central surface ([Square-law mixing]({{ site.baseurl }}/wiki/field-definitions/#mixing-ti)). At least one must be ticked ("Select at least one output field."). From Python the same choice is `SimulationConfig.output_fields`; left out (`None`), it is `["TI_max", "hf_peak", "hf_rms"]`, or `["hf_peak", "hf_rms"]` for a [carrier-only control](#carrier-only-control). `hf_peak` and `hf_rms` are what an analysis's carrier metrics read.
+The **Output fields** in a job's settings choose which volume-mesh fields are computed and written into the simulation's field mesh, for TI and mTI alike: `TI_max`, `hf_peak` and `hf_rms` (ticked by default), `TI_avg`, `TI_mix` and `hf_power_density`. `TI_mix` is defined for two-channel TI only: it cannot be ticked for an mTI job, and a script that asks for it with an mTI montage is refused. What each field is, and which others come with it, is on [Field definitions]({{ site.baseurl }}/wiki/field-definitions/). At least one must be ticked ("Select at least one output field."). From Python the same choice is `SimulationConfig.output_fields`; left out (`None`), it is `["TI_max", "hf_peak", "hf_rms"]`, or `["hf_peak", "hf_rms"]` for a [carrier-only control](#carrier-only-control). `hf_peak` and `hf_rms` are what an analysis's carrier metrics read.
 
 ### Fields computed on demand
 
@@ -146,7 +138,7 @@ The next step finds it saved. A simulation that wrote NIfTIs (**Write NIfTI volu
 
 A carrier-only control drives the two channels of a TI montage at the **same** frequency and in phase (e.g. 15,000 / 15,000 Hz instead of 15,000 / 15,010 Hz), so there is no interference beat. Use it for carrier-only or sham-style control conditions: the tissue receives the kHz carriers without an envelope.
 
-Without a beat the two channel fields add coherently into one fixed field, so the carrier fields become $$\mathrm{hf\_peak} = \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert$$ and $$\mathrm{hf\_rms} = \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert / \sqrt{2}$$ (and `hf_power_density` is computed from $$\mathbf{E}_1 + \mathbf{E}_2$$) rather than the TI worst case $$\max(\lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert, \lVert \mathbf{E}_1 - \mathbf{E}_2 \rVert)$$ (Cassarà et al. 2025, _Bioelectromagnetics_: Part I 46(2), e22542; Part II 46(1), e22536). The envelope fields `TI_max`, `TI_avg` and `TI_normal` are undefined and are not computed. The derivation and a worked example are under [Carrier-only controls on the Field definitions page]({{ site.baseurl }}/wiki/field-definitions/#carrier-only-controls).
+Without a beat the two channel fields add into one field, so the carrier fields are computed from their vector sum, and the envelope fields (`TI_max`, `TI_avg`, `TI_normal`) are undefined and not computed. The formulas are under [Carrier-only controls]({{ site.baseurl }}/wiki/field-definitions/#carrier-only-controls).
 
 - **In the application**: open a job's settings (the row's **Job settings** button) and tick **Carrier-only control (ΔF = 0, coherent carriers)** under _Output fields_. `hf_peak` and `hf_rms` are selected (`hf_power_density` may be ticked too), and `TI_max`/`TI_avg` are disabled while it is on. The checkbox is disabled for mTI (4 or more channels) montages; an mTI row seeded from a carrier-only job runs as ordinary mTI.
 - **From Python or a JSON config**:
@@ -232,4 +224,3 @@ Every simulated montage writes a simulation report, from the app, `run_simulatio
 
 - Albantakis, L. and Tononi, G. (2026). Precision neuromodulation in psychiatry: focus on temporal interference stimulation. _American Journal of Psychiatry_. [doi:10.1176/appi.ajp.20250873](https://doi.org/10.1176/appi.ajp.20250873)
 - Botzanowski, B. et al. (2025). Focal control of non-invasive deep brain stimulation using multipolar temporal interference. _Bioelectronic Medicine_ 11(1):7.
-- Cassarà, A. M. et al. (2025). _Bioelectromagnetics_: Part I 46(2), e22542; Part II 46(1), e22536.
