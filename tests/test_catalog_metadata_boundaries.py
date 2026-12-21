@@ -21,6 +21,13 @@ def test_unconfigured_project_has_no_subject_metadata(monkeypatch):
     assert catalog.list_subjects(pm) == []
 
 
+def _simulation(pm, name):
+    """A simulation folder with content: an empty one is not a simulation (tit.paths)."""
+    doc = Path(pm.simulation("001", name), "documentation")
+    doc.mkdir(parents=True)
+    (doc / "config.json").write_text("{}")
+
+
 @pytest.fixture
 def tree(tmp_path):
     root = tmp_path / "project"
@@ -64,7 +71,7 @@ def test_a_dated_network_folder_is_labelled_from_its_sidecar_and_an_older_one_by
     tree,
 ):
     pm, _root, _outside = tree
-    Path(pm.simulation("001", "simA")).mkdir(parents=True)
+    _simulation(pm, "simA")
     base = Path(pm.ti_toolbox()) / "visual_exports" / "sub-001" / "simA" / "networks"
     records = {
         "20261106_120000": {"preset": "posterior_thalamocortical"},
@@ -99,7 +106,7 @@ def test_a_dated_network_folder_is_labelled_from_its_sidecar_and_an_older_one_by
 
 def test_simulation_networks_lists_trx_stems_and_finished_renders(tree):
     pm, _root, _outside = tree
-    Path(pm.simulation("001", "simA")).mkdir(parents=True)
+    _simulation(pm, "simA")
     assert catalog.simulation_networks(pm, "001", "simA") == {
         "own_assessed": [],
         "networks": [],
@@ -141,7 +148,7 @@ def test_simulation_network_render_leaf_alias(tree, internal):
     pm, root, outside = tree
     target = (root if internal else outside) / "render.png"
     target.touch()
-    Path(pm.simulation("001", "simA")).mkdir(parents=True)
+    _simulation(pm, "simA")
     out = Path(pm.ti_toolbox(), "visual_exports", "sub-001", "simA", "networks", "net")
     out.mkdir(parents=True)
     (out / "ti_max_lateral.png").symlink_to(target)
