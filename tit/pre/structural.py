@@ -506,6 +506,7 @@ def run_pipeline(
     qsiprep_config: dict | None = None,
     qsi_recon_config: dict | None = None,
     extract_dti: bool = False,
+    run_tractography: bool = False,
     skip_existing_outputs: bool = False,
     replace_existing_outputs: bool = False,
     stop_event: object | None = None,
@@ -567,6 +568,11 @@ def run_pipeline(
         Extra configuration passed to ``run_qsirecon``.
     extract_dti : bool, optional
         Extract DTI tensor for SimNIBS anisotropic conductivity.
+    run_tractography : bool, optional
+        Check tractography's inputs (QSIPrep output, unless this run makes it)
+        with the others before anything runs. Tractography itself is not run
+        here: ``python -m tit.pre`` runs it after this returns, and the job
+        route plans it as its own ``tract`` stage.
     skip_existing_outputs : bool, optional
         Skip selected preprocessing steps whose output already exists
         (DICOM conversion: per modality). An output an interrupted run left
@@ -653,6 +659,7 @@ def run_pipeline(
         run_qsiprep=run_qsiprep,
         run_qsirecon=run_qsirecon,
         extract_dti=extract_dti,
+        run_tractography=run_tractography,
         skip_existing_outputs=skip_existing_outputs,
         qsiprep_config=qsiprep_config,
         qsi_recon_config=qsi_recon_config,

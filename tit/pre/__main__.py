@@ -107,6 +107,7 @@ def main() -> None:
                 qsiprep_config=qsiprep_settings,
                 qsi_recon_config=qsirecon_settings,
                 extract_dti=config.extract_dti,
+                run_tractography=config.run_tractography,
                 skip_existing_outputs=config.skip_existing_outputs,
                 replace_existing_outputs=config.replace_existing_outputs,
                 bids_filters=config.bids_filters,
