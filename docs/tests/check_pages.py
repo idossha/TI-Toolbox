@@ -1399,7 +1399,7 @@ def check_keyboard(browser, server: Server, pages: list[str]) -> list[str]:
 def check_copy(browser, server: Server, pages: list[str]) -> list[str]:
     """Every block of code has one copy button inside it, which puts that block's text on the clipboard."""
     faults: list[str] = []
-    for route in ("", "installation/"):
+    for route in ("", "installation/bash-cli/"):
         if route not in pages:
             continue
         ctx, page, f, _, _ = open_page(browser, server, route, permissions=["clipboard-read", "clipboard-write"])
