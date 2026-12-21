@@ -28,7 +28,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from tit.paths import PathManager, get_path_manager
+from tit.paths import PathManager, get_path_manager, has_real_entries
 from tit.tools.montage_visualizer import placed_by_coordinates
 
 
@@ -949,7 +949,8 @@ def _check_tract(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
     elif "track" in stages:
         # tit.tract.tracking's own refusal (qsiprep_inputs), reached at submission instead.
         qsi = pm.qsiprep_subject(sid)
-        if not Path(qsi).is_dir():
+        # A folder holding only .DS_Store or ._ files is as missing as no folder.
+        if not Path(qsi).is_dir() or not has_real_entries(qsi):
             missing.append(
                 MissingInput(
                     f"QSIPrep-preprocessed DWI for sub-{sid}",

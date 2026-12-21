@@ -99,3 +99,12 @@ def test_no_qsiprep_output_names_the_step(tmp_path, stubbed):
     (tmp_path / "derivatives").mkdir()
     with pytest.raises(TrackingError, match="run_qsiprep=True"):
         csd_inputs(PathManager(str(tmp_path)), "001")
+
+
+def test_a_qsiprep_folder_of_only_os_junk_names_the_step(tmp_path, stubbed):
+    written = _qsiprep_tree(tmp_path, "001")
+    for path in written.values():
+        path.rename(path.with_name(f"._{path.name}"))
+    (written["dwi"].parent.parent / ".DS_Store").write_bytes(b"\x00")
+    with pytest.raises(TrackingError, match="run_qsiprep=True"):
+        csd_inputs(PathManager(str(tmp_path)), "001")

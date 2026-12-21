@@ -405,6 +405,15 @@ def test_preflight_of_the_tract_kind_names_what_each_stage_needs(project: Path) 
     assert missing(stages=["track", "network"]) == [
         "QSIPrep-preprocessed DWI for sub-S1"
     ]
+    qsi = Path(get_path_manager(str(project)).qsiprep_subject("S1"))
+    qsi.mkdir(parents=True)
+    (qsi / ".DS_Store").write_bytes(b"\x00")
+    (qsi / "._sub-S1.html").write_bytes(b"\x00")
+    assert missing(stages=["track", "network"]) == [
+        "QSIPrep-preprocessed DWI for sub-S1"
+    ], "a QSIPrep folder holding only OS junk is missing"
+    (qsi / "dwi").mkdir()
+    assert missing(stages=["track", "network"]) == []
     assert missing(stages=["network"]) == []
     (tract_dir(project) / "network.npz").unlink()
     assert missing(stages=["network"]) == []
