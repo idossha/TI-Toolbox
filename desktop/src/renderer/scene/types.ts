@@ -31,6 +31,9 @@ export interface ScenePart {
   /** Fixed at `opacity`: no slider is offered and no page-session value can override it. The grey
    *  matter is locked opaque — it is the anatomy being aimed at, not a veil over something else. */
   opacityLocked?: boolean;
+  /** Layers offers an on/off switch for this part, by its opacity so the camera and the upload stay
+   *  put; off, it is neither drawn nor picked. Its on value is `opacity`, with or without the lock. */
+  switchable?: boolean;
   /**
    * Painter's order, smallest first. Two nested translucent shells are drawn inner-then-outer with
    * depth writes off; drawn the other way round the outer shell's fragments reject the inner one's
@@ -67,6 +70,22 @@ export interface SceneMarker {
   /** Not drawn, not pickable, no name label — the Actual size view keeps only the montage. The
    *  marker keeps its index, so a selection or a hover elsewhere is not renumbered. */
   hidden?: boolean;
+}
+
+/**
+ * Streamlines drawn as thin lines over the head, coloured per group. A group is one row of the
+ * page's edge list, so a line's colour is that row's swatch and a pick reports that row. No colour
+ * map, no scalar: decision S1 keeps fields on the Viewer.
+ */
+export interface SceneLines {
+  /** `3 * P` floats, world-RAS mm. */
+  positions: Float32Array;
+  /** `S + 1` entries: streamline i is points `offsets[i]..offsets[i + 1]`. */
+  offsets: Uint32Array;
+  /** `S` entries, each an index into `colors`. */
+  groups: Uint32Array;
+  /** At most `MAX_LINE_GROUPS`. */
+  colors: Rgb[];
 }
 
 /** One row of the legend. The legend is DOM, not painted into the canvas: a painted legend cannot

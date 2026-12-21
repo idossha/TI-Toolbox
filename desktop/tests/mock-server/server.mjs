@@ -71,6 +71,8 @@ const reports = loadJson("reports.json");
 const groupCatalog = loadJson("group_catalog.json");
 const groupStatsDetail = loadJson("group_stats_detail.json");
 const simulationFigures = loadJson("simulation_figures.json");
+// Mutable: a finished assess job adds its simulation; `/api/__mock/reset` restores the fixture.
+let simulationNetworks = loadJson("simulation_networks.json");
 // `tissue_analysis.json` as `tit/pre/tissue_analyzer.py` writes it; ernie is the one analysed subject.
 const tissueRecord = loadJson("tissue_analysis.json");
 const overviewSmall = loadJson("overview.json");
@@ -334,7 +336,9 @@ function walk(value, amplitude) {
 }
 function snapshot() {
   cpu = walk(cpu, 12);
-  memPercent = walk(memPercent, 2);
+  // Capped so `free` below stays positive: past 79 % the used/cache/buffers/free bar has no free
+  // segment, which system.spec.ts met when a long run walked this far (2026-11-05, 3 of 4 segments).
+  memPercent = Math.min(75, walk(memPercent, 2));
   perCore = perCore.map((v) => walk(v, 25));
   netSent += Math.round(Math.random() * 2 * 1024 ** 2);
   netRecv += Math.round(Math.random() * 6 * 1024 ** 2);
@@ -455,6 +459,9 @@ function registerArtifact(virtualPath, file, contentType) {
 }
 for (const list of Object.values(simulationFigures)) {
   for (const f of list) registerArtifact(f.path, fixturePath("artifacts", "sample.png"), "image/png");
+}
+for (const { renders } of Object.values(simulationNetworks)) {
+  for (const r of renders) registerArtifact(r.path, fixturePath("artifacts", "sample.png"), "image/png");
 }
 for (const a of groupStatsDetail.artifacts) {
   if (a.kind === "pdf") registerArtifact(a.path, fixturePath("artifacts", "sample.pdf"), "application/pdf");
@@ -597,7 +604,7 @@ function regionsFor(atlasId, hemi) {
 }
 
 // -------------------------------------------------------------------------- validate / plan
-const PER_SUBJECT_KINDS = new Set(["pre", "sim", "flex", "flex_adaptive", "flex_pareto", "ex", "mex", "leadfield", "analyzer", "source", "blender"]);
+const PER_SUBJECT_KINDS = new Set(["pre", "sim", "flex", "flex_adaptive", "flex_pareto", "ex", "mex", "leadfield", "analyzer", "source", "blender", "tract"]);
 function validateConfig(kind, config) {
   const cfg = config && typeof config === "object" ? config : {};
   const errors = [];
@@ -731,6 +738,8 @@ function outputDirFor(kind, subject, config) {
       return `${PROJECT_ROOT}/derivatives/ti-toolbox/stats/${statsTypeDir(cfg)}/${cfg.analysis_name}`;
     case "source":
       return `${base}/forward`;
+    case "tract":
+      return isTractAssess(cfg) ? `${base}/Simulations/${cfg.assess.simulations?.[0]}/tract` : `${base}/tractography`;
     // The 3D visual exporter's four modes are all kind="blender", discriminated by the config's
     // own `_type` -- and each writes somewhere different under visual_exports
     // (tit/blender/*_exporter.py). One "blender/NewRun" for all four would have made the Plan card
@@ -749,6 +758,7 @@ function outputDirFor(kind, subject, config) {
       const sim = String(cfg.simulation_name ?? "").trim();
       if (!sim) return "";
       if (type === "VectorConfig") return `${veBase}/${sim}/vectors`;
+      if (type === "TractVisualConfig") return `${veBase}/${sim}/networks/${networkStamp()}`;
       if (type === "RegionConfig") return `${veBase}/${sim}/${String(cfg.format ?? "stl").toLowerCase()}`;
       return "";
     }
@@ -762,6 +772,37 @@ function outputDirFor(kind, subject, config) {
   }
 }
 /** `stats` is one kind for two classes; without a `_type` the server builds GroupComparisonConfig. */
+/** `_plan_tract`: an assess-only job plans `Simulations/<sim>/tract` and replaces only its bundles. */
+function isTractAssess(cfg) {
+  return Array.isArray(cfg?.stages) && cfg.stages.includes("assess") && !!cfg.assess;
+}
+function assessReplaces(subject, cfg) {
+  const outputs = simulationNetworks[`${subject}/${cfg.assess?.simulations?.[0]}`];
+  if (cfg.assess?.own_network) return !!outputs?.own_assessed?.includes(cfg.assess.own_network);
+  const names = (cfg.assess?.selections ?? [{ name: "all" }]).map((s) => s.name);
+  return !!outputs && (names.length ? names.some((name) => outputs.networks.includes(name)) : outputs.has_edges);
+}
+/** `tit.blender.tract_publication.network_output_dir`: the time now, as an ex-search run's folder is named. */
+function networkStamp(now = new Date()) {
+  const two = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}_${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+}
+/** `resolve_network_setup`'s answer in the shape the Plan reads, from the mock's own edge counts. */
+function mockNetworkSetup(cfg) {
+  const selection = cfg.selection;
+  const n = selection.pairs.reduce((sum, [a, b]) => sum + (tractEdge(a, b)?.n ?? 0), 0);
+  const overrides = cfg.overrides ?? {};
+  const preset = TRACT_PRESETS.find((p) => p.id === cfg.preset);
+  const held = preset?.same_side && !preset.opposite_pairs.some(([a, b]) => selection.pairs.some((p) => p.includes(a) && p.includes(b)));
+  return {
+    values: { highlight_regions: selection.regions, lateral_side: -1, max_streamlines: 8000, tube_radius_mm: 0.09, vmax_v_per_m: null, iso_shell_percentile: 95, ...overrides },
+    reasons: { lateral_side: "The left side holds more of its ends." },
+    overridden: Object.keys(overrides).sort(),
+    n_streamlines: n,
+    n_drawn: n,
+    opposite_removed: held ? { n_kept: preset.n_streamlines, n_with_opposite: preset.n_streamlines + preset.n_opposite, n_removed: preset.n_opposite, right_thalamus_to_left_cortex: preset.right_thalamus_to_left_cortex, left_thalamus_to_right_cortex: preset.left_thalamus_to_right_cortex } : null,
+  };
+}
 function statsTypeDir(cfg) {
   return cfg._type === "CorrelationConfig" ? "correlation" : "group_comparison";
 }
@@ -786,6 +827,10 @@ function existsForFixture(kind, subject, config) {
   }
   // One leadfield per subject and net: the catalog fixture says which exist.
   if (kind === "leadfield") return (leadfields[subject] ?? []).some((l) => l.net === cfg.eeg_net && l.exists);
+  // A `simulation_networks.json` entry is a simulation with a `tract/` folder, listed bundles or not.
+  if (kind === "tract") return isTractAssess(cfg) && `${subject}/${cfg.assess.simulations?.[0]}` in simulationNetworks;
+  // `_plan_blender`: each tract render has a folder of its own.
+  if (kind === "blender" && cfg._type === "TractVisualConfig") return false;
   const name = cfg.name || cfg.run_name;
   if (!name) return false;
   if (kind === "sim") return (simulations[subject] ?? []).some((s) => s.name === name);
@@ -806,6 +851,7 @@ const COST_TABLE = {
   analyzer: { cpus: 2, mem_gb: 4 },
   stats: { cpus: 4, mem_gb: 8 },
   source: { cpus: 2, mem_gb: 6 },
+  tract: { cpus: 8, mem_gb: 16 },
   blender: { cpus: 1, mem_gb: 4 },
   nifti_average: { cpus: 2, mem_gb: 6 },
   nilearn: { cpus: 2, mem_gb: 6 },
@@ -879,6 +925,14 @@ function resolveMontageSources(montageSources, ids) {
 }
 function resolvedFor(kind, config, montageSources, ids) {
   const cfg = config && typeof config === "object" ? config : {};
+  if (kind === "blender" && cfg._type === "TractVisualConfig") {
+    const metric = cfg.metric ?? "ti_along";
+    return {
+      planned_outputs: [...[metric, ...(cfg.extra_metrics ?? [])].flatMap((colour) => [...(cfg.stills === false ? [] : [`${colour}.png`]), ...(cfg.turntable ? [`${colour}_turntable.mp4`] : [])]), ...(cfg.export_blend ? ["network.blend"] : [])],
+      ...(cfg.export_blend ? { blend_size_mb: 40 } : {}),
+      ...(cfg.selection ? { network_setup: mockNetworkSetup(cfg) } : {}),
+    };
+  }
   if (kind === "sim") {
     const montages = [...(Array.isArray(cfg.montages) ? cfg.montages : []), ...resolveMontageSources(montageSources, ids)];
     return montages.length ? { montages } : null;
@@ -993,6 +1047,8 @@ function preStageOutputDir(tag, subject) {
       return `${derivs}/qsirecon/sub-${subject}`;
     case "G6":
       return `${derivs}/SimNIBS/sub-${subject}/dti`;
+    case "G7":
+      return `${derivs}/SimNIBS/sub-${subject}/tractography`;
     default:
       return `${derivs}/ti-toolbox/reports/sub-${subject}`;
   }
@@ -1008,6 +1064,9 @@ function preStageExists(tag, subject) {
       return !!s.has_m2m;
     case "G2b":
       return !!s.has_fastsurfer;
+    case "G7":
+      // ernie is the subject with a network (`/api/jobs/preflight` below).
+      return subject === "ernie";
     default:
       return false;
   }
@@ -1016,7 +1075,8 @@ function preStageExists(tag, subject) {
 /**
  * What a pre-processing Replace deletes and keeps for one existing stage output (`PlanJob.removes`/
  * `keeps`, project-relative). ernie's T1w has a DICOM source and its T2w does not, so conversion
- * lists one of each; ernie's head model holds user ROIs and a DTI tensor charm did not write.
+ * lists one of each; ernie's head model holds user ROIs and a DTI tensor charm did not write, and
+ * ernie's tractography lists the files a rerun overwrites.
  */
 function preRemovesKeeps(tag, subject) {
   const anat = (scan) => `sub-${subject}/anat/sub-${subject}_${scan}.nii.gz`;
@@ -1026,6 +1086,11 @@ function preRemovesKeeps(tag, subject) {
     return { removes: [{ path: `derivatives/SimNIBS/sub-${subject}/m2m_${subject}`, contains }], keeps: [] };
   }
   if (tag === "G2b") return { removes: [{ path: `derivatives/fastsurfer/sub-${subject}`, contains: [] }], keeps: [] };
+  if (tag === "G7") {
+    // The files track + network overwrite (tit.tract.config.stage_files), never the folder.
+    const names = ["tractogram.trx", "qc.json", "tractogram_acpc.tck", "network.npz", "connectome_count.npz", "network.json"];
+    return { removes: names.map((name) => ({ path: `derivatives/SimNIBS/sub-${subject}/tractography/${name}`, contains: [] })), keeps: [] };
+  }
   return { removes: [], keeps: [] };
 }
 
@@ -1119,7 +1184,7 @@ function planFor(kind, config, subjectIds, overwrite, montageSources) {
     const output_dir = outputDirFor(kind, subject, cfg);
     const exists = existsForFixture(kind, subject, cfg);
     // `_plan_leadfield`: a leadfield is replaced when its config asks to compute (`overwrite`).
-    const replaces = kind === "leadfield" ? !!cfg.overwrite : REPLACES_WHEN_EXISTS_KINDS.has(kind) || !!overwrite;
+    const replaces = kind === "leadfield" ? !!cfg.overwrite : kind === "tract" ? assessReplaces(subject, cfg) : REPLACES_WHEN_EXISTS_KINDS.has(kind) || !!overwrite;
     return { kind, subject, output_dir, exists, will_overwrite: exists && replaces };
   });
   const lock_conflicts = [];
@@ -1510,6 +1575,8 @@ function stagesFor(kind) {
       return ["permute", "cluster", "report"];
     case "source":
       return ["forward", "project"];
+    case "tract":
+      return ["track", "network"];
     case "blender":
       return ["render"];
     case "nifti_average":
@@ -1536,6 +1603,7 @@ const LOGGER_FOR = {
   analyzer: "tit.analyzer.analyzer",
   stats: "tit.stats",
   source: "tit.source",
+  tract: "tit.tract",
   blender: "tit.blender",
   // The loggers those runners stream (tit/stats/nifti_average.py, tit/plotting/nilearn/__main__.py).
   nifti_average: "tit.stats.nifti_average",
@@ -1660,6 +1728,34 @@ function finishJob(job) {
     emitEvent(job, { type: "exit", code: 0 });
     job.status.exit_code = 0;
     job.status.state = "succeeded";
+    if (job.status.kind === "tract" && isTractAssess(cfg)) {
+      for (const sim of cfg.assess.simulations ?? []) {
+        const key = `${cfg.subject_id}/${sim}`;
+        const earlier = simulationNetworks[key] ?? { networks: [], assessed: [], has_edges: false, renders: [] };
+        const selections = cfg.assess.selections ?? [];
+        simulationNetworks[key] = {
+          own_assessed: [...new Set([...(earlier.own_assessed ?? []), ...(cfg.assess.own_network ? [cfg.assess.own_network] : [])])],
+          networks: [...new Set([...earlier.networks, ...selections.map((s) => s.name)])].sort(),
+          assessed: [
+            ...earlier.assessed.filter((a) => !selections.some((s) => s.name === a.name)),
+            ...selections.filter((s) => s.pairs?.length).map((s) => ({ name: s.name, pairs: s.pairs, n_streamlines: s.pairs.reduce((sum, [a, b]) => sum + (tractEdge(a, b)?.n ?? 0), 0) })),
+          ],
+          has_edges: true,
+          renders: earlier.renders,
+        };
+      }
+    }
+    if (job.status.kind === "blender" && cfg._type === "TractVisualConfig" && (cfg.selection || cfg.own_network)) {
+      const key = `${cfg.subject_id}/${cfg.simulation_name}`;
+      const earlier = simulationNetworks[key] ?? { networks: [], assessed: [], has_edges: false, renders: [] };
+      const network = `${networkStamp()}_${job.status.id ?? job.id}`;
+      const label = `${cfg.own_network ? `${cfg.own_network}.tck` : (cfg.preset ?? (cfg.selection?.regions ?? []).slice(0, 2).join(", "))} · 2026-11-06 12:00:00`;
+      const made = [cfg.metric ?? "ti_along", ...(cfg.extra_metrics ?? [])].map((colour) => {
+        const name = `${colour}.png`;
+        return { path: `/mnt/example/derivatives/ti-toolbox/visual_exports/sub-${cfg.subject_id}/${cfg.simulation_name}/networks/${network}/${name}`, name, kind: "image", modified_at: nowIso(), label, network, colour, view: "" };
+      });
+      simulationNetworks[key] = { ...earlier, renders: [...made, ...earlier.renders] };
+    }
   }
   job.status.finished_at = nowIso();
   job.status.progress = { stage: "done", i: 1, n: 1, pct: 100 };
@@ -1688,7 +1784,7 @@ function sampleResources(job) {
 }
 function runTimeline(job) {
   const cfg = job.spec.config && typeof job.spec.config === "object" ? job.spec.config : {};
-  const stages = stagesFor(job.status.kind);
+  const stages = (job.status.kind === "tract" && cfg.stages) || stagesFor(job.status.kind);
   const totalMs = cfg.__mock_fast === true ? 300 + Math.random() * 200 : 6000 + Math.random() * 4000;
   const perStage = totalMs / stages.length;
   const timers = [];
@@ -1999,6 +2095,7 @@ const SCHEMA_DEF_FOR_KIND = {
   flex_pareto: "FlexConfig",
   ex: "ExConfig",
   mex: "MExConfig",
+  tract: "TractConfig",
 };
 
 /**
@@ -2483,6 +2580,13 @@ route("GET", "/api/catalog/simulations/:name/figures", (ctx) => {
   if (!sim) return json(ctx.res, 404, { detail: "unknown subject or simulation" });
   json(ctx.res, 200, simulationFigures[`${subject}/${ctx.params.name}`] ?? []);
 });
+route("GET", "/api/catalog/simulations/:name/networks", (ctx) => {
+  const subject = ctx.url.searchParams.get("subject");
+  const sim = (simulations[subject] ?? []).find((s) => s.name === ctx.params.name);
+  if (!sim) return json(ctx.res, 404, { detail: "unknown subject or simulation" });
+  const networks = simulationNetworks[`${subject}/${ctx.params.name}`] ?? { networks: [], assessed: [], has_edges: false, renders: [] };
+  json(ctx.res, 200, { own_assessed: [], ...networks });
+});
 route("GET", "/api/catalog/analyses", (ctx) => {
   const subject = ctx.url.searchParams.get("subject");
   const simulation = ctx.url.searchParams.get("simulation");
@@ -2871,6 +2975,184 @@ route("POST", "/api/scene/target-preview", async (ctx) => {
   json(ctx.res, 200, { scene, note: "Target extent in subject space; analysis/search applies its tissue and mesh settings." });
 });
 
+// ---------------------------------------------------------------------------------- tract (v1)
+// `tit/server/routes/tract.py`, on one authored network for `ernie`. `101` has QSIPrep and no
+// network (the empty state's action); every other subject has neither.
+const TRACT_REGIONS = [
+  { name: "lh.insula", cortical: true },
+  { name: "lh.precentral", cortical: true },
+  { name: "Left-Thalamus-Proper", cortical: false },
+  { name: "Brain-Stem", cortical: false },
+  { name: "Right-Thalamus-Proper", cortical: false },
+];
+const TRACT_EDGES = [
+  { region_a: "lh.precentral", region_b: "Brain-Stem", n: 600 },
+  { region_a: "lh.insula", region_b: "Left-Thalamus-Proper", n: 300 },
+  { region_a: "lh.precentral", region_b: "Left-Thalamus-Proper", n: 95 },
+  { region_a: "lh.insula", region_b: "lh.precentral", n: 3 },
+  { region_a: "Right-Thalamus-Proper", region_b: "lh.precentral", n: 12 },
+].map((edge, edge_id) => ({ edge_id, ...edge, share: edge.n / 998 }));
+const tractMasks = new Map(); // `${subject}/${name}` -> TractMask
+const TRACT_FINGERPRINT = "mock-tract-fingerprint";
+function tractSubjectProblem(res, subject) {
+  if (subjectDetail(subject)) return false;
+  json(res, 404, { detail: `This project has no subject '${subject}'.` });
+  return true;
+}
+const tractEdge = (a, b) => TRACT_EDGES.find((e) => (e.region_a === a && e.region_b === b) || (e.region_a === b && e.region_b === a));
+route("GET", "/api/tract/manifest", (ctx) => {
+  const subject = ctx.url.searchParams.get("subject");
+  if (tractSubjectProblem(ctx.res, subject)) return;
+  if (subject !== "ernie") return json(ctx.res, 200, { available: false, qsiprep_available: subject === "101", tractogram_available: false, regions: [] });
+  json(ctx.res, 200, { available: true, qsiprep_available: true, tractogram_available: true, atlas: "DK40", n_streamlines: 1000, n_edges: TRACT_EDGES.length, frac_both_ends_assigned: 0.998, qc_passed: true, fingerprint: TRACT_FINGERPRINT, regions: TRACT_REGIONS });
+});
+route("GET", "/api/tract/edges", (ctx) => {
+  const subject = ctx.url.searchParams.get("subject");
+  if (tractSubjectProblem(ctx.res, subject)) return;
+  if (subject !== "ernie") return json(ctx.res, 404, { detail: `sub-${subject} has no network yet.` });
+  const seeds = ctx.url.searchParams.getAll("seed");
+  const unknown = seeds.filter((s) => !TRACT_REGIONS.some((r) => r.name === s));
+  if (unknown.length || seeds.length === 0) return json(ctx.res, 422, { detail: `Unknown region(s): ${unknown.join(", ")}` });
+  json(ctx.res, 200, { edges: TRACT_EDGES.filter((e) => seeds.includes(e.region_a) || seeds.includes(e.region_b)) });
+});
+// `tit/tract/presets.py::resolve_preset`'s answer on the authored network above: one same-side set
+// with an opposite edge, one that is never filtered, one with absent labels, one with no streamline.
+const noOpposite = { opposite_pairs: [], n_opposite: 0, right_thalamus_to_left_cortex: 0, left_thalamus_to_right_cortex: 0 };
+const TRACT_PRESETS = [
+  { id: "posterior_thalamocortical", label: "Posterior thalamocortical", seeds: ["Left-Thalamus-Proper", "Right-Thalamus-Proper"], same_side: true, pairs: [["lh.precentral", "Left-Thalamus-Proper"]], n_edges: 1, n_streamlines: 95, opposite_pairs: [["Right-Thalamus-Proper", "lh.precentral"]], n_opposite: 12, right_thalamus_to_left_cortex: 12, left_thalamus_to_right_cortex: 0, missing: [], reason: null },
+  { id: "precentral_brainstem", label: "Precentral-brainstem", seeds: ["Brain-Stem"], same_side: false, pairs: [["lh.precentral", "Brain-Stem"]], n_edges: 1, n_streamlines: 600, ...noOpposite, missing: [], reason: null },
+  { id: "cingulate_cortical", label: "Cingulate-cortical", seeds: [], same_side: false, pairs: [], n_edges: 0, n_streamlines: 0, ...noOpposite, missing: ["lh.posteriorcingulate"], reason: "These labels are not in this network: lh.posteriorcingulate" },
+  { id: "amygdala_cortical", label: "Amygdala-cortical", seeds: ["Left-Amygdala"], same_side: false, pairs: [], n_edges: 0, n_streamlines: 0, ...noOpposite, missing: [], reason: "0 streamlines join these regions in this network." },
+];
+const ownNetworks = new Map();
+/** `tit/tract/own.py`: a name must be a streamline file, an empty body is refused, "shifted" stands for a file in another space. */
+route("GET", "/api/tract/own", (ctx) => json(ctx.res, 200, { networks: ownNetworks.get(ctx.url.searchParams.get("subject")) ?? [] }));
+route("POST", "/api/tract/own", async (ctx) => {
+  const name = ctx.url.searchParams.get("name") ?? "";
+  const subject = ctx.url.searchParams.get("subject");
+  const stem = name.replace(/\.(trx|tck|trk)$/i, "");
+  if (stem === name) return json(ctx.res, 422, { detail: `${name} is not a streamline file: choose a .trx, .tck or .trk file.` });
+  if (stem.includes("shifted")) return json(ctx.res, 422, { detail: "Only 0.0% of this file's points fall inside this head model's brain (at least 95% is needed; 0.0% are inside the head)." });
+  const record = {
+    name: stem, source_filename: name, file: name, sha256: "0", atlas: "DK40", n_streamlines: 100, n_both_ends_labelled: 90, n_unlabelled: 10,
+    unlabelled_means: "an end more than 3 mm from any DK40 region",
+    checks: { coordinates: "read as world RAS mm, not transformed", n_streamlines: 100, n_points: 5000, fraction_points_in_brain: 1, fraction_points_in_head: 1, minimum_fraction_in_brain: 0.95, checked_against: "final_tissues.nii.gz", not_proven: "They cannot prove the file was made for this subject." },
+  };
+  ownNetworks.set(subject, [...(ownNetworks.get(subject) ?? []).filter((r) => r.name !== stem), record]);
+  json(ctx.res, 201, record);
+});
+route("GET", "/api/tract/presets", (ctx) => {
+  const subject = ctx.url.searchParams.get("subject");
+  if (tractSubjectProblem(ctx.res, subject)) return;
+  if (subject !== "ernie") return json(ctx.res, 404, { detail: `sub-${subject} has no network yet.` });
+  json(ctx.res, 200, { presets: TRACT_PRESETS });
+});
+route("GET", "/api/tract/connections", (ctx) => {
+  const subject = ctx.url.searchParams.get("subject");
+  if (tractSubjectProblem(ctx.res, subject)) return;
+  const simulation = ctx.url.searchParams.get("simulation");
+  if (!simulationNetworks[`${subject}/${simulation}`]?.has_edges) return json(ctx.res, 404, { detail: `${simulation} is not assessed yet: it has no edges.json. Run the tract job's assess stage on it.` });
+  // Authored so each metric puts a different edge first.
+  json(ctx.res, 200, {
+    connections: TRACT_EDGES.map((e, i) => ({
+      region_a: e.region_a,
+      region_b: e.region_b,
+      n: e.n,
+      ti_along_mean: 0.1 + 0.01 * i,
+      ti_max_mean: 0.3 - 0.01 * i,
+      ti_avg_mean: 0.2,
+      align_index: i === 1 ? 2 : 1,
+    })),
+  });
+});
+route("GET", "/api/tract/streamlines", (ctx) => {
+  const subject = ctx.url.searchParams.get("subject");
+  if (tractSubjectProblem(ctx.res, subject)) return;
+  if (subject !== "ernie") return json(ctx.res, 404, { detail: `sub-${subject} has no network yet.` });
+  const pairs = ctx.url.searchParams.getAll("pair").map((p) => p.split("|"));
+  if (pairs.length === 0 || pairs.length > 64 || pairs.some((p) => p.length !== 2 || !tractEdge(p[0], p[1]))) {
+    return json(ctx.res, 422, { detail: "Ask for 1 to 64 known region_a|region_b edges." });
+  }
+  // One straight line per edge, each at its own height, across the fixture head.
+  const S = pairs.length;
+  const P = 2 * S;
+  const buffer = Buffer.alloc(32 + 12 * P + 4 * (S + 1) + 8 * S);
+  buffer.write("TVSL", 0, "latin1");
+  buffer.writeUInt32LE(1, 4);
+  buffer.writeUInt32LE(S, 8);
+  buffer.writeUInt32LE(P, 12);
+  buffer.writeUInt32LE(1, 16);
+  let at = 32;
+  for (let s = 0; s < S; s += 1) {
+    for (const x of [-40, 40]) {
+      for (const value of [x, 0, 10 + 10 * s]) {
+        buffer.writeFloatLE(value, at);
+        at += 4;
+      }
+    }
+  }
+  for (let s = 0; s <= S; s += 1, at += 4) buffer.writeUInt32LE(2 * s, at);
+  for (let s = 0; s < S; s += 1, at += 4) buffer.writeUInt32LE(s, at);
+  for (let s = 0; s < S; s += 1, at += 4) buffer.writeUInt32LE(s, at);
+  ctx.res.writeHead(200, { "content-type": "application/octet-stream", "content-length": buffer.byteLength });
+  ctx.res.end(buffer);
+});
+route("POST", "/api/tract/mask", async (ctx) => {
+  const { subject, name, pairs, min_count = 1, min_n = 5, overwrite = false } = (await ctx.body()) ?? {};
+  if (tractSubjectProblem(ctx.res, subject)) return;
+  if (!/^[A-Za-z0-9_-]+$/.test(name ?? "")) return json(ctx.res, 422, { detail: "Selection name: use letters, digits, _ -" });
+  if (!Array.isArray(pairs) || pairs.length === 0) return json(ctx.res, 422, { detail: "pairs is required" });
+  const edges = pairs.map(([a, b]) => tractEdge(a, b));
+  if (edges.some((e) => !e)) return json(ctx.res, 422, { detail: "No streamline connects a requested pair." });
+  if (edges.some((e) => e.n < min_n)) return json(ctx.res, 422, { detail: `These edges have fewer than ${min_n} streamlines.` });
+  const key = `${subject}/${name}`;
+  if (tractMasks.has(key) && !overwrite) return json(ctx.res, 409, { detail: `A mask named '${name}' already exists; replace it or rename.` });
+  const n_streamlines = edges.reduce((sum, e) => sum + e.n, 0);
+  const mask = {
+    name,
+    path: `/mnt/example/derivatives/SimNIBS/sub-${subject}/m2m_${subject}/masks/tract-${name}.nii.gz`,
+    fingerprint: TRACT_FINGERPRINT,
+    stale: false,
+    pairs,
+    min_count,
+    n_edges: pairs.length,
+    n_streamlines,
+    n_voxels: 4 * n_streamlines,
+    volume_mm3: 4 * n_streamlines,
+  };
+  tractMasks.set(key, mask);
+  json(ctx.res, 201, mask);
+});
+route("GET", "/api/tract/masks", (ctx) => {
+  const subject = ctx.url.searchParams.get("subject");
+  if (tractSubjectProblem(ctx.res, subject)) return;
+  json(ctx.res, 200, { masks: [...tractMasks.entries()].filter(([key]) => key.startsWith(`${subject}/`)).map(([, mask]) => mask) });
+});
+route("GET", "/api/tract/rankings", (ctx) => {
+  const subject = ctx.url.searchParams.get("subject");
+  if (tractSubjectProblem(ctx.res, subject)) return;
+  const exRun = ctx.url.searchParams.get("ex_run");
+  // A succeeded ranking job of this run is what writes this result.
+  const job = [...jobRegistry.values()].find((j) => j.spec.kind === "tract" && j.spec.config?.target?.ex_run === exRun && j.status.state === "succeeded");
+  if (!job || !subject) return json(ctx.res, 200, { rankings: [] });
+  json(ctx.res, 200, {
+    rankings: [
+      {
+        name: job.spec.config.target.selection.name,
+        ex_run: exRun,
+        n_streamlines: 900,
+        current_mA: [1, 1],
+        n_points: 2800,
+        n_points_in_leadfield_mesh: 2790,
+        montages: [
+          { montage: ["C3", "TP7", "FC3", "FT7"], median_sl_mean_ti_along: 0.085, pooled_mean_ti_along: 0.084, median_sl_mean_ti_max: 0.147, pooled_mean_ti_max: 0.15, median_sl_mean_ti_avg: 0.064, pooled_mean_ti_avg: 0.066, align_index: 1.29, rank_by_ti_along: 1, rank_by_ti_max: 2 },
+          { montage: ["AF3", "F3", "C1", "Cz"], median_sl_mean_ti_along: 0.07, pooled_mean_ti_along: 0.071, median_sl_mean_ti_max: 0.16, pooled_mean_ti_max: 0.161, median_sl_mean_ti_avg: 0.072, pooled_mean_ti_avg: 0.073, align_index: 0.97, rank_by_ti_along: 2, rank_by_ti_max: 1 },
+        ],
+      },
+    ],
+  });
+});
+
 // ----------------------------------------------------------------------------------- caps (v1)
 // `tit/server/routes/caps.py`. The subject's nets are its fixture `eeg_nets` plus whatever a warp
 // added here (`subjectDetail` lists them too, as the real catalog does); every launch's
@@ -3183,7 +3465,7 @@ route("POST", "/api/plan/:kind", async (ctx) => {
   // has no default, so the real plan route answers 422 for a blender config without one.
   if (ctx.params.kind === "blender" && !body.config?._type) {
     return json(ctx.res, 422, {
-      detail: `kind='blender' config._type is required, one of ['MontageConfig', 'RegionConfig', 'SubcorticalConfig', 'VectorConfig']: the runner picks the export by it and has no default`,
+      detail: `kind='blender' config._type is required, one of ['MontageConfig', 'RegionConfig', 'SubcorticalConfig', 'TractVisualConfig', 'VectorConfig']: the runner picks the export by it and has no default`,
     });
   }
   json(ctx.res, 200, planFor(ctx.params.kind, body.config, body.subject_ids, body.overwrite, body.montage_sources));
@@ -3696,6 +3978,8 @@ route("POST", "/api/__mock/reset", (ctx) => {
   capsWarped.clear();
   capsProject.clear();
   project.host_path = FIXTURE_HOST_PATH;
+  simulationNetworks = loadJson("simulation_networks.json");
+  ownNetworks.clear();
   mockAmbiguousScans = false;
   json(ctx.res, 200, { jobs_cleared: cleared });
 });
@@ -3736,12 +4020,25 @@ route("GET", "/api/jobs", (ctx) => {
   json(ctx.res, 200, list);
 });
 // The submission-time input sweep (tit.jobs.preflight) as a dry run. The mock's project has
-// every input its fixtures describe, so this answers "nothing absent" for a known kind; an
-// unknown kind is the contract's 422.
+// every input its fixtures describe, so this answers "nothing absent" for a known kind, except the
+// network only `ernie` has (`_check_tract`, for a job that does not track); an unknown kind is the
+// contract's 422.
 route("POST", "/api/jobs/preflight", async (ctx) => {
   const body = await ctx.body();
   if (!body || typeof body.kind !== "string" || !(body.kind in SCHEMA_DEF_FOR_KIND)) {
     return json(ctx.res, 422, { detail: `unknown kind ${JSON.stringify(body?.kind)}` });
+  }
+  const { config, kind } = body;
+  if (kind === "tract" && config?.subject_id !== "ernie" && !config?.stages?.includes("track")) {
+    const sid = config?.subject_id;
+    const how_to_fix = `Run Tractography for sub-${sid} first (Pre-processing page, Diffusion).`;
+    const tract = `${PROJECT_ROOT}/derivatives/SimNIBS/sub-${sid}/tractography`;
+    return json(ctx.res, 200, {
+      missing: [
+        { what: `tractogram for sub-${sid}`, expected_path: `${tract}/tractogram.trx`, how_to_fix },
+        { what: `network for sub-${sid}`, expected_path: `${tract}/network.npz`, how_to_fix },
+      ],
+    });
   }
   json(ctx.res, 200, { missing: [] });
 });
@@ -3753,7 +4050,7 @@ route("POST", "/api/jobs", async (ctx) => {
   }
   // `check_overwrite_permission`: the kinds whose runner replaces an existing folder need an
   // explicit overwrite. Other kinds' mock plans never set `will_overwrite` without one.
-  if ((REPLACES_WHEN_EXISTS_KINDS.has(body.kind) || body.kind === "leadfield") && !body.overwrite) {
+  if ((REPLACES_WHEN_EXISTS_KINDS.has(body.kind) || body.kind === "leadfield" || isTractAssess(body.config)) && !body.overwrite) {
     const conflicts = planFor(body.kind, body.config, body.subject_ids ?? [], false).jobs.filter((j) => j.will_overwrite);
     if (conflicts.length) {
       return json(ctx.res, 409, { detail: `Outputs of this ${body.kind} job already exist. Explicit overwrite confirmation is required: ${conflicts.map((j) => j.output_dir).join("; ")}` });
@@ -3782,7 +4079,7 @@ function recordBody(req, kind, config, subjectIds) {
 // Mirrors tit.jobs.plans.plan_preprocessing's G1..G6 stage DAG (own dependency comments there):
 // each stage is only planned when its PreprocessConfig flag is set, every stage job's config is
 // the group's config with every step flag but its own forced False. A report is never a job.
-const PRE_STAGE_FLAGS = ["convert_dicom", "create_m2m", "run_fastsurfer", "run_freesurfer", "run_tissue_analysis", "run_qsiprep", "run_qsirecon", "extract_dti"];
+const PRE_STAGE_FLAGS = ["convert_dicom", "create_m2m", "run_fastsurfer", "run_freesurfer", "run_tissue_analysis", "run_qsiprep", "run_qsirecon", "extract_dti", "run_tractography"];
 function planPreprocessingStages(config) {
   const cfg = config && typeof config === "object" ? config : {};
   const stages = [];
@@ -3799,11 +4096,12 @@ function planPreprocessingStages(config) {
   if (cfg.run_qsiprep) stages.push({ tag: "G4", flags: { run_qsiprep: true }, after: has("G1") ? ["G1"] : [] });
   if (cfg.run_qsirecon) stages.push({ tag: "G5", flags: { run_qsirecon: true }, after: has("G4") ? ["G4"] : [] });
   if (cfg.extract_dti) stages.push({ tag: "G6", flags: { extract_dti: true }, after: [...(has("G5") ? ["G5"] : []), ...(has("G2a") ? ["G2a"] : [])] });
+  if (cfg.run_tractography) stages.push({ tag: "G7", flags: { run_tractography: true }, after: [...(has("G4") ? ["G4"] : []), ...(has("G2a") ? ["G2a"] : [])] });
   return stages;
 }
 // Every kind `JobGroupRequest.kind` accepts (contracts/openapi.yaml, R3). `pre` expands into
 // the per-subject stage DAG above; the rest are one job per (subject, config) entry.
-const GROUP_KINDS = ["pre", "sim", "flex", "flex_adaptive", "flex_pareto", "ex", "mex"];
+const GROUP_KINDS = ["pre", "sim", "flex", "flex_adaptive", "flex_pareto", "ex", "mex", "tract"];
 
 route("POST", "/api/jobs/groups", async (ctx) => {
   const body = await ctx.body();

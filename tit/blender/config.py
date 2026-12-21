@@ -34,6 +34,10 @@ import os
 import string
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
+
+from tit.blender.network_setup import validate_overrides
+from tit.tract.config import Selection, own_selection_name
 
 # ── Simulation inputs (shared by the runners and tit.jobs.preflight) ─────────
 
@@ -206,6 +210,241 @@ class MontageConfig:
             raise ValueError("electrode_diameter_mm must be > 0")
         if self.electrode_height_mm <= 0:
             raise ValueError("electrode_height_mm must be > 0")
+
+
+# ── Tract config ────────────────────────────────────────────────────────────
+
+
+@dataclass
+class TractVisualConfig:
+    """Tractography renders of one simulation's ``tract/`` outputs.
+
+    Streamlines become emissive tubes in a glass brain, coloured by a field metric along
+    each fibre. The figure, the web viewer and the connectome figure are on by default; the
+    turntable and the propagation animation are opt-in because they render many frames. A figure
+    or turntable holds only the model and its tractography; what it shows is in ``network.json``.
+
+    Attributes
+    ----------
+    subject_id, simulation_name : str
+        The simulation whose ``tract/`` directory is read.
+    tractogram : str
+        A ``.trx`` file name inside ``Simulations/<sim>/tract/`` or an absolute path; its
+        directory supplies ``edges.json`` and ``connectome_*.npz``. Blank picks ``all.trx``,
+        else the directory's only ``.trx``.
+    metric : Metric
+        What colours the tubes: ``ti_along``, ``ti_max``, ``ti_ratio``, ``align_index``
+        (``ti_along / ti_avg``: field along the fibre over a random direction's, diverging
+        about 1) or ``direction``.
+    extra_metrics : list of Metric
+        More colours for this run: each writes its own files, in the same folder and under one
+        ``network.json``. A ``.blend`` holds ``metric``, the first.
+    focus : bool
+        Network-focused figures and videos: the bundle and top edges as full tubes, the rest
+        of the tractogram as faint context, their endpoint regions lit from the subject's own
+        labels. ``False`` draws a subsample of the whole tractogram.
+    network_bundle : str
+        A bundle file of the tract directory (``insula_lh`` for ``insula_lh.trx``); blank
+        foregrounds the top edges only.
+    network_top_edges, network_min_streamlines : int
+        How many of ``summary.json``'s top edges join the foreground, and the streamline
+        count an edge needs to be one of them.
+    context_streamlines : int
+        Faint context fibres drawn behind the network (0: none).
+    network_from, network_to, network_name : list of str, list of str, str
+        A network by its regions: every streamline whose edge joins a region of
+        ``network_from`` to one of ``network_to`` (either way round), all drawn at one width,
+        none subsampled. Overrides ``network_bundle`` and the top edges.
+    selection : Selection or None
+        A named network, kind ``"edges"``: the one definition the optimizer's mask and the ranking
+        also use. Its ``<name>.trx`` is read when it exists, else ``all.trx``; ``regions`` holds its
+        seeds. Its render is set up by :func:`tit.blender.network_setup.resolve_network_setup`, and
+        outputs carry its name, so networks of one simulation coexist. Replaces every other network
+        field, and the fields ``overrides`` can set.
+    own_network : str
+        A file the user loaded for this head model (:mod:`tit.tract.own`), which the tract job's assess
+        stage has assessed into ``tract/own_<name>/``. Every streamline in it is drawn, labelled or
+        not, and ``network.json`` records the file and what was checked. Replaces every other network
+        field, and the fields ``overrides`` can set.
+    preset : str
+        The :mod:`tit.tract.presets` id ``selection`` came from, if any. It adds nothing to what is
+        drawn; a same-side preset's opposite-hemisphere edges left out of ``selection`` are stated
+        in the Plan and ``network.json`` from it, with their count.
+    overrides : dict
+        With ``selection`` (or one bundle, ``network_top_edges`` 0), the keys of :data:`tit.blender.network_setup.OVERRIDABLE` replacing the
+        automatic value (``iso_shell_percentile: null`` draws no shell).
+    highlight_regions : list of str
+        Regions lit evenly (e.g. both thalami) in place of the strongest endpoint regions.
+    lateral_side : int
+        The side the lateral panel shows: -1 left, 1 right, 0 the side of the strongest field.
+    iso_shell_percentile : float or None
+        Draw one translucent TI_max isosurface of the brain at this volume-weighted percentile.
+    turntable_crossfade : bool
+        The turntable shows direction colours for its first half, crossfades over 2 s, then
+        shows ``metric`` (a scalar metric) for the second half.
+    max_streamlines : int
+        Rendering budget; a larger tractogram is subsampled toward its high-field fibres.
+    vmax_v_per_m : float or None
+        Top of the colour window; ``None`` uses the 99.5th percentile of the shown metric.
+        Fix it to compare runs on one scale (``ti_ratio`` always spans 0-1).
+    stills, turntable, propagation, web, connectome : bool
+        Which outputs to write. ``stills`` is the one figure per colour, ``<colour>.png``: the
+        panels of :data:`tit.blender.network_setup.PANELS` on one scale.
+    export_blend : bool
+        Also save the rendered scene as ``network.blend`` in the network's folder, whole, so it
+        opens on another machine. It holds the colour just rendered, and the figure's scene when
+        both a figure and a turntable are asked for. It needs one of them to save.
+    quality : Quality
+        ``final`` (32 samples per panel; videos 1920x1080 at 16) or ``preview`` (8 samples per
+        panel; videos 960x540 at 6), for checking a choice before a long render.
+    width, height : int
+        The figure's size in pixels; each panel is a quarter of it.
+    turntable_frames, turntable_degrees : int, float
+        Orbit length (24 fps) and sweep.
+    front_speed_mm_per_frame : float
+        Propagation-front speed along the arc.
+    roi_center_mm, roi_radius_mm : list of float or None, float
+        A target sphere to draw, in subject mm.
+    output_dir : str or None
+        Resolved to ``visual_exports/sub-<id>/<sim>/networks/<network>`` when ``None``.
+    keep_bundle : bool
+        Keep the render bundle (``bundle_<colour>/``) after a successful render, to re-render it
+        in another Blender. It is deleted otherwise; a failed render always keeps it.
+    seed : int
+        Subsampling seed.
+    """
+
+    class Metric(StrEnum):
+        """Per-vertex colouring of the streamline tubes."""
+
+        TI_ALONG = "ti_along"
+        TI_MAX = "ti_max"
+        TI_RATIO = "ti_ratio"
+        ALIGN_INDEX = "align_index"
+        DIRECTION = "direction"
+
+    class Quality(StrEnum):
+        """How much sampling and video resolution a render spends."""
+
+        FINAL = "final"
+        PREVIEW = "preview"
+
+    subject_id: str
+    simulation_name: str
+    tractogram: str = ""
+    metric: Metric = Metric.TI_ALONG
+    extra_metrics: list[Metric] = field(default_factory=list)
+    max_streamlines: int = 15_000
+    vmax_v_per_m: float | None = None
+    focus: bool = True
+    network_bundle: str = ""
+    network_top_edges: int = 5
+    network_min_streamlines: int = 10
+    context_streamlines: int = 0
+    network_from: list[str] = field(default_factory=list)
+    network_to: list[str] = field(default_factory=list)
+    network_name: str = ""
+    selection: Selection | None = None
+    own_network: str = ""
+    preset: str = ""
+    overrides: dict[str, Any] = field(default_factory=dict)
+    highlight_regions: list[str] = field(default_factory=list)
+    lateral_side: int = 0
+    iso_shell_percentile: float | None = None
+    turntable_crossfade: bool = False
+    stills: bool = True
+    turntable: bool = False
+    propagation: bool = False
+    web: bool = True
+    connectome: bool = True
+    export_blend: bool = False
+    quality: Quality = Quality.FINAL
+    width: int = 4000
+    height: int = 4000
+    turntable_frames: int = 120
+    turntable_degrees: float = 360.0
+    front_speed_mm_per_frame: float = 1.5
+    roi_center_mm: list[float] | None = None
+    roi_radius_mm: float = 10.0
+    output_dir: str | None = None
+    keep_bundle: bool = False
+    seed: int = 0
+
+    def __post_init__(self) -> None:
+        if not (self.subject_id or "").strip():
+            raise ValueError("subject_id is required")
+        if not (self.simulation_name or "").strip():
+            raise ValueError("simulation_name is required")
+        self.metric = TractVisualConfig.Metric(self.metric)
+        self.extra_metrics = [TractVisualConfig.Metric(m) for m in self.extra_metrics]
+        colours = [self.metric, *self.extra_metrics]
+        if len(set(colours)) != len(colours):
+            raise ValueError(
+                "a run renders each colour once: extra_metrics repeats one"
+            )
+        self.quality = TractVisualConfig.Quality(self.quality)
+        own = (self.own_network or "").strip()
+        if own:
+            # The name rule of a Selection: it names this network's folders.
+            own_selection_name(Selection(name=own).name)
+            if self.network_from or (self.network_bundle or "").strip():
+                raise ValueError(
+                    "own_network is the network: leave network_from and network_bundle empty"
+                )
+        if self.selection is not None:
+            # A loaded file's run sets its selection itself, of kind "all": every streamline is drawn.
+            if self.selection.kind != ("all" if own else "edges"):
+                raise ValueError("selection draws region pairs: kind must be 'edges'")
+            if self.network_from or (self.network_bundle or "").strip():
+                raise ValueError(
+                    "selection is the network: leave network_from and network_bundle empty"
+                )
+        elif (
+            self.overrides
+            and not own
+            and not ((self.network_bundle or "").strip() and not self.network_top_edges)
+        ):
+            raise ValueError("overrides adjust a selection's automatic setup")
+        validate_overrides(self.overrides)
+        if self.export_blend and not (self.stills or self.turntable):
+            raise ValueError("export_blend saves a render's scene: ask for one too")
+        if self.max_streamlines <= 0:
+            raise ValueError("max_streamlines must be > 0")
+        if self.vmax_v_per_m is not None and not self.vmax_v_per_m > 0:
+            raise ValueError("vmax_v_per_m must be > 0")
+        if self.network_top_edges < 0 or self.network_min_streamlines < 1:
+            raise ValueError(
+                "network_top_edges must be >= 0, network_min_streamlines >= 1"
+            )
+        if self.context_streamlines < 0:
+            raise ValueError("context_streamlines must be >= 0")
+        if bool(self.network_from) != bool(self.network_to):
+            raise ValueError("network_from and network_to go together")
+        if self.lateral_side not in (-1, 0, 1):
+            raise ValueError("lateral_side is -1, 0 or 1")
+        if (
+            self.iso_shell_percentile is not None
+            and not 0 < self.iso_shell_percentile < 100
+        ):
+            raise ValueError("iso_shell_percentile must be in (0, 100)")
+        if (
+            self.turntable_crossfade
+            and self.metric == TractVisualConfig.Metric.DIRECTION
+        ):
+            raise ValueError("turntable_crossfade fades direction into a scalar metric")
+        name = (self.network_bundle or "").strip()
+        if name and (os.sep in name or name.startswith(".")):
+            raise ValueError("network_bundle is a bundle name in the tract directory")
+        if self.width < 64 or self.height < 64:
+            raise ValueError("width and height must be at least 64 px")
+        if self.turntable_frames < 2:
+            raise ValueError("turntable_frames must be >= 2")
+        if self.front_speed_mm_per_frame <= 0:
+            raise ValueError("front_speed_mm_per_frame must be > 0")
+        if self.roi_center_mm is not None and len(self.roi_center_mm) != 3:
+            raise ValueError("roi_center_mm must be [x, y, z]")
+        if self.roi_radius_mm <= 0:
+            raise ValueError("roi_radius_mm must be > 0")
 
 
 # ── Vector field config ─────────────────────────────────────────────────────

@@ -6,8 +6,8 @@ $ simnibs_python -m tit.blender config.json
 
 Reads a JSON configuration file and dispatches to the appropriate
 export function based on the ``_type`` discriminator field
-(``MontageConfig``, ``VectorConfig``, ``RegionConfig`` or
-``SubcorticalConfig``).
+(``MontageConfig``, ``VectorConfig``, ``RegionConfig``,
+``SubcorticalConfig`` or ``TractVisualConfig``).
 
 Each handler returns the directory it actually wrote into -- montage resolves one when
 ``output_dir`` is ``None``, vectors and regions have ``_resolve_paths`` fill ``config.output_dir``
@@ -42,12 +42,22 @@ def main() -> int:
     logger = logging.getLogger("tit.blender")
 
     if len(sys.argv) < 2:
-        logger.error("Usage: simnibs_python -m tit.blender <config.json>")
+        logger.error(
+            "Usage: simnibs_python -m tit.blender <config.json | network.json [colour]>"
+        )
         return 1
 
     config_path = sys.argv[1]
     with open(config_path) as f:
         data = json.load(f)
+    if "colours" in data:
+        # A network's network.json: its one colour, or the one named after it.
+        colours = data["colours"]
+        wanted = sys.argv[2] if len(sys.argv) > 2 else next(iter(colours))
+        if wanted not in colours or (len(sys.argv) < 3 and len(colours) > 1):
+            logger.error(f"Name a colour to render again: {sorted(colours)}")
+            return 1
+        data = colours[wanted]["config"]
 
     from tit.paths import get_path_manager
 
@@ -60,6 +70,7 @@ def main() -> int:
         "VectorConfig": _run_vectors,
         "RegionConfig": _run_regions,
         "SubcorticalConfig": _run_subcortical,
+        "TractVisualConfig": _run_tract,
     }
     handler = dispatch.get(mode)
     if handler is None:
@@ -142,6 +153,21 @@ def _run_subcortical(data: dict, logger: logging.Logger) -> str | None:
 
     config = deserialize_config(SubcorticalConfig, data)
     return run_subcortical(config, logger_override=logger) or None
+
+
+def _run_tract(data: dict, logger: logging.Logger) -> str | None:
+    from tit.blender.config import TractVisualConfig
+    from tit.blender.tract_publication import run_tract
+
+    # Strict: an older network.json naming an option since removed must not render something else.
+    fields = {key: value for key, value in data.items() if key != "_type"}
+    try:
+        config = deserialize_config(TractVisualConfig, fields, strict=True)
+    except ValueError as exc:
+        raise ValueError(
+            f"This config asks for something this version no longer does: {exc}"
+        ) from exc
+    return run_tract(config, logger_override=logger)
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { connectLauncher, expectPage, gotoPage, launchElectronApp, openPalette } from "./_helpers";
+import { connectLauncher, expectPage, gotoPage, launchElectronApp, openPalette, openSceneLayers } from "./_helpers";
 import { showRunPaneTab, waitForScene } from "./_runPane";
 import { jobRows } from "./_jobs";
 import { cameraBasis, type OrbitCamera, type Vec3 } from "../../src/renderer/scene/camera";
@@ -132,6 +132,7 @@ test("Simulator: no cortex is fetched or drawn, electrodes stay pickable, the sc
   expect(requests.filter((url) => /api\/(scene|guide)\/surface\?.*part=gm/.test(url))).toEqual([]);
   // Two opacities, because a pre-pass that only ran for an opaque scalp would pass only one.
   expectFarSideHidden(await nearAndFarPainted());
+  await openSceneLayers(active());
   const skin = active().getByRole("slider", { name: "Skin opacity", exact: true });
   await skin.focus();
   await page.keyboard.press("End");
@@ -211,26 +212,29 @@ test("MNI: every guide payload is asked for by version, and a long atlas name ke
   expect(cached.length, "guide payloads requested").toBeGreaterThan(0);
   expect(cached.filter((url) => !/[?&]v=mock-guide-mni/.test(url))).toEqual([]);
 
+  await openSceneLayers(active());
   // The window's narrow layout stacks the pane at full width, so the narrowest pane is set directly.
   for (const width of [600, 300]) {
     await active().locator(".scene-pane-stage").evaluate((stage, w) => {
       (stage as HTMLElement).style.width = `${w}px`;
     }, width);
     await page.waitForTimeout(300);
-    const boxes = await active().locator(".scene-chrome-bottom").evaluate((chrome) => {
-      const right = (selector: string) => chrome.querySelector(selector)!.getBoundingClientRect().right;
-      const label = [...chrome.querySelectorAll<HTMLElement>(".scene-legend-label")].find((el) => el.title.includes("HarvardOxford"))!;
+    const boxes = await active().getByTestId("scene-layers").evaluate((layers) => {
+      const right = (selector: string) => layers.querySelector(selector)!.getBoundingClientRect().right;
+      const label = [...layers.querySelectorAll<HTMLElement>(".scene-legend-label")].find((el) => el.title.includes("HarvardOxford"))!;
       return {
-        layers: chrome.getBoundingClientRect().right,
+        layers: layers.getBoundingClientRect().right,
+        clipped: layers.scrollWidth - layers.clientWidth,
         legend: right(".scene-legend"),
         opacity: right(".scene-opacity"),
         truncated: label.scrollWidth > label.clientWidth,
         title: label.title,
       };
     });
+    expect(boxes.clipped, `nothing overflows the panel in a ${width} px pane`).toBeLessThanOrEqual(0);
     expect(boxes.legend).toBeLessThanOrEqual(boxes.layers);
     expect(boxes.opacity).toBeLessThanOrEqual(boxes.layers);
-    if (width === 300) expect(boxes.truncated, "the long name is cut by the ellipsis").toBe(true);
+    expect(boxes.truncated, "the long name is cut by the ellipsis").toBe(true);
     expect(boxes.title).toBe(LONG_ATLAS);
   }
   await active().locator(".scene-pane-stage").evaluate((stage) => {

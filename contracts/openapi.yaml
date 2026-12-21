@@ -19,7 +19,7 @@ info:
     `tit.config_io.deserialize_config`. Their real shapes are the `contracts/generated/config.schema.json` `$defs`
     (`SimulationConfig`, `Montage`, `FlexConfig`, `ExConfig`, `MExConfig`, `AnalyzerConfig`,
     `PreprocessConfig`, `QSIPrepConfig`, `QSIReconConfig`, `GroupComparisonConfig`,
-    `CorrelationConfig`, `SourceConfig`, `LeadfieldConfig`, `MontageConfig`,
+    `CorrelationConfig`, `SourceConfig`, `TractConfig`, `LeadfieldConfig`, `MontageConfig`,
     `VectorConfig`, `RegionConfig`) merged into this document's `components.schemas`
     by `dev/build_contract.py`, which replaces every schema below carrying `x-tit-config` with the
     generated one. Until that merge runs, each is a permissive placeholder
@@ -330,6 +330,29 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: unknown subject
+  /api/catalog/simulations/{name}/networks:
+    get:
+      tags: [catalog]
+      summary: One simulation's white-matter network outputs and the renders made of them
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+        - in: query
+          name: subject
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The simulation's tract/*.trx stems and its rendered PNG and MP4 files
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimulationNetworks"
+        "404":
+          description: unknown subject or simulation
   /api/catalog/simulations/{name}:
     get:
       tags: [catalog]
@@ -2554,6 +2577,211 @@ paths:
   # docs/dev/DECISIONS.md § 2026-09-04 (Scene service and retained pages) §2, decisions S1-S3. Response bodies are plain dicts (the
   # pattern every /api/catalog route follows), so the shapes below are stated inline rather
   # than as named components -- there is no server-side Pydantic model for the dump to name.
+  /api/tract/manifest:
+    get:
+      tags: [tract]
+      summary: Whether a subject has a network to target, and its regions
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: subject, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The manifest; `available` false when the job has not run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TractManifest" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The project has no such subject.
+  /api/tract/edges:
+    get:
+      tags: [tract]
+      summary: Every edge touching any seed region, most streamlines first
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: subject, required: true, schema: { type: string } }
+        - in: query
+          name: seed
+          required: true
+          schema: { type: array, minItems: 1, maxItems: 500, items: { type: string } }
+      responses:
+        "200":
+          description: The edges. `edge_id` is transient; it renumbers when the network is rebuilt.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TractEdges" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such subject, or no network yet.
+        "422":
+          description: A seed the network does not name.
+  /api/tract/streamlines:
+    get:
+      tags: [tract]
+      summary: A bounded subsample of the given edges' streamlines as TVSL1 binary
+      description: >-
+        At most 64 edges, each at most 100 streamlines drawn uniformly, about one point per 2 mm.
+        `group` of a streamline is the position of its edge in the `pair` list. A cold cache
+        answers 202 and the client polls.
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: subject, required: true, schema: { type: string } }
+        - in: query
+          name: pair
+          required: true
+          description: "`region_a|region_b`, repeated."
+          schema: { type: array, items: { type: string } }
+        - in: query
+          name: wait
+          required: false
+          schema: { type: number, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: TVSL1 bytes (`tit/scene/tvsl.py`).
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "202":
+          description: Cold cache; poll after Retry-After.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such subject, or no network yet.
+        "422":
+          description: An unknown region or pair, or more than 64 pairs.
+  /api/tract/mask:
+    post:
+      tags: [tract]
+      summary: Write the tract-density mask of the given region pairs
+      description: >-
+        Writes `m2m_<id>/masks/tract-<name>.nii.gz` and its `.json` sidecar (selection, counts,
+        fingerprint). Region-name pairs, never edge ids or client paths.
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TractMaskRequest" }
+      responses:
+        "201":
+          description: The mask.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TractMask" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such subject, or no network yet.
+        "409":
+          description: A mask of this name exists and `overwrite` is false.
+        "422":
+          description: Bad name, unknown region or pair, an edge below `min_n`, or an empty mask.
+  /api/tract/masks:
+    get:
+      tags: [tract]
+      summary: This subject's masks made from its network
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: subject, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The masks; `stale` when the network was rebuilt since.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TractMasks" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The project has no such subject.
+  /api/tract/rankings:
+    get:
+      tags: [tract]
+      summary: Montage rankings of an ex-search run on this subject's networks
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: subject, required: true, schema: { type: string } }
+        - { in: query, name: ex_run, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        "200":
+          description: Every ranking made from this run; every statistic side by side.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TractRankings" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The project has no such subject.
+  /api/tract/own:
+    get:
+      tags: [tract]
+      summary: The streamline files the user has loaded for this head model
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: subject, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Every file loaded for this subject, by name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TractOwnNetworks" }
+    post:
+      tags: [tract]
+      summary: Load a streamline file made for this head model, after checking that it fits
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: subject, in: query, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1 }, description: "The file's own name" }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: Checked and kept under the subject
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TractOwnNetwork" }
+        "404": { description: No such subject }
+        "413": { description: The file exceeds the size limit }
+        "422": { description: "It cannot be read, or does not fit this head model" }
+  /api/tract/presets:
+    get:
+      tags: [tract]
+      summary: The named region sets on this subject's network, and why any cannot be chosen
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: subject, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Every preset; `reason` says why one cannot be chosen on this network.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TractPresets" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such subject, or it has no network yet.
+  /api/tract/connections:
+    get:
+      tags: [tract]
+      summary: Every edge of an assessed simulation with its medians along the fibres
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: subject, required: true, schema: { type: string } }
+        - { in: query, name: simulation, required: true, schema: { type: string, minLength: 1 } }
+      responses:
+        "200":
+          description: One row per edge. No metric is designated over another.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TractConnections" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such subject or simulation, or it is not assessed yet.
   /api/scene/target-preview:
     post:
       tags:
@@ -4611,6 +4839,52 @@ components:
       properties:
         path: { type: string }
         kind: { type: string }
+    SimulationNetworks:
+      type: object
+      required: [networks, assessed, own_assessed, has_edges, renders]
+      properties:
+        networks:
+          type: array
+          items: { type: string }
+          description: >-
+            Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess
+            stage has run.
+        assessed:
+          type: array
+          description: >-
+            The networks recorded as made from region pairs, for telling a network already
+            assessed from one that only shares its name.
+          items:
+            type: object
+            required: [name, pairs, n_streamlines]
+            properties:
+              name: { type: string }
+              pairs:
+                type: array
+                items: { type: array, items: { type: string }, minItems: 2, maxItems: 2 }
+              n_streamlines: { type: integer }
+        has_edges:
+          type: boolean
+          description: Whether the assess stage has written this simulation's edges.json.
+        own_assessed:
+          type: array
+          items: { type: string }
+          description: The files the user loaded that this simulation has assessed (tract/own_<name>/).
+        renders:
+          type: array
+          description: PNG, MP4 and .blend files in visual_exports/sub-<id>/<sim>/networks/<datetime>/ (older folders by name), newest first.
+          items:
+            type: object
+            required: [path, name, kind, modified_at, network, label, colour, view]
+            properties:
+              path: { type: string }
+              name: { type: string }
+              kind: { type: string, enum: [image, video, scene], description: "scene: the network.blend" }
+              modified_at: { type: string }
+              network: { type: string, description: "the folder under networks/: a datetime, or an older folder's name" }
+              label: { type: string, description: "what to call it: what the network is and when, or an older folder's name" }
+              colour: { type: string, description: "what the fibres are coloured by; empty for a scene" }
+              view: { type: string, description: "turntable, propagation or sequence; empty for a colour's figure or a scene; a still's view in a folder rendered before the one-figure form" }
     SimulationDetail:
       description: v0 Simulation plus montages, fields, spaces, reports, niftis, meshes
       allOf:
@@ -5182,6 +5456,7 @@ components:
           analyzer,
           stats,
           source,
+          tract,
           blender,
           nifti_average,
           nilearn,
@@ -5336,6 +5611,19 @@ components:
     PlanResolved:
       type: object
       properties:
+        network_setup:
+          type: object
+          additionalProperties: true
+          description: >-
+            blender, a named network only: tit.blender.network_setup.resolve_network_setup's values,
+            reasons, overridden, n_streamlines, n_drawn, and opposite_removed for a same-side preset.
+        planned_outputs:
+          type: array
+          items: { type: string }
+          description: blender, a tract render - the files this run writes.
+        blend_size_mb:
+          type: integer
+          description: blender, a tract render with export_blend - about how large network.blend will be.
         montages:
           type: array
           items: { type: object, additionalProperties: true }
@@ -5380,6 +5668,7 @@ components:
           analyzer,
           stats,
           source,
+          tract,
           blender,
           nifti_average,
           nilearn,
@@ -5572,7 +5861,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [pre, sim, flex, flex_adaptive, flex_pareto, ex, mex]
+          enum: [pre, sim, flex, flex_adaptive, flex_pareto, ex, mex, tract]
           description: >-
             Every kind that runs one independent job per subject. The whole group is created queued
             and runs one job at a time: the scheduler runs one job per product (Preprocess,
@@ -6308,6 +6597,11 @@ components:
       additionalProperties: true
       x-tit-config: SubcorticalConfig
       description: "injected from contracts/generated/config.schema.json by dev/build_contract.py"
+    TractVisualConfig:
+      type: object
+      additionalProperties: true
+      x-tit-config: TractVisualConfig
+      description: "injected from contracts/generated/config.schema.json by dev/build_contract.py"
     NiftiAverageConfig:
       type: object
       additionalProperties: true
@@ -6318,6 +6612,211 @@ components:
       additionalProperties: true
       x-tit-config: NilearnConfig
       description: "injected from contracts/generated/config.schema.json by dev/build_contract.py"
+    TractConfig:
+      type: object
+      description: Replaced at build time by the generated dataclass schema.
+      x-tit-config: TractConfig
+    TractRegion:
+      type: object
+      required: [name, cortical]
+      properties:
+        name: { type: string }
+        cortical: { type: boolean }
+    TractManifest:
+      type: object
+      required: [available, qsiprep_available, tractogram_available]
+      properties:
+        available: { type: boolean }
+        qsiprep_available: { type: boolean }
+        tractogram_available: { type: boolean }
+        atlas: { type: [string, "null"] }
+        n_streamlines: { type: [integer, "null"] }
+        n_edges: { type: [integer, "null"] }
+        frac_both_ends_assigned: { type: [number, "null"] }
+        qc_passed: { type: [boolean, "null"] }
+        fingerprint: { type: [string, "null"] }
+        regions:
+          type: array
+          items: { $ref: "#/components/schemas/TractRegion" }
+    TractEdge:
+      type: object
+      required: [edge_id, region_a, region_b, n, share]
+      properties:
+        edge_id: { type: integer }
+        region_a: { type: string }
+        region_b: { type: string }
+        n: { type: integer }
+        share: { type: number }
+    TractEdges:
+      type: object
+      required: [edges]
+      properties:
+        edges:
+          type: array
+          items: { $ref: "#/components/schemas/TractEdge" }
+    TractMaskRequest:
+      type: object
+      additionalProperties: false
+      required: [subject, name, pairs]
+      properties:
+        subject: { type: string }
+        name: { type: string }
+        pairs:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items: { type: array, minItems: 2, maxItems: 2, items: { type: string } }
+        min_count: { type: integer, minimum: 1, default: 1 }
+        min_n: { type: integer, minimum: 1, default: 5 }
+        overwrite: { type: boolean, default: false }
+    TractMask:
+      type: object
+      required: [name, path, fingerprint, stale, pairs, min_count, n_edges, n_streamlines, n_voxels, volume_mm3]
+      properties:
+        name: { type: string }
+        path: { type: string }
+        fingerprint: { type: string }
+        stale: { type: boolean }
+        pairs:
+          type: array
+          items: { type: array, minItems: 2, maxItems: 2, items: { type: string } }
+        min_count: { type: integer }
+        n_edges: { type: integer }
+        n_streamlines: { type: integer }
+        n_voxels: { type: integer }
+        volume_mm3: { type: number }
+    TractMasks:
+      type: object
+      required: [masks]
+      properties:
+        masks:
+          type: array
+          items: { $ref: "#/components/schemas/TractMask" }
+    TractRankingMontage:
+      type: object
+      required: [montage, median_sl_mean_ti_along, pooled_mean_ti_along, median_sl_mean_ti_max, pooled_mean_ti_max, median_sl_mean_ti_avg, pooled_mean_ti_avg, align_index, rank_by_ti_along, rank_by_ti_max]
+      properties:
+        montage: { type: array, items: { type: string } }
+        median_sl_mean_ti_along: { type: number }
+        pooled_mean_ti_along: { type: number }
+        median_sl_mean_ti_max: { type: number }
+        pooled_mean_ti_max: { type: number }
+        median_sl_mean_ti_avg: { type: number }
+        pooled_mean_ti_avg: { type: number }
+        align_index: { type: number }
+        rank_by_ti_along: { type: integer }
+        rank_by_ti_max: { type: integer }
+    TractPreset:
+      type: object
+      required: [id, label, seeds, same_side, pairs, n_edges, n_streamlines, opposite_pairs, n_opposite, right_thalamus_to_left_cortex, left_thalamus_to_right_cortex, missing]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        seeds:
+          type: array
+          items: { type: string }
+          description: The regions it is chosen by, which a render lights.
+        same_side:
+          type: boolean
+          description: Its opposite-hemisphere edges are left out of `pairs` by default (thalamocortical sets).
+        pairs:
+          type: array
+          items: { type: array, items: { type: string }, minItems: 2, maxItems: 2 }
+          description: This network's edges joining the two sets, by region name.
+        n_edges: { type: integer }
+        n_streamlines: { type: integer }
+        opposite_pairs:
+          type: array
+          items: { type: array, items: { type: string }, minItems: 2, maxItems: 2 }
+          description: The opposite-hemisphere edges left out of `pairs`, to add back on request.
+        n_opposite: { type: integer }
+        right_thalamus_to_left_cortex: { type: integer }
+        left_thalamus_to_right_cortex: { type: integer }
+        missing:
+          type: array
+          items: { type: string }
+          description: Labels of the set this network does not name.
+        reason:
+          type: [string, "null"]
+          description: Why it cannot be chosen; absent or null when it can.
+    TractOwnChecks:
+      type: object
+      required: [coordinates, n_streamlines, n_points, fraction_points_in_brain, fraction_points_in_head, minimum_fraction_in_brain, checked_against, not_proven]
+      properties:
+        coordinates: { type: string }
+        n_streamlines: { type: integer }
+        n_points: { type: integer }
+        fraction_points_in_brain: { type: number }
+        fraction_points_in_head: { type: number }
+        minimum_fraction_in_brain: { type: number }
+        checked_against: { type: string }
+        not_proven: { type: string }
+    TractOwnNetwork:
+      type: object
+      required: [name, source_filename, file, sha256, checks, atlas, n_streamlines, n_both_ends_labelled, n_unlabelled, unlabelled_means]
+      properties:
+        name: { type: string }
+        source_filename: { type: string }
+        file: { type: string }
+        sha256: { type: string }
+        checks: { $ref: "#/components/schemas/TractOwnChecks" }
+        atlas: { type: string }
+        n_streamlines: { type: integer }
+        n_both_ends_labelled: { type: integer }
+        n_unlabelled: { type: integer }
+        unlabelled_means: { type: string }
+    TractOwnNetworks:
+      type: object
+      required: [networks]
+      properties:
+        networks:
+          type: array
+          items: { $ref: "#/components/schemas/TractOwnNetwork" }
+    TractPresets:
+      type: object
+      required: [presets]
+      properties:
+        presets:
+          type: array
+          items: { $ref: "#/components/schemas/TractPreset" }
+    TractConnection:
+      type: object
+      required: [region_a, region_b, n, ti_along_mean, ti_max_mean, ti_avg_mean, align_index]
+      properties:
+        region_a: { type: string }
+        region_b: { type: string }
+        n: { type: integer }
+        ti_along_mean: { type: number, description: "Median over its streamlines of the arc-length mean, V/m" }
+        ti_max_mean: { type: number, description: "Median over its streamlines of the arc-length mean, V/m" }
+        ti_avg_mean: { type: number, description: "Median over its streamlines of the arc-length mean, V/m" }
+        align_index: { type: number, description: "Median over its streamlines of mean ti_along / mean ti_avg" }
+    TractConnections:
+      type: object
+      required: [connections]
+      properties:
+        connections:
+          type: array
+          items: { $ref: "#/components/schemas/TractConnection" }
+    TractRanking:
+      type: object
+      required: [name, ex_run, n_streamlines, current_mA, n_points, n_points_in_leadfield_mesh, montages]
+      properties:
+        name: { type: string }
+        ex_run: { type: string }
+        n_streamlines: { type: integer }
+        current_mA: { type: array, items: { type: number } }
+        n_points: { type: integer }
+        n_points_in_leadfield_mesh: { type: integer }
+        montages:
+          type: array
+          items: { $ref: "#/components/schemas/TractRankingMontage" }
+    TractRankings:
+      type: object
+      required: [rankings]
+      properties:
+        rankings:
+          type: array
+          items: { $ref: "#/components/schemas/TractRanking" }
     PipelineConfig:
       description: >-
         Union of every config dataclass a job/validate/plan "config" body can carry. The real
@@ -6337,11 +6836,13 @@ components:
         - $ref: "#/components/schemas/GroupComparisonConfig"
         - $ref: "#/components/schemas/CorrelationConfig"
         - $ref: "#/components/schemas/SourceConfig"
+        - $ref: "#/components/schemas/TractConfig"
         - $ref: "#/components/schemas/LeadfieldConfig"
         - $ref: "#/components/schemas/MontageConfig"
         - $ref: "#/components/schemas/VectorConfig"
         - $ref: "#/components/schemas/RegionConfig"
         - $ref: "#/components/schemas/SubcorticalConfig"
+        - $ref: "#/components/schemas/TractVisualConfig"
         - $ref: "#/components/schemas/NiftiAverageConfig"
         - $ref: "#/components/schemas/NilearnConfig"
 

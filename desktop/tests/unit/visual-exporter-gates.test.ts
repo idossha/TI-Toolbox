@@ -54,14 +54,18 @@ const RECORDS: Record<string, unknown> = {
   },
 };
 
-vi.mock("../../src/renderer/api/client", () => ({ getSubjects: vi.fn(async () => [{ id: "101" }]) }));
+vi.mock("../../src/renderer/api/client", async (original) => ({ ...(await original<object>()), getSubjects: vi.fn(async () => [{ id: "101" }]) }));
 vi.mock("../../src/renderer/pages/panels/visual-exporter/api", () => ({
   getSimulationsFor: vi.fn(async () => Object.keys(RECORDS).map((name) => ({ name, path: `${SIM_ROOT}/${name}` }))),
   getAtlasRegions: vi.fn(async () => []),
   getNiftiLabels: vi.fn(async () => []),
+  getOwnNetworks: vi.fn(async () => []),
+  loadOwnNetwork: vi.fn(),
+  getSimulationNetworks: vi.fn(async (_subject: string, name: string) => ({ assessed: [], own_assessed: ["mine"], has_edges: false, renders: [], networks: name === "no_tracts" ? [] : name === "bundles_only" ? ["cst_lh"] : ["all"] })),
   validateBlender: vi.fn(async () => ({ ok: true, errors: [] })),
   planBlender: vi.fn(async () => ({ jobs: [], lock_conflicts: [], cost: { cpus: 1, mem_gb: 1 }, warnings: [] })),
   createBlenderJob: vi.fn(async () => ({ id: "job" })),
+  preflightTract: vi.fn(async () => []),
 }));
 vi.mock("../../src/renderer/pages/results/api", () => ({
   getTextFile: vi.fn(async (path: string) => {
@@ -118,6 +122,31 @@ async function render(session: Record<string, unknown>) {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("visual exporter networks gate", () => {
+  it("asks for a network before anything else, assessed or not", async () => {
+    const { title, submitted } = await render({ mode: "networks", subjectId: "101", simulationName: "no_tracts" });
+    expect(title).toBe("Choose a network.");
+    expect(submitted).toEqual([]);
+  });
+
+  it("asks for a file before Your own file can run, and then renders it", async () => {
+    const base = { mode: "networks", subjectId: "101", simulationName: "bundles_only", networkOwnFile: true };
+    const refused = await render(base);
+    expect(refused.title).toBe("Load a file, or choose one already loaded.");
+    expect(refused.submitted).toEqual([]);
+    const chosen = await render({ ...base, ownNetwork: "mine" });
+    expect(chosen.title).toBeNull();
+    expect(chosen.submitted).toEqual([expect.objectContaining({ _type: "TractVisualConfig", own_network: "mine" })]);
+  });
+
+  it("refuses a run that would render nothing", async () => {
+    const base = { mode: "networks", subjectId: "101", simulationName: "L_Insula", networkOwnFile: true, ownNetwork: "mine" };
+    expect((await render({ ...base, networkStills: false })).title).toBe("Choose a figure, a turntable or both.");
+    expect((await render({ ...base, networkStills: false, networkExportBlend: true })).title).toBe("Choose a figure, a turntable or both.");
+    expect((await render({ ...base, networkTurntable: true, networkStills: false })).title).toBeNull();
+  });
 });
 
 describe("visual exporter montage gate", () => {

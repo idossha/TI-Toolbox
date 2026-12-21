@@ -37,6 +37,10 @@ ALLOWED = {
         "tit/pre/tissue_analyzer.py",
         "_draw_figure",
     ): "draws mosaics of panels oriented() already put to scale",
+    (
+        "tit/plotting/tract_connectome.py",
+        "plot_connectome",
+    ): "a region-by-region connectome matrix, not a volume",
 }
 
 

@@ -72,6 +72,9 @@ vi.mock("../../src/renderer/pages/panels/visual-exporter/api", () => ({
   getSimulationsFor: vi.fn(async () => []),
   getAtlasRegions: vi.fn(async () => []),
   getNiftiLabels: vi.fn(async () => []),
+  getOwnNetworks: vi.fn(async () => []),
+  loadOwnNetwork: vi.fn(),
+  getSimulationNetworks: vi.fn(async () => ({ networks: ["all", "cst_lh"], assessed: [], own_assessed: ["mine"], has_edges: true, renders: [] })),
   validateBlender: vi.fn(async () => okResult),
   planBlender: vi.fn(async () => planResult),
   createBlenderJob: vi.fn(async () => ({ id: "job" })),
@@ -92,6 +95,11 @@ vi.mock("../../src/renderer/pages/panels/ExtensionRunPanel", () => ({
   ExtensionRunPanel: () => null,
   useExtensionJobs: () => ({ startedJobIds: [], pinnedJobId: null, setPinnedJobId: () => {}, trackJob: () => {} }),
 }));
+vi.mock("../../src/renderer/pages/_shared/roi/tract", async (original) => ({
+  ...(await original<object>()),
+  // The chosen network's count; "networks-chosen" is assessed, so no assess job joins its Run.
+  getTractPresets: async () => [{ id: "posterior_thalamocortical", same_side: true, pairs: [], opposite_pairs: [], n_streamlines: 7, n_opposite: 0, n_edges: 1 }],
+}));
 vi.mock("../../src/renderer/pages/panels/visual-exporter/ExportPreview", () => ({ ExportPreview: () => null }));
 vi.mock("../../src/renderer/pages/_shared/session/usePageScrollMemory", () => ({ usePageScrollMemory: () => {} }));
 
@@ -101,6 +109,8 @@ import { currentValues, rowCurrentsCount } from "../../src/renderer/pages/simula
 import { simStepRows } from "../../src/renderer/pages/simulator/planStep";
 import { candidateRow } from "../../src/renderer/pages/simulator/candidateHandoff";
 import { automaticRunName, flexOutputFolder, jobsForRow, rowFormReason } from "../../src/renderer/pages/optimizer/plan";
+import { tractJobConfig } from "../../src/renderer/pages/_shared/roi/TractJobDialog";
+import { rankingConfig } from "../../src/renderer/pages/results/NetworkRanking";
 import { emptyOptimizerRow, isRunnableOptimizerRow, type OptimizerRow } from "../../src/renderer/pages/optimizer/rows";
 import { defaultFlexFormState, type FlexFormState } from "../../src/renderer/pages/optimizer/flexConfig";
 import { defaultExFormState, defaultMExFormState } from "../../src/renderer/pages/optimizer/exConfig";
@@ -114,7 +124,7 @@ import { defaultConfig as defaultPreConfig, plannedSteps, toSubmitConfig } from 
 import { buildCorrelationConfig, buildGroupComparisonConfig, type SharedStatsFields } from "../../src/renderer/pages/panels/cluster-permutation/config";
 import { buildNiftiAverageConfig } from "../../src/renderer/pages/panels/nifti-group-average/config";
 import { buildNilearnConfig } from "../../src/renderer/pages/panels/nilearn-visuals/config";
-import { buildMontageConfig, buildRegionConfigs, buildSubcorticalConfig, buildVectorConfig } from "../../src/renderer/pages/panels/visual-exporter/config";
+import { buildConnectionsAssessConfig, buildNetworkAssessConfig, buildMontageConfig, buildNetworkConfig, buildOwnAssessConfig, buildRegionConfigs, buildSubcorticalConfig, buildVectorConfig } from "../../src/renderer/pages/panels/visual-exporter/config";
 import { clearPageSession, sessionSlot, writeSession } from "../../src/renderer/app/pageSession";
 import * as statsApi from "../../src/renderer/pages/panels/cluster-permutation/api";
 import * as niftiApi from "../../src/renderer/pages/panels/nifti-group-average/api";
@@ -303,6 +313,10 @@ const corticalUnion: RoiValue = { mode: "cortical", space: "subject", atlas: "DK
 const corticalOne: RoiValue = { mode: "cortical", space: "subject", atlas: "DKTatlas", regions: [{ id: 35, name: "insula", hemi: "lh" }] };
 const subcortical: RoiValue = { mode: "subcortical", space: "subject", atlas: "labeling.nii.gz", regions: [{ id: 10, name: "Left-Thalamus" }], tissues: "GM" };
 const subjectMask: RoiValue = { mode: "mask", path: SUBJECT_MASK, space: "subject", tissues: "GM" };
+const NETWORK_MASK = `${sub("001")}/m2m_001/masks/tract-thalamocortical.nii.gz`;
+const networkSelection = { space: "subject" as const, mode: "network" as const, seeds: ["Left-Thalamus-Proper"], pairs: [["lh.insula", "Left-Thalamus-Proper"] as [string, string]], minN: 5, minCount: 1, name: "thalamocortical" };
+const network: RoiValue = { ...networkSelection, mask: { path: NETWORK_MASK, fingerprint: "f", nEdges: 1, nStreamlines: 300, nVoxels: 900, volumeMm3: 900 } };
+const networkStale: RoiValue = { ...networkSelection, stale: true };
 
 /** What the page submits: `jobsForRow`, then the flex run folder resolved the way index.tsx does. */
 function optimizerJobs(row: OptimizerRow): CorpusJob[] {
@@ -346,6 +360,8 @@ function optimizerFlexCases(): CorpusCase[] {
     flexCase("max-cortical-union", "Goal max, lh+rh insula (atlas union)", { goal: "max" }, corticalUnion, { kind: "flex" }),
     flexCase("mean-subcortical", "Goal mean, subject labeling.nii.gz thalamus", { goal: "mean" }, subcortical, { kind: "flex" }),
     flexCase("mean-mask", "Goal mean, an imported subject mask", { goal: "mean" }, subjectMask, { kind: "flex" }),
+    flexCase("mean-network", "Goal mean, a network mask", { goal: "mean" }, network, { kind: "flex" }),
+    flexCase("mean-network-stale", "Goal mean, a network whose selection changed after its mask", { goal: "mean" }, networkStale, { kind: "flex" }),
     flexCase("mean-ratio", "Goal mean with the current ratio optimised", { goal: "mean", optimizeCurrentRatio: true }, sphere, { kind: "flex" }),
     flexCase("focality-manual", "Focality, manual thresholds 0.1,0.3", { goal: "focality", focalityMode: "manual", manualThresholds: "0.1,0.3" }, sphere, { kind: "flex" }),
     flexCase("focality-manual-ratio", "Focality, manual thresholds, ratio optimised", { goal: "focality", focalityMode: "manual", manualThresholds: "0.1,0.3", optimizeCurrentRatio: true }, sphere, { kind: "flex" }),
@@ -392,6 +408,7 @@ function optimizerExCases(): CorpusCase[] {
     exCase("bucketed-saved-separate", "Ex, two saved ROIs run separately (two jobs)", exRow("bucketed-saved-separate", { ex: ex({}), roi: saved(["L_Insula", "R_Insula"], false) }), { runner: "run_ex_search", roiNames: ["L_Insula", "R_Insula"] }),
     exCase("bucketed-subcortical", "Ex, subject labeling.nii.gz thalamus", exRow("bucketed-subcortical", { ex: ex({}), roi: subcortical }), { runner: "run_ex_search", roiNames: ["labeling.nii.gz_1region"] }),
     exCase("bucketed-mask", "Ex, imported subject mask", exRow("bucketed-mask", { ex: ex({}), roi: subjectMask }), { runner: "run_ex_search", roiNames: ["target"] }),
+    exCase("bucketed-network", "Ex, a network mask", exRow("bucketed-network", { ex: ex({}), roi: network }), { runner: "run_ex_search", roiNames: ["tract-thalamocortical"] }),
     exCase("pool-too-small", "Ex, electrode pool of three", exRow("pool-too-small", { ex: ex({ electrodeMode: "all", pool: ["E010", "E011", "E012"] }), roi: saved(["L_Insula"], false) }), { runner: "run_ex_search", roiNames: ["L_Insula"] }),
     exCase("pool-mask", "Ex, electrode pool of five, imported subject mask", exRow("pool-mask", { ex: ex({ electrodeMode: "all", pool: ["E010", "E011", "E012", "E013", "E014"] }), roi: subjectMask }), { runner: "run_ex_search", roiNames: ["target"] }),
     exCase("pool-subcortical", "Ex, electrode pool of five, subject labeling.nii.gz thalamus", exRow("pool-subcortical", { ex: ex({ electrodeMode: "all", pool: ["E010", "E011", "E012", "E013", "E014"] }), roi: subcortical }), { runner: "run_ex_search", roiNames: ["labeling.nii.gz_1region"] }),
@@ -524,7 +541,7 @@ function preCase(slug: string, title: string, flags: Record<string, boolean>, su
   const values = { ...defaultPreConfig(), ...flags };
   const config = toSubmitConfig(values, subjects, policy, undefined);
   const reason = subjectsBlockedReason(subjects, []) ?? (plannedSteps(values).length === 0 ? "Select at least one processing step." : null);
-  const stages = Object.entries({ convert_dicom: "G1", create_m2m: "G2a", run_fastsurfer: "G2b", run_freesurfer: "G2c", run_tissue_analysis: "G3", run_qsiprep: "G4", run_qsirecon: "G5", extract_dti: "G6" })
+  const stages = Object.entries({ convert_dicom: "G1", create_m2m: "G2a", run_fastsurfer: "G2b", run_freesurfer: "G2c", run_tissue_analysis: "G3", run_qsiprep: "G4", run_qsirecon: "G5", extract_dti: "G6", run_tractography: "G7" })
     .filter(([flag]) => (values as unknown as Record<string, boolean>)[flag])
     .map(([, tag]) => tag);
   return {
@@ -538,11 +555,12 @@ function preCase(slug: string, title: string, flags: Record<string, boolean>, su
 }
 
 function preprocessCases(): CorpusCase[] {
-  const none = { convert_dicom: false, create_m2m: false, run_fastsurfer: false, run_freesurfer: false, run_tissue_analysis: false, run_qsiprep: false, run_qsirecon: false, extract_dti: false };
+  const none = { convert_dicom: false, create_m2m: false, run_fastsurfer: false, run_freesurfer: false, run_tissue_analysis: false, run_qsiprep: false, run_qsirecon: false, extract_dti: false, run_tractography: false };
   return [
     preCase("defaults", "The page's default steps for one subject", {}, ["001"], "skip"),
     preCase("charm-only-replace", "Head model only, replacing existing outputs", { ...none, create_m2m: true }, ["001", "002"], "replace"),
     preCase("dwi-chain", "QSIPrep, QSIRecon and DTI extraction", { ...none, run_qsiprep: true, run_qsirecon: true, extract_dti: true }, ["001"], "skip"),
+    preCase("dwi-tractography", "QSIPrep and Tractography, QSIRecon off", { ...none, run_qsiprep: true, run_tractography: true }, ["001"], "skip"),
     preCase("no-steps", "No step ticked", none, ["001"], "skip"),
   ];
 }
@@ -741,7 +759,7 @@ async function blenderCase(slug: string, title: string, session: Record<string, 
   // One Run click submits every config the mode builds (regions: an STL and a PLY job); a blocked
   // panel's click (its Run stays enabled and explains itself in a toast) submits nothing.
   await panel.click();
-  expect(vi.mocked(blenderApi.createBlenderJob).mock.calls, `${slug}: what one Run click submits`).toEqual(accepts ? built.map((c) => [c, [session.subjectId], false]) : []);
+  expect(vi.mocked(blenderApi.createBlenderJob).mock.calls, `${slug}: what one Run click submits`).toEqual(accepts ? built.map((c) => [c, [session.subjectId], false, []]) : []);
   panel.unmount();
   return {
     id: `visual-exporter/${slug}`,
@@ -828,7 +846,7 @@ const OPTIMIZER_MIRROR = [
   // need the server's plan (a refused plan; a minimum electrode distance that leaves no montage,
   // which needs the leadfield's positions: optimizer-ex-min-distance-wiring.test.tsx; two jobs
   // writing one folder: run-output-collision.test.ts).
-  "if (rows.length === 0) return \"Add a search job.\"; if (runnableRows.length === 0) return \"Complete a job: choose a subject, a target, and (for Ex/mEx) a leadfield.\"; if (subjectsBlocked) return subjectsBlocked; for (const [i, row] of runnableRows.entries()) { const reason = rowFormReason(row); if (reason) return `Job ${rows.indexOf(row) + 1}: ${reason}`; void i; } if (jobs.length === 0) return \"No job resolves to a target yet.\"; if (jobsSig === debouncedSig && planFailure) return planFailure; if (jobsSig !== debouncedSig || !allPlanned) return \"Resolving the run folders…\"; for (const row of runnableRows) { const refusal = row.ex.minElectrodeDistance > 0 ? exPlanSentence(exPlanCounts[row.id]) : null; if (refusal) return `Job ${rows.indexOf(row) + 1}: ${refusal}`; } if (outputCollision) return outputCollision; return null;",
+  "if (rows.length === 0) return \"Add a search job.\"; const staleNetwork = rows.findIndex((row) => row.roi.mode === \"network\" && row.roi.stale); if (staleNetwork >= 0) return `Job ${staleNetwork + 1}: the network selection changed. Create the mask again.`; if (runnableRows.length === 0) return \"Complete a job: choose a subject, a target, and (for Ex/mEx) a leadfield.\"; if (subjectsBlocked) return subjectsBlocked; for (const [i, row] of runnableRows.entries()) { const reason = rowFormReason(row); if (reason) return `Job ${rows.indexOf(row) + 1}: ${reason}`; void i; } if (jobs.length === 0) return \"No job resolves to a target yet.\"; if (jobsSig === debouncedSig && planFailure) return planFailure; if (jobsSig !== debouncedSig || !allPlanned) return \"Resolving the run folders…\"; for (const row of runnableRows) { const refusal = row.ex.minElectrodeDistance > 0 ? exPlanSentence(exPlanCounts[row.id]) : null; if (refusal) return `Job ${rows.indexOf(row) + 1}: ${refusal}`; } if (outputCollision) return outputCollision; return null;",
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -845,6 +863,27 @@ describe("desktop config corpus", () => {
   it("optimizer-ex", () => checkPage("optimizer-ex", optimizerExCases()));
   it("analyzer", () => checkPage("analyzer", analyzerCases()));
   it("preprocess", () => checkPage("preprocess", preprocessCases()));
+
+  it("tract", () => {
+    const tractCase = (slug: string, title: string, config: { stages: string[] }): CorpusCase => ({
+      id: `tract/${slug}`,
+      page: "tract",
+      title,
+      jobs: [{ kind: "tract", subject_ids: ["001"], config }],
+      desktop: { accepts: true, reason: null },
+      expect: { stages: config.stages },
+    });
+    const mask = { name: "thalamocortical", path: NETWORK_MASK, fingerprint: "f", stale: false, pairs: [["lh.insula", "Left-Thalamus-Proper"]], min_count: 2, n_edges: 1, n_streamlines: 300, n_voxels: 900, volume_mm3: 900 };
+    checkPage("tract", [
+      tractCase("track-network", "A subject with no tractogram: DK40", tractJobConfig("001", "DK40", false, false)),
+      tractCase("network-only", "A subject with a tractogram: another atlas", tractJobConfig("001", "HCP_MMP1", false, true)),
+      tractCase("retrack", "Track again over an existing tractogram", tractJobConfig("001", "DK40", true, true)),
+      tractCase("assess-own", "Assess a file the user loaded before its render", buildOwnAssessConfig("001", "M1", "mine") as unknown as { stages: string[] }),
+      tractCase("assess-network", "Assess one chosen network before its render", buildNetworkAssessConfig("001", "M1", { name: "posterior_thalamocortical", kind: "edges", regions: ["Left-Thalamus-Proper"], pairs: [["Left-Thalamus-Proper", "lh.lingual"]] }) as { stages: string[] }),
+      tractCase("assess-connections", "Assess a simulation's edge table for a top-N list", buildConnectionsAssessConfig("001", "M1") as { stages: string[] }),
+      tractCase("rank", "Rank an ex run on a network mask", rankingConfig("001", "run1", "GSN-HydroCel-185_leadfield.hdf5", mask, 20)),
+    ]);
+  });
 
   it("panels-stats", async () => {
     const r = (subjectId: string, response: 0 | 1, effectSize?: number): StatsRow => ({ subjectId, simulationName: "M1", response, effectSize, weight: effectSize === undefined ? undefined : 1 });
@@ -898,6 +937,15 @@ describe("desktop config corpus", () => {
         buildRegionConfigs({ ...base, atlas: "DK40", fieldName: "TI_max", regions: [] }), { types: ["RegionConfig", "RegionConfig"] }),
       await blenderCase("montage-no-simulation", "Montage publication scene with no simulation picked", { subjectId: "001", simulationName: "", mode: "montage" },
         [buildMontageConfig({ subjectId: "001", simulationName: "", montageOnly: false, electrodeDiameterMm: 10, electrodeHeightMm: 6 })], { types: ["MontageConfig"] }),
+      await blenderCase("networks-own", "A file the user loaded, assessed already", { ...base, mode: "networks", networkOwnFile: true, ownNetwork: "mine", networkColours: ["ti_max"], networkTurntable: true },
+        [buildNetworkConfig({ ...base, ownNetwork: "mine", colours: ["ti_max"], stills: true, turntable: true, exportBlend: false, quality: "preview" })], { types: ["TractVisualConfig"] }),
+      await blenderCase("networks-both-colours", "One run in both colours, with a turntable and a .blend", { ...base, mode: "networks", networkOwnFile: true, ownNetwork: "mine", networkColours: ["ti_max", "direction"], networkTurntable: true, networkExportBlend: true },
+        [buildNetworkConfig({ ...base, ownNetwork: "mine", colours: ["ti_max", "direction"], stills: true, turntable: true, exportBlend: true, quality: "preview" })], { types: ["TractVisualConfig"] }),
+      await blenderCase("networks-chosen", "A network chosen by preset, automatic but for its side", { ...base, mode: "networks", networkColours: ["ti_max"], networkOverrides: { lateral_side: 1 },
+        networkValue: { mode: "network", space: "subject", how: "preset", preset: "posterior_thalamocortical", seeds: ["Left-Thalamus-Proper"], pairs: [["Left-Thalamus-Proper", "lh.lingual"]], minN: 1, minCount: 1, name: "posterior_thalamocortical" } },
+        [buildNetworkConfig({ ...base, selection: { name: "posterior_thalamocortical", kind: "edges", regions: ["Left-Thalamus-Proper"], pairs: [["Left-Thalamus-Proper", "lh.lingual"]] }, preset: "posterior_thalamocortical", overrides: { lateral_side: 1 }, colours: ["ti_max"], stills: true, turntable: false, exportBlend: false, quality: "preview", })], { types: ["TractVisualConfig"] }),
+      await blenderCase("networks-nothing-chosen", "Networks with neither a figure nor a turntable", { ...base, mode: "networks", networkOwnFile: true, ownNetwork: "mine", networkStills: false },
+        [], { types: [] }),
     ]);
   });
 

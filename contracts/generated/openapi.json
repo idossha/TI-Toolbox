@@ -3,7 +3,7 @@
   "info": {
     "title": "TI-Toolbox job server (tit.server)",
     "version": "1.0.0",
-    "description": "The contract of record for the v3 Electron GUI -- the only hand-written API contract in the repository (the real server's own OpenAPI document must be a superset of it; CI gate `dev/contracts_check.py`). It covers the job engine, catalog CRUD, ViewSpec viewers, jailed file access, validate/plan preflight, settings, the `/ws/jobs` live-job stream, and the Phase-0 skeleton routes it grew out of. Auth: the launcher passes `?token=<TIT_SERVER_TOKEN>` exactly once; the server mints a random session id (never the token), keeps it in memory, sets it as an HttpOnly, SameSite=Strict `tit_session` cookie and redirects to `/`. A server restart forgets every session (401 -> back to the launcher). API routes accept either that cookie or `Authorization: Bearer <token>` (scripts). Unauthenticated requests to any route other than `/api/health` and `/auth/session` get 401. `POST /auth/logout` forgets the session and clears the cookie.\nConfig request bodies (`config` fields below) are `dict[str, Any]`, validated server-side with `tit.config_io.deserialize_config`. Their real shapes are the `contracts/generated/config.schema.json` `$defs` (`SimulationConfig`, `Montage`, `FlexConfig`, `ExConfig`, `MExConfig`, `AnalyzerConfig`, `PreprocessConfig`, `QSIPrepConfig`, `QSIReconConfig`, `GroupComparisonConfig`, `CorrelationConfig`, `SourceConfig`, `LeadfieldConfig`, `MontageConfig`, `VectorConfig`, `RegionConfig`) merged into this document's `components.schemas` by `dev/build_contract.py`, which replaces every schema below carrying `x-tit-config` with the generated one. Until that merge runs, each is a permissive placeholder (`additionalProperties: true`) so the frontend can build against `openapi-typescript` output today.\nEvents: one line of `<job>/events.jsonl` is one `Event` object; `contracts/events.schema.json` is the standalone JSON Schema 2020-12 for that line and mirrors the `Event` component here.\n`/ws/jobs`: a client connects once and multiplexes every job it cares about over one socket. Client -> server messages are a `JobsWsClientMessage`: `{\"subscribe\": {\"<job_id>\": <since_seq>}}` to start (or resume, from `since_seq` inclusive) streaming a job's events, or `{\"unsubscribe\": [\"<job_id>\", ...]}` to stop. Server -> client messages are a `JobsWsServerMessage`: `{\"type\": \"job\", \"job\": <JobStatus>}` is pushed for *every* job on every state transition (queued/running/succeeded/... ) regardless of subscription, so the jobs rail can render every live job without subscribing to each one individually; `{\"type\": \"event\", \"job_id\": \"...\", \"event\": <Event>}` is pushed only for jobs the client has subscribed to, in `seq` order, starting at `since_seq` itself (`since_seq: 0` replays the whole log); `{\"type\": \"proposal\", \"proposal\": <Proposal>}` is pushed whenever an agent proposal is created, edited, decided or advances. Auth via the `tit_session` cookie or `?token=` (checked once at connect, same-origin rule as `/ws/system`).\nPath parameters are named `id` uniformly wherever this document has one resource-scoped path (`/api/jobs/{id}`, `/api/jobs/{id}/...`, `/api/files/report/{id}`) even though the server's own route functions use kind-specific parameter names internally (`job_id`, `report_id`) for readability; `dev/contracts_check.py` normalises `{id}` / `{job_id}` / `{report_id}` as the same parameter when comparing this contract against a live `--dump-openapi`, so that internal naming difference is never reported as drift.\n`/ws/jobs` and `/ws/system` are required in this document (they are real, documented routes) but are exempt from the `--dump-openapi` superset check: FastAPI does not describe WebSocket routes in its generated OpenAPI document at all, so a dump can never \"contain\" them regardless of whether the server implements them correctly.\nResponse codes 401 (no/invalid session or token), 403 (path escapes the project's file jail), and 404 (unknown resource) are implied by this global auth/jail note for every protected route and are not repeated on every operation below (nor required in the `--dump-openapi` superset check, which treats them as covered by this note rather than requiring FastAPI to have documented an explicit response model for each). Each tag's own description below repeats this in one line as the router-level pointer back to this paragraph.\n`info.version` is the contract's own version, bumped when this document's shape changes; the live server's `/api/version.tit_version` is the installed `tit` package version at build time (e.g. \"2.4.0\") and will normally differ from it -- that is expected, not drift, and is not checked by `dev/contracts_check.py` (which only compares `paths` and `components.schemas`)."
+    "description": "The contract of record for the v3 Electron GUI -- the only hand-written API contract in the repository (the real server's own OpenAPI document must be a superset of it; CI gate `dev/contracts_check.py`). It covers the job engine, catalog CRUD, ViewSpec viewers, jailed file access, validate/plan preflight, settings, the `/ws/jobs` live-job stream, and the Phase-0 skeleton routes it grew out of. Auth: the launcher passes `?token=<TIT_SERVER_TOKEN>` exactly once; the server mints a random session id (never the token), keeps it in memory, sets it as an HttpOnly, SameSite=Strict `tit_session` cookie and redirects to `/`. A server restart forgets every session (401 -> back to the launcher). API routes accept either that cookie or `Authorization: Bearer <token>` (scripts). Unauthenticated requests to any route other than `/api/health` and `/auth/session` get 401. `POST /auth/logout` forgets the session and clears the cookie.\nConfig request bodies (`config` fields below) are `dict[str, Any]`, validated server-side with `tit.config_io.deserialize_config`. Their real shapes are the `contracts/generated/config.schema.json` `$defs` (`SimulationConfig`, `Montage`, `FlexConfig`, `ExConfig`, `MExConfig`, `AnalyzerConfig`, `PreprocessConfig`, `QSIPrepConfig`, `QSIReconConfig`, `GroupComparisonConfig`, `CorrelationConfig`, `SourceConfig`, `TractConfig`, `LeadfieldConfig`, `MontageConfig`, `VectorConfig`, `RegionConfig`) merged into this document's `components.schemas` by `dev/build_contract.py`, which replaces every schema below carrying `x-tit-config` with the generated one. Until that merge runs, each is a permissive placeholder (`additionalProperties: true`) so the frontend can build against `openapi-typescript` output today.\nEvents: one line of `<job>/events.jsonl` is one `Event` object; `contracts/events.schema.json` is the standalone JSON Schema 2020-12 for that line and mirrors the `Event` component here.\n`/ws/jobs`: a client connects once and multiplexes every job it cares about over one socket. Client -> server messages are a `JobsWsClientMessage`: `{\"subscribe\": {\"<job_id>\": <since_seq>}}` to start (or resume, from `since_seq` inclusive) streaming a job's events, or `{\"unsubscribe\": [\"<job_id>\", ...]}` to stop. Server -> client messages are a `JobsWsServerMessage`: `{\"type\": \"job\", \"job\": <JobStatus>}` is pushed for *every* job on every state transition (queued/running/succeeded/... ) regardless of subscription, so the jobs rail can render every live job without subscribing to each one individually; `{\"type\": \"event\", \"job_id\": \"...\", \"event\": <Event>}` is pushed only for jobs the client has subscribed to, in `seq` order, starting at `since_seq` itself (`since_seq: 0` replays the whole log); `{\"type\": \"proposal\", \"proposal\": <Proposal>}` is pushed whenever an agent proposal is created, edited, decided or advances. Auth via the `tit_session` cookie or `?token=` (checked once at connect, same-origin rule as `/ws/system`).\nPath parameters are named `id` uniformly wherever this document has one resource-scoped path (`/api/jobs/{id}`, `/api/jobs/{id}/...`, `/api/files/report/{id}`) even though the server's own route functions use kind-specific parameter names internally (`job_id`, `report_id`) for readability; `dev/contracts_check.py` normalises `{id}` / `{job_id}` / `{report_id}` as the same parameter when comparing this contract against a live `--dump-openapi`, so that internal naming difference is never reported as drift.\n`/ws/jobs` and `/ws/system` are required in this document (they are real, documented routes) but are exempt from the `--dump-openapi` superset check: FastAPI does not describe WebSocket routes in its generated OpenAPI document at all, so a dump can never \"contain\" them regardless of whether the server implements them correctly.\nResponse codes 401 (no/invalid session or token), 403 (path escapes the project's file jail), and 404 (unknown resource) are implied by this global auth/jail note for every protected route and are not repeated on every operation below (nor required in the `--dump-openapi` superset check, which treats them as covered by this note rather than requiring FastAPI to have documented an explicit response model for each). Each tag's own description below repeats this in one line as the router-level pointer back to this paragraph.\n`info.version` is the contract's own version, bumped when this document's shape changes; the live server's `/api/version.tit_version` is the installed `tit` package version at build time (e.g. \"2.4.0\") and will normally differ from it -- that is expected, not drift, and is not checked by `dev/contracts_check.py` (which only compares `paths` and `components.schemas`)."
   },
   "servers": [
     {
@@ -457,6 +457,55 @@
           },
           "404": {
             "description": "unknown subject"
+          }
+        }
+      }
+    },
+    "/api/catalog/simulations/{name}/networks": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "One simulation's white-matter network outputs and the renders made of them",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The simulation's tract/*.trx stems and its rendered PNG and MP4 files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulationNetworks"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown subject or simulation"
           }
         }
       }
@@ -5011,6 +5060,533 @@
         }
       }
     },
+    "/api/tract/manifest": {
+      "get": {
+        "tags": [
+          "tract"
+        ],
+        "summary": "Whether a subject has a network to target, and its regions",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The manifest; `available` false when the job has not run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TractManifest"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "The project has no such subject."
+          }
+        }
+      }
+    },
+    "/api/tract/edges": {
+      "get": {
+        "tags": [
+          "tract"
+        ],
+        "summary": "Every edge touching any seed region, most streamlines first",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seed",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 500,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The edges. `edge_id` is transient; it renumbers when the network is rebuilt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TractEdges"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such subject, or no network yet."
+          },
+          "422": {
+            "description": "A seed the network does not name."
+          }
+        }
+      }
+    },
+    "/api/tract/streamlines": {
+      "get": {
+        "tags": [
+          "tract"
+        ],
+        "summary": "A bounded subsample of the given edges' streamlines as TVSL1 binary",
+        "description": "At most 64 edges, each at most 100 streamlines drawn uniformly, about one point per 2 mm. `group` of a streamline is the position of its edge in the `pair` list. A cold cache answers 202 and the client polls.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pair",
+            "required": true,
+            "description": "`region_a|region_b`, repeated.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "in": "query",
+            "name": "wait",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "TVSL1 bytes (`tit/scene/tvsl.py`).",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Cold cache; poll after Retry-After."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such subject, or no network yet."
+          },
+          "422": {
+            "description": "An unknown region or pair, or more than 64 pairs."
+          }
+        }
+      }
+    },
+    "/api/tract/mask": {
+      "post": {
+        "tags": [
+          "tract"
+        ],
+        "summary": "Write the tract-density mask of the given region pairs",
+        "description": "Writes `m2m_<id>/masks/tract-<name>.nii.gz` and its `.json` sidecar (selection, counts, fingerprint). Region-name pairs, never edge ids or client paths.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TractMaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The mask.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TractMask"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such subject, or no network yet."
+          },
+          "409": {
+            "description": "A mask of this name exists and `overwrite` is false."
+          },
+          "422": {
+            "description": "Bad name, unknown region or pair, an edge below `min_n`, or an empty mask."
+          }
+        }
+      }
+    },
+    "/api/tract/masks": {
+      "get": {
+        "tags": [
+          "tract"
+        ],
+        "summary": "This subject's masks made from its network",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The masks; `stale` when the network was rebuilt since.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TractMasks"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "The project has no such subject."
+          }
+        }
+      }
+    },
+    "/api/tract/rankings": {
+      "get": {
+        "tags": [
+          "tract"
+        ],
+        "summary": "Montage rankings of an ex-search run on this subject's networks",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ex_run",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every ranking made from this run; every statistic side by side.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TractRankings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "The project has no such subject."
+          }
+        }
+      }
+    },
+    "/api/tract/own": {
+      "get": {
+        "tags": [
+          "tract"
+        ],
+        "summary": "The streamline files the user has loaded for this head model",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every file loaded for this subject, by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TractOwnNetworks"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tract"
+        ],
+        "summary": "Load a streamline file made for this head model, after checking that it fits",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The file's own name"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Checked and kept under the subject",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TractOwnNetwork"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such subject"
+          },
+          "413": {
+            "description": "The file exceeds the size limit"
+          },
+          "422": {
+            "description": "It cannot be read, or does not fit this head model"
+          }
+        }
+      }
+    },
+    "/api/tract/presets": {
+      "get": {
+        "tags": [
+          "tract"
+        ],
+        "summary": "The named region sets on this subject's network, and why any cannot be chosen",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every preset; `reason` says why one cannot be chosen on this network.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TractPresets"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such subject, or it has no network yet."
+          }
+        }
+      }
+    },
+    "/api/tract/connections": {
+      "get": {
+        "tags": [
+          "tract"
+        ],
+        "summary": "Every edge of an assessed simulation with its medians along the fibres",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "simulation",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One row per edge. No metric is designated over another.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TractConnections"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such subject or simulation, or it is not assessed yet."
+          }
+        }
+      }
+    },
     "/api/scene/target-preview": {
       "post": {
         "tags": [
@@ -9528,6 +10104,120 @@
           }
         }
       },
+      "SimulationNetworks": {
+        "type": "object",
+        "required": [
+          "networks",
+          "assessed",
+          "own_assessed",
+          "has_edges",
+          "renders"
+        ],
+        "properties": {
+          "networks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess stage has run."
+          },
+          "assessed": {
+            "type": "array",
+            "description": "The networks recorded as made from region pairs, for telling a network already assessed from one that only shares its name.",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "pairs",
+                "n_streamlines"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "pairs": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                },
+                "n_streamlines": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "has_edges": {
+            "type": "boolean",
+            "description": "Whether the assess stage has written this simulation's edges.json."
+          },
+          "own_assessed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The files the user loaded that this simulation has assessed (tract/own_<name>/)."
+          },
+          "renders": {
+            "type": "array",
+            "description": "PNG, MP4 and .blend files in visual_exports/sub-<id>/<sim>/networks/<datetime>/ (older folders by name), newest first.",
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "name",
+                "kind",
+                "modified_at",
+                "network",
+                "label",
+                "colour",
+                "view"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "image",
+                    "video",
+                    "scene"
+                  ],
+                  "description": "scene: the network.blend"
+                },
+                "modified_at": {
+                  "type": "string"
+                },
+                "network": {
+                  "type": "string",
+                  "description": "the folder under networks/: a datetime, or an older folder's name"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "what to call it: what the network is and when, or an older folder's name"
+                },
+                "colour": {
+                  "type": "string",
+                  "description": "what the fibres are coloured by; empty for a scene"
+                },
+                "view": {
+                  "type": "string",
+                  "description": "turntable, propagation or sequence; empty for a colour's figure or a scene; a still's view in a folder rendered before the one-figure form"
+                }
+              }
+            }
+          }
+        }
+      },
       "SimulationDetail": {
         "description": "v0 Simulation plus montages, fields, spaces, reports, niftis, meshes",
         "allOf": [
@@ -10796,6 +11486,7 @@
           "analyzer",
           "stats",
           "source",
+          "tract",
           "blender",
           "nifti_average",
           "nilearn"
@@ -11092,6 +11783,22 @@
       "PlanResolved": {
         "type": "object",
         "properties": {
+          "network_setup": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "blender, a named network only: tit.blender.network_setup.resolve_network_setup's values, reasons, overridden, n_streamlines, n_drawn, and opposite_removed for a same-side preset."
+          },
+          "planned_outputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "blender, a tract render - the files this run writes."
+          },
+          "blend_size_mb": {
+            "type": "integer",
+            "description": "blender, a tract render with export_blend - about how large network.blend will be."
+          },
           "montages": {
             "type": "array",
             "items": {
@@ -11167,6 +11874,7 @@
           "analyzer",
           "stats",
           "source",
+          "tract",
           "blender",
           "nifti_average",
           "nilearn",
@@ -11579,7 +12287,8 @@
               "flex_adaptive",
               "flex_pareto",
               "ex",
-              "mex"
+              "mex",
+              "tract"
             ],
             "description": "Every kind that runs one independent job per subject. The whole group is created queued and runs one job at a time: the scheduler runs one job per product (Preprocess, Simulator, Optimizer, Analyzer) whatever was submitted. A `parallel_subjects` field sent by an older client is ignored. `pre` expands into the per-subject G1-G6 stage DAG (tit.jobs.plans.plan_preprocessing) -- the charm and DTI reports are written by their own stage jobs, never a job of their own; the others expand into one job per (subject, config) entry (tit.jobs.plans.plan_per_subject). Cohort kinds (a grouped `analyzer` run, `stats`) are one job over the whole selection and are submitted through POST /api/jobs instead."
           },
@@ -14010,7 +14719,7 @@
         "additionalProperties": false
       },
       "PreprocessConfig": {
-        "description": "Configuration for one preprocessing-pipeline run.\n\nEvery step is opt-in via its own boolean flag; disabled steps are\nskipped. Mirrors ``run_pipeline``'s keyword arguments exactly (see\n:func:`tit.pre.structural.run_pipeline`).\n\nAttributes\n----------\nsubject_ids : list of str\n    Subject identifiers (without the ``sub-`` prefix). Must be\n    non-empty.\nconvert_dicom : bool\n    Run DICOM-to-NIfTI conversion.\nrun_fastsurfer : bool\n    Run FastSurfer ``--seg_only`` deep segmentation. Requires a BIDS\n    T1w image; the UI offers it checked whenever one exists.\nfastsurfer_threads : int or None\n    Thread count for FastSurfer inference. ``None`` uses\n    the user preference (automatic: the global CPU limit), with\n    ``$TIT_FASTSURFER_THREADS`` taking precedence.\nrun_freesurfer : bool\n    Run optional FreeSurfer in a disposable project-bound container.\nfreesurfer_recon_all : bool\n    Run full recon-all before selected subregions.\nfreesurfer_subregions : list of str\n    Optional thalamus and hippo-amygdala segmentations. Without recon-all,\n    a completed FreeSurfer reconstruction must already exist.\nfreesurfer_threads : int or None\n    Worker CPU limit; None uses the user preference (automatic: the\n    global CPU limit), capped by available resources.\ncreate_m2m : bool\n    Run SimNIBS ``charm`` (also runs ``subject_atlas``).\nrun_tissue_analysis : bool\n    Run tissue-volume and thickness analysis.\nrun_qsiprep : bool\n    Run QSIPrep DWI preprocessing via Docker.\nrun_qsirecon : bool\n    Run QSIRecon reconstruction via Docker (optional: tractography, scalar\n    maps, connectivity; the DTI tensor does not need it).\nqsiprep_config : QSIPrepSettings or None\n    Extra QSIPrep configuration. Serializes to the same flat shape\n    :func:`tit.pre.structural.run_pipeline` reads via\n    ``qsiprep_cfg.get(...)`` -- see :class:`QSIPrepSettings`.\nqsi_recon_config : QSIReconSettings or None\n    Extra QSIRecon configuration. Same shape guarantee as\n    *qsiprep_config* -- see :class:`QSIReconSettings`.\nextract_dti : bool\n    Fit the DTI tensor for SimNIBS anisotropic conductivity from QSIPrep\n    output (DIPY; needs QSIPrep and charm).\nskip_existing_outputs : bool\n    Skip selected steps when their output already exists.\nreplace_existing_outputs : bool\n    Remove selected existing outputs before rerunning their steps.\nbids_filters : dict or None\n    Which raw image to use when a subject has several (sessions, ``acq-``,\n    ``run-``): ``{\"t1w\": {\"session\": \"01\", \"acquisition\": \"mprage\"}, \"t2w\":\n    {...}, \"dwi\": {...}, \"fmap\": {...}}``, the ``--bids-filter-file`` shape of\n    fMRIPrep and QSIPrep, with pybids entity names; a value is a label, an\n    integer, a list of them, or ``None`` for \"this entity must be absent\".\n    Applies to every subject of the run. ``None`` keeps the default: the plain\n    ``sub-X/anat/sub-X_T1w`` when there is one, else the only candidate\n    (:mod:`tit.bids`).\n\nRaises\n------\nValueError\n    If *subject_ids* is empty, or *bids_filters* names an unknown scan,\n    entity or value.\n\nNotes\n-----\n**Deprecated keys.** ``run_recon`` (FreeSurfer ``recon-all``),\n``parallel_recon``, ``parallel_cores`` and\n``run_subcortical_segmentations`` (thalamic nuclei / hippocampal\nsubfields, MATLAB-runtime binaries) were removed with the old FreeSurfer\ncontainer. The optional worker uses the explicit ``run_freesurfer`` fields;\nit does not reinterpret these legacy flags. :func:`tit.pre.config.migrate_legacy_keys` still reads them\noff an old config JSON: ``run_recon`` maps onto ``run_fastsurfer`` with\na warning, the other three are dropped with a warning. Existing\n``derivatives/freesurfer`` output on disk keeps working -- every atlas\nreader still discovers it.\n\n``qsiprep_config`` / ``qsi_recon_config`` are deliberately **not**\n:class:`tit.pre.qsi.config.QSIPrepConfig` / ``QSIReconConfig`` (those\ndataclasses carry a required ``subject_id`` and nest resource knobs\nunder ``resources: ResourceConfig`` -- shapes built and consumed\ninternally by :func:`tit.pre.qsi.qsiprep.run_qsiprep` /\n:func:`tit.pre.qsi.qsirecon.run_qsirecon` themselves, per call, once\n``run_pipeline`` already knows which subject it is processing).\n:class:`QSIPrepSettings` / :class:`QSIReconSettings` are the flat,\nsubject-independent settings shape ``run_pipeline`` actually reads off\nthese two fields (via ``qsiprep_cfg.get(\"cpus\")`` etc.) for every\nsubject in *subject_ids*; :mod:`tit.pre.__main__` converts each to a\nplain dict before calling ``run_pipeline``.\n\nSee Also\n--------\ntit.pre.structural.run_pipeline : Consumes these values as keyword\n    arguments (not this dataclass).",
+        "description": "Configuration for one preprocessing-pipeline run.\n\nEvery step is opt-in via its own boolean flag; disabled steps are\nskipped. Mirrors ``run_pipeline``'s keyword arguments exactly (see\n:func:`tit.pre.structural.run_pipeline`).\n\nAttributes\n----------\nsubject_ids : list of str\n    Subject identifiers (without the ``sub-`` prefix). Must be\n    non-empty.\nconvert_dicom : bool\n    Run DICOM-to-NIfTI conversion.\nrun_fastsurfer : bool\n    Run FastSurfer ``--seg_only`` deep segmentation. Requires a BIDS\n    T1w image; the UI offers it checked whenever one exists.\nfastsurfer_threads : int or None\n    Thread count for FastSurfer inference. ``None`` uses\n    the user preference (automatic: the global CPU limit), with\n    ``$TIT_FASTSURFER_THREADS`` taking precedence.\nrun_freesurfer : bool\n    Run optional FreeSurfer in a disposable project-bound container.\nfreesurfer_recon_all : bool\n    Run full recon-all before selected subregions.\nfreesurfer_subregions : list of str\n    Optional thalamus and hippo-amygdala segmentations. Without recon-all,\n    a completed FreeSurfer reconstruction must already exist.\nfreesurfer_threads : int or None\n    Worker CPU limit; None uses the user preference (automatic: the\n    global CPU limit), capped by available resources.\ncreate_m2m : bool\n    Run SimNIBS ``charm`` (also runs ``subject_atlas``).\nrun_tissue_analysis : bool\n    Run tissue-volume and thickness analysis.\nrun_qsiprep : bool\n    Run QSIPrep DWI preprocessing via Docker.\nrun_qsirecon : bool\n    Run QSIRecon reconstruction via Docker (optional: tractography, scalar\n    maps, connectivity; the DTI tensor does not need it).\nqsiprep_config : QSIPrepSettings or None\n    Extra QSIPrep configuration. Serializes to the same flat shape\n    :func:`tit.pre.structural.run_pipeline` reads via\n    ``qsiprep_cfg.get(...)`` -- see :class:`QSIPrepSettings`.\nqsi_recon_config : QSIReconSettings or None\n    Extra QSIRecon configuration. Same shape guarantee as\n    *qsiprep_config* -- see :class:`QSIReconSettings`.\nextract_dti : bool\n    Fit the DTI tensor for SimNIBS anisotropic conductivity from QSIPrep\n    output (DIPY; needs QSIPrep and charm).\nrun_tractography : bool\n    Track the whole brain and build the region connectome (stage ``G7``, a ``tract`` job,\n    needs QSIPrep output and charm).\ntractography_atlas : str\n    Cortical annotation the streamline ends are labelled with.\ntractography_seeds : int\n    Random seeds placed in white matter.\nskip_existing_outputs : bool\n    Skip selected steps when their output already exists.\nreplace_existing_outputs : bool\n    Remove selected existing outputs before rerunning their steps.\nbids_filters : dict or None\n    Which raw image to use when a subject has several (sessions, ``acq-``,\n    ``run-``): ``{\"t1w\": {\"session\": \"01\", \"acquisition\": \"mprage\"}, \"t2w\":\n    {...}, \"dwi\": {...}, \"fmap\": {...}}``, the ``--bids-filter-file`` shape of\n    fMRIPrep and QSIPrep, with pybids entity names; a value is a label, an\n    integer, a list of them, or ``None`` for \"this entity must be absent\".\n    Applies to every subject of the run. ``None`` keeps the default: the plain\n    ``sub-X/anat/sub-X_T1w`` when there is one, else the only candidate\n    (:mod:`tit.bids`).\n\nRaises\n------\nValueError\n    If *subject_ids* is empty, or *bids_filters* names an unknown scan,\n    entity or value.\n\nNotes\n-----\n**Deprecated keys.** ``run_recon`` (FreeSurfer ``recon-all``),\n``parallel_recon``, ``parallel_cores`` and\n``run_subcortical_segmentations`` (thalamic nuclei / hippocampal\nsubfields, MATLAB-runtime binaries) were removed with the old FreeSurfer\ncontainer. The optional worker uses the explicit ``run_freesurfer`` fields;\nit does not reinterpret these legacy flags. :func:`tit.pre.config.migrate_legacy_keys` still reads them\noff an old config JSON: ``run_recon`` maps onto ``run_fastsurfer`` with\na warning, the other three are dropped with a warning. Existing\n``derivatives/freesurfer`` output on disk keeps working -- every atlas\nreader still discovers it.\n\n``qsiprep_config`` / ``qsi_recon_config`` are deliberately **not**\n:class:`tit.pre.qsi.config.QSIPrepConfig` / ``QSIReconConfig`` (those\ndataclasses carry a required ``subject_id`` and nest resource knobs\nunder ``resources: ResourceConfig`` -- shapes built and consumed\ninternally by :func:`tit.pre.qsi.qsiprep.run_qsiprep` /\n:func:`tit.pre.qsi.qsirecon.run_qsirecon` themselves, per call, once\n``run_pipeline`` already knows which subject it is processing).\n:class:`QSIPrepSettings` / :class:`QSIReconSettings` are the flat,\nsubject-independent settings shape ``run_pipeline`` actually reads off\nthese two fields (via ``qsiprep_cfg.get(\"cpus\")`` etc.) for every\nsubject in *subject_ids*; :mod:`tit.pre.__main__` converts each to a\nplain dict before calling ``run_pipeline``.\n\nSee Also\n--------\ntit.pre.structural.run_pipeline : Consumes these values as keyword\n    arguments (not this dataclass).",
         "properties": {
           "subject_ids": {
             "items": {
@@ -14145,6 +14854,21 @@
             "default": false,
             "title": "Extract Dti",
             "type": "boolean"
+          },
+          "run_tractography": {
+            "default": false,
+            "title": "Run Tractography",
+            "type": "boolean"
+          },
+          "tractography_atlas": {
+            "default": "DK40",
+            "title": "Tractography Atlas",
+            "type": "string"
+          },
+          "tractography_seeds": {
+            "default": 200000,
+            "title": "Tractography Seeds",
+            "type": "integer"
           },
           "skip_existing_outputs": {
             "default": false,
@@ -15035,6 +15759,263 @@
         "type": "object",
         "additionalProperties": false
       },
+      "TractVisualConfig": {
+        "description": "Tractography renders of one simulation's ``tract/`` outputs.\n\nStreamlines become emissive tubes in a glass brain, coloured by a field metric along\neach fibre. The figure, the web viewer and the connectome figure are on by default; the\nturntable and the propagation animation are opt-in because they render many frames. A figure\nor turntable holds only the model and its tractography; what it shows is in ``network.json``.\n\nAttributes\n----------\nsubject_id, simulation_name : str\n    The simulation whose ``tract/`` directory is read.\ntractogram : str\n    A ``.trx`` file name inside ``Simulations/<sim>/tract/`` or an absolute path; its\n    directory supplies ``edges.json`` and ``connectome_*.npz``. Blank picks ``all.trx``,\n    else the directory's only ``.trx``.\nmetric : Metric\n    What colours the tubes: ``ti_along``, ``ti_max``, ``ti_ratio``, ``align_index``\n    (``ti_along / ti_avg``: field along the fibre over a random direction's, diverging\n    about 1) or ``direction``.\nextra_metrics : list of Metric\n    More colours for this run: each writes its own files, in the same folder and under one\n    ``network.json``. A ``.blend`` holds ``metric``, the first.\nfocus : bool\n    Network-focused figures and videos: the bundle and top edges as full tubes, the rest\n    of the tractogram as faint context, their endpoint regions lit from the subject's own\n    labels. ``False`` draws a subsample of the whole tractogram.\nnetwork_bundle : str\n    A bundle file of the tract directory (``insula_lh`` for ``insula_lh.trx``); blank\n    foregrounds the top edges only.\nnetwork_top_edges, network_min_streamlines : int\n    How many of ``summary.json``'s top edges join the foreground, and the streamline\n    count an edge needs to be one of them.\ncontext_streamlines : int\n    Faint context fibres drawn behind the network (0: none).\nnetwork_from, network_to, network_name : list of str, list of str, str\n    A network by its regions: every streamline whose edge joins a region of\n    ``network_from`` to one of ``network_to`` (either way round), all drawn at one width,\n    none subsampled. Overrides ``network_bundle`` and the top edges.\nselection : Selection or None\n    A named network, kind ``\"edges\"``: the one definition the optimizer's mask and the ranking\n    also use. Its ``<name>.trx`` is read when it exists, else ``all.trx``; ``regions`` holds its\n    seeds. Its render is set up by :func:`tit.blender.network_setup.resolve_network_setup`, and\n    outputs carry its name, so networks of one simulation coexist. Replaces every other network\n    field, and the fields ``overrides`` can set.\nown_network : str\n    A file the user loaded for this head model (:mod:`tit.tract.own`), which the tract job's assess\n    stage has assessed into ``tract/own_<name>/``. Every streamline in it is drawn, labelled or\n    not, and ``network.json`` records the file and what was checked. Replaces every other network\n    field, and the fields ``overrides`` can set.\npreset : str\n    The :mod:`tit.tract.presets` id ``selection`` came from, if any. It adds nothing to what is\n    drawn; a same-side preset's opposite-hemisphere edges left out of ``selection`` are stated\n    in the Plan and ``network.json`` from it, with their count.\noverrides : dict\n    With ``selection`` (or one bundle, ``network_top_edges`` 0), the keys of :data:`tit.blender.network_setup.OVERRIDABLE` replacing the\n    automatic value (``iso_shell_percentile: null`` draws no shell).\nhighlight_regions : list of str\n    Regions lit evenly (e.g. both thalami) in place of the strongest endpoint regions.\nlateral_side : int\n    The side the lateral panel shows: -1 left, 1 right, 0 the side of the strongest field.\niso_shell_percentile : float or None\n    Draw one translucent TI_max isosurface of the brain at this volume-weighted percentile.\nturntable_crossfade : bool\n    The turntable shows direction colours for its first half, crossfades over 2 s, then\n    shows ``metric`` (a scalar metric) for the second half.\nmax_streamlines : int\n    Rendering budget; a larger tractogram is subsampled toward its high-field fibres.\nvmax_v_per_m : float or None\n    Top of the colour window; ``None`` uses the 99.5th percentile of the shown metric.\n    Fix it to compare runs on one scale (``ti_ratio`` always spans 0-1).\nstills, turntable, propagation, web, connectome : bool\n    Which outputs to write. ``stills`` is the one figure per colour, ``<colour>.png``: the\n    panels of :data:`tit.blender.network_setup.PANELS` on one scale.\nexport_blend : bool\n    Also save the rendered scene as ``network.blend`` in the network's folder, whole, so it\n    opens on another machine. It holds the colour just rendered, and the figure's scene when\n    both a figure and a turntable are asked for. It needs one of them to save.\nquality : Quality\n    ``final`` (32 samples per panel; videos 1920x1080 at 16) or ``preview`` (8 samples per\n    panel; videos 960x540 at 6), for checking a choice before a long render.\nwidth, height : int\n    The figure's size in pixels; each panel is a quarter of it.\nturntable_frames, turntable_degrees : int, float\n    Orbit length (24 fps) and sweep.\nfront_speed_mm_per_frame : float\n    Propagation-front speed along the arc.\nroi_center_mm, roi_radius_mm : list of float or None, float\n    A target sphere to draw, in subject mm.\noutput_dir : str or None\n    Resolved to ``visual_exports/sub-<id>/<sim>/networks/<network>`` when ``None``.\nkeep_bundle : bool\n    Keep the render bundle (``bundle_<colour>/``) after a successful render, to re-render it\n    in another Blender. It is deleted otherwise; a failed render always keeps it.\nseed : int\n    Subsampling seed.",
+        "properties": {
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "simulation_name": {
+            "title": "Simulation Name",
+            "type": "string"
+          },
+          "tractogram": {
+            "default": "",
+            "title": "Tractogram",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Metric",
+            "default": "ti_along"
+          },
+          "extra_metrics": {
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "title": "Extra Metrics",
+            "type": "array"
+          },
+          "max_streamlines": {
+            "default": 15000,
+            "title": "Max Streamlines",
+            "type": "integer"
+          },
+          "vmax_v_per_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Vmax V Per M"
+          },
+          "focus": {
+            "default": true,
+            "title": "Focus",
+            "type": "boolean"
+          },
+          "network_bundle": {
+            "default": "",
+            "title": "Network Bundle",
+            "type": "string"
+          },
+          "network_top_edges": {
+            "default": 5,
+            "title": "Network Top Edges",
+            "type": "integer"
+          },
+          "network_min_streamlines": {
+            "default": 10,
+            "title": "Network Min Streamlines",
+            "type": "integer"
+          },
+          "context_streamlines": {
+            "default": 0,
+            "title": "Context Streamlines",
+            "type": "integer"
+          },
+          "network_from": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Network From",
+            "type": "array"
+          },
+          "network_to": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Network To",
+            "type": "array"
+          },
+          "network_name": {
+            "default": "",
+            "title": "Network Name",
+            "type": "string"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Selection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "own_network": {
+            "default": "",
+            "title": "Own Network",
+            "type": "string"
+          },
+          "preset": {
+            "default": "",
+            "title": "Preset",
+            "type": "string"
+          },
+          "overrides": {
+            "additionalProperties": true,
+            "title": "Overrides",
+            "type": "object"
+          },
+          "highlight_regions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Highlight Regions",
+            "type": "array"
+          },
+          "lateral_side": {
+            "default": 0,
+            "title": "Lateral Side",
+            "type": "integer"
+          },
+          "iso_shell_percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Iso Shell Percentile"
+          },
+          "turntable_crossfade": {
+            "default": false,
+            "title": "Turntable Crossfade",
+            "type": "boolean"
+          },
+          "stills": {
+            "default": true,
+            "title": "Stills",
+            "type": "boolean"
+          },
+          "turntable": {
+            "default": false,
+            "title": "Turntable",
+            "type": "boolean"
+          },
+          "propagation": {
+            "default": false,
+            "title": "Propagation",
+            "type": "boolean"
+          },
+          "web": {
+            "default": true,
+            "title": "Web",
+            "type": "boolean"
+          },
+          "connectome": {
+            "default": true,
+            "title": "Connectome",
+            "type": "boolean"
+          },
+          "export_blend": {
+            "default": false,
+            "title": "Export Blend",
+            "type": "boolean"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/Quality",
+            "default": "final"
+          },
+          "width": {
+            "default": 4000,
+            "title": "Width",
+            "type": "integer"
+          },
+          "height": {
+            "default": 4000,
+            "title": "Height",
+            "type": "integer"
+          },
+          "turntable_frames": {
+            "default": 120,
+            "title": "Turntable Frames",
+            "type": "integer"
+          },
+          "turntable_degrees": {
+            "default": 360.0,
+            "title": "Turntable Degrees",
+            "type": "number"
+          },
+          "front_speed_mm_per_frame": {
+            "default": 1.5,
+            "title": "Front Speed Mm Per Frame",
+            "type": "number"
+          },
+          "roi_center_mm": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Roi Center Mm"
+          },
+          "roi_radius_mm": {
+            "default": 10.0,
+            "title": "Roi Radius Mm",
+            "type": "number"
+          },
+          "output_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output Dir"
+          },
+          "keep_bundle": {
+            "default": false,
+            "title": "Keep Bundle",
+            "type": "boolean"
+          },
+          "seed": {
+            "default": 0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "_type": {
+            "const": "TractVisualConfig"
+          }
+        },
+        "required": [
+          "subject_id",
+          "simulation_name",
+          "_type"
+        ],
+        "title": "TractVisualConfig",
+        "type": "object",
+        "additionalProperties": false
+      },
       "NiftiAverageConfig": {
         "description": "Configuration for one group NIfTI averaging run.\n\nAttributes\n----------\noutput_name : str\n    Name of the output subdirectory under\n    ``derivatives/ti-toolbox/nifti_average/`` (the GUI's \"Analysis Name\").\nsubjects : list of NiftiAverageSubject\n    Subject/simulation/group rows -- at least 2, spanning at least 1 group.\nspace : NiftiAverageSpace, optional\n    Which per-subject NIfTI space to average in. Selects the default\n    *nifti_file_pattern* when one is not given explicitly. Default is\n    :attr:`NiftiAverageSpace.MNI`.\nnifti_file_pattern : str or None, optional\n    Filename pattern with ``{subject_id}``/``{simulation_name}``\n    placeholders. Defaults to :data:`_DEFAULT_PATTERNS`\\ [*space*] when\n    left ``None``.\ndiff_pairs : list of str, optional\n    ``\"GroupA-GroupB\"`` pairs to difference. Empty (the default) means\n    every pairwise combination of the groups present in *subjects*.\n    Labels may contain hyphens (``\"post-op-pre-op\"``): an entry is split\n    at the one hyphen that leaves a group label on both sides.\n\nRaises\n------\nValueError\n    If *output_name* is blank or not a valid folder name\n    (:func:`tit.paths.validate_name`), fewer than 2 *subjects* are given,\n    a group label is not a valid file-name part (it names\n    ``average_<group>.nii.gz``), or a *diff_pairs* entry does not name\n    two different groups exactly one way or repeats an earlier pair.\n\nNotes\n-----\nGroup labels are stripped of edge whitespace, so ``\"Group1 \"`` and\n``\"Group1\"`` are one group.\n\nSee Also\n--------\ntit.stats.nifti_average.main : Consumes this config.",
         "properties": {
@@ -15163,6 +16144,640 @@
         "type": "object",
         "additionalProperties": false
       },
+      "TractConfig": {
+        "description": "One ``tit.tract`` run for one subject.\n\nAttributes:\n    subject_id: Subject (without ``sub-``).\n    stages: Any of :data:`STAGES`; run in that order.\n    skip_existing: A track or network stage whose output exists is skipped (a network only\n        when it was built with this atlas), the Pre-processing page's \"skip\" policy.",
+        "properties": {
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "stages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackConfig"
+          },
+          "network": {
+            "$ref": "#/components/schemas/NetworkConfig"
+          },
+          "assess": {
+            "$ref": "#/components/schemas/AssessConfig"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TargetConfig"
+          },
+          "skip_existing": {
+            "default": false,
+            "title": "Skip Existing",
+            "type": "boolean"
+          },
+          "_type": {
+            "const": "TractConfig"
+          }
+        },
+        "required": [
+          "subject_id",
+          "_type"
+        ],
+        "title": "TractConfig",
+        "type": "object",
+        "additionalProperties": false
+      },
+      "TractRegion": {
+        "type": "object",
+        "required": [
+          "name",
+          "cortical"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "cortical": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TractManifest": {
+        "type": "object",
+        "required": [
+          "available",
+          "qsiprep_available",
+          "tractogram_available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "qsiprep_available": {
+            "type": "boolean"
+          },
+          "tractogram_available": {
+            "type": "boolean"
+          },
+          "atlas": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "n_streamlines": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "n_edges": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "frac_both_ends_assigned": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "qc_passed": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "fingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TractRegion"
+            }
+          }
+        }
+      },
+      "TractEdge": {
+        "type": "object",
+        "required": [
+          "edge_id",
+          "region_a",
+          "region_b",
+          "n",
+          "share"
+        ],
+        "properties": {
+          "edge_id": {
+            "type": "integer"
+          },
+          "region_a": {
+            "type": "string"
+          },
+          "region_b": {
+            "type": "string"
+          },
+          "n": {
+            "type": "integer"
+          },
+          "share": {
+            "type": "number"
+          }
+        }
+      },
+      "TractEdges": {
+        "type": "object",
+        "required": [
+          "edges"
+        ],
+        "properties": {
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TractEdge"
+            }
+          }
+        }
+      },
+      "TractMaskRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subject",
+          "name",
+          "pairs"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pairs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5000,
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "min_count": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "min_n": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 5
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "TractMask": {
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "fingerprint",
+          "stale",
+          "pairs",
+          "min_count",
+          "n_edges",
+          "n_streamlines",
+          "n_voxels",
+          "volume_mm3"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "pairs": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "min_count": {
+            "type": "integer"
+          },
+          "n_edges": {
+            "type": "integer"
+          },
+          "n_streamlines": {
+            "type": "integer"
+          },
+          "n_voxels": {
+            "type": "integer"
+          },
+          "volume_mm3": {
+            "type": "number"
+          }
+        }
+      },
+      "TractMasks": {
+        "type": "object",
+        "required": [
+          "masks"
+        ],
+        "properties": {
+          "masks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TractMask"
+            }
+          }
+        }
+      },
+      "TractRankingMontage": {
+        "type": "object",
+        "required": [
+          "montage",
+          "median_sl_mean_ti_along",
+          "pooled_mean_ti_along",
+          "median_sl_mean_ti_max",
+          "pooled_mean_ti_max",
+          "median_sl_mean_ti_avg",
+          "pooled_mean_ti_avg",
+          "align_index",
+          "rank_by_ti_along",
+          "rank_by_ti_max"
+        ],
+        "properties": {
+          "montage": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "median_sl_mean_ti_along": {
+            "type": "number"
+          },
+          "pooled_mean_ti_along": {
+            "type": "number"
+          },
+          "median_sl_mean_ti_max": {
+            "type": "number"
+          },
+          "pooled_mean_ti_max": {
+            "type": "number"
+          },
+          "median_sl_mean_ti_avg": {
+            "type": "number"
+          },
+          "pooled_mean_ti_avg": {
+            "type": "number"
+          },
+          "align_index": {
+            "type": "number"
+          },
+          "rank_by_ti_along": {
+            "type": "integer"
+          },
+          "rank_by_ti_max": {
+            "type": "integer"
+          }
+        }
+      },
+      "TractPreset": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "seeds",
+          "same_side",
+          "pairs",
+          "n_edges",
+          "n_streamlines",
+          "opposite_pairs",
+          "n_opposite",
+          "right_thalamus_to_left_cortex",
+          "left_thalamus_to_right_cortex",
+          "missing"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "seeds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The regions it is chosen by, which a render lights."
+          },
+          "same_side": {
+            "type": "boolean",
+            "description": "Its opposite-hemisphere edges are left out of `pairs` by default (thalamocortical sets)."
+          },
+          "pairs": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "This network's edges joining the two sets, by region name."
+          },
+          "n_edges": {
+            "type": "integer"
+          },
+          "n_streamlines": {
+            "type": "integer"
+          },
+          "opposite_pairs": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "The opposite-hemisphere edges left out of `pairs`, to add back on request."
+          },
+          "n_opposite": {
+            "type": "integer"
+          },
+          "right_thalamus_to_left_cortex": {
+            "type": "integer"
+          },
+          "left_thalamus_to_right_cortex": {
+            "type": "integer"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the set this network does not name."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it cannot be chosen; absent or null when it can."
+          }
+        }
+      },
+      "TractOwnChecks": {
+        "type": "object",
+        "required": [
+          "coordinates",
+          "n_streamlines",
+          "n_points",
+          "fraction_points_in_brain",
+          "fraction_points_in_head",
+          "minimum_fraction_in_brain",
+          "checked_against",
+          "not_proven"
+        ],
+        "properties": {
+          "coordinates": {
+            "type": "string"
+          },
+          "n_streamlines": {
+            "type": "integer"
+          },
+          "n_points": {
+            "type": "integer"
+          },
+          "fraction_points_in_brain": {
+            "type": "number"
+          },
+          "fraction_points_in_head": {
+            "type": "number"
+          },
+          "minimum_fraction_in_brain": {
+            "type": "number"
+          },
+          "checked_against": {
+            "type": "string"
+          },
+          "not_proven": {
+            "type": "string"
+          }
+        }
+      },
+      "TractOwnNetwork": {
+        "type": "object",
+        "required": [
+          "name",
+          "source_filename",
+          "file",
+          "sha256",
+          "checks",
+          "atlas",
+          "n_streamlines",
+          "n_both_ends_labelled",
+          "n_unlabelled",
+          "unlabelled_means"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source_filename": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/TractOwnChecks"
+          },
+          "atlas": {
+            "type": "string"
+          },
+          "n_streamlines": {
+            "type": "integer"
+          },
+          "n_both_ends_labelled": {
+            "type": "integer"
+          },
+          "n_unlabelled": {
+            "type": "integer"
+          },
+          "unlabelled_means": {
+            "type": "string"
+          }
+        }
+      },
+      "TractOwnNetworks": {
+        "type": "object",
+        "required": [
+          "networks"
+        ],
+        "properties": {
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TractOwnNetwork"
+            }
+          }
+        }
+      },
+      "TractPresets": {
+        "type": "object",
+        "required": [
+          "presets"
+        ],
+        "properties": {
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TractPreset"
+            }
+          }
+        }
+      },
+      "TractConnection": {
+        "type": "object",
+        "required": [
+          "region_a",
+          "region_b",
+          "n",
+          "ti_along_mean",
+          "ti_max_mean",
+          "ti_avg_mean",
+          "align_index"
+        ],
+        "properties": {
+          "region_a": {
+            "type": "string"
+          },
+          "region_b": {
+            "type": "string"
+          },
+          "n": {
+            "type": "integer"
+          },
+          "ti_along_mean": {
+            "type": "number",
+            "description": "Median over its streamlines of the arc-length mean, V/m"
+          },
+          "ti_max_mean": {
+            "type": "number",
+            "description": "Median over its streamlines of the arc-length mean, V/m"
+          },
+          "ti_avg_mean": {
+            "type": "number",
+            "description": "Median over its streamlines of the arc-length mean, V/m"
+          },
+          "align_index": {
+            "type": "number",
+            "description": "Median over its streamlines of mean ti_along / mean ti_avg"
+          }
+        }
+      },
+      "TractConnections": {
+        "type": "object",
+        "required": [
+          "connections"
+        ],
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TractConnection"
+            }
+          }
+        }
+      },
+      "TractRanking": {
+        "type": "object",
+        "required": [
+          "name",
+          "ex_run",
+          "n_streamlines",
+          "current_mA",
+          "n_points",
+          "n_points_in_leadfield_mesh",
+          "montages"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ex_run": {
+            "type": "string"
+          },
+          "n_streamlines": {
+            "type": "integer"
+          },
+          "current_mA": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "n_points": {
+            "type": "integer"
+          },
+          "n_points_in_leadfield_mesh": {
+            "type": "integer"
+          },
+          "montages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TractRankingMontage"
+            }
+          }
+        }
+      },
+      "TractRankings": {
+        "type": "object",
+        "required": [
+          "rankings"
+        ],
+        "properties": {
+          "rankings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TractRanking"
+            }
+          }
+        }
+      },
       "PipelineConfig": {
         "description": "Union of every config dataclass a job/validate/plan \"config\" body can carry. The real discriminant is the `kind`/path parameter alongside it, not a field on the object itself; this union exists so generated TS types cover every shape before dev/build_contract.py replaces each placeholder member with its generated schema.",
         "oneOf": [
@@ -15203,6 +16818,9 @@
             "$ref": "#/components/schemas/SourceConfig"
           },
           {
+            "$ref": "#/components/schemas/TractConfig"
+          },
+          {
             "$ref": "#/components/schemas/LeadfieldConfig"
           },
           {
@@ -15216,6 +16834,9 @@
           },
           {
             "$ref": "#/components/schemas/SubcorticalConfig"
+          },
+          {
+            "$ref": "#/components/schemas/TractVisualConfig"
           },
           {
             "$ref": "#/components/schemas/NiftiAverageConfig"
@@ -16505,6 +18126,100 @@
         "title": "Format",
         "type": "string"
       },
+      "Metric": {
+        "description": "Per-vertex colouring of the streamline tubes.",
+        "enum": [
+          "ti_along",
+          "ti_max",
+          "ti_ratio",
+          "align_index",
+          "direction"
+        ],
+        "title": "Metric",
+        "type": "string"
+      },
+      "Quality": {
+        "description": "How much sampling and video resolution a render spends.",
+        "enum": [
+          "final",
+          "preview"
+        ],
+        "title": "Quality",
+        "type": "string"
+      },
+      "Selection": {
+        "description": "A named subset of the whole-brain tractogram.\n\nAttributes:\n    name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``.\n    kind: ``\"all\"``; ``\"between\"`` (one end in ``regions[0]``, the other in\n        ``regions[1]``); ``\"edges\"`` (the union of the region pairs in ``pairs``);\n        ``\"from\"`` (either end in any of ``regions``); ``\"through\"``\n        (any point inside ``mask_path``, or inside label ``label`` of it);\n        ``\"to_cortex\"`` (one end in any of ``regions``, the other in a cortical label:\n        ``lh.``/``rh.`` annotation or ``ctx-`` volume names; e.g. thalamocortical);\n        ``\"top_edges\"`` (the ``k`` edges of ``regions[0]`` with most streamlines).\n    regions: Region names as the network stage names them (``\"lh.insula\"`` for a\n        cortical annotation label, the label table name such as ``\"Left-Thalamus-Proper\"``\n        for a volume label).\n    mask_path: NIfTI in m2m T1 space, for ``\"through\"``.\n    label: Integer label inside ``mask_path``; ``None`` means every voxel > 0.\n    k: Edge count for ``\"top_edges\"``.\n    pairs: Region-name pairs ``[[a, b], ...]`` for ``\"edges\"``; order inside a pair does\n        not matter. Names, not edge ids: ids renumber when the network is rebuilt.",
+        "properties": {
+          "name": {
+            "default": "all",
+            "title": "Name",
+            "type": "string"
+          },
+          "kind": {
+            "default": "all",
+            "enum": [
+              "all",
+              "between",
+              "edges",
+              "from",
+              "through",
+              "to_cortex",
+              "top_edges"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
+          "mask_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mask Path"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Label"
+          },
+          "k": {
+            "default": 5,
+            "title": "K",
+            "type": "integer"
+          },
+          "pairs": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Pairs",
+            "type": "array"
+          }
+        },
+        "title": "Selection",
+        "type": "object",
+        "additionalProperties": false
+      },
       "NiftiAverageSpace": {
         "description": "Which per-subject NIfTI space the group average is computed in.",
         "enum": [
@@ -16556,6 +18271,251 @@
           "simulation_name"
         ],
         "title": "NilearnSubjectSimulation",
+        "type": "object",
+        "additionalProperties": false
+      },
+      "AssessConfig": {
+        "description": "TI fields along streamlines (the ``assess`` stage).\n\nAttributes:\n    simulations: Simulation folder names under ``Simulations/``.\n    selections: Bundles to write; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.\n        Edges, connectomes and per-streamline metrics always cover every streamline.\n    step_mm: Uniform arc-length step the streamlines are resampled to before sampling.\n        The activating function converges once the step is at most a quarter of\n        ``af_scale_mm`` (on ernie, 0.5 vs 0.25 mm moves its median maximum by 1 %).\n    af_scale_mm: Half-width of the triangle the activating function's ``E . t`` is\n        smoothed over before differentiating (a piecewise-constant field has no\n        pointwise derivative at a finite scale otherwise).\n    thresholds: User thresholds (V/m) for the fraction-above summaries; none by default.\n    profile_points: Nodes of the along-tract profiles.\n    min_streamlines: Edges with fewer streamlines are left out of the ``top_edges``\n        ranking in ``summary.json`` (they stay in every raw output).\n    own_network: A file the user loaded for this head model (:mod:`tit.tract.own`), assessed in\n        place of the tractogram: every output goes to ``tract/own_<name>/``, so the simulation's\n        whole-tractogram outputs are not touched. ``selections`` is then ignored.",
+        "properties": {
+          "simulations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Simulations",
+            "type": "array"
+          },
+          "selections": {
+            "items": {
+              "$ref": "#/components/schemas/Selection"
+            },
+            "title": "Selections",
+            "type": "array"
+          },
+          "step_mm": {
+            "default": 0.5,
+            "title": "Step Mm",
+            "type": "number"
+          },
+          "af_scale_mm": {
+            "default": 2.0,
+            "title": "Af Scale Mm",
+            "type": "number"
+          },
+          "thresholds": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Thresholds",
+            "type": "array"
+          },
+          "profile_points": {
+            "default": 100,
+            "title": "Profile Points",
+            "type": "integer"
+          },
+          "min_streamlines": {
+            "default": 5,
+            "title": "Min Streamlines",
+            "type": "integer"
+          },
+          "own_network": {
+            "default": "",
+            "title": "Own Network",
+            "type": "string"
+          }
+        },
+        "title": "AssessConfig",
+        "type": "object",
+        "additionalProperties": false
+      },
+      "NetworkConfig": {
+        "description": "Endpoint-to-region association (the ``network`` stage).\n\nAttributes:\n    atlas: Cortical annotation name in ``m2m/segmentation`` (``\"DK40\"`` ->\n        ``lh.<sid>_DK40.annot``). Without annotations every region comes from the\n        label volume.\n    label_volume: Volume atlas for subcortical (and, without annotations, cortical)\n        labels; default: charm ``segmentation/labeling.nii.gz``, else FastSurfer\n        ``aparc.DKTatlas+aseg.deep.nii.gz``.\n    surface: m2m surface the annotation labels sit on (``central``, ``white``, ``pial``).\n    radius_mm: An endpoint takes the nearest labelled vertex or voxel within this\n        distance, else it is unassigned (-1).",
+        "properties": {
+          "atlas": {
+            "default": "DK40",
+            "title": "Atlas",
+            "type": "string"
+          },
+          "label_volume": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Label Volume"
+          },
+          "surface": {
+            "default": "central",
+            "title": "Surface",
+            "type": "string"
+          },
+          "radius_mm": {
+            "default": 3.0,
+            "title": "Radius Mm",
+            "type": "number"
+          }
+        },
+        "title": "NetworkConfig",
+        "type": "object",
+        "additionalProperties": false
+      },
+      "TargetConfig": {
+        "description": "Tract-density ROI and direction-aware ranking (the ``target`` stage).\n\nAttributes:\n    selection: The bundle the mask is made from.\n    min_count: Voxels crossed by at least this many streamlines are in the mask.\n    leadfield_hdf: Leadfield for the ranking (name under ``leadfields/`` or a path);\n        ``None`` skips the ranking.\n    ex_run: ex-search run whose ``final_output.csv`` montages are ranked.\n    montages: Explicit montages ``[e1+, e1-, e2+, e2-]`` to rank.\n    pool: Electrodes whose every two-pair montage is ranked.\n    top_n: Montages read from ``ex_run`` (its top rows by composite index); ``None``: all.\n    current_mA: Channel currents for the ranking.",
+        "properties": {
+          "selection": {
+            "$ref": "#/components/schemas/Selection"
+          },
+          "min_count": {
+            "default": 1,
+            "title": "Min Count",
+            "type": "integer"
+          },
+          "leadfield_hdf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Leadfield Hdf"
+          },
+          "ex_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ex Run"
+          },
+          "montages": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Montages",
+            "type": "array"
+          },
+          "pool": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pool",
+            "type": "array"
+          },
+          "top_n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 20,
+            "title": "Top N"
+          },
+          "current_mA": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Current Ma",
+            "type": "array"
+          }
+        },
+        "title": "TargetConfig",
+        "type": "object",
+        "additionalProperties": false
+      },
+      "TrackConfig": {
+        "description": "Whole-brain tractography (the ``track`` stage).\n\nQSIPrep-preprocessed DWI, single-shell CSD on b0 + one shell, ACT on charm\ntissues, DIPY probabilistic tracking. A subject without QSIPrep output is refused.\n\nAttributes:\n    pmf_threshold: Fibre-ODF values below this fraction are not followed.\n    n_seeds: Random seeds placed in white matter.\n    step_mm: Tracking step.\n    max_angle: Maximum turning angle per step, degrees.\n    min_length_mm, max_length_mm: Streamline length window.\n    sh_order: CSD spherical-harmonic order.\n    shell: CSD shell b-value; ``None`` = the shell closest to b3000 among shells with\n        >= 30 directions (``tracking.pick_shell``).\n    random_seed: Tracking and seeding RNG seed (> 0 is reproducible).\n    n_jobs: Worker threads/processes; ``-1`` = the job CPU budget.\n    flip_test: Run the 8 gradient-axis-flip frame check (coherence with the DTI V1).\n    export_acpc_tck: Also write ``tractogram_acpc.tck`` in QSIPrep ACPC world.\n    overwrite: Replace an existing tractogram.",
+        "properties": {
+          "pmf_threshold": {
+            "default": 0.1,
+            "title": "Pmf Threshold",
+            "type": "number"
+          },
+          "n_seeds": {
+            "default": 200000,
+            "title": "N Seeds",
+            "type": "integer"
+          },
+          "step_mm": {
+            "default": 0.5,
+            "title": "Step Mm",
+            "type": "number"
+          },
+          "max_angle": {
+            "default": 30.0,
+            "title": "Max Angle",
+            "type": "number"
+          },
+          "min_length_mm": {
+            "default": 20.0,
+            "title": "Min Length Mm",
+            "type": "number"
+          },
+          "max_length_mm": {
+            "default": 250.0,
+            "title": "Max Length Mm",
+            "type": "number"
+          },
+          "sh_order": {
+            "default": 8,
+            "title": "Sh Order",
+            "type": "integer"
+          },
+          "shell": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Shell"
+          },
+          "random_seed": {
+            "default": 1,
+            "title": "Random Seed",
+            "type": "integer"
+          },
+          "n_jobs": {
+            "default": -1,
+            "title": "N Jobs",
+            "type": "integer"
+          },
+          "flip_test": {
+            "default": true,
+            "title": "Flip Test",
+            "type": "boolean"
+          },
+          "export_acpc_tck": {
+            "default": true,
+            "title": "Export Acpc Tck",
+            "type": "boolean"
+          },
+          "overwrite": {
+            "default": false,
+            "title": "Overwrite",
+            "type": "boolean"
+          }
+        },
+        "title": "TrackConfig",
         "type": "object",
         "additionalProperties": false
       }

@@ -8,6 +8,7 @@
  *  - the track is several thumbs wide (the thumb's width is read off the page, not retyped);
  *  - from 0, a pointer drag along the track sets a visible opacity again;
  *  - in a 300 px pane the box still sits inside the stage (the narrow-pane guard kept).
+ * The sliders sit behind the pane's Layers button, closed by default, so the spec opens it first.
  *
  * Mock server only; run: npm run pree2e && TIT_E2E_OFFSCREEN=1 npx playwright test tests/e2e/scene-opacity-slider.spec.ts
  */
@@ -15,7 +16,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { connectLauncher, expectPage, gotoPage, launchElectronApp, openPalette } from "./_helpers";
+import { connectLauncher, expectPage, gotoPage, launchElectronApp, openPalette, openSceneLayers } from "./_helpers";
 import { waitForScene } from "./_runPane";
 import { jobRows } from "./_jobs";
 
@@ -46,6 +47,7 @@ test.beforeAll(async () => {
   await jobRows(page).first().locator('td[data-cell="net"]').getByRole("combobox").click();
   await page.getByRole("option", { name: NET, exact: true }).click();
   await waitForScene(page);
+  await openSceneLayers(active());
 });
 
 test.afterAll(async () => {
@@ -89,17 +91,19 @@ test("a 300 px pane keeps the opacity box inside the stage", async () => {
     (el as HTMLElement).style.width = "300px";
   });
   await page.waitForTimeout(300);
-  const boxes = await active().locator(".scene-chrome-bottom").evaluate((chrome) => {
-    const rect = (selector: string) => chrome.querySelector(selector)!.getBoundingClientRect();
+  const boxes = await stage.evaluate((el) => {
+    const rect = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
     return {
-      chromeWidth: chrome.getBoundingClientRect().width,
-      layers: chrome.getBoundingClientRect().right,
+      stageWidth: el.getBoundingClientRect().width,
+      stage: el.getBoundingClientRect().right,
+      layers: rect(".scene-layers").right,
       opacity: rect(".scene-opacity").right,
       slider: rect(".scene-opacity-row .slider-root").right,
     };
   });
-  console.log(`300 px pane: chrome ${boxes.chromeWidth.toFixed(1)} px wide; rights: slider ${boxes.slider.toFixed(1)}, box ${boxes.opacity.toFixed(1)}, chrome ${boxes.layers.toFixed(1)}`);
-  expect(boxes.chromeWidth, "the pane really is narrow").toBeLessThan(300);
+  console.log(`300 px pane: stage ${boxes.stageWidth.toFixed(1)} px wide; rights: slider ${boxes.slider.toFixed(1)}, box ${boxes.opacity.toFixed(1)}, layers ${boxes.layers.toFixed(1)}, stage ${boxes.stage.toFixed(1)}`);
+  expect(boxes.stageWidth, "the pane really is narrow").toBeLessThanOrEqual(300);
+  expect(boxes.layers, "the Layers overlay stays inside the stage").toBeLessThanOrEqual(boxes.stage);
   expect(boxes.opacity).toBeLessThanOrEqual(boxes.layers);
   expect(boxes.slider, "the slider stays inside the box's border").toBeLessThan(boxes.opacity);
   const { track, thumb } = await sizes();
