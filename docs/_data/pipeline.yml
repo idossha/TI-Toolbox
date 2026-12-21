@@ -61,7 +61,7 @@ data:
       - { id: regions, name: regions, picture: regions, text: "Atlases in the head's own space, from charm and from FastSurfer or FreeSurfer, to name a target or a region to measure.", file: derivatives/fastsurfer/sub-ernie/mri/aparc.DKTatlas+aseg.deep.nii.gz }
       - { id: caps, name: caps, picture: caps, text: "The EEG caps of SimNIBS, fitted to this head, so that a montage can refer to electrodes by name.", file: m2m_ernie/eeg_positions/ }
       - { id: tensors, name: tensors, picture: tensors, route: diffusion, file: m2m_ernie/DTI_coregT1_tensor.nii.gz }
-      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Fiber tracts of this brain, when you choose a QSIRecon workflow that traces them. TetraVox opens them beside the field. The toolbox does not use them in computations yet.", file: derivatives/qsirecon/sub-ernie/ }
+      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Streamlines and the network between atlas regions, from QSIPrep's output and the head model; QSIRecon is not needed. Run end to end on one subject so far.", file: derivatives/SimNIBS/sub-ernie/tractography/ }
 
   - id: montage
     name: Montage
@@ -116,6 +116,7 @@ routes:
     text: "With a diffusion scan, the model can account for higher conductivity along the fibers: QSIPrep preprocesses the scan, the toolbox fits tensors, and the Simulator can use them. The default model needs none of this."
     links:
       - { title: Diffusion, url: /wiki/diffusion-processing/ }
+      - { title: Tractography, url: /wiki/tractography/ }
 
 steps:
   - id: prepare
@@ -137,12 +138,13 @@ steps:
     at: [6, 28, 138, 48]
     pictures: [target, flex]
     text: Moves the electrodes freely over the allowed skin and solves the field for every placement that fits. In the picture, 1,352 evaluations raise the mean in both thalami from 0.08 to 0.25 V/m.
-    in: { head: [mesh, regions] }
+    in: { head: [mesh, regions, "tracts?"] }
     in_also: a goal
-    notes: { regions: for the target }
+    notes: { regions: for the target, tracts: for a network target }
     out: { montage: [] }
     links:
       - { title: Search the scalp, url: /wiki/flex-search/ }
+      - { title: Network targets, url: /wiki/tractography-targets/ }
 
   - id: ex
     name: Ex-search
@@ -150,12 +152,13 @@ steps:
     at: [36, 28, 138, 48]
     pictures: [target, ex]
     text: Solves the field of each cap position once (the leadfield), then scores and ranks every combination of two pairs. In the picture, 32 positions make 107,880 montages, from 0.03 to 0.20 V/m in both thalami.
-    in: { head: [mesh, caps, regions] }
-    notes: { regions: for the target }
+    in: { head: [mesh, caps, regions, "tracts?"] }
+    notes: { regions: for the target, tracts: for a network target }
     out: { montage: [] }
     out_also: a ranked list
     links:
       - { title: Search a cap, url: /wiki/ex-search/ }
+      - { title: Network targets, url: /wiki/tractography-targets/ }
 
   - id: hand
     name: By hand
@@ -204,9 +207,11 @@ steps:
     pictures: [field, viewer]
     text: Opens the head, the electrodes and the field in one scene, with one click from Results. For figures there are also Nilearn plots and an export to Blender.
     in: { field: [volume, surface, "nifti?"], results: ["overlay?"], head: ["tracts?"] }
+    notes: { tracts: for network renders }
     out_also: a scene, pictures
     links:
       - { title: Open a result, url: /wiki/visualizers/ }
+      - { title: Network renders, url: /wiki/tractography-renders/ }
       - { title: TetraVox, url: "https://idossha.github.io/tetravox/" }
 
 lines:
@@ -220,6 +225,8 @@ lines:
   head>measure: [[50, head.b], [50, 124], [2, 124], [2, 430], [measure.l, 430]]
   head.tensors>simulate: [[head.tensors.cx, head.tensors.b], [head.tensors.cx, 113], [98, 113], [98, 306], [simulate.r, 306]]
   head.tracts>look: [[head.tracts.cx, head.tracts.b], [head.tracts.cx, 113], [98, 113], [98, 430], [look.r, 430]]
+  head.tracts>flex: [[head.tracts.cx, head.tracts.b], [head.tracts.cx, 118], [24, 118], [24, flex.t]]
+  head.tracts>ex: [[head.tracts.cx, head.tracts.b], [head.tracts.cx, 118], [54, 118], [54, ex.t]]
   flex>montage: [[20, flex.b], [20, 200], [50, 200], [50, montage.t]]
   ex>montage: [[50, ex.b], [50, montage.t]]
   hand>montage: [[80, hand.b], [80, 200], [50, 200], [50, montage.t]]
