@@ -32,7 +32,7 @@ Two fields of a TI montage at one point, as vectors you can move.
     <button type="button" data-preset="miss" aria-pressed="false">n misses n*</button>
     <button type="button" data-preset="head" aria-pressed="false">Example head, left thalamus</button>
   </div>
-  {% include learn/still.html name="vectors" w="2304" h="1136" alt="Two field vectors E1 and E2 from one origin, the beat along every direction as a lobe, its largest along n*, a direction n, and beside them the field along n* and along n over two beats with its envelopes and the readouts TI normal, TI max, hf peak and the sum of the two lengths." %}
+  {% include learn/still.html name="vectors" w="2304" h="1136" alt="Two field vectors E1 and E2 from one origin, the beat along every direction as a lobe, its largest along n*, a direction n, and beside them the field along n* and along n over two beats with its envelopes, the largest |E(t)| in each carrier cycle reaching the dashed hf peak line, and the readouts TI normal, TI max, hf peak and the sum of the two lengths." %}
   <div class="lab__grid">
     <div class="lab__pane">
       <svg class="lab__vectors" data-lab="vectors" viewBox="0 0 440 440" tabindex="0" role="img" aria-label="E1, E2 and the direction n. Drag a tip, or press 1, 2 or n and then the arrow keys."></svg>
@@ -40,7 +40,7 @@ Two fields of a TI montage at one point, as vectors you can move.
       <details class="lab__hint"><summary>Moving the vectors</summary><p>Drag near the tip of E<sub>1</sub>, E<sub>2</sub> or the n handle; Shift snaps to 15°. Keyboard: focus the picture, press 1, 2 or n, then the arrow keys. |E<sub>1</sub>|&nbsp;+&nbsp;|E<sub>2</sub>| goes up to the outer ring's value (1&nbsp;V/m; 0.15&nbsp;V/m for the example head), the range of the picture: nothing drawn is longer than that sum. Each field keeps at least a twentieth of it, so that its direction stays defined.</p></details>
     </div>
     <div class="lab__pane">
-      <svg class="lab__trace" data-lab="trace" viewBox="0 0 440 260" role="img" aria-label="The field along n* and along n over two beats"></svg>
+      <svg class="lab__trace" data-lab="trace" viewBox="0 0 440 260" role="img" aria-label="The field along n* and along n over two beats, and the largest |E(t)| in each carrier cycle, whose top is hf peak"></svg>
       <p class="lab__legend" data-lab="trace-legend"></p>
       <div class="lab__readout" data-lab="readout" aria-live="off"></div>
       <p class="lab__angle" data-lab="angle"></p>
@@ -50,7 +50,7 @@ Two fields of a TI montage at one point, as vectors you can move.
 
 The two fields of a TI montage at one point, drawn as vectors from one origin in the plane they span. Drag the tips of E<sub>1</sub> and E<sub>2</sub>, or the direction n, and watch the summed field over two beats, the beat along n and TI<sub>max</sub>. The quantities are defined in the [field definitions]({{ '/wiki/field-definitions/' | relative_url }}); the lesson [Does field direction matter?]({{ '/learn/' | relative_url }}#direction) shows one state of this picture.
 
-The plane of E<sub>1</sub> and E<sub>2</sub> holds every quantity drawn: TI<sub>max</sub> and hf<sub>peak</sub> are reached in it. The carriers are drawn at 30 cycles per beat, far fewer than the kHz carriers have. The example head's fields are those of the lesson, 1&nbsp;mA in each pair, laid into their own plane.
+The plane of E<sub>1</sub> and E<sub>2</sub> holds every quantity drawn: TI<sub>max</sub> and hf<sub>peak</sub> are reached in it. hf<sub>peak</sub> is the largest magnitude of the summed field, \|E(t)\|, reached along E<sub>1</sub>&nbsp;+&nbsp;E<sub>2</sub> or E<sub>1</sub>&nbsp;−&nbsp;E<sub>2</sub>. The direction n* gives the largest swing of the envelope, not its highest peak, so the dashed hf<sub>peak</sub> line can stand above both envelopes of the trace; the light curve \|E(t)\| reaches it. The carriers are drawn at 30 cycles per beat, far fewer than the kHz carriers have. The example head's fields are those of the lesson, 1&nbsp;mA in each pair, laid into their own plane.
 
 ## Equations {#equations}
 

@@ -225,6 +225,33 @@ class TestEquations:
         assert np.all(ti <= hf + 1e-12)
         assert np.all(hf <= np.linalg.norm(E1, axis=1) + np.linalg.norm(E2, axis=1) + 1e-12)
 
+    def test_hf_peak_is_the_largest_magnitude(self, fields, learn):
+        """hf_peak = max_t |E(t)| = max over n of the peak of E(t).n, |a| + |b| = max(|E1+E2|, |E1-E2|); the
+        trace's curve of the largest |E(t)| in each carrier cycle (lab.js: the half long axis of the ellipse
+        E1 cos w + E2 cos(w + phase)) is |E(t)|'s top in that cycle and reaches hf_peak; the envelope along n*
+        peaks lower in general, as in the first example, so the dashed hf_peak line stands above it there."""
+        E1, E2, _ = (f[:200] for f in fields)
+        hf = hf_peak([E1, E2])
+        w = np.linspace(0, 2 * np.pi, 181)
+        for e1, e2, want in zip(E1, E2, hf):
+            phase = np.linspace(0, 2 * np.pi, 181)[:, None, None]
+            r = e1 * np.cos(w)[None, :, None] + e2 * np.cos(w[None, :, None] + phase)  # (phase, w, 3)
+            mags = np.linalg.norm(r, axis=2)
+            p_, q_ = e1 + e2 * np.cos(phase[:, 0]), -e2 * np.sin(phase[:, 0])
+            pp, qq, pq = (p_**2).sum(1), (q_**2).sum(1), (p_ * q_).sum(1)
+            axis = np.sqrt((pp + qq) / 2 + np.hypot((pp - qq) / 2, pq))
+            assert np.all(mags.max(1) <= axis + 1e-12) and np.all(mags.max(1) >= axis * np.cos(np.pi / 180) - 1e-12)  # w on a 2-degree grid
+            assert axis.max() == pytest.approx(want, rel=1e-12)  # phase 0 and pi are on the grid
+            n = np.random.default_rng(2).normal(size=(4000, 3))
+            n /= np.linalg.norm(n, axis=1, keepdims=True)
+            peaks = abs(n @ e1) + abs(n @ e2)
+            assert peaks.max() <= want * (1 + 1e-12) and peaks.max() >= want * 0.98
+        e1, e2, _ = learn.LAB_PRESETS["study"]
+        E = [np.array([[*e1, 0.0]]), np.array([[*e2, 0.0]])]
+        _, best = envelope_max(E, return_direction=True)
+        along_best = abs(np.array([*e1, 0.0]) @ best[0]) + abs(np.array([*e2, 0.0]) @ best[0])
+        assert along_best < hf_peak(E)[0] - 0.05  # 0.610 against 0.672 V/m: the reader's question
+
 
 @pytest.mark.unit
 class TestConceptsAndReferences:

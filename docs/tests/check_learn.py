@@ -29,6 +29,9 @@ prevents:
   field without the numbers following, its summed field and its time trace are not at one moment, it plays
   with reduced motion or not without, it draws while nobody touches it, or without JavaScript it shows a
   dead control instead of its still;
+* on the Field vectors trace the dashed hf_peak line stands where no curve drawn reaches, or a curve
+  rises above it: for every example, with a beat and without, a curve must touch it (with a beat the
+  largest |E(t)| of each carrier cycle, whose top is hf_peak; without, the field along E1 + E2);
 * the Field vectors lab does not fit the window on arrival, under the header, at the laptop and desktop
   sizes of FIT_SIZES (the maintainer's 1223 x 756 among them), in either theme or mode, with any example,
   playing or paused or with its hint open; a part of it leaves it or scrolls; a text is under 12 px, a
@@ -531,6 +534,37 @@ def check_lab(visit: Visit, expected: dict) -> None:
             visit.faults.append(f"at {value / 500:.1f} beats the summed field is drawn at {tip}, not at {(x, y)}")
         if abs(cursor - (left + value / 1000 * (right - left))) > 0.5:
             visit.faults.append(f"at {value / 500:.1f} beats the trace's moment stands at {cursor}, not at {left + value / 1000 * (right - left)}")
+
+
+# On the trace: the dashed line's height and the top of every other curve drawn, in the trace's units, and
+# px per unit. A curve is a path; the grid, the moment and the bars are lines.
+HF_LINE = """() => { const tr = document.querySelector('#vectors [data-lab=trace]');
+  const paths = [...tr.querySelectorAll('path[d]')], dashed = paths.filter((e) => e.getAttribute('stroke-dasharray') === '5 4');
+  const ys = (e) => e.getAttribute('d').slice(1).split('L').map((q) => +q.split(',')[1]);
+  return { dashed: dashed.map((e) => ys(e)[0]), top: Math.min(...paths.filter((e) => !dashed.includes(e)).flatMap(ys)),
+    px: tr.clientHeight / tr.viewBox.baseVal.height }; }"""
+
+
+def check_hf_line(visit: Visit) -> None:
+    """The dashed hf_peak line of the trace is the top of a curve drawn there, within half a pixel:
+    hf_peak is the largest |E(t)|, which the envelopes along n* and n need not reach."""
+    page = visit.page
+    page.wait_for_selector("#vectors.is-live")
+    for name in LAB_PRESETS:
+        page.locator(f'#vectors [data-preset="{name}"]').click()
+        page.wait_for_function("(n) => document.querySelector(`#vectors [data-preset=${n}]`).getAttribute('aria-pressed') === 'true'", arg=name)
+        for mode in ("ti", "co"):
+            page.locator(f'#vectors [data-mode="{mode}"]').click()
+            settle(page)
+            got = page.evaluate(HF_LINE)
+            if len(got["dashed"]) != 1:
+                visit.faults.append(f"{name}, {mode}: the trace has {len(got['dashed'])} dashed hf_peak lines")
+                continue
+            off = (got["top"] - got["dashed"][0]) * got["px"]  # px; more than 0: every curve stays below the line
+            if abs(off) > 0.5:  # px: a curve's points are written to a tenth of a unit
+                visit.faults.append(f"{name}, {mode}: the highest curve of the trace stands {off:+.1f} px from the dashed hf_peak line"
+                                    f" ({'below' if off > 0 else 'above'} it): no curve drawn reaches hf_peak")
+        page.locator('#vectors [data-mode="ti"]').click()
 
 
 LAB_DRAWS = """window.labDraws = 0;
@@ -1275,6 +1309,7 @@ def main(site: Path) -> int:
         run("direction", lambda v: check_direction(v, expected))
         lab = {"path": "learn/vectors/"}
         run("field vectors", lambda v: check_lab(v, expected), **lab)
+        run("field vectors, hf_peak's line", check_hf_line, **lab)
         run("field vectors, playing", lambda v: check_lab_motion(v, True), script=[LAB_DRAWS], **lab, **moving)
         run("field vectors, reduced motion", lambda v: check_lab_motion(v, False), script=[LAB_DRAWS], **lab)
         run("field vectors, no JavaScript", lab_still, java_script_enabled=False, **lab)

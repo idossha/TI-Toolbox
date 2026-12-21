@@ -264,20 +264,35 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       }
       return { car, up, lo, pk: Math.abs(a) + Math.abs(b), tro: Math.abs(Math.abs(a) - Math.abs(b)) };
     };
+    // The largest |E(t)| in each carrier cycle: the half long axis of the ellipse E1 cos w + E2 cos(w + phase)
+    // that the summed field runs round (the vector picture's), where the beat's phase now is. Its top is
+    // hf_peak, |E1 + E2| in phase or |E1 - E2| in antiphase: along neither n* nor n in general, so it can stand
+    // above both envelopes.
+    const magnitude = () => {
+      const out = [];
+      for (let i = 0; i <= N; i++) {
+        const phase = 2 * Math.PI * (f2() - F1) * (i / N) * BEATS;
+        const [p, q] = [add(e1, scl(e2, Math.cos(phase))), scl(e2, -Math.sin(phase))];
+        const [pp, qq, pq] = [dot(p, p), dot(q, q), dot(p, q)];
+        out.push([X(i / N), Y(Math.sqrt((pp + qq) / 2 + Math.hypot((pp - qq) / 2, pq)))]);
+      }
+      return out;
+    };
     const legend = part('trace-legend');
     if (mode === 'ti') {
       const [sm, sn] = [series(cur.ustar), series(cur.u)];
       line(g, sm.car, col.ink2, 0.7, '', 0.7);
+      line(g, magnitude(), col.ink, 1.4, '', 0.55).dataset.trace = 'magnitude';
       line(g, sm.up, col.max, 2.2);
       line(g, sm.lo, col.max, 2.2, '', 0.45);
       line(g, sn.up, col.n, 2);
       line(g, sn.lo, col.n, 2, '', 0.45);
-      line(g, [[L, Y(cur.ti.peak)], [Rt, Y(cur.ti.peak)]], col.hf, 1.2, '5 4');
-      text(g, Rt - 2, Y(cur.ti.peak) - 4, 'hf_peak', col.hf, { 'text-anchor': 'end', class: 'lab__text lab__text--small' });
+      line(g, [[L, Y(cur.ti.peak)], [Rt, Y(cur.ti.peak)]], col.hf, 1.2, '5 4').dataset.trace = 'hf-peak';
+      text(g, Rt - 2, Y(cur.ti.peak) - 4, 'hf_peak = max |E(t)|', col.hf, { 'text-anchor': 'end', class: 'lab__text lab__text--small' });
       const bx = (x, s, c) => el('line', { x1: x, y1: Y(s.pk), x2: x, y2: Y(s.tro), stroke: c, 'stroke-width': 3 }, g);
       bx(X(0.012), sm, col.max);
       bx(X(0.03), sn, col.n);
-      if (legend) legend.innerHTML = '<span style="--c: var(--color-text-muted)">E·n* (carrier)</span><span style="--c: var(--wave-envelope)">envelope along n*, swing TI<sub>max</sub></span><span style="--c: var(--color-primary)">envelope along n, swing TI<sub>normal</sub></span>';
+      if (legend) legend.innerHTML = '<span style="--c: var(--color-text-muted)">E·n* (carrier)</span><span style="--c: var(--wave-envelope)">envelope along n*, swing TI<sub>max</sub></span><span style="--c: var(--color-primary)">envelope along n, swing TI<sub>normal</sub></span><span style="--c: var(--color-text)">|E(t)|, largest per cycle</span><span class="key key--hf">hf<sub>peak</sub> = max |E(t)|</span>';
     } else {
       const [sm, sn] = [series(cur.dsum), series(cur.u)];
       line(g, sm.car, col.hf, 1.1);
