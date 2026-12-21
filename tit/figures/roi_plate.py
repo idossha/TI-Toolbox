@@ -369,11 +369,23 @@ def plan_framing(
 
     region_map, ids, kind = _region_map(values)
     half = np.abs(np.asarray(affine)[:3, :3]).sum(axis=0) / 2.0
+    # One pass over the grid, not one per region: a tract-density mask has
+    # thousands of components on a full-head grid, and a scan per component took
+    # 10 minutes for a synthetic 8,806-component mask on a 1 mm grid.  Each
+    # region's indices come out in the C order (and the layout)
+    # ``np.argwhere(region_map == value)`` gives, so the regions are the same.
+    flat = np.flatnonzero(region_map)
+    owner = region_map.ravel()[flat]
+    order = np.argsort(owner, kind="stable")
+    flat, owner = flat[order], owner[order]
+    present, starts, counts = np.unique(owner, return_index=True, return_counts=True)
+    spans = {int(v): (s, s + c) for v, s, c in zip(present, starts, counts)}
     regions: list[Region] = []
     for value in ids:
-        voxels = np.argwhere(region_map == value)
-        if not len(voxels):
+        if value not in spans:
             continue
+        lo, hi = spans[value]
+        voxels = np.transpose(np.unravel_index(flat[lo:hi], region_map.shape))
         world = nib.affines.apply_affine(affine, voxels)
         regions.append(_region(f"region {value}", world, half, PALETTE[0], value=value))
     regions.sort(key=lambda r: r.voxels, reverse=True)
@@ -382,10 +394,13 @@ def plan_framing(
     if kind == "components" and len(regions) > 1:
         floor = max(MIN_REGION_VOXELS, MIN_REGION_FRACTION * regions[0].voxels)
         kept = [r for r in regions if r.voxels >= floor] or regions[:1]
-        for region in regions[len(kept) :]:
+        folded = [region.value for region in regions[len(kept) :]]
+        if folded:
             # Folded into the largest region so they still draw, in its colour.
-            region_map[region_map == region.value] = kept[0].value
-            islands += region.voxels
+            fold = np.zeros(int(region_map.max()) + 1, dtype=bool)
+            fold[folded] = True
+            region_map[fold[region_map]] = kept[0].value
+            islands = sum(region.voxels for region in regions[len(kept) :])
         regions = kept
 
     for index, region in enumerate(regions):
