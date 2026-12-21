@@ -20,8 +20,12 @@ In an Optimizer row, set **Target** to **Network**.
    - **By connection**: seed regions, which you can click in the 3D pane, then edges from a table with `n`, the edge's streamlines, and `share`, their fraction of all labelled streamlines. Clicking a line in the 3D pane selects its edge. An edge below **Minimum streamlines per edge** cannot be chosen.
 2. **Create the mask.** Set the **Voxel density threshold**, the number of chosen streamlines that must cross a voxel for it to be in the mask, and press **Create mask**.
 
-A network target is in subject space, and flex-search evaluates it on white matter. Changing the selection disables **Run** until you create the mask again, and a mask made before its tractogram or network was rebuilt is refused when you run.
+A network target is in subject space, and flex-search evaluates it on white matter. Ex-search's scores, `TImean_ROI` and the `Composite_Index` built on it, use the field inside the mask, not the fibres' direction. Changing the selection disables **Run** until you create the mask again, and a mask made before its tractogram or network was rebuilt is refused when you run.
 
 ## What you get
 
 `m2m_<id>/masks/tract-<name>.nii.gz`, with a `.json` beside it recording the selection. The search then writes its usual outputs: see [Flex-search]({{ site.baseurl }}/wiki/flex-search/) and [Ex-search]({{ site.baseurl }}/wiki/ex-search/).
+
+## Good to know
+
+- In a [check on one participant]({{ site.baseurl }}/wiki/tractography-check/), the montage with the highest mean `TI_max` in a tract's mask raised the field almost as much in other tracts. It beat the best of 200 random montages by at most 7.5 %, about the effect of moving the electrodes 2–3 mm, and fell below it for one of three tracts. Ranking the same montages by `ti_along` on the streamlines, with [Rank on a network]({{ site.baseurl }}/wiki/tractography-analysis/#rank-an-ex-search-run), was specific to the tract and picked different montages. Flex-search with a network target was not part of that check.
