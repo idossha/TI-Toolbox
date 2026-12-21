@@ -725,6 +725,7 @@ def _render_movie(scene, out_dir: str, name: str, fps: int = 24) -> str:
     try:
         video_output(scene, os.path.join(working, "movie_"), fps)
         bpy.ops.render.render(animation=True)
+        # junk-ok: Blender's own temporary folder
         produced = [f for f in os.listdir(working) if f.endswith(".mp4")]
         if not produced:
             raise RuntimeError(f"Blender wrote no movie for {name}")

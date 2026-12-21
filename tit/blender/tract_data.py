@@ -118,8 +118,11 @@ def _trx_entries(path: str) -> dict[str, bytes]:
             os.path.relpath(os.path.join(d, f), path)
             .replace(os.sep, "/"): open(os.path.join(d, f), "rb")
             .read()
+            # Stdlib only (Blender imports this file), so a dot-name test stands in for is_junk.
+            # junk-ok: no TRX entry name starts with a dot; bind mounts write dot-name junk
             for d, _dirs, files in os.walk(path)
             for f in files
+            if not f.startswith(".")
         }
     with zipfile.ZipFile(path) as archive:
         return {

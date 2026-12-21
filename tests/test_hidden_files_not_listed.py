@@ -128,6 +128,16 @@ def project(tmp_path: Path):
     _write(voxel / ".hidden" / "results.csv", results)
     os.makedirs(Path(pm.simulations("ernie"), ".hidden"))
 
+    # The simulation's network outputs and a dated render folder (the Networks tab).
+    _write(sim / "tract" / "cst_lh.trx", b"trx")
+    _plant(sim / "tract", ".trx", b"trx")
+    renders = Path(
+        pm.ti_toolbox(), "visual_exports", "sub-ernie", "L_Insula", "networks"
+    )
+    _write(renders / "20260101_120000" / "ti_max.png", b"png")
+    _plant(renders / "20260101_120000", ".png", b"png")
+    _plant(renders, "", b"png")
+
     stats = Path(pm.ti_toolbox(), "stats")
     run = stats / "permutation" / "run1"
     _write(run / "difference_map.nii.gz", b"nii")
@@ -188,6 +198,7 @@ LISTINGS = [
     ("/api/viewer/candidates?subject=ernie", "T1.nii.gz", ()),
     ("/api/viewer/tree?subject=ernie", "T1.nii.gz", ()),
     ("/api/viewer/scenes", "my-scene", ()),
+    ("/api/catalog/simulations/L_Insula/networks?subject=ernie", "cst_lh", ()),
     ("/api/catalog/simulations?subject=ernie", "L_Insula", ()),
     ("/api/catalog/eeg-nets?subject=ernie", "GSN-HydroCel-185", ()),
     ("/api/notebooks", "analysis.ipynb", ()),

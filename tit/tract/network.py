@@ -70,6 +70,7 @@ def region_points(
     have_annot = False
     for hemi in ("lh", "rh"):
         annots = sorted(
+            # junk-ok: the pattern starts with the hemisphere, which no junk name does
             glob.glob(os.path.join(m2m_dir, "segmentation", f"{hemi}.*_{atlas}.annot"))
         )
         surf = os.path.join(m2m_dir, "surfaces", f"{hemi}.{surface}.gii")

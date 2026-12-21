@@ -39,6 +39,8 @@ from pathlib import Path
 
 import numpy as np
 
+from tit.paths import is_junk
+
 from . import geometry
 from .config import Selection, own_selection_name
 from .io import load_streamlines, save_tractogram
@@ -85,7 +87,7 @@ def carrier_meshes(pm, subject_id: str, simulation: str) -> list[Path]:
     paths = sorted(
         p
         for p in (sim_dir / "high_Frequency" / "mesh").glob("*_TDCS_*.msh")
-        if not p.name.startswith("._")
+        if not is_junk(p.name)
     )
     if len(paths) < 2 or len(paths) % 2:
         raise FileNotFoundError(

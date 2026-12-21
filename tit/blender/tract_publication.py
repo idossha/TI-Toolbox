@@ -182,6 +182,7 @@ def region_geometry(
     wanted = set(names)
     for hemi, offset in (("lh", 0), ("rh", n_lh)):
         annots = sorted(
+            # junk-ok: the pattern starts with the hemisphere, which no junk name does
             glob.glob(os.path.join(m2m_dir, "segmentation", f"{hemi}.*_{atlas}.annot"))
         )
         if not annots:

@@ -979,7 +979,7 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
         sorted(
             name[: -len(".trx")]
             for name in os.listdir(tract_dir)
-            if name.endswith(".trx")
+            if name.endswith(".trx") and not is_junk(name)
         )
         if tract_dir and os.path.isdir(tract_dir)
         else []
@@ -991,7 +991,7 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
         colours = {str(metric) for metric in TractVisualConfig.Metric}
         for network in sorted(os.listdir(networks_dir)):
             folder = _jailed(pm, os.path.join(networks_dir, network))
-            if not folder or not os.path.isdir(folder):
+            if is_junk(network) or not folder or not os.path.isdir(folder):
                 continue
             label = _network_label(folder, network)
             for name in sorted(os.listdir(folder)):
@@ -999,6 +999,8 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
                 kind = {".png": "image", ".mp4": "video", ".blend": "scene"}.get(
                     extension
                 )
+                if is_junk(name):
+                    continue
                 path = _jailed(pm, os.path.join(folder, name))
                 if kind and path and os.path.isfile(path):
                     # <colour>.png, or <colour>_<view>: a colour may hold an underscore, a view does
@@ -1026,6 +1028,7 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
             name[len("own_") :]
             for name in os.listdir(tract_dir)
             if name.startswith("own_")
+            and not is_junk(name)
             and os.path.isfile(os.path.join(tract_dir, name, f"{name}.trx"))
         )
         if tract_dir and os.path.isdir(tract_dir)

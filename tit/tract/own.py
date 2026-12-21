@@ -18,6 +18,8 @@ from pathlib import Path
 
 import numpy as np
 
+from tit.paths import is_junk
+
 from .config import NetworkConfig
 from .io import load_streamlines
 from .network import (
@@ -215,7 +217,11 @@ def list_own(pm, sid: str) -> list[dict]:
     """Every file loaded for this subject, by name."""
     folder = own_dir(pm, sid)
     return (
-        [json.loads(p.read_text()) for p in sorted(folder.glob("*.json"))]
+        [
+            json.loads(p.read_text())
+            for p in sorted(folder.glob("*.json"))
+            if not is_junk(p.name)
+        ]
         if folder.is_dir()
         else []
     )
