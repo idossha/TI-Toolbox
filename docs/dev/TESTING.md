@@ -303,8 +303,8 @@ byte by byte; `tests/numerical/test_tract_mask.py` pins the mask against the kno
 real DIPY (image leg). `desktop/tests/e2e/scene-lines.spec.ts` is the analytic pane check: two
 synthetic streamlines' midpoint pixels equal their swatches and picks return each group. The mock flow
 is `desktop/tests/e2e/network-target.spec.ts`. `desktop/tests/e2e/real/network-target.spec.ts` runs the
-whole path on a project holding sub-CHN's tractography, such as Dataset 000 (rebuild the network, mask, one
-flex and one ex job, rank); the smoke row `tract_track` uses sub-101, which has no QSIPrep output, so it only
+whole path on the subject `TIT_E2E_TARGET_SUBJECT` names, one with m2m, QSIPrep output, tractography and a
+Cutini leadfield (rebuild the network, mask, one flex and one ex job, rank), and skips when it is unset; the smoke row `tract_track` uses sub-101, which has no QSIPrep output, so it only
 proves the refusal at submission. `desktop/tests/e2e/real/network-chain.spec.ts` runs the chain end to end through the app on
 a disposable subject (`TIT_E2E_CHAIN_SUBJECT`: QSIPrep output, m2m, leadfield, no tractography):
 tractography from the Pre-processing row, a posterior preset's mask in both same-side states, an

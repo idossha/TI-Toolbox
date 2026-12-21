@@ -1,13 +1,13 @@
 /**
  * The Network target end to end against a real server with real data, offscreen: rebuild a network
  * through the job form, choose thalamocortical edges, create the mask, run one flex and one ex job
- * on it, and rank the ex run. Needs a project with sub-CHN (m2m, QSIPrep, tractography, its
- * Cutini leadfield), or another subject with those named by TIT_E2E_TARGET_SUBJECT, and sub-ernie (a
- * head model and no DWI, for the empty state). Every job writes under that subject. Numbers are read from the server, not pinned: this subject is not
+ * on it, and rank the ex run. Needs a project with the subject TIT_E2E_TARGET_SUBJECT names (m2m,
+ * QSIPrep, tractography, its Cutini leadfield; sub-CHN was that subject) and sub-ernie (a head model
+ * and no DWI, for the empty state); skips when the variable is unset. Every job writes under that subject. Numbers are read from the server, not pinned: this subject is not
  * committed. `TIT_E2E_SCREENS` receives one PNG per state.
  *
  * Run: lockf /tmp/tit-e2e.lock env TIT_E2E_OFFSCREEN=1 TIT_E2E_SERVER_URL=... TIT_E2E_TOKEN=... \
- *   TIT_E2E_SCREENS=... npx playwright test --project=real tests/e2e/real/network-target.spec.ts
+ *   TIT_E2E_TARGET_SUBJECT=CHN TIT_E2E_SCREENS=... npx playwright test --project=real tests/e2e/real/network-target.spec.ts
  */
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,7 +19,7 @@ import { addOptRow, clearOptRows, closeOptEditor, openOptEditor, setOptCell, set
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL as string;
 const TOKEN = process.env.TIT_E2E_TOKEN as string;
 const SCREENS = process.env.TIT_E2E_SCREENS ?? join(tmpdir(), "tit-network-screens");
-const SUBJECT = process.env.TIT_E2E_TARGET_SUBJECT ?? "CHN";
+const SUBJECT = process.env.TIT_E2E_TARGET_SUBJECT ?? "";
 const LEADFIELD_NET = "EEG10-10_Cutini_2011";
 const RUN = `ui-network-${Date.now().toString(36)}`;
 const MASK = "thalamocortical_lh";
@@ -28,6 +28,7 @@ const JOB_TIMEOUT = 2_400_000;
 let app: ElectronApplication;
 let page: Page;
 
+test.skip(!SUBJECT, "skipping: TIT_E2E_TARGET_SUBJECT names no subject with m2m, QSIPrep, tractography and a Cutini leadfield");
 test.describe.configure({ mode: "serial" });
 
 const shot = (name: string) => page.screenshot({ path: join(SCREENS, `${name}.png`) });
