@@ -39,10 +39,11 @@ const SECTION_IDS = ["structural", "dwi"] as const;
 /**
  * A path this project really writes. Roots come from `tit/paths.py`:
  * `sourcedata/`, `sub-<id>/`, `derivatives/{SimNIBS,fastsurfer,qsiprep,qsirecon,ti-toolbox}/`,
- * `m2m_<id>/`. A leading `…` or `<tissue>` continues the entry above it.
+ * `m2m_<id>/`. A leading `…` or `<tissue>` continues the entry above it. Raw inputs may sit in a
+ * BIDS session folder (`[ses-<s>/]`, read through `tit/bids.py`).
  */
 const REAL_PATH =
-  /^(sourcedata\/sub-<id>\/|sub-<id>\/(anat|dwi|fmap)\/|derivatives\/(SimNIBS|fastsurfer|freesurfer|qsiprep|qsirecon|ti-toolbox|\.qsiprep_work)|m2m_<id>\/|…|<tissue>_)/;
+  /^(sourcedata\/sub-<id>\/|sub-<id>\/(\[ses-<s>\/\])?(anat|dwi|fmap)\/|derivatives\/(SimNIBS|fastsurfer|freesurfer|qsiprep|qsirecon|ti-toolbox|\.qsiprep_work)|m2m_<id>\/|…|<tissue>_)/;
 
 describe("STEP_INFO", () => {
   it("covers every stage row and both section headers, and nothing else", () => {

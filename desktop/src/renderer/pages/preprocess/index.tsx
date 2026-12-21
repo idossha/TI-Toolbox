@@ -43,6 +43,8 @@ import { TractographyDialog } from "./TractographyDialog";
 import { QsiReconDialog } from "./QsiReconDialog";
 import { PreprocessSteps } from "./PreprocessSteps";
 import { defaultConfig } from "./config";
+import { PRE_STAGE_HEADING, preRemovals } from "./removals";
+import { InputScans, inputsBlockedReason, type BidsFilters } from "./InputScans";
 import { PlanStepBanner, usePlanStepActions, usePlanStepEdit, type PlanStepTarget } from "../../app/proposals/stepForm";
 import type { StepEdit } from "../../app/proposals/api";
 import "./preprocess.css";
@@ -118,19 +120,6 @@ export function plannedStageIds(v: PreprocessConfig): string[] {
   return ids;
 }
 
-/** Column headings for the plan matrix, one per stage above. */
-const PRE_STAGE_HEADING: Record<string, string> = {
-  G1: "dicom",
-  G2a: "charm",
-  G2b: "fastsurfer",
-  G2c: "freesurfer",
-  G3: "tissue",
-  G4: "qsiprep",
-  G5: "qsirecon",
-  G6: "dti",
-  G7: "tractography",
-};
-
 export function plannedSteps(v: PreprocessConfig): string[] {
   const steps: string[] = [];
   if (v.convert_dicom) steps.push("Convert DICOM to NIfTI");
@@ -201,6 +190,7 @@ function PreprocessPage() {
   const [qsiReconOpen, setQsiReconOpen] = useState(false);
   const [tractographyOpen, setTractographyOpen] = useState(false);
   const [existingOpen, setExistingOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [pinnedJobId, setPinnedJobId] = usePageSession<string | null>("pinnedJob", null);
   // The jobs this Run press started: they keep their log and final status line in the terminal
   // after they finish, instead of the pane emptying itself the moment the run succeeds
@@ -254,13 +244,21 @@ function PreprocessPage() {
     [stageIds],
   );
   const previewSteps = useMemo(() => stepsFor("pre", stageIds), [stageIds]);
-  const debouncedPlanKey = useDebouncedValue(JSON.stringify({ submitConfig, selected }), 400);
+  const planKey = JSON.stringify({ submitConfig, selected });
+  const debouncedPlanKey = useDebouncedValue(planKey, 400);
 
   const planQuery = useQuery({
     queryKey: ["plan-pre", debouncedPlanKey],
     queryFn: () => planPre(submitConfig, selected, false),
     enabled: selected.length > 0 && steps.length > 0,
   });
+  const planCurrent = debouncedPlanKey === planKey && !planQuery.isFetching;
+  const planData = planQuery.data as PlanResult | undefined;
+  // The last plan answered: the scan choice stays on screen while a new plan resolves, instead of
+  // vanishing and coming back.
+  const [seenPlan, setSeenPlan] = useState<PlanResult | undefined>(undefined);
+  if (planData && planData !== seenPlan) setSeenPlan(planData);
+  const bidsFilters = (values.bids_filters ?? {}) as BidsFilters;
 
   // Every page's subject-side blocked wording comes from one function (J3); this page adds only
   // its own second clause. A sourcedata-only subject stays eligible — the DICOM stage is exactly
@@ -273,7 +271,8 @@ function PreprocessPage() {
       ? "Select at least one FreeSurfer operation." : null)
     // The server refused the plan: its sentence, verbatim, is why Run is blocked (§4.2 rule 8) —
     // while the refused plan is the current one, not one a newer edit is replacing.
-    ?? (debouncedPlanKey === JSON.stringify({ submitConfig, selected }) ? planFailureReason([{ error: planQuery.error }]) : null);
+    ?? (debouncedPlanKey === planKey ? planFailureReason([{ error: planQuery.error }]) : null)
+    ?? (debouncedPlanKey === planKey ? inputsBlockedReason(planData?.resolved?.inputs, planData?.warnings, bidsFilters) : null);
 
   const plan: PlanModel | null = useMemo(() => {
     if (blockedReason) return null;
@@ -309,23 +308,37 @@ function PreprocessPage() {
     submit.mutate(decision);
   }
 
-  function handleRunClick(): void {
+  async function handleRunClick(): Promise<void> {
     // §4.2 rule 8: the primary stays enabled and pressing it with an unresolvable plan says why,
     // rather than a silently dead button.
     if (blockedReason) {
       notify.error(blockedReason);
       return;
     }
+    if (checking) return;
     // One question, one wording, on all four run pages (C3): if anything already has output, the
-    // shared dialog asks — it is never decided silently by whatever the segmented control says.
-    if (counts.existing > 0) {
-      setExistingOpen(true);
-      return;
+    // shared dialog asks. The answer is read from disk now, not from the plan on screen: that one
+    // can predate a run that just finished or still be resolving, and this page submits "skip", so
+    // the server has no reason to refuse and an outdated plan would skip everything silently.
+    setChecking(true);
+    try {
+      const fresh = await queryClient.fetchQuery({
+        queryKey: ["plan-pre", planKey],
+        queryFn: () => planPre(submitConfig, selected, false),
+        staleTime: 0,
+      });
+      const blocked = inputsBlockedReason(fresh.resolved?.inputs, fresh.warnings, bidsFilters);
+      if (blocked) notify.error(blocked);
+      else if (fresh.jobs.some((job) => job.exists)) setExistingOpen(true);
+      else runNow();
+    } catch (error) {
+      notifySubmitError("Could not queue preprocessing.", error);
+    } finally {
+      setChecking(false);
     }
-    runNow();
   }
 
-  useRunShortcut(handleRunClick, !planStep.step);
+  useRunShortcut(() => void handleRunClick(), !planStep.step);
 
   const counts = planCounts(plan);
   const digest = plan ? (jobCountLabel(plan) ?? "Resolving the plan…") : (blockedReason ?? "Resolving the plan…");
@@ -354,9 +367,9 @@ function PreprocessPage() {
           primary={
             planStep.step ? planActions.primary : <Button
               variant="primary"
-              loading={submit.isPending}
+              loading={submit.isPending || checking}
               disabled={!!blockedReason}
-              onClick={handleRunClick}
+              onClick={() => void handleRunClick()}
               data-testid="run-button"
               title={blockedReason ?? undefined}
             >
@@ -388,6 +401,15 @@ function PreprocessPage() {
         </div>
 
         <PreprocessSteps values={values} onChange={(patch) => Object.entries(patch).forEach(([key,value]) => form.setValue(key as keyof PreprocessConfig, value))} onQsiPrep={() => setQsiPrepOpen(true)} onQsiRecon={() => setQsiReconOpen(true)} onTractography={() => setTractographyOpen(true)} />
+
+        {/* Last, so appearing once a plan finds several scans moves nothing above it. */}
+        <InputScans
+          inputs={seenPlan?.resolved?.inputs ?? []}
+          warnings={seenPlan?.warnings}
+          filters={bidsFilters}
+          // null, not {}, once nothing is chosen: the config's own "no filter".
+          onChange={(next) => form.setValue("bids_filters", Object.keys(next).length ? next : null)}
+        />
 
       </RunWork>
 
@@ -423,6 +445,8 @@ function PreprocessPage() {
         total={counts.jobs}
         noun="pre-processing output"
         busy={submit.isPending}
+        {...(planQuery.data ? preRemovals(planQuery.data as PlanResult) : {})}
+        stale={!planCurrent}
         onDecide={(decision) => {
           setExistingOpen(false);
           runNow(decision);

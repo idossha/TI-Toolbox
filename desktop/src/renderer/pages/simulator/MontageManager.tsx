@@ -350,6 +350,17 @@ export interface MontageDraft {
   slot?: number;
 }
 
+/** A saved placement's positions as the row's channel pairs: positions 1–2, 3–4, … */
+function xyzPairsOf(config: FreehandConfig | undefined): [[number, number, number], [number, number, number]][] {
+  const pairs: [[number, number, number], [number, number, number]][] = [];
+  for (let i = 0; config && i + 1 < config.electrode_positions.length; i += 2) {
+    const a = config.electrode_positions[i]!;
+    const b = config.electrode_positions[i + 1]!;
+    pairs.push([[a.x, a.y, a.z], [b.x, b.y, b.z]]);
+  }
+  return pairs;
+}
+
 /** Is this open draft the saved montage `m` (an Edit of it)? Deleting `m` closes only that draft. */
 function isDraftOf(draft: MontageDraft | null, m: { net: string; kind: MontageKind; name: string }): boolean {
   return !!draft?.savedAs && draft.savedAs === m.kind && draft.net === m.net && draft.name.trim() === m.name;
@@ -770,14 +781,17 @@ export function JobsTable({
   }
 
   function setRowFreehand(row: SelectedRow, name: string) {
-    const config = (freehandBySubject[row.subjectId] ?? []).find((c) => c.name === name);
-    const pairs: [[number, number, number], [number, number, number]][] = [];
-    for (let i = 0; config && i + 1 < config.electrode_positions.length; i += 2) {
-      const a = config.electrode_positions[i]!;
-      const b = config.electrode_positions[i + 1]!;
-      pairs.push([[a.x, a.y, a.z], [b.x, b.y, b.z]]);
-    }
+    const pairs = xyzPairsOf((freehandBySubject[row.subjectId] ?? []).find((c) => c.name === name));
     patch(row.id, { name, kind: undefined, pairs: undefined, xyzPairs: pairs, currents: defaultCurrents(pairs.length) });
+  }
+
+  /** A row holds a copy of its placement's coordinates, so saving over that name re-copies them
+   *  (currents kept unless the pair count changed) — else the row runs the old points. */
+  function placementSaved(subject: string, config: FreehandConfig) {
+    const pairs = xyzPairsOf(config);
+    onRowsChange(rowsRef.current.map((row) => row.source === "freehand" && row.subjectId === subject && row.name === config.name
+      ? { ...row, xyzPairs: pairs, currents: row.xyzPairs?.length === pairs.length ? row.currents : defaultCurrents(pairs.length) }
+      : row));
   }
 
   function addRow() {
@@ -913,6 +927,13 @@ export function JobsTable({
     return own.length > 0 ? own : availableNets;
   }
 
+  /** A candidate's run, named by its folder; the full path and the candidate id are the tooltip. */
+  function candidateRunCell(candidate: NonNullable<SelectedRow["candidate"]>) {
+    return <span className="job-candidate-source" title={`${candidate.run} · Candidate ${candidate.id}`}>
+      {candidate.run.split(/[\\/]/).filter(Boolean).at(-1) || "Selected candidate"}
+    </span>;
+  }
+
   /**
    * Column 3 — **what you pick first**, whatever the source: a montage row's EEG net, a flex row's
    * run, a free-hand row's saved set. It sits next to Source because it is the choice the rest of
@@ -920,9 +941,9 @@ export function JobsTable({
    * its run two columns further right, past a gap).
    */
   function renderPickCell(row: SelectedRow) {
-    if (row.candidate) return <span className="job-candidate-source" title={`${row.candidate.run} · Candidate ${row.candidate.id}`}>
-      {row.candidate.run.split(/[\\/]/).filter(Boolean).at(-1) || "Selected candidate"}
-    </span>;
+    // An ex/mEx candidate is a net montage: its net goes here, its run in the montage column.
+    if (row.candidate && row.source !== "flex") return <span title={row.eegNet}>{row.eegNet ? netStem(row.eegNet) : ""}</span>;
+    if (row.candidate) return candidateRunCell(row.candidate);
     if (row.source === "montage") {
       const nets = netsForSubject(row.subjectId);
       return (
@@ -971,7 +992,7 @@ export function JobsTable({
    * qualify it, so the cell is empty rather than holding a control that would do nothing.
    */
   function renderQualifierCell(row: SelectedRow) {
-    if (row.candidate && row.source !== "flex") return <span className="job-candidate-source" title={row.name}>{row.eegNet}</span>;
+    if (row.candidate && row.source !== "flex") return candidateRunCell(row.candidate);
     if (row.source === "montage") {
       const options = montageOptions(row.eegNet);
       const selected = row.name && row.kind ? montageOptionValue(row.kind, row.name) : undefined;
@@ -1239,7 +1260,7 @@ export function JobsTable({
         onFocus={() => onFocusForm?.()}
       >
       {/* Cancel or Save returns the scene to the row — a montage draft behind it stays open. */}
-      {freehandOpen && <FreehandEditor subjects={usable} onClose={() => { setFreehandOpen(false); onFocusRow?.(focus?.rowId ?? null); }} />}
+      {freehandOpen && <FreehandEditor subjects={usable} onSaved={placementSaved} onClose={() => { setFreehandOpen(false); onFocusRow?.(focus?.rowId ?? null); }} />}
 
       {editing && !freehandOpen && (
         <Card>

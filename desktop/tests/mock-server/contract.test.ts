@@ -237,6 +237,7 @@ describe("contract coverage: every openapi.yaml path+method", () => {
     await call("/api/catalog/analyses", "GET", "/api/catalog/analyses?subject=ernie&simulation=Thalamus");
     await call("/api/catalog/analyses/{name}/summary", "GET", "/api/catalog/analyses/cortical_2regions_DK40_71a9008a/summary?subject=ernie&simulation=Thalamus");
     await call("/api/catalog/reports", "GET", "/api/catalog/reports?subject=ernie");
+    await call("/api/catalog/tissue-analysis", "GET", "/api/catalog/tissue-analysis?subject=ernie");
     await call("/api/catalog/freehand", "GET", "/api/catalog/freehand?subject=ernie");
     await call("/api/catalog/freehand/{name}", "PUT", "/api/catalog/freehand/contract_test?subject=ernie", {
       body: { type: "U", electrode_positions: [{ x: 1, y: 2, z: 3 }] },

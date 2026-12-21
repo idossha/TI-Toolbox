@@ -9,14 +9,15 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 from tit import constants as const
-from tit.paths import get_path_manager
+from tit.bids import BidsInputError, select_anat
+from tit.paths import get_path_manager, has_real_entries
 
 from .dicom2nifti import (
     MODALITIES,
     _iter_files,
-    _modality_source_dir,
     bids_outputs,
     converted_nifti,
+    has_source,
 )
 from .fastsurfer import SEG_FILENAME
 from .qsi.qsirecon import existing_reconstructions
@@ -27,7 +28,6 @@ from .qsi.utils import (
     validate_qsiprep_output,
 )
 from .tissue_analyzer import DEFAULT_TISSUES
-from .utils import _find_nifti
 
 STEP_DICOM = "dicom"
 STEP_CHARM = "charm"
@@ -97,10 +97,27 @@ class PreprocessingInputProblem:
     path: Path
 
 
-def _has_bids_t1(project_dir: str, subject_id: str) -> bool:
+def _anat_input_problem(
+    project_dir: str,
+    subject_id: str,
+    step: str,
+    bids_filters: Mapping[str, Any] | None,
+    scans: Sequence[str] = ("T1w",),
+) -> tuple[bool, PreprocessingInputProblem | None]:
+    """``(has_t1w, problem)``: a problem when a scan the step reads is ambiguous or
+    the filter matches none (:func:`tit.bids.select_anat`), never a silent pick."""
     pm = get_path_manager(project_dir)
-    bids_anat_dir = Path(pm.bids_anat(subject_id))
-    return _find_nifti(bids_anat_dir, f"sub-{subject_id}_T1w") is not None
+    try:
+        found = [select_anat(project_dir, subject_id, s, bids_filters) for s in scans]
+    except BidsInputError as exc:
+        return False, PreprocessingInputProblem(
+            subject_id,
+            step,
+            STEP_LABELS[step],
+            str(exc),
+            Path(pm.bids_subject(subject_id)),
+        )
+    return found[0] is not None, None
 
 
 def missing_inputs_for_step(
@@ -109,12 +126,14 @@ def missing_inputs_for_step(
     step: str,
     *,
     qsirecon_atlases: Sequence[str] = (),
+    bids_filters: Mapping[str, Any] | None = None,
 ) -> list[PreprocessingInputProblem]:
     """Return missing required inputs for one subject and preprocessing step.
 
     Each check is the one the step's runner makes before it starts, read from disk as it
     is now. *qsirecon_atlases* are the QSIRecon atlases requested: they need the MNI
-    transform in the QSIPrep output. :func:`find_missing_preprocessing_inputs` drops the
+    transform in the QSIPrep output. *bids_filters* chooses among several raw images
+    (:mod:`tit.bids`); several and no choice is a problem. :func:`find_missing_preprocessing_inputs` drops the
     problems a step selected earlier in the same run will fix.
     """
     pm = get_path_manager(project_dir)
@@ -158,9 +177,18 @@ def missing_inputs_for_step(
                 subject_id, step, STEP_LABELS[step], message, qsiprep_dir
             )
         ]
-    if step in (STEP_CHARM, STEP_FASTSURFER, STEP_FREESURFER) and not _has_bids_t1(
-        project_dir, subject_id
-    ):
+    if step in (STEP_CHARM, STEP_FASTSURFER, STEP_FREESURFER, STEP_DTI):
+        # charm also reads the T2w; DTI checks its grid against the raw T1w.
+        has_t1, problem = _anat_input_problem(
+            project_dir,
+            subject_id,
+            step,
+            bids_filters,
+            ("T1w", "T2w") if step == STEP_CHARM else ("T1w",),
+        )
+        if problem:
+            return [problem]
+    if step in (STEP_CHARM, STEP_FASTSURFER, STEP_FREESURFER) and not has_t1:
         return [
             PreprocessingInputProblem(
                 subject_id=subject_id,
@@ -194,7 +222,12 @@ def missing_inputs_for_step(
         problems: list[PreprocessingInputProblem] = []
         # QSIPrep needs an anatomical reference (default --anat-modality T1w);
         # without one it fails deep in the workflow ("No T1w images found").
-        if not _has_bids_t1(project_dir, subject_id):
+        has_t1, problem = _anat_input_problem(
+            project_dir, subject_id, step, bids_filters
+        )
+        if problem:
+            problems.append(problem)
+        elif not has_t1:
             problems.append(
                 PreprocessingInputProblem(
                     subject_id=subject_id,
@@ -209,7 +242,10 @@ def missing_inputs_for_step(
                 )
             )
         dwi_ok, dwi_error = validate_bids_dwi(
-            project_dir, subject_id, logging.getLogger(__name__)
+            project_dir,
+            subject_id,
+            logging.getLogger(__name__),
+            bids_filters=bids_filters,
         )
         if not dwi_ok:
             problems.append(
@@ -232,6 +268,7 @@ def missing_inputs_for_step(
                 subject_id,
                 logger=logging.getLogger(__name__),
                 repair=False,
+                bids_filters=bids_filters,
             )
             if sdc.blocking_error:
                 problems.append(
@@ -276,7 +313,7 @@ def missing_inputs_for_step(
             )
         return problems
     if step == STEP_DTI:
-        problems = []
+        problems = []  # the raw-T1w choice was checked above
         qsiprep_ok, qsiprep_error = validate_qsiprep_output(project_dir, subject_id)
         if not qsiprep_ok:
             problems.append(
@@ -317,6 +354,7 @@ def _qsiprep_run_without_mni_transform(
     subject_id: str,
     qsiprep_config: Mapping[str, Any],
     converted: set[str],
+    bids_filters: Mapping[str, Any] | None = None,
 ) -> list[PreprocessingInputProblem]:
     """The atlas conflict for a QSIPrep that runs before QSIRecon in the same run.
 
@@ -328,7 +366,11 @@ def _qsiprep_run_without_mni_transform(
     if qsiprep_config.get("mni_normalization") is True or converted & {"dwi", "fmap"}:
         return []
     sdc = plan_distortion_correction(
-        project_dir, subject_id, logger=logging.getLogger(__name__), repair=False
+        project_dir,
+        subject_id,
+        logger=logging.getLogger(__name__),
+        repair=False,
+        bids_filters=bids_filters,
     )
     if sdc.use_syn:
         return []
@@ -368,25 +410,24 @@ def _modalities_dicom_conversion_will_produce(
 ) -> set[str]:
     """The modalities this run's DICOM conversion can still write a NIfTI for.
 
-    Without "skip", or before anything was converted, the conversion runs whole. Under
-    "skip" it converts per modality, and only a modality whose source folder holds files
-    and whose NIfTI is absent: the rule ``run_dicom_to_nifti`` applies. The empty
-    ``dicom/`` folders the app scaffolds for every modality are not a source.
+    Only a modality whose source folder holds files (:func:`has_source`, the rule
+    ``run_dicom_to_nifti`` applies; the empty ``dicom/`` folders the app scaffolds for
+    every modality are not a source), and under "skip" only one whose NIfTI is absent.
     """
     if not convert_dicom:
         return set()
-    if not skip_existing_outputs or not _dicom_outputs(project_dir, subject_id):
-        return {modality for modality, _datatype in MODALITIES}
     pm = get_path_manager(project_dir)
     sourcedata = Path(pm.sourcedata_subject(subject_id))
     return {
         modality
         for modality, datatype in MODALITIES
-        if converted_nifti(
-            Path(pm.bids_datatype(subject_id, datatype)), subject_id, modality
+        if has_source(sourcedata, modality)
+        and not (
+            skip_existing_outputs
+            and converted_nifti(
+                Path(pm.bids_datatype(subject_id, datatype)), subject_id, modality
+            )
         )
-        is None
-        and any(_iter_files(_modality_source_dir(sourcedata, modality)))
     }
 
 
@@ -409,6 +450,7 @@ def find_missing_preprocessing_inputs(
     skip_existing_outputs: bool = False,
     qsiprep_config: Mapping[str, Any] | None = None,
     qsi_recon_config: Mapping[str, Any] | None = None,
+    bids_filters: Mapping[str, Any] | None = None,
 ) -> list[PreprocessingInputProblem]:
     """Return missing inputs that can be detected before running subprocesses.
 
@@ -484,7 +526,11 @@ def find_missing_preprocessing_inputs(
         ]
         for step in subject_steps:
             found = missing_inputs_for_step(
-                project_dir, subject_id, step, qsirecon_atlases=atlases
+                project_dir,
+                subject_id,
+                step,
+                qsirecon_atlases=atlases,
+                bids_filters=bids_filters,
             )
             if step == STEP_TISSUE and runs(STEP_CHARM):
                 found = []  # this run's charm writes the segmentation first
@@ -492,7 +538,7 @@ def find_missing_preprocessing_inputs(
                 # This run's QSIPrep writes the output; its settings decide the transform.
                 found = (
                     _qsiprep_run_without_mni_transform(
-                        project_dir, subject_id, qsiprep_config, converted
+                        project_dir, subject_id, qsiprep_config, converted, bids_filters
                     )
                     if atlases
                     else []
@@ -558,9 +604,17 @@ def missing_freesurfer_license(
 
 
 def _dicom_outputs(project_dir: str, subject_id: str) -> list[PreprocessingOutput]:
+    """The BIDS files conversion would replace: only modalities with a source.
+
+    A scan in ``sub-<id>/<datatype>/`` whose modality has no source files was placed
+    by hand; conversion cannot rebuild it, so it is never an output of conversion.
+    """
     pm = get_path_manager(project_dir)
+    sourcedata = Path(pm.sourcedata_subject(subject_id))
     outputs: list[PreprocessingOutput] = []
     for modality, datatype in MODALITIES:
+        if not has_source(sourcedata, modality):
+            continue
         output_dir = Path(pm.bids_datatype(subject_id, datatype))
         cleanup_paths = tuple(bids_outputs(output_dir, subject_id, modality))
         if cleanup_paths:
@@ -584,8 +638,8 @@ def _single_path_output(
     markers: Sequence[Path] = (),
 ) -> list[PreprocessingOutput]:
     # An empty directory is not a real output (older releases pre-created
-    # empty per-subject derivative dirs in existing projects).
-    if not path.exists() or (path.is_dir() and not any(path.iterdir())):
+    # empty per-subject derivative dirs in existing projects); OS junk files do not count.
+    if not path.exists() or (path.is_dir() and not has_real_entries(path)):
         return []
     missing = tuple(
         str(marker.relative_to(path)) for marker in markers if not marker.is_file()
@@ -699,17 +753,19 @@ def existing_outputs_for_step(
             else []
         )
     if step == STEP_TISSUE:
-        # One report per tissue, written by TissueAnalyzer once its analysis is done.
+        # tissue_analysis.json is written last. Releases before it wrote one
+        # <tissue>_analysis/<tissue>_analysis.txt per tissue; all three are a finished run too.
         root = Path(pm.tissue_analysis_output(subject_id))
+        legacy = all(
+            (root / f"{tissue}_analysis" / f"{tissue}_analysis.txt").is_file()
+            for tissue in DEFAULT_TISSUES
+        )
         return _single_path_output(
             project_dir,
             subject_id,
             step,
             root,
-            tuple(
-                root / f"{tissue}_analysis" / f"{tissue}_analysis.txt"
-                for tissue in DEFAULT_TISSUES
-            ),
+            () if legacy else (root / const.FILE_TISSUE_RECORD,),
         )
     if step == STEP_QSIPREP:
         outputs = _single_path_output(
@@ -770,7 +826,7 @@ def step_output_complete(project_dir: str, subject_id: str, step: str) -> bool:
     A folder an interrupted run left behind is an existing output (replace can clear
     it) but not a complete one: FastSurfer without its segmentation, charm without its
     mesh and final segmentation, QSIPrep without a preprocessed DWI, tissue analysis
-    without every tissue's report, a zero-byte DTI tensor. Callers that show whether a
+    without its tissue_analysis.json, a zero-byte DTI tensor. Callers that show whether a
     stage is done use this, not the folder's existence. FreeSurfer recon-all and QSIRecon
     have no completion marker, so any non-empty output of theirs counts as complete.
     """
@@ -860,12 +916,88 @@ def find_existing_preprocessing_outputs(
     return outputs
 
 
-def remove_preprocessing_output(output: PreprocessingOutput) -> None:
-    """Remove an existing preprocessing output before an explicit rerun."""
-    for path in output.paths_to_remove:
-        if not path.exists():
-            continue
-        if path.is_dir():
+def paths_replace_removes(outputs: Iterable[PreprocessingOutput]) -> list[Path]:
+    """Every path a "replace" of *outputs* permanently deletes, outermost only.
+
+    The one list both :func:`remove_preprocessing_output` deletes and the plan shows,
+    so the two cannot disagree. A path inside another listed folder is dropped (a
+    FreeSurfer subregion file inside the recon-all folder).
+    """
+    paths = list(
+        dict.fromkeys(
+            path
+            for output in outputs
+            for path in output.paths_to_remove
+            if path.exists() or path.is_symlink()
+        )
+    )
+    return [
+        path for path in paths if not any(o in path.parents for o in paths if o != path)
+    ]
+
+
+def kept_raw_scans(project_dir: str, subject_id: str) -> list[Path]:
+    """Raw scans conversion leaves alone: NIfTIs of a modality that has no source files."""
+    pm = get_path_manager(project_dir)
+    sourcedata = Path(pm.sourcedata_subject(subject_id))
+    return [
+        path
+        for modality, datatype in MODALITIES
+        if not has_source(sourcedata, modality)
+        for path in bids_outputs(
+            Path(pm.bids_datatype(subject_id, datatype)), subject_id, modality
+        )
+        if path.name.endswith((".nii", ".nii.gz"))
+    ]
+
+
+def _count(folder: Path) -> str:
+    n = sum(1 for _ in _iter_files(folder))
+    return f"{folder.name}/ ({n} file{'' if n == 1 else 's'})"
+
+
+def user_content(project_dir: str, subject_id: str, path: Path) -> list[str]:
+    """What the user added inside *path* that a rerun does not write back.
+
+    Only the head model (``m2m_<id>``) holds any: ROIs, custom masks, the DTI tensor
+    and EEG caps applied after charm (a cap not among SimNIBS's own, which charm warps).
+    """
+    pm = get_path_manager(project_dir)
+    if path != Path(pm.m2m(subject_id)):
+        return []
+    found = [
+        _count(folder)
+        for folder in (Path(pm.rois(subject_id)), Path(pm.masks(subject_id)))
+        if any(_iter_files(folder))
+    ]
+    if (path / const.FILE_DTI_TENSOR).exists():
+        found.append(const.FILE_DTI_TENSOR)
+    from tit.caps import CapError, has_electrodes, simnibs_caps_dir
+
+    try:
+        # junk-ok: SimNIBS's own caps folder inside the image
+        charm_caps = {cap.name for cap in simnibs_caps_dir().glob("*.csv")}
+    except (CapError, ValueError):  # no SimNIBS (ValueError: find_spec of a stub)
+        return found
+    positions = Path(pm.eeg_positions(subject_id))
+    found.extend(
+        f"eeg_positions/{name}"
+        for name in pm.list_eeg_caps(subject_id)
+        if name not in charm_caps and has_electrodes(positions / name)
+    )
+    return found
+
+
+def remove_preprocessing_output(
+    output: PreprocessingOutput, logger: logging.Logger | None = None
+) -> None:
+    """Permanently delete an existing preprocessing output before an explicit rerun.
+
+    No backup and no trash: every path is logged as it goes.
+    """
+    for path in paths_replace_removes([output]):
+        (logger or logging.getLogger(__name__)).warning(f"Permanently deleting {path}")
+        if path.is_dir() and not path.is_symlink():
             shutil.rmtree(path)
         else:
             path.unlink()

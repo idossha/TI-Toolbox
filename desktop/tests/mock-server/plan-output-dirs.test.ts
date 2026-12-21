@@ -11,6 +11,9 @@
 //     "tit.tools.nifti_average" and "tit.tools.nilearn_visuals", modules that do not exist.
 //   * POST /api/plan/{ex,mex} -> `resolved.search_space.n_combinations` equal to the brute-force
 //     count in tests/fixtures/ex_search_counts.json (dev/gen_ex_counts.py). Before: n(n-1)/2 x 7.
+//     With an Ex `min_electrode_distance` the mock, which has no leadfield positions, answers as
+//     `_plan_ex` does when it cannot read them: the same count, `min_electrode_distance_applied:
+//     false` and a warning (2026-12-17).
 //   * an existing group run (named in the mock's own group_catalog.json) plans as an overwrite
 //     and POST /api/jobs answers 409 until `overwrite` is sent -- the real overwrite policy.
 //   * an analysis view without an analysis name is a 404, as tit/viewspec.py::build_view makes it.
@@ -175,6 +178,23 @@ describe("POST /api/plan/{ex,mex}: the runner's search-space count", () => {
       if (c.kind === "ex") expect(plan.resolved.search_space.n_current_ratios).toBe(c.splits!.length);
     });
   }
+
+  it("never calls its count filtered by a minimum distance: it has no electrode positions", async () => {
+    const c = cases.find((x) => x.kind === "ex" && x.mode === "all")!;
+    const config = { subject_id: "ernie", leadfield_hdf: "lf.hdf5", electrodes: { _type: "PoolElectrodes", electrodes: c.pool }, total_current: c.total_current, current_step: c.current_step, channel_limit: c.channel_limit };
+    const plan = async (min_electrode_distance: number) =>
+      (await (await post("/api/plan/ex", { config: { ...config, min_electrode_distance }, subject_ids: ["ernie"] })).json()) as {
+        warnings: string[];
+        resolved: { search_space: { n_combinations: number; min_electrode_distance_applied: boolean } };
+      };
+    const off = await plan(0);
+    const on = await plan(30);
+    expect(off.resolved.search_space).toMatchObject({ n_combinations: c.expected_combinations, min_electrode_distance_applied: false });
+    expect(off.warnings.some((w) => w.includes("min_electrode_distance"))).toBe(false);
+    // The unfiltered count, said to be one -- as `_plan_ex` answers when it cannot read positions.
+    expect(on.resolved.search_space).toMatchObject({ n_combinations: c.expected_combinations, min_electrode_distance_applied: false });
+    expect(on.warnings.some((w) => w.startsWith("search-space count ignores min_electrode_distance=30 mm"))).toBe(true);
+  });
 });
 
 describe("an existing group run needs an explicit overwrite", () => {

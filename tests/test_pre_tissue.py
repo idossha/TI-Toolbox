@@ -1,554 +1,203 @@
-"""Tests for tit.pre.tissue_analyzer — tissue analysis."""
+"""tit.pre.tissue_analyzer's pure helpers and its refusals, on the host (scipy/nibabel mocked).
 
-from pathlib import Path
-from unittest.mock import MagicMock, patch, PropertyMock
+What this pins (2026-12-17): the parts of the analysis that need only numpy -- the analysis
+box and inferior limit, the thickness statistics, the histogram's bins, the LUT reader -- and what
+``run_tissue_analysis`` does before it reads any voxel (no label volume: an error; no known
+tissue: nothing written). Expected values are worked out by hand in each test from the
+definitions in the module docstrings (bounding box plus padding, upper bound exclusive as in
+every release; numpy's default linear percentiles; population SD).
+
+The analysis on real label volumes -- volumes, thickness of shells of known width, the
+record's units, the thickness map's grid, storage-order invariance -- is in
+``tests/numerical/test_tissue_geometry.py`` (real scipy and nibabel); the figure and the
+numbers against the analyzer before the 2026-12 rewrite in ``tests/numerical/test_tissue_figure.py``.
+
+Reproduce: ``.venv/bin/python -m pytest tests/test_pre_tissue.py -q``.
+"""
+
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
 
+from tit.pre import tissue_analyzer as ta
 from tit.pre.utils import PreprocessError
 
 MODULE = "tit.pre.tissue_analyzer"
 
 
-@pytest.fixture
-def mock_nib(monkeypatch):
-    """Return the mocked nibabel module, with the RAS reordering and the medial-surface
-    neighbourhood maximum passing arrays through (real behaviour: tests/numerical/
-    test_tissue_geometry.py)."""
-    import nibabel as nib
-    from scipy import ndimage
-
-    monkeypatch.setattr(nib, "as_closest_canonical", lambda image: image)
-    monkeypatch.setattr(ndimage, "maximum_filter", lambda a, size: a)
-    return nib
-
-
-@pytest.fixture
-def mock_nii_image(mock_nib):
-    """Create a mock NIfTI image with real numpy data."""
-    # 10x10x10 volume with some tissue labels
-    data = np.zeros((10, 10, 10), dtype=np.float64)
-    # CSF labels
-    data[3:7, 3:7, 3:7] = 4  # CSF label
-    # Brain labels
-    data[4:6, 4:6, 4:6] = 3  # cerebral cortex
-
-    img = MagicMock()
-    img.get_fdata.return_value = data
-    header = MagicMock()
-    header.get_zooms.return_value = (1.0, 1.0, 1.0)
-    img.header = header
-    mock_nib.load.return_value = img
+# ── the analysis box ─────────────────────────────────────────────────────────────────────
 
-    return img
 
+def test_box_is_the_brain_bounding_box_grown_by_the_padding_from_the_limit_up():
+    brain = np.zeros((100, 100, 100), dtype=bool)
+    brain[10:20, 30:41, 50:61] = True  # indices 10..19, 30..40, 50..60
 
-class TestTissueAnalyzerInit:
-    """Tests for TissueAnalyzer initialization."""
+    box, limit = ta._analysis_box(brain, 5)
 
-    def test_valid_tissue_type(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
+    # lo = min - 5 (clamped at 0); hi = max + 5, used as an exclusive slice end.
+    # limit = (50 + 60) // 2 - 5 = 50, above lo_z = 45, so the box starts there.
+    assert box == (slice(5, 24), slice(25, 45), slice(50, 65))
+    assert limit == 50
 
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        assert analyzer.tissue_name == "CSF"
 
-    def test_invalid_tissue_type(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
+def test_box_is_clamped_to_the_grid_and_the_limit_to_the_first_slice():
+    brain = np.zeros((40, 40, 40), dtype=bool)
+    brain[2:38, 1:39, 3:10] = True  # z 3..9, centre 6
 
-        with pytest.raises(PreprocessError, match="Unknown tissue type"):
-            TissueAnalyzer(
-                tmp_path / "label.nii.gz", tmp_path / "out", "invalid", MagicMock()
-            )
+    box, limit = ta._analysis_box(brain, 30)
 
-    def test_output_dir_created(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
+    # 2-30, 1-30 and 3-30 clamp to 0; 37+30 and 38+30 clamp to 40; 9+30 = 39;
+    # 6 - 30 < 0, so the limit is slice 0 (a negative start would cut from the top).
+    assert box == (slice(0, 40), slice(0, 40), slice(0, 39))
+    assert limit == 0
 
-        out = tmp_path / "nested" / "output"
-        TissueAnalyzer(tmp_path / "label.nii.gz", out, "bone", MagicMock())
-        assert out.exists()
 
-    def test_voxel_volume_calculated(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
+def test_without_brain_labels_everything_counts():
+    box, limit = ta._analysis_box(np.zeros((5, 6, 7), dtype=bool), 30)
 
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        assert analyzer.voxel_volume == 1.0
+    assert box == (slice(None),) * 3
+    assert limit is None
 
 
-class TestTissueAnalyzerMasks:
-    """Tests for mask creation methods."""
+# ── statistics, histogram, views ─────────────────────────────────────────────────────────
 
-    def test_create_tissue_mask(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        mask = analyzer._create_tissue_mask()
-        assert mask.dtype == np.uint8
-        assert np.sum(mask) > 0
 
-    def test_create_brain_mask(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
+def test_thickness_statistics_of_five_known_values():
+    stats = ta._thickness_stats(np.array([2.0, 2.0, 2.0, 4.0, 6.0]))
 
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        mask = analyzer._create_brain_mask()
-        assert mask.dtype == np.uint8
-
-
-class TestTissueAnalyzerThickness:
-    """Tests for thickness calculation."""
-
-    def test_calculate_thickness_empty_mask(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        empty = np.zeros((10, 10, 10), dtype=np.uint8)
-        result = analyzer._calculate_thickness(empty)
-        assert result["max"] == 0
-        assert result["thickness_map"] is None
-
-    def test_calculate_thickness_with_data(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-        from scipy import ndimage
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-
-        mask = np.zeros((10, 10, 10), dtype=np.uint8)
-        mask[3:7, 3:7, 3:7] = 1
-
-        # Mock scipy.ndimage.distance_transform_edt to return real array
-        dist_map = np.ones((10, 10, 10), dtype=np.float64)
-        dist_map[mask > 0] = 2.0
-        ndimage.distance_transform_edt = MagicMock(return_value=dist_map)
-
-        result = analyzer._calculate_thickness(mask)
-        assert result["thickness_map"] is not None
-        assert result["mean"] > 0
-
-
-class TestFilterToBrainRegion:
-    """Tests for _filter_to_brain_region."""
-
-    def test_no_brain_coords_returns_original(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        tissue = np.ones((10, 10, 10), dtype=np.uint8)
-        brain = np.zeros((10, 10, 10), dtype=np.uint8)
-
-        result = analyzer._filter_to_brain_region(tissue, brain)
-        np.testing.assert_array_equal(result, tissue)
-
-    def test_with_brain_coords(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        tissue = np.ones((10, 10, 10), dtype=np.uint8)
-        brain = np.zeros((10, 10, 10), dtype=np.uint8)
-        brain[5, 5, 5] = 1
-
-        result = analyzer._filter_to_brain_region(tissue, brain)
-        assert result.dtype == np.uint8
-
-
-class TestAnalyze:
-    """Tests for the main analyze method."""
-
-    def test_analyze_no_tissue(self, mock_nib, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        # All zeros — no tissue found
-        data = np.zeros((10, 10, 10), dtype=np.float64)
-        img = MagicMock()
-        img.get_fdata.return_value = data
-        header = MagicMock()
-        header.get_zooms.return_value = (1.0, 1.0, 1.0)
-        img.header = header
-        mock_nib.load.return_value = img
-
-        logger = MagicMock()
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", logger
-        )
-        result = analyzer.analyze()
-
-        assert result["volume_cm3"] == 0
-        logger.warning.assert_called()
-
-    def test_analyze_with_tissue(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-        from scipy import ndimage
-
-        # Mock distance_transform_edt
-        ndimage.distance_transform_edt = MagicMock(
-            return_value=np.ones((10, 10, 10), dtype=np.float64)
-        )
-
-        logger = MagicMock()
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", logger
-        )
-
-        # Mock visualization to avoid matplotlib issues
-        analyzer._create_visualizations = MagicMock()
-
-        result = analyzer.analyze()
-
-        assert "volume_cm3" in result
-        assert "thickness" in result
-        assert "voxels" in result
-        assert "report_path" in result
-
-    def test_analyze_no_brain_mask(self, mock_nib, tmp_path):
-        """When brain mask is empty, uses tissue mask directly."""
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-        from scipy import ndimage
-
-        data = np.zeros((10, 10, 10), dtype=np.float64)
-        data[3:7, 3:7, 3:7] = 4  # CSF only, no brain labels
-
-        img = MagicMock()
-        img.get_fdata.return_value = data
-        header = MagicMock()
-        header.get_zooms.return_value = (1.0, 1.0, 1.0)
-        img.header = header
-        mock_nib.load.return_value = img
-
-        ndimage.distance_transform_edt = MagicMock(
-            return_value=np.ones((10, 10, 10), dtype=np.float64)
-        )
-
-        logger = MagicMock()
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", logger
-        )
-        analyzer._create_visualizations = MagicMock()
-
-        result = analyzer.analyze()
-        assert result["volume_cm3"] > 0
-
-
-class TestWriteReport:
-    """Tests for _write_report."""
-
-    def test_report_written(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        out = tmp_path / "out"
-        analyzer = TissueAnalyzer(tmp_path / "label.nii.gz", out, "csf", MagicMock())
-
-        tissue_mask = np.zeros((10, 10, 10), dtype=np.uint8)
-        tissue_mask[3:7, 3:7, 3:7] = 1
-        filtered_mask = tissue_mask.copy()
-        thickness = {"mean": 2.0, "std": 0.5, "min": 1.0, "max": 3.0}
-
-        report = analyzer._write_report(tissue_mask, filtered_mask, thickness)
-        assert report.exists()
-        content = report.read_text()
-        assert "CSF" in content
-        assert "VOLUME" in content
-        assert "THICKNESS" in content
-
-
-class TestCreateThicknessFigure:
-    """Tests for _create_thickness_figure."""
-
-    def test_empty_mask_returns_none(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-        import matplotlib.pyplot as plt
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        filtered = np.zeros((10, 10, 10), dtype=np.uint8)
-        result = analyzer._create_thickness_figure(
-            filtered,
-            {"thickness_map": None, "mean": 0, "std": 0, "min": 0, "max": 0},
-            plt,
-        )
-        assert result is None
-
-    def test_with_data(self, mock_nii_image, tmp_path, monkeypatch):
-        from scipy import ndimage
-
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-        import matplotlib.pyplot as plt
-
-        # Every pixel of this map is measured, so each is its own nearest measured pixel
-        # (real behaviour: tests/numerical/test_tissue_geometry.py).
-        monkeypatch.setattr(
-            ndimage, "distance_transform_edt", lambda a, **kw: np.indices(a.shape)
-        )
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        filtered = np.zeros((10, 10, 10), dtype=np.uint8)
-        filtered[3:7, 3:7, 3:7] = 1
-        thickness_map = np.ones((10, 10, 10), dtype=np.float64) * 2.0
-
-        result = analyzer._create_thickness_figure(
-            filtered,
-            {
-                "thickness_map": thickness_map,
-                "mean": 2.0,
-                "std": 0.5,
-                "min": 1.0,
-                "max": 3.0,
-            },
-            plt,
-        )
-        # With mocked matplotlib, this should still work (returns the path)
-
-
-class TestCreateMethodologyFigure:
-    """Tests for _create_methodology_figure."""
-
-    def test_empty_tissue_mask(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-        import matplotlib.pyplot as plt
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        tissue = np.zeros((10, 10, 10), dtype=np.uint8)
-        brain = np.zeros((10, 10, 10), dtype=np.uint8)
-        filtered = np.zeros((10, 10, 10), dtype=np.uint8)
-
-        result = analyzer._create_methodology_figure(tissue, brain, filtered, plt)
-        assert result is None
-
-    def test_with_data(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-        import matplotlib.pyplot as plt
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        tissue = np.zeros((10, 10, 10), dtype=np.uint8)
-        tissue[3:7, 3:7, 3:7] = 1
-        brain = np.zeros((10, 10, 10), dtype=np.uint8)
-        brain[4:6, 4:6, 4:6] = 1
-        filtered = tissue.copy()
-
-        # With mocked matplotlib, should not raise
-        analyzer._create_methodology_figure(tissue, brain, filtered, plt)
-
-
-class TestCreateVisualizations:
-    """Tests for visualization creation."""
-
-    def test_matplotlib_not_available(self, mock_nii_image, tmp_path):
-        """Logs warning when matplotlib import fails."""
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        logger = MagicMock()
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", logger
-        )
-
-        # matplotlib is mocked but importable — the function should still work
-        tissue_mask = np.zeros((10, 10, 10), dtype=np.uint8)
-        brain_mask = np.zeros((10, 10, 10), dtype=np.uint8)
-        filtered_mask = np.zeros((10, 10, 10), dtype=np.uint8)
-        thickness = {"mean": 0, "std": 0, "min": 0, "max": 0, "thickness_map": None}
-
-        # Should not raise
-        analyzer._create_visualizations(
-            tissue_mask, brain_mask, filtered_mask, thickness
-        )
-
-    def test_calls_figure_methods(self, mock_nii_image, tmp_path):
-        """Calls both thickness and methodology figure methods."""
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        analyzer._create_thickness_figure = MagicMock()
-        analyzer._create_methodology_figure = MagicMock()
-
-        tissue = np.ones((10, 10, 10), dtype=np.uint8)
-        brain = np.zeros((10, 10, 10), dtype=np.uint8)
-        filtered = np.ones((10, 10, 10), dtype=np.uint8)
-        thickness = {
-            "mean": 1,
-            "std": 0.5,
-            "min": 0.5,
-            "max": 2.0,
-            "thickness_map": None,
+    # mean 16/5; population SD sqrt((3 * 1.2^2 + 0.8^2 + 2.8^2) / 5) = sqrt(2.56) = 1.6.
+    # Linear percentiles over sorted [2, 2, 2, 4, 6] at rank p/100 * 4:
+    # p5 -> 0.2 (2), q1 -> 1 (2), median -> 2 (2), q3 -> 3 (4), p95 -> 3.8 (4 + 0.8 * 2).
+    assert stats == pytest.approx(
+        {
+            "n": 5,
+            "mean": 3.2,
+            "sd": 1.6,
+            "median": 2.0,
+            "q1": 2.0,
+            "q3": 4.0,
+            "min": 2.0,
+            "max": 6.0,
+            "p5": 2.0,
+            "p95": 5.6,
         }
-
-        analyzer._create_visualizations(tissue, brain, filtered, thickness)
-
-        analyzer._create_thickness_figure.assert_called_once()
-        analyzer._create_methodology_figure.assert_called_once()
+    )
+    assert all(type(v) in (int, float) for v in stats.values()), "plain JSON numbers"
 
 
-class TestLoadLabelNames:
-    """Tests for _load_label_names."""
+def test_the_histogram_has_0_1_mm_bins_from_half_a_bin_below_the_thinnest_value():
+    # Worked by hand: the 99.5th percentile of [2, 2, 2, 4, 6] is 4 + 0.98 * 2 = 5.96, so 41
+    # bins of 0.1 mm from 1.95 reach 6.05; 2, 4 and 6 sit at the centres of bins 0, 20, 40.
+    h = ta._histogram(np.array([2.0, 2.0, 2.0, 4.0, 6.0]))
 
-    def test_no_lut_file(self, mock_nii_image, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        # label_names should be empty dict when no LUT found
-        assert isinstance(analyzer.label_names, dict)
-
-    def test_lut_file_found(self, mock_nib, tmp_path):
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        # Create LUT file
-        lut = tmp_path / "labeling_LUT.txt"
-        lut.write_text("# Header\n4\tCSF:\n515\tBone:\n")
-
-        data = np.zeros((10, 10, 10), dtype=np.float64)
-        img = MagicMock()
-        img.get_fdata.return_value = data
-        header = MagicMock()
-        header.get_zooms.return_value = (1.0, 1.0, 1.0)
-        img.header = header
-        mock_nib.load.return_value = img
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        assert 4 in analyzer.label_names
-        assert analyzer.label_names[4] == "CSF"
-
-    def test_lut_with_invalid_values(self, mock_nib, tmp_path):
-        """LUT lines with non-integer IDs are skipped."""
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        lut = tmp_path / "labeling_LUT.txt"
-        lut.write_text("# Header\nabc\tBad:\n4\tCSF:\nxyz\tAlsoBad\n")
-
-        data = np.zeros((10, 10, 10), dtype=np.float64)
-        img = MagicMock()
-        img.get_fdata.return_value = data
-        header = MagicMock()
-        header.get_zooms.return_value = (1.0, 1.0, 1.0)
-        img.header = header
-        mock_nib.load.return_value = img
-
-        analyzer = TissueAnalyzer(
-            tmp_path / "label.nii.gz", tmp_path / "out", "csf", MagicMock()
-        )
-        assert 4 in analyzer.label_names
-        assert len(analyzer.label_names) == 1
-
-    def test_lut_simnibs_path(self, mock_nib, tmp_path):
-        """Finds LUT in SimNIBS derivatives structure."""
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        # Create SimNIBS-style path structure
-        simnibs_dir = tmp_path / "derivatives" / "SimNIBS" / "sub-001"
-        m2m_dir = simnibs_dir / "m2m_001" / "segmentation"
-        m2m_dir.mkdir(parents=True)
-        lut = m2m_dir / "labeling_LUT.txt"
-        lut.write_text("4\tCSF:\n")
-
-        nifti_path = simnibs_dir / "label.nii.gz"
-
-        data = np.zeros((10, 10, 10), dtype=np.float64)
-        img = MagicMock()
-        img.get_fdata.return_value = data
-        header = MagicMock()
-        header.get_zooms.return_value = (1.0, 1.0, 1.0)
-        img.header = header
-        mock_nib.load.return_value = img
-
-        analyzer = TissueAnalyzer(nifti_path, tmp_path / "out", "csf", MagicMock())
-        assert 4 in analyzer.label_names
-
-    def test_lut_os_error(self, mock_nib, tmp_path):
-        """Handles OSError when reading LUT file."""
-        from tit.pre.tissue_analyzer import TissueAnalyzer
-
-        lut = tmp_path / "labeling_LUT.txt"
-        lut.write_text("4\tCSF:\n")
-
-        data = np.zeros((10, 10, 10), dtype=np.float64)
-        img = MagicMock()
-        img.get_fdata.return_value = data
-        header = MagicMock()
-        header.get_zooms.return_value = (1.0, 1.0, 1.0)
-        img.header = header
-        mock_nib.load.return_value = img
-
-        logger = MagicMock()
-        with patch("builtins.open", side_effect=OSError("permission denied")):
-            analyzer = TissueAnalyzer(
-                tmp_path / "label.nii.gz", tmp_path / "out", "csf", logger
-            )
-        assert len(analyzer.label_names) == 0
+    assert len(h["edges_mm"]) == 42
+    assert h["edges_mm"][0] == pytest.approx(1.95)
+    assert h["edges_mm"][-1] == pytest.approx(6.05)
+    assert np.allclose(np.diff(h["edges_mm"]), 0.1)
+    assert [(i, c) for i, c in enumerate(h["counts"]) if c] == [
+        (0, 3),
+        (20, 1),
+        (40, 1),
+    ]
+    assert h["beyond"] == 0
 
 
-class TestRunTissueAnalysis:
-    """Tests for the run_tissue_analysis entry point."""
+def test_the_histogram_ends_at_the_99_5th_percentile_and_counts_the_rest():
+    # 199 values of 2 mm and one of 10 mm: the 99.5th percentile is 2 + 0.005 * 8 = 2.04,
+    # inside the first bin, so the 10 mm outlier does not stretch the axis.
+    h = ta._histogram(np.array([2.0] * 199 + [10.0]))
 
-    @patch(f"{MODULE}.get_path_manager")
-    def test_missing_labeling_raises(self, mock_gpm, tmp_path):
-        from tit.pre.tissue_analyzer import run_tissue_analysis
+    assert h["edges_mm"] == pytest.approx([1.95, 2.05])
+    assert (h["counts"], h["beyond"]) == ([199], 1)
 
-        pm = MagicMock()
-        pm.tissue_labeling.return_value = str(tmp_path / "nonexistent.nii.gz")
-        mock_gpm.return_value = pm
 
-        with pytest.raises(PreprocessError, match="not found"):
-            run_tissue_analysis("/proj", "001", logger=MagicMock())
+def test_a_wide_range_gets_wider_equal_bins_not_more_of_them():
+    values = np.linspace(0.0, 50.0, 1001)
+    h = ta._histogram(values)
 
-    @patch(f"{MODULE}.TissueAnalyzer")
-    @patch(f"{MODULE}.get_path_manager")
-    def test_analyzes_all_tissues(self, mock_gpm, mock_analyzer_cls, tmp_path):
-        from tit.pre.tissue_analyzer import run_tissue_analysis
+    widths = np.diff(h["edges_mm"])
+    assert len(h["counts"]) <= ta.MAX_HISTOGRAM_BINS
+    assert np.allclose(widths, widths[0]) and widths[0] > ta.HISTOGRAM_BIN_MM
+    assert sum(h["counts"]) + h["beyond"] == values.size
+    assert all(type(c) is int for c in h["counts"]) and type(h["beyond"]) is int
 
-        pm = MagicMock()
-        label_path = tmp_path / "label.nii.gz"
+
+def test_views_cut_through_the_centre_of_mass():
+    mask = np.zeros((9, 9, 9), dtype=bool)
+    mask[1, 2, 3] = mask[5, 6, 7] = True
+
+    assert ta._centre_slices(mask) == [3, 4, 5]
+
+
+# ── label names ──────────────────────────────────────────────────────────────────────────
+
+
+def test_label_names_read_charm_lut_columns_however_they_are_separated(tmp_path):
+    lut = tmp_path / "labeling_LUT.txt"
+    lut.write_text(
+        "# No.\tLabel Name:\t\t\tR    G    B    A\n"
+        "515\tBone-Cortical\t\t\t255  255  255  255\n"
+        "516   Bone-Cancellous   200 200 200 255\n"
+        "\n"
+        "x\tnot-a-number\n"
+        "511\tScalp:\n",
+        encoding="utf-8",
+    )
+
+    assert ta._label_names(lut) == {
+        515: "Bone-Cortical",
+        516: "Bone-Cancellous",
+        511: "Scalp",
+    }
+
+
+def test_a_missing_lut_gives_no_names(tmp_path):
+    assert ta._label_names(tmp_path / "absent.txt") == {}
+
+
+# ── run_tissue_analysis before any voxel is read ─────────────────────────────────────────
+
+
+def _pm(tmp_path, *, labels=True):
+    pm = MagicMock()
+    label_path = tmp_path / "labeling.nii.gz"
+    if labels:
         label_path.touch()
-        pm.tissue_labeling.return_value = str(label_path)
-        pm.ensure.return_value = str(tmp_path / "output")
-        pm.tissue_analysis_output.return_value = str(tmp_path / "output")
-        mock_gpm.return_value = pm
+    pm.tissue_labeling.return_value = str(label_path)
+    pm.tissue_analysis_output.return_value = str(tmp_path / "out")
+    pm.ensure.side_effect = lambda p: p
+    return pm
 
-        mock_analyzer_cls.return_value.analyze.return_value = {"volume_cm3": 1.0}
 
-        result = run_tissue_analysis("/proj", "001", logger=MagicMock())
+def test_missing_label_volume_is_an_error(tmp_path):
+    with patch(f"{MODULE}.get_path_manager", return_value=_pm(tmp_path, labels=False)):
+        with pytest.raises(PreprocessError, match="labeling.nii.gz not found"):
+            ta.run_tissue_analysis("/proj", "001", logger=MagicMock())
 
-        assert len(result) == 3  # bone, csf, skin
 
-    @patch(f"{MODULE}.get_path_manager")
-    def test_unknown_tissue_skipped(self, mock_gpm, tmp_path):
-        from tit.pre.tissue_analyzer import run_tissue_analysis
-
-        pm = MagicMock()
-        label_path = tmp_path / "label.nii.gz"
-        label_path.touch()
-        pm.tissue_labeling.return_value = str(label_path)
-        pm.ensure.return_value = str(tmp_path / "output")
-        pm.tissue_analysis_output.return_value = str(tmp_path / "output")
-        mock_gpm.return_value = pm
-
-        logger = MagicMock()
-        result = run_tissue_analysis(
-            "/proj", "001", tissues=["invalid_tissue"], logger=logger
+def test_only_unknown_tissues_writes_nothing(tmp_path):
+    logger = MagicMock()
+    with (
+        patch(f"{MODULE}.get_path_manager", return_value=_pm(tmp_path)),
+        patch(f"{MODULE}.nib") as nib,
+    ):
+        result = ta.run_tissue_analysis(
+            "/proj", "001", tissues=["cartilage"], logger=logger
         )
 
-        logger.warning.assert_called()
-        assert result == {}
+    assert result == {}
+    logger.warning.assert_called_once()
+    assert "cartilage" in logger.warning.call_args.args[0]
+    nib.load.assert_not_called()
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_default_tissues_are_the_three_configured_ones():
+    assert ta.DEFAULT_TISSUES == ("bone", "csf", "skin")
+    assert set(ta.DEFAULT_TISSUES) == set(ta.TISSUE_CONFIGS)
+    # charm's labels: bone cortical/cancellous, scalp; FreeSurfer's cerebral cortex
+    # left/right and brainstem are the brain the analysis box is grown from.
+    assert ta.TISSUE_CONFIGS["bone"]["labels"] == (515, 516)
+    assert ta.TISSUE_CONFIGS["skin"]["labels"] == (511,)
+    assert ta.BRAIN_LABELS == (3, 42, 16)

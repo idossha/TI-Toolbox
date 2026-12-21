@@ -160,7 +160,11 @@ def test_replace_reruns_an_interrupted_fastsurfer(tmp_path, quiet_pipeline):
     project = _project(tmp_path)
     subject = _interrupted_fastsurfer(project)
 
-    with patch("tit.pre.structural.run_fastsurfer") as run_fastsurfer:
+    with (
+        patch("tit.pre.structural.run_fastsurfer") as run_fastsurfer,
+        # Replace checks FastSurfer is installed before deleting; the host has none.
+        patch("tit.pre.structural.check_fastsurfer_installed"),
+    ):
         run_pipeline(
             [SID],
             run_fastsurfer=True,
@@ -333,18 +337,19 @@ def _tissue_root(project: Path) -> Path:
     return project / "derivatives" / "ti-toolbox" / "tissue_analysis" / f"sub-{SID}"
 
 
-# TissueAnalyzer writes <tissue>_analysis/<tissue>_analysis.txt for bone, CSF and skin.
-@pytest.mark.parametrize("missing", ["bone", "csf", "skin"])
-def test_tissue_analysis_needs_every_tissue_report(tmp_path, quiet_pipeline, missing):
+# The analyzer writes tissue_analysis.json last, after its figure and thickness map.
+# Releases before it wrote <tissue>_analysis/<tissue>_analysis.txt for bone, CSF and skin:
+# all three of those are a finished run too, and are never deleted to make them "complete".
+def test_tissue_analysis_is_finished_once_its_record_is_written(
+    tmp_path, quiet_pipeline
+):
     from tit.pre.preflight import STEP_TISSUE, step_output_complete
     from tit.pre.structural import run_pipeline
 
     project = _project(tmp_path)
     root = _tissue_root(project)
-    for tissue in {"bone", "csf", "skin"} - {missing}:
-        report = root / f"{tissue}_analysis" / f"{tissue}_analysis.txt"
-        report.parent.mkdir(parents=True)
-        report.write_text(f"{tissue} thickness")
+    root.mkdir(parents=True)
+    (root / "tissue_thickness.png").write_bytes(b"png")  # interrupted before the record
 
     assert step_output_complete(str(project), SID, STEP_TISSUE) is False
     with (
@@ -358,13 +363,27 @@ def test_tissue_analysis_needs_every_tissue_report(tmp_path, quiet_pipeline, mis
             runner=_runner(),
         )
     run_tissue.assert_not_called()
-    assert f"{missing}_analysis/{missing}_analysis.txt" in str(excinfo.value)
+    assert "tissue_analysis.json" in str(excinfo.value)
     assert "replace" in str(excinfo.value)
 
-    report = root / f"{missing}_analysis" / f"{missing}_analysis.txt"
-    report.parent.mkdir(parents=True)
-    report.write_text(f"{missing} thickness")
+    (root / "tissue_analysis.json").write_text("{}")
     assert step_output_complete(str(project), SID, STEP_TISSUE) is True
+
+
+@pytest.mark.parametrize("missing", [None, "bone", "csf", "skin"])
+def test_a_run_from_before_the_record_counts_when_every_tissue_report_is_there(
+    tmp_path, missing
+):
+    from tit.pre.preflight import STEP_TISSUE, step_output_complete
+
+    project = _project(tmp_path)
+    root = _tissue_root(project)
+    for tissue in {"bone", "csf", "skin"} - {missing}:
+        report = root / f"{tissue}_analysis" / f"{tissue}_analysis.txt"
+        report.parent.mkdir(parents=True)
+        report.write_text(f"{tissue} thickness")
+
+    assert step_output_complete(str(project), SID, STEP_TISSUE) is (missing is None)
 
 
 # --------------------------------------------------------------------------- DTI

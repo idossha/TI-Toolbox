@@ -744,3 +744,39 @@ def test_the_developer_shortcuts_refuse_alike_without_dev(flag):
     for result in (shell, python):
         assert result.returncode != 0
         assert "--build and --web need --dev" in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize(
+    "given, built",
+    [
+        ((), "idossha/ti-toolbox:dev"),
+        (("--image", "dev"), "idossha/ti-toolbox:dev"),
+        (("--image", "tit:local"), "tit:local"),
+    ],
+)
+def test_build_tags_the_reference_the_same_image_flag_runs(tmp_path, given, built):
+    """What ``--build`` tags is what ``--dev --image <same>`` starts, in both loaders."""
+    blueprint = tmp_path / "container" / "blueprint" / "build.sh"
+    blueprint.parent.mkdir(parents=True)
+    blueprint.write_text('#!/bin/bash\nprintf "built %s\\n" "$*"\n')
+    blueprint.chmod(0o755)
+    (tmp_path / "tit").mkdir()
+    (tmp_path / "tit" / "launch.py").touch()
+    (tmp_path / "loader.py").touch()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TIT_")}
+    run_flags = given or ("--image", "dev")
+    for loader in (["bash", str(LOADER_SH)], [sys.executable, str(LOADER)]):
+        build = subprocess.run(
+            [*loader, "--dev", str(tmp_path), "--build", *given],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        assert f"built --tag {built}\n" in build.stdout, build.stderr
+        config = subprocess.run(
+            [*loader, "--dev", str(tmp_path), *run_flags, "--print-config"],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        assert f"image     {built}\n" in config.stdout, config.stderr

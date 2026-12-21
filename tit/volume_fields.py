@@ -57,7 +57,16 @@ from pathlib import Path
 import numpy as np
 
 from tit import constants as const
-from tit.calc import envelope, envelope_max, envelope_mean, hf_peak, hf_power
+from tit.paths import is_junk
+from tit.calc import (
+    envelope,
+    envelope_max,
+    envelope_mean,
+    hf_peak,
+    hf_power,
+    mix,
+    mix_max,
+)
 from tit.tools.msh_fields import msh_field_names
 
 logger = logging.getLogger(__name__)
@@ -70,11 +79,12 @@ BRAIN_TAGS = np.hstack([np.arange(lo, hi) for lo, hi in const.BRAIN_TISSUE_TAG_R
 _FIELD_ORDER = (
     const.FIELD_TI_MAX,
     const.FIELD_TI_AVG,
+    const.FIELD_TI_MIX,
     const.FIELD_HF_PEAK,
     const.FIELD_HF_RMS,
     const.FIELD_HF_POWER_DENSITY,
 )
-_ENVELOPE_FIELDS = (const.FIELD_TI_MAX, const.FIELD_TI_AVG)
+_ENVELOPE_FIELDS = (const.FIELD_TI_MAX, const.FIELD_TI_AVG, const.FIELD_TI_MIX)
 #: Every field name the toolbox writes; anything else on a mesh (an old run's retired field) is
 #: neither carried onto a rebuilt surface nor expected as a NIfTI.
 _REGISTERED = frozenset(const.get_field_names())
@@ -131,6 +141,8 @@ def compute_volume_fields(
             out.append((max_name, envelope_max(e_fields)))
         elif name == const.FIELD_TI_AVG:
             out.append((name, envelope_mean(e_fields)))
+        elif name == const.FIELD_TI_MIX:
+            out.append((name, mix_max(e_fields)))  # two channels only: raises for mTI
         elif name == const.FIELD_HF_PEAK:
             # Peak carrier field (Cassarà 2025 Part I, Eq. 3); each channel field enters on its own.
             out.append((name, hf_peak(e_fields, coherent=coherent)))
@@ -152,7 +164,9 @@ def central_surface(volume, m2m_dir, *, e_fields=None):
     them (tags ``LH_/RH_CENTRAL_SURFACE``). With *e_fields* -- the channels' ``E`` on
     *volume*'s elements, in channel order -- their interpolated vectors give ``TI_normal``, the
     envelope along the node normals (:func:`tit.calc.envelope`), as the old surface overlays'
-    ``E_normal`` gave it (tests/numerical/test_central_surface_real.py: both to 3e-14 V/m).
+    ``E_normal`` gave it (tests/numerical/test_central_surface_real.py: both to 3e-14 V/m);
+    when *volume* carries ``TI_mix`` (two channels), ``TI_mix_normal`` too, the mixing
+    amplitude along the same normals (:func:`tit.calc.mix`).
 
     Raises:
         ValueError: *volume* carries a field that is not a scalar.
@@ -209,6 +223,8 @@ def central_surface(volume, m2m_dir, *, e_fields=None):
         vectors = [values[:, k + 3 * c : k + 3 * c + 3] for c in range(len(e_fields))]
         normals = surface.nodes_normals().value
         surface.add_node_field(envelope(vectors, normals), const.FIELD_TI_NORMAL)
+        if const.FIELD_TI_MIX in names:
+            surface.add_node_field(mix(vectors, normals), const.FIELD_TI_MIX_NORMAL)
     return surface
 
 
@@ -394,6 +410,11 @@ def check_surface_producible(subject_id: str, simulation: str) -> None:
 def _check_producible(sim: _Simulation, missing: list[str]) -> dict:
     """The run record, once every *missing* field is known to be producible; raises otherwise."""
     config = _recorded_config(sim)
+    if sim.mode == "mTI" and const.FIELD_TI_MIX in missing:
+        raise FieldUnavailableError(
+            f"{sim.name} is an mTI simulation: TI_mix (and TI_mix_normal) are defined for "
+            "two-channel TI only, so they are not computed for it."
+        )
     if config.get("carrier_only") is True:
         envelope = [_on_disk(sim, n) for n in missing if n in _ENVELOPE_FIELDS]
         if envelope:
@@ -458,6 +479,7 @@ def _producing(sim: _Simulation):
     with open(sim.dir / ".on-demand.lock", "w") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         try:
+            # junk-ok: our own .on-demand- staging folders
             for stale in (sim.dir / sim.mode).glob(_STAGE_PREFIX + "*"):
                 shutil.rmtree(stale, ignore_errors=True)
             yield
@@ -486,7 +508,7 @@ def _move_all(src: Path, dst: Path) -> None:
     if not src.is_dir():
         return
     dst.mkdir(parents=True, exist_ok=True)
-    for path in sorted(src.iterdir()):
+    for path in sorted(src.iterdir()):  # junk-ok: our own staging folder
         os.replace(path, dst / path.name)
 
 
@@ -605,7 +627,11 @@ def _surface(sim: _Simulation, config: dict, volume, channels=None):
     m2m = get_path_manager().m2m(sim.subject_id)
     if config.get("carrier_only") is True:
         surface = central_surface(volume, m2m)
-    elif channels is None and sim.legacy_normal.is_file():
+    elif (
+        channels is None
+        and sim.legacy_normal.is_file()
+        and not any(d.field_name == const.FIELD_TI_MIX for d in volume.elmdata)
+    ):
         surface = central_surface(volume, m2m)
         old = mesh_io.read_msh(str(sim.legacy_normal))
         _same_nodes(sim, surface, old, sim.legacy_normal)
@@ -925,7 +951,7 @@ def check_niftis_match_meshes(volume_mesh, niftis_dir, *, mni: bool) -> None:
             f"Cannot read the fields of {volume_mesh} to check its NIfTIs."
         )
     carried &= _REGISTERED  # a retired field on an old mesh has no NIfTI to match
-    written = [p.name for p in niftis_dir.glob("*.nii*")]
+    written = [p.name for p in niftis_dir.glob("*.nii*") if not is_junk(p.name)]
     problems = []
     for base in (f"{t}{volume_mesh.stem}" for t in ("", "grey_", "white_")):
         for token in ("subject", "MNI_MNI") if mni else ("subject",):

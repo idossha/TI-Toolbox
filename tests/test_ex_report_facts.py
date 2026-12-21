@@ -139,6 +139,23 @@ def test_a_set_channel_limit_is_reported_as_set(tmp_path):
     assert "at most 1.5 mA per channel" in _text(_section(_html(run), "winner"))
 
 
+# ── minimum electrode distance (2026-12-17) ─────────────────────────────
+
+
+def test_a_minimum_electrode_distance_is_in_the_dose_record(tmp_path):
+    run = _run(tmp_path, min_electrode_distance_mm=30.0)
+    assert (
+        "at least 30 mm between any two electrodes; closer montages were not searched"
+        in _text(_section(_html(run), "winner"))
+    )
+
+
+@pytest.mark.parametrize("recorded", [{"min_electrode_distance_mm": 0.0}, {}])
+def test_no_distance_or_an_older_run_states_no_spacing(tmp_path, recorded):
+    run = _run(tmp_path, **recorded)
+    assert "Electrode spacing" not in _html(run)
+
+
 # ── leadfield log ───────────────────────────────────────────────────────
 
 

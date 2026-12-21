@@ -33,5 +33,6 @@
   "channel_limit_mA": 1,
   "symmetric_bucket": false,
   "symmetry_pairing": null,
-  "symmetry_eeg_csv": null
+  "symmetry_eeg_csv": null,
+  "min_electrode_distance_mm": 0.0
 }

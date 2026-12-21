@@ -65,7 +65,13 @@ from tit.catalog import (
 )
 from tit.atlas.constants import mni_resources_dir
 from tit.atlas.manifest import mni_atlas_files
-from tit.paths import get_path_manager, is_within, resolve_under, resolve_within
+from tit.paths import (
+    get_path_manager,
+    is_junk,
+    is_within,
+    resolve_under,
+    resolve_within,
+)
 
 _VIEW_KINDS = ("subject", "simulation", "analysis", "group", "custom")
 
@@ -1078,6 +1084,8 @@ def viewer_candidates(
     m2m = pm.m2m(subject)
     for name in sorted(os.listdir(m2m)) if os.path.isdir(m2m) else []:
         candidate = os.path.join(m2m, name)
+        if is_junk(name):
+            continue
         if os.path.isfile(candidate) and (
             name.endswith((".nii", ".nii.gz", ".mgz")) or name.endswith(".msh")
         ):
@@ -1117,6 +1125,7 @@ def viewer_candidates(
                 ("montage_imgs", "Electrodes"),
             ):
                 directory = os.path.join(sim_dir, mode, sub)
+                # junk-ok: module glob skips dot-names; extensions filtered below
                 for path in sorted(glob.glob(os.path.join(directory, "*"))):
                     if os.path.isfile(path) and path.endswith(
                         (".nii", ".nii.gz", ".mgz", ".msh", ".gii")
@@ -1250,7 +1259,7 @@ def _anatomy_branch(pm, subject: str, space: str) -> list[dict[str, Any]]:
     names = sorted(os.listdir(m2m)) if os.path.isdir(m2m) else []
     for name in names:
         candidate = os.path.join(m2m, name)
-        if not os.path.isfile(candidate):
+        if is_junk(name) or not os.path.isfile(candidate):
             continue
         if not name.endswith((".nii", ".nii.gz", ".mgz", ".msh")):
             continue
@@ -1330,6 +1339,7 @@ def _simulation_branch(pm, subject: str, simulation: str, space: str) -> dict[st
             ("mesh", meshes),
             ("montage_imgs", electrodes),
         ):
+            # junk-ok: module glob skips dot-names; extensions filtered below
             for path in sorted(glob.glob(os.path.join(sim_dir, mode, sub, "*"))):
                 if not os.path.isfile(path):
                     continue
@@ -1405,10 +1415,11 @@ def _analysis_branch(pm, subject: str, simulation: str) -> list[dict[str, Any]]:
     for space_dir in ("Voxel", "Mesh"):
         root = os.path.join(sim_dir, "Analyses", space_dir)
         for run in sorted(glob.glob(os.path.join(root, "*"))):
-            if not os.path.isdir(run):
+            if not os.path.isdir(run) or is_junk(os.path.basename(run)):
                 continue
             nodes = [
                 _tree_node(path, attachment_dirs=(run,))
+                # junk-ok: module glob skips dot-names; extensions filtered below
                 for path in sorted(glob.glob(os.path.join(run, "*")))
                 if os.path.isfile(path)
                 and path.endswith((".nii", ".nii.gz", ".mgz", ".msh", ".gii"))

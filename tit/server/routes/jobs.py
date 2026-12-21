@@ -166,6 +166,7 @@ def _check_freesurfer_inputs(
         freesurfer_subregions=config.get("freesurfer_subregions", []),
         convert_dicom=config.get("convert_dicom", False),
         skip_existing_outputs=config.get("skip_existing_outputs", False),
+        bids_filters=config.get("bids_filters"),
     )
     if problems:
         raise HTTPException(
@@ -559,6 +560,19 @@ def _plan_generic_group(
             status_code=422,
             detail=f"subject_configs names subjects not in subject_ids: {sorted(unknown)}",
         )
+    if kind == "sim":
+        from tit.sim.config import check_xyz_montages_one_subject
+
+        # Each config with the subjects it would run for (the template: every subject without
+        # an entry), before the loop below overwrites its `subject_id` with the job's.
+        uses = [(c, [s]) for s, configs in by_subject.items() for c in configs]
+        uses.append((config, [s for s in subject_ids if s not in by_subject]))
+        try:
+            for entry_config, subjects in uses:
+                if subjects:
+                    check_xyz_montages_one_subject(entry_config, subjects)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     for subject_id in subject_ids:
         if not isinstance(subject_id, str):
             raise HTTPException(
@@ -652,10 +666,27 @@ def get_log(
 )
 async def get_artifacts(request: Request, job_id: str) -> dict[str, Any]:
     # A directory walk: keep it off the event loop.
-    outputs = await run_in_threadpool(_manager(request).get_outputs, job_id)
+    outputs = await run_in_threadpool(_job_outputs, _manager(request), job_id)
     if outputs is None:
         raise HTTPException(status_code=404, detail=f"unknown job: {job_id}")
     return outputs
+
+
+def _job_outputs(manager: JobManager, job_id: str) -> dict[str, Any] | None:
+    """The folder the header's folder button opens (``output_dir``), listed from disk.
+
+    A pre-processing stage registers no artifact, so the registered list alone left its
+    Artifacts tab empty beside a button that opened its outputs. A job with no single folder
+    (two montages) still lists the folder of what it registered (``JobManager.get_outputs``).
+    """
+    detail = manager.get_detail(job_id)
+    if detail is None:
+        return None
+    spec = detail["spec"]
+    folder = job_output_dir(
+        spec["kind"], spec["config"], spec["subject_ids"], detail["artifacts"]
+    )
+    return manager.get_outputs(job_id, folder)
 
 
 @router.post(

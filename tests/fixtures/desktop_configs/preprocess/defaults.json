@@ -5,6 +5,7 @@
   "jobs": [
     {
       "config": {
+        "bids_filters": null,
         "charm_options": null,
         "charm_threads": null,
         "convert_dicom": true,

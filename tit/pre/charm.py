@@ -30,7 +30,7 @@ from pathlib import Path
 
 import nibabel as nib
 
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, has_real_entries
 from .utils import CommandRunner, PreprocessError, _find_anat_files
 
 
@@ -88,6 +88,7 @@ def run_charm(
     runner: CommandRunner | None = None,
     threads: int | None = None,
     options: dict | None = None,
+    bids_filters: dict | None = None,
 ) -> None:
     """Run SimNIBS ``charm`` to generate a head mesh for a subject.
 
@@ -104,12 +105,14 @@ def run_charm(
         Logger used for progress and command output.
     runner : CommandRunner or None, optional
         Subprocess runner used to stream output.
+    bids_filters : dict or None, optional
+        Which T1w/T2w to use when the subject has several (:mod:`tit.bids`).
 
     Raises
     ------
     PreprocessError
-        If no T1 image is found, a non-empty m2m directory already exists
-        (an empty one is removed), or ``charm`` exits with a non-zero code.
+        If no T1 image is found, or which T1w/T2w to use is ambiguous, a non-empty m2m directory already exists
+        (an empty one, or one holding only OS junk files, is removed), or ``charm`` exits with a non-zero code.
 
     See Also
     --------
@@ -126,22 +129,23 @@ def run_charm(
         simnibs_subject_dir.mkdir(parents=True, exist_ok=True)
         m2m_dir = Path(pm.m2m(subject_id))
 
-        t1_file, t2_file = _find_anat_files(subject_id)
+        t1_file, t2_file = _find_anat_files(subject_id, bids_filters)
         if not t1_file:
             bids_anat_dir = Path(pm.bids_anat(subject_id))
             raise PreprocessError(f"No T1 image found in {bids_anat_dir}")
 
         if m2m_dir.exists():
-            if any(m2m_dir.iterdir()):
+            if has_real_entries(m2m_dir):
                 raise PreprocessError(
                     f"m2m output already exists at {m2m_dir}. "
                     "Remove the directory manually before rerunning."
                 )
-            # An empty folder holds no head model (a Docker bind mount or an older
-            # release can leave one); the skip/replace policy does not count it
-            # either, so it must not block charm, which creates the folder itself.
+            # An empty folder, or one holding only OS junk files, holds no head model
+            # (a Docker bind mount or an older release can leave one); the skip/replace
+            # policy does not count it either, so it must not block charm, which creates
+            # the folder itself.
             try:
-                m2m_dir.rmdir()
+                shutil.rmtree(m2m_dir)
             except OSError as exc:
                 raise PreprocessError(
                     f"Could not remove the empty m2m folder {m2m_dir}: {exc}"

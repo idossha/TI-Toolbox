@@ -4,7 +4,7 @@
  * FEM and rendered anatomy are separate.
  */
 import { describe, expect, it } from "vitest";
-import { csvMetricColumns, frontierIds, intensityColor, metricDefinition, niceTicks, tradeoffCandidates, type Candidate } from "../../src/renderer/pages/results/candidates/model";
+import { csvMetricColumns, defaultFlexAxis, flexMetricColumns, frontierIds, intensityColor, metricDefinition, niceTicks, optimizedMetric, tradeoffCandidates, type Candidate } from "../../src/renderer/pages/results/candidates/model";
 import { candidateMetricsChanged, candidateRow, patchCandidateRow } from "../../src/renderer/pages/simulator/candidateHandoff";
 import { buildSimulationConfig } from "../../src/renderer/pages/simulator/buildConfig";
 import { defaultJobSettings } from "../../src/renderer/pages/simulator/types";
@@ -37,6 +37,31 @@ describe("ex/mEx plot axes are final_output.csv columns", () => {
     expect(new Set(frontierIds([a, b, c], "Focality"))).toEqual(new Set(["a", "b"]));
     expect(new Set(frontierIds([a, b, c], "TImean_GM"))).toEqual(new Set(["a", "b"]));
     expect(frontierIds([a, b, { ...c, csv: { ...c.csv, HFpeak_Focality: "1.0" } }], "HFpeak_Focality").size).toBe(0);
+  });
+});
+
+describe("flex columns and axes are the metrics the run recorded", () => {
+  // Authored: an intensity-only run (goal mean/max, no non-ROI observation) records two ROI numbers.
+  const intensity = (id: string, mean: number, p999: number): Candidate => ({ ...candidate(id, mean, NaN), metrics: { roi_mean: mean, roi_p99_9: p999, background_mean: null, background_p95: null, contrast: null } });
+  const full = (id: string): Candidate => ({ ...candidate(id, 2, 1), metrics: { roi_mean: 2, roi_p99_9: 5, background_mean: 0.5, background_p95: 1, contrast: 4 } });
+  it("lists only metrics some row has a number for, minus the x axis", () => {
+    expect(flexMetricColumns([intensity("a", 1, 3), intensity("b", 2, 4)])).toEqual(["roi_mean", "roi_p99_9"]);
+    expect(flexMetricColumns([intensity("a", 1, 3)], "roi_mean")).toEqual(["roi_p99_9"]);
+    expect(flexMetricColumns([intensity("a", 1, 3), full("b")], "roi_mean")).toEqual(["roi_p99_9", "background_mean", "background_p95", "contrast"]);
+    expect(flexMetricColumns([])).toEqual([]);
+  });
+  it("puts the optimised ROI intensity on x and, with no non-ROI recorded, the other one on y", () => {
+    expect(optimizedMetric("mean")).toBe("roi_mean");
+    expect(optimizedMetric("max")).toBe("roi_p99_9");
+    expect(optimizedMetric("focality_tf")).toBe("roi_mean");
+    const rows = [intensity("a", 1, 3), intensity("b", 2, 2)];
+    expect(defaultFlexAxis(flexMetricColumns(rows, "roi_mean"), "roi_mean")).toBe("roi_p99_9");
+    expect(defaultFlexAxis(flexMetricColumns(rows, "roi_p99_9"), "roi_p99_9")).toBe("roi_mean");
+    expect(defaultFlexAxis(flexMetricColumns([full("c")], "roi_mean"), "roi_mean")).toBe("contrast");
+    expect(defaultFlexAxis([], "roi_mean")).toBeUndefined();
+    // Both points plot against the chosen x; neither dominates the other in (p99.9, mean).
+    expect(tradeoffCandidates(rows, "same-head-domain", "roi_mean", "roi_p99_9").map((c) => c.id)).toEqual(["a", "b"]);
+    expect(new Set(frontierIds(rows, "roi_mean", "roi_p99_9"))).toEqual(new Set(["a", "b"]));
   });
 });
 

@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from tit import constants as const
+from tit.paths import is_junk
 
 from . import tensor_math as tm
 
@@ -120,10 +121,21 @@ def load_volumes(m2m_dir: Path, tensor_path: Path | None = None) -> DtiVolumes:
         tm.simnibs_to_world(stored[valid].astype(np.float64), img.affine)
     )
     del stored
-    t1 = np.asanyarray(nib.load(str(m2m_dir / const.FILE_T1)).dataobj)
+
+    def on_grid(path: Path) -> np.ndarray:
+        # Every volume is read with the tensor's affine, so it must share the tensor's grid.
+        other = nib.load(str(path))
+        if other.shape[:3] != img.shape[:3] or not np.allclose(
+            other.affine, img.affine, atol=1e-3
+        ):
+            raise ValueError(f"{path.name} is not on the DTI tensor's voxel grid")
+        return np.asanyarray(other.dataobj)
+
+    t1 = on_grid(m2m_dir / const.FILE_T1)
     warp = m2m_dir / "toMNI" / "Conform2MNI_nonl.nii.gz"
-    mni = np.asanyarray(nib.load(str(warp)).dataobj) if warp.is_file() else None
-    labels = _labels(m2m_dir / "final_tissues.nii.gz")
+    mni = on_grid(warp) if warp.is_file() else None
+    labels = on_grid(m2m_dir / "final_tissues.nii.gz")
+    labels = labels[..., 0] if labels.ndim == 4 else labels
     return DtiVolumes.from_arrays(img.affine, t1, labels, t6w, mni)
 
 
@@ -343,8 +355,11 @@ def conductivity_preview(w: np.ndarray, labv: np.ndarray) -> dict:
 # ── QSIPrep record: SDC, acquisition, motion ───────────────────────────────
 
 
-def _last(paths) -> Path | None:
-    return max(paths, default=None)
+def _last(directory: Path, pattern: str) -> Path | None:
+    """The last of *directory*'s *pattern* matches by name, skipping OS junk files."""
+    return max(
+        (p for p in directory.glob(pattern) if not is_junk(p.name)), default=None
+    )
 
 
 def _tsv(path: Path | None) -> list[dict]:
@@ -362,12 +377,12 @@ def _num(x) -> float | None:
 
 
 def _image_qc(qsiprep_sub: Path) -> dict:
-    return (_tsv(_last(qsiprep_sub.glob("dwi/*desc-image_qc.tsv"))) or [{}])[0]
+    return (_tsv(_last(qsiprep_sub, "dwi/*desc-image_qc.tsv")) or [{}])[0]
 
 
 def sdc_status(qsiprep_sub: Path, bids_sub: Path) -> dict:
     """What QSIPrep reported for susceptibility distortion correction, and the DWI fieldmaps on disk."""
-    page = _last(qsiprep_sub.glob("figures/*desc-summary_dwi.html"))
+    page = _last(qsiprep_sub, "figures/*desc-summary_dwi.html")
     summary = (
         dict(re.findall(r"<li>([^:<]+):\s*([^<]*)</li>", page.read_text()))
         if page
@@ -375,6 +390,8 @@ def sdc_status(qsiprep_sub: Path, bids_sub: Path) -> dict:
     )
     fmaps = []
     for nii in sorted((bids_sub / "fmap").glob("*_epi.nii*")):
+        if is_junk(nii.name):
+            continue
         sidecar = nii.with_name(re.sub(r"\.nii(\.gz)?$", ".json", nii.name))
         meta = json.loads(sidecar.read_text()) if sidecar.is_file() else {}
         intended = meta.get("IntendedFor") or []
@@ -400,14 +417,14 @@ def acquisition(qsiprep_sub: Path) -> dict:
     """Scanner, shells and QSIPrep settings from QSIPrep's own output files."""
     import tomllib
 
-    dwi_json = _last(qsiprep_sub.glob("dwi/*_space-ACPC_desc-preproc_dwi.json"))
+    dwi_json = _last(qsiprep_sub, "dwi/*_space-ACPC_desc-preproc_dwi.json")
     meta = json.loads(dwi_json.read_text()) if dwi_json else {}
-    grad = _last(qsiprep_sub.glob("dwi/*_space-ACPC_desc-preproc_dwi.b"))
+    grad = _last(qsiprep_sub, "dwi/*_space-ACPC_desc-preproc_dwi.b")
     bvals = np.loadtxt(grad, ndmin=2)[:, 3].tolist() if grad else []
     qc = _image_qc(qsiprep_sub)
-    toml_path = _last(qsiprep_sub.glob("log/*/qsiprep.toml"))
+    toml_path = _last(qsiprep_sub, "log/*/qsiprep.toml")
     toml = tomllib.loads(toml_path.read_text()) if toml_path else {}
-    about = _last(qsiprep_sub.glob("figures/*about*.html"))
+    about = _last(qsiprep_sub, "figures/*about*.html")
     command = (
         re.search(r"<code>(.*?)</code>", about.read_text(), re.S) if about else None
     )
@@ -436,7 +453,7 @@ def acquisition(qsiprep_sub: Path) -> dict:
 
 def motion(qsiprep_sub: Path) -> dict:
     """Framewise displacement per volume and QSIPrep's image-quality numbers."""
-    rows = _tsv(_last(qsiprep_sub.glob("dwi/*desc-confounds_timeseries.tsv")))
+    rows = _tsv(_last(qsiprep_sub, "dwi/*desc-confounds_timeseries.tsv"))
     fd = [_num(r.get("framewise_displacement")) or 0.0 for r in rows]
     qc = _image_qc(qsiprep_sub)
     return {

@@ -53,6 +53,7 @@ def main() -> int:
         "petsc4py.PETSc",
         "torch",
         "dipy.reconst.dti",
+        "bids.layout",
     ):
         importlib.import_module(module)
         print(f"IMPORT {module} OK", flush=True)

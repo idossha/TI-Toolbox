@@ -23,6 +23,8 @@ describe("run-page defaults come from the server's table unchanged", () => {
   it("Pre-processing", () => {
     expect(defaultConfig()).toStrictEqual({
       subject_ids: [],
+      // Added 2026-12-15 with the field: the schema's own default, no scan filter.
+      bids_filters: null,
       convert_dicom: true,
       run_fastsurfer: true,
       run_freesurfer: false,
@@ -113,6 +115,8 @@ describe("run-page defaults come from the server's table unchanged", () => {
       totalCurrent: 2.0,
       currentStep: 0.2,
       channelLimit: 1.0,
+      // Added 2026-12-17 with the field: ExConfig.min_electrode_distance, off by default.
+      minElectrodeDistance: 0,
     });
     expect(defaultMExFormState()).toStrictEqual({
       buckets: { e1_plus: [], e1_minus: [], e2_plus: [], e2_minus: [], e3_plus: [], e3_minus: [], e4_plus: [], e4_minus: [] },

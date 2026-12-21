@@ -291,3 +291,45 @@
     min-height: max(320px, 72vh);
   }
 }
+
+/* ---------- Existing-outputs deletion list (ExistingOutputsDialog with `removes`) ---------- */
+
+/* Bounded and scrolling, so a many-subject batch keeps the dialog's buttons on screen. */
+.existing-outputs-list {
+  max-height: min(320px, 45vh);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.existing-outputs-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.existing-outputs-list code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.existing-outputs-subject {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0 0 var(--space-1);
+}
+.existing-outputs-step + .existing-outputs-step {
+  margin-top: var(--space-1);
+}
+.existing-outputs-step-label {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.existing-outputs-list .existing-outputs-contains {
+  padding-left: var(--space-4);
+  font-size: 12px;
+  color: var(--ink-2);
+}

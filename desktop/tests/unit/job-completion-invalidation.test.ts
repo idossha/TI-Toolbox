@@ -35,7 +35,7 @@ describe("queriesAffectedBy", () => {
 
   it("finished preprocessing reaches every subject list and the head-model-derived pickers", () => {
     const keys = keysOf("pre");
-    for (const k of [["subjects"], ["subject-detail"], ["jobs-subjects"], ["eeg-nets"], ["atlases"], ["scene"]]) {
+    for (const k of [["subjects"], ["subject-detail"], ["jobs-subjects"], ["eeg-nets"], ["atlases"], ["scene"], ["results-tissue"]]) {
       expect(keys).toContain(JSON.stringify(k));
     }
   });
@@ -48,6 +48,7 @@ describe("queriesAffectedBy", () => {
 
   it("a finished run refreshes its page's plan, so the existing-outputs pre-check is not stale", () => {
     expect(keysOf("sim")).toContain(JSON.stringify(["plan-sim"]));
+    for (const kind of ["pre", "project_init"]) expect(keysOf(kind)).toContain(JSON.stringify(["plan-pre"]));
     expect(keysOf("analyzer")).toContain(JSON.stringify(["analyzer-plan"]));
     for (const kind of ["flex", "ex", "mex"]) expect(keysOf(kind)).toContain(JSON.stringify(["plan"]));
   });

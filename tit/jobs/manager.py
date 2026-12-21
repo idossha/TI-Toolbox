@@ -499,14 +499,19 @@ class JobManager:
             status = self._status.get(job_id)
             return status.to_api(self.project_dir) if status else None
 
-    def get_outputs(self, job_id: str) -> dict[str, Any] | None:
+    def get_outputs(
+        self, job_id: str, folder: str | None = None
+    ) -> dict[str, Any] | None:
         """What the job's output folder holds *on disk* -- ``{"folder", "files"}``.
 
-        The folder is the one the job's registered artifacts point at (a ``dir`` artifact
-        first, else the directory of its first file artifact); the files are read from the
-        filesystem now, so the Artifacts tab shows every output of a run rather than only the
-        handful a runner registered. ``folder`` is ``None`` (and ``files`` empty) for a job
-        that registered nothing -- one that failed before writing, or ``project_init``.
+        The folder is *folder* when the caller resolved one (the route passes
+        :func:`tit.server.job_outputs.job_output_dir`, which also knows the folders of jobs
+        that register nothing, such as a pre-processing stage), else the one the job's
+        registered artifacts point at (a ``dir`` artifact first, else the directory of its
+        first file artifact). The files are read from the filesystem now, so the Artifacts tab
+        shows every output of a run rather than only the handful a runner registered.
+        ``folder`` is ``None`` (and ``files`` empty) when neither names one -- a job that
+        failed before writing, or ``project_init``.
         """
         from tit.catalog import output_files
 
@@ -515,11 +520,10 @@ class JobManager:
             if status is None:
                 return None
             artifacts = list(status.artifacts)
-        folder = None
-        for a in artifacts:
-            if a.kind == "dir" and a.path:
-                folder = a.path
-                break
+        if folder is None:
+            folder = next(
+                (a.path for a in artifacts if a.kind == "dir" and a.path), None
+            )
         if folder is None:
             first = next((a.path for a in artifacts if a.path), None)
             if first:

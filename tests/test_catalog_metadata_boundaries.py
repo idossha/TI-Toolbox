@@ -211,7 +211,7 @@ def test_sourcedata_and_ct_leaf_metadata(tree):
     anat = Path(pm.bids_anat("001"))
     anat.mkdir(parents=True)
     (anat / "sub-001_ct.nii").symlink_to(outside / "scan")
-    assert catalog._has_ct(pm, "001") is False
+    assert catalog._has_image(pm, "001", "anat", "ct") is False
 
 
 @pytest.mark.parametrize("internal", [False, True])

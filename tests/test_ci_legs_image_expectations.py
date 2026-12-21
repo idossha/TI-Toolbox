@@ -12,8 +12,8 @@ What this pins
       test id and its whole reason text -- an XPASS, another error, another reason, or the
       same reason on another test still fails the leg.
 
-    The CI ``host-numerical`` leg (a venv without matplotlib) allows the tissue figure test's
-    own "needs real matplotlib" skip, and only on that test.
+    The CI ``host-numerical`` leg (a venv without matplotlib) allows no matplotlib skip: since
+    2026-12-17 the tissue figure tests are not ``host_numerical``, so the leg deselects them.
 
     The numerical leg allows a skip that names ``TIT_DATASET_000`` in any module, so a new
     real-data module does not turn the nightly red (82eb1dde's leadfield module did, on
@@ -81,8 +81,6 @@ WARP_ID = (
 )
 RENDER = ROOT / "tests" / "numerical" / "test_nilearn_render_realdata.py"
 RUNNER = ROOT / "dev" / "run_realdata_tests.sh"
-TISSUE = ROOT / "tests" / "numerical" / "test_tissue_geometry.py"
-FIGURE_TEST = "test_figures_show_anatomical_views_whatever_the_storage_order"
 
 #: SimNIBS 4.6's three ``nan_to_num`` lines (simnibs/utils/transformations.py:175, 394, 397
 #: in the image, where they read ``copy=False``; 7403910d records the original ``copy=None``).
@@ -91,19 +89,6 @@ PRISTINE = (
     "        im_data = np.nan_to_num(im_data, copy=None)\n"
     "        im_data = np.nan_to_num(im_data, copy=None)\n"
 )
-
-
-def _skip_call_text(path: Path, function: str) -> str:
-    """The text of the ``pytest.skip(...)`` call inside *function*, read from the source."""
-    for node in ast.parse(path.read_text(encoding="utf-8")).body:
-        if isinstance(node, ast.FunctionDef) and node.name == function:
-            for call in ast.walk(node):
-                if (
-                    isinstance(call, ast.Call)
-                    and ast.unparse(call.func) == "pytest.skip"
-                ):
-                    return ast.literal_eval(call.args[0])
-    raise AssertionError(f"{function} in {path} calls no pytest.skip")
 
 
 #: The calls whose text pytest records as a skip (an xfail is recorded as one too).
@@ -399,33 +384,17 @@ def test_the_warp_reason_on_another_test_fails_the_numerical_leg(tmp_path, capsy
 # ── the host numerical leg's matplotlib skip ─────────────────────────────────
 
 
-@pytest.mark.parametrize(
-    "skipping_test, passes",
-    [(FIGURE_TEST, True), ("test_bone_thickness_is_the_authored_shell", False)],
-    ids=["figure-test", "another-tissue-test"],
-)
-def test_the_host_leg_allows_the_matplotlib_skip_on_the_figure_test_only(
-    tmp_path, capsys, skipping_test, passes
-):
-    """The tissue figure test's own skip text, as pytest records it, and nowhere else."""
-    text = _skip_call_text(TISSUE, FIGURE_TEST)
-    other = "test_bone_thickness_is_the_authored_shell"
-    module = "import pytest\n\n" + "".join(
-        f"def {name}():\n"
-        + (
-            f"    pytest.skip({text!r})\n\n"
-            if name == skipping_test
-            else "    pass\n\n"
-        )
-        for name in (FIGURE_TEST, other)
+def test_the_host_leg_allows_no_matplotlib_skip(tmp_path, capsys):
+    """A figure test that skipped for matplotlib on the host would mean it lost its
+    deselection (no ``host_numerical`` mark): the leg fails instead of hiding it."""
+    module = (
+        "import pytest\n\n"
+        "def test_the_png_is_11_inches_wide_at_180_dpi():\n"
+        "    pytest.skip('needs the image\\'s library stack (matplotlib absent here)')\n"
     )
-    report = _report(tmp_path, {"test_tissue_geometry": module})
-    case = _case(report, f"tests.numerical.test_tissue_geometry.{skipping_test}")
-    assert (case.outcome, case.message) == ("skipped", text)
-    assert check_junit.main(["--leg", "host-numerical", report]) == (0 if passes else 1)
-    out = capsys.readouterr().out
-    assert out.count("skip not on the allowlist") == (0 if passes else 1), out
-    assert check_junit.main(["--leg", "no-skips", report]) == 1
+    report = _report(tmp_path, {"test_tissue_figure": module})
+    assert check_junit.main(["--leg", "host-numerical", report]) == 1
+    assert capsys.readouterr().out.count("skip not on the allowlist") == 1
 
 
 # ── Dataset 000 gates on the CI numerical leg ────────────────────────────────

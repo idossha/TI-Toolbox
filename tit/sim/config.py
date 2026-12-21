@@ -359,6 +359,42 @@ def check_electrode_pairs(pairs, *, xyz: bool) -> None:
                 )
 
 
+def check_xyz_montages_one_subject(config: dict, subject_ids) -> None:
+    """Raise ``ValueError`` when an inline XYZ montage in *config* would run on two heads.
+
+    ``FREEHAND`` and ``FLEX_FREE`` electrodes are millimetres in one subject's head mesh;
+    SimNIBS projects them onto any other scalp without complaint, so a wrong-subject run
+    succeeds and looks plausible. Every route that turns one sim config into jobs or a plan
+    for several subjects calls this first. Per-subject ``montage_sources`` are not in
+    ``config["montages"]`` and are not affected.
+
+    Parameters
+    ----------
+    config : dict
+        A ``sim`` config as sent over the wire (``montages`` entries are dicts).
+    subject_ids : iterable of str
+        The subjects the config would run for; ``config["subject_id"]`` counts too.
+
+    Raises
+    ------
+    ValueError
+        Naming the first XYZ montage, when more than one subject is involved.
+    """
+    subjects = {s for s in subject_ids or [] if s}
+    if config.get("subject_id"):
+        subjects.add(config["subject_id"])
+    if len(subjects) < 2:
+        return
+    xyz_modes = (MontageMode.FREEHAND.value, MontageMode.FLEX_FREE.value)
+    for montage in config.get("montages") or []:
+        if isinstance(montage, dict) and montage.get("mode") in xyz_modes:
+            raise ValueError(
+                f"Montage {montage.get('name')!r} is a free-hand placement (x, y, z on one "
+                f"head model) and cannot run for {', '.join(sorted(subjects))}: a "
+                "free-hand placement belongs to one subject."
+            )
+
+
 @dataclass
 class SimulationConfig:
     """Full configuration for a TI or mTI simulation run.
@@ -430,17 +466,19 @@ class SimulationConfig:
     output_fields : list[str]
         Which volume-mesh fields to compute and write. Logical names from
         :data:`tit.constants.SELECTABLE_OUTPUT_FIELDS`: ``"TI_max"``,
-        ``"TI_avg"``, ``"hf_peak"``, ``"hf_rms"``, ``"hf_power_density"``.
-        ``"TI_max"`` maps to ``mTI_max`` on disk for mTI meshes. ``None``
+        ``"TI_avg"``, ``"TI_mix"``, ``"hf_peak"``, ``"hf_rms"``,
+        ``"hf_power_density"``.  ``"TI_max"`` maps to ``mTI_max`` on disk for mTI meshes. ``None``
         (the default) is :data:`tit.constants.DEFAULT_OUTPUT_FIELDS` --
         ``["TI_max", "hf_peak", "hf_rms"]``, the envelope and the carrier
         fields an analysis's carrier metrics read -- or, for a *carrier_only*
-        run, which has no envelope, ``["hf_peak", "hf_rms"]``.  ``TI_avg`` and
-        ``hf_power_density`` are opt-in; a field not saved here is computed
+        run, which has no envelope, ``["hf_peak", "hf_rms"]``.  ``TI_avg``,
+        ``TI_mix`` and ``hf_power_density`` are opt-in; a field not saved here is computed
         later, from the kept channel meshes, by the step that needs it
         (``hf_power_density`` excepted: its conductivity is not kept).
         ``hf_power_density`` (W/m^3) uses the conductivity of this run's own
-        solve, the full tensor under the anisotropic models.
+        solve, the full tensor under the anisotropic models.  ``TI_mix``
+        (with ``TI_mix_normal`` on the central surface) is defined for
+        two-channel TI only and is refused for an mTI montage.
     tissue_conductivities : dict[int, float] or None
         Per-tissue conductivity overrides (S/m), keyed by SimNIBS tissue
         number (1-based, matching ``tdcs.cond`` index + 1). ``None`` (the
@@ -472,7 +510,8 @@ class SimulationConfig:
         number outside 1..1000 or a non-positive value, if *electrode_shape* is not
         ``"ellipse"`` or ``"rect"`` or any electrode dimension, *gel_thickness*
         or *rubber_thickness* is not a finite number above 0, if *carrier_only* is set with an envelope
-        output field or a montage that is not two-channel TI.  Filesystem checks (the m2m directory, the
+        output field or a montage that is not two-channel TI, if ``"TI_mix"`` is selected with an
+        mTI montage.  Filesystem checks (the m2m directory, the
         EEG-net CSV) happen later, in :func:`run_simulation`.
 
     Examples
@@ -622,6 +661,14 @@ class SimulationConfig:
         if not all(_is_finite_number(v) for v in self.intensities):
             raise ValueError(
                 f"intensities must be finite numbers (mA); got {self.intensities!r}."
+            )
+
+        if const.FIELD_TI_MIX in self.output_fields and any(
+            m.num_pairs != 2 for m in self.montages
+        ):
+            raise ValueError(
+                "TI_mix is defined for two-channel TI only (one beating pair); "
+                "remove it from output_fields for an mTI montage."
             )
 
         if self.carrier_only:

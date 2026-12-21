@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from tit.paths import PathManager, get_path_manager
+from tit.tools.montage_visualizer import placed_by_coordinates
 
 
 @dataclass(frozen=True)
@@ -1029,6 +1030,7 @@ def _check_pre(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
         skip_existing_outputs=bool(config.get("skip_existing_outputs", False)),
         qsiprep_config=config.get("qsiprep_config"),
         qsi_recon_config=config.get("qsi_recon_config"),
+        bids_filters=config.get("bids_filters"),
     )
     return [
         MissingInput(
@@ -1215,7 +1217,7 @@ def _blender_simulation_inputs(
             )
     if mode == "MontageConfig" and isinstance(record, dict):
         net = record.get("eeg_net")
-        if not isinstance(net, str) or not net.strip():
+        if not isinstance(net, str) or placed_by_coordinates(net):
             found.append(
                 MissingInput(
                     "This simulation has no recorded EEG net. Its electrodes were "

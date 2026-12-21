@@ -82,6 +82,7 @@ it("the tissue never reaches an Ex or mEx config, which is why the control is go
     totalCurrent: 2,
     currentStep: 0.5,
     channelLimit: 1.5,
+    minElectrodeDistance: 0,
   };
   const configs = (["GM", "WM", "both"] as const).map((tissues) => {
     const [target] = exTargets(HIPPOCAMPUS(tissues), atlas);

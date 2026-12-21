@@ -13,15 +13,24 @@ pass that would reject real data.
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
-from tit.server.schemas import EntityName, SimulationNetworks, SubjectId
+from pydantic import ValidationError
+from tit.server.schemas import (
+    AtlasId,
+    EntityName,
+    SimulationNetworks,
+    SubjectId,
+    TissueAnalysis,
+)
 
 from tit import catalog
 from tit.paths import get_path_manager
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def _pm():
@@ -152,7 +161,7 @@ def atlases(
 @router.get("/api/catalog/atlases/regions", summary="Regions of one atlas")
 def atlas_regions(
     subject: Annotated[SubjectId, Query()],
-    atlas: Annotated[EntityName, Query()],
+    atlas: Annotated[AtlasId, Query()],
     hemi: str | None = Query(None),
 ) -> list[dict]:
     return _or_404(
@@ -319,6 +328,23 @@ def analysis_summary(
 @router.get("/api/catalog/reports", summary="Generated HTML reports for a subject")
 def reports(subject: Annotated[SubjectId, Query()]) -> list[dict]:
     return _or_404(catalog.reports(_pm(), subject), f"Unknown subject: {subject}")
+
+
+@router.get(
+    "/api/catalog/tissue-analysis",
+    summary="A subject's tissue volumes and thickness (tissue_analysis.json) and its files",
+)
+def tissue_analysis(subject: Annotated[SubjectId, Query()]) -> TissueAnalysis:
+    found = _or_404(
+        catalog.tissue_analysis(_pm(), subject), f"Unknown subject: {subject}"
+    )
+    try:
+        return TissueAnalysis.model_validate(found)
+    except ValidationError as exc:
+        # A record of another shape (hand-edited, a later format) reads as no record, so
+        # the subject's Results stay readable.
+        logger.warning("Ignoring tissue_analysis.json in %s: %s", found["path"], exc)
+        return TissueAnalysis.model_validate({**found, "record": None})
 
 
 # ── freehand ─────────────────────────────────────────────────────────────────

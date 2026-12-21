@@ -13,6 +13,8 @@ complete) they must agree:
 4. under "skip" the stage is skipped only over a finished output, runs when there is none,
    and stops with an "incomplete ... replace" sentence over a partial one -- never deleting.
    (DICOM conversion skips per modality, so its runner always gets the call.)
+5. (2026-12-15) the plan's ``removes`` names exactly the files a Replace run deletes or
+   overwrites: one list (``tit.pre.preflight.paths_replace_removes``) feeds both.
 
 Where the expectations come from, independently of the code under test:
 ``GUARD_REFUSES`` restates each runner's documented refusal (``run_charm``: a non-empty
@@ -107,9 +109,11 @@ def _build(step: str, state: str, project: Path) -> None:
         out = project / "derivatives" / "ti-toolbox" / "tissue_analysis" / f"sub-{SID}"
         if state != "absent":
             out.mkdir(parents=True)
-        tissues = {"partial": ("bone",), "complete": ("bone", "csf", "skin")}
-        for tissue in tissues.get(state, ()):
-            _touch(out / f"{tissue}_analysis" / f"{tissue}_analysis.txt")
+        # The figure and map come before tissue_analysis.json, which is written last.
+        if state in ("partial", "complete"):
+            _touch(out / "tissue_thickness.png")
+        if state == "complete":
+            _touch(out / "tissue_analysis.json")
     elif step == "qsiprep":
         subject = project / "derivatives" / "qsiprep" / f"sub-{SID}"
         if state != "absent":
@@ -178,7 +182,7 @@ def _call_runner(step: str, project: Path) -> str:
         ),
         "tissue": (
             "tit.pre.tissue_analyzer.run_tissue_analysis",
-            [("tit.pre.tissue_analyzer.TissueAnalyzer", {"side_effect": _PastGuard})],
+            [("tit.pre.tissue_analyzer.nib.load", {"side_effect": _PastGuard})],
             lambda f: f(p, SID, logger=LOGGER),
         ),
         "qsiprep": (
@@ -220,7 +224,7 @@ def _call_runner(step: str, project: Path) -> str:
         ),
         "dti": (
             "tit.pre.qsi.dti_extractor.extract_dti_tensor",
-            [("tit.pre.qsi.dti_extractor._find_nifti", {"side_effect": _PastGuard})],
+            [("tit.pre.qsi.dti_extractor.select_anat", {"side_effect": _PastGuard})],
             lambda f: f(p, SID, logger=LOGGER),
         ),
     }
@@ -443,3 +447,83 @@ def test_skip_policy_runs_skips_or_refuses(project, step, state):
     assert stage_runner.called is (expected == "run")
     after = sorted(str(p) for p in project.rglob("*") if p.is_file())
     assert set(before) <= set(after), "skip never deletes"
+
+
+# --------------------------------------------------------------------------- property 5
+
+
+def _files(project: Path) -> dict[Path, bytes]:
+    """Every file and its bytes, but the dataset descriptions each run rewrites."""
+    return {
+        p: p.read_bytes()
+        for p in project.rglob("*")
+        if p.is_file() and p.name != "dataset_description.json"
+    }
+
+
+@pytest.mark.parametrize("step,state", CASES)
+def test_plan_removes_is_what_replace_deletes(project, client, step, state):
+    """The plan's ``removes`` is exactly what a Replace run deletes or overwrites.
+
+    The stage's runner is a stub (DICOM: dcm2niix writes new files under the names it is
+    given), and its input/environment re-check passes, so what goes is the policy's doing.
+    """
+    from tit.pre.structural import run_pipeline
+
+    _build(step, state, project)
+    flag, runner_name, tag = WIRING[step]
+    resp = client.post(
+        "/api/plan/pre",
+        json={
+            "config": {"subject_ids": [SID], flag: True, "skip_existing_outputs": True},
+            "subject_ids": [SID],
+        },
+        headers={"Authorization": "Bearer t"},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    [index] = [
+        i for i, stage in enumerate(body["resolved"]["stages"]) if tag in stage["tags"]
+    ]
+    removes = [project / item["path"] for item in body["jobs"][index]["removes"]]
+    before = _files(project)
+    planned = {
+        path for path in before if any(path == r or r in path.parents for r in removes)
+    }
+
+    def dcm2niix(input_dir, output_dir, bids_name, modality, logger, runner):
+        output_dir.mkdir(parents=True, exist_ok=True)
+        (output_dir / f"{bids_name}.nii.gz").write_bytes(b"new image")
+        (output_dir / f"{bids_name}.json").write_text('{"new": 1}')
+        return True
+
+    with ExitStack() as stack:
+        stack.enter_context(patch("tit.pre.structural._install_sigterm_handler"))
+        stack.enter_context(
+            patch("tit.pre.structural.build_logger", return_value=LOGGER)
+        )
+        stack.enter_context(
+            patch(
+                "tit.pre.structural.find_missing_preprocessing_inputs", return_value=[]
+            )
+        )
+        stack.enter_context(
+            patch("tit.pre.structural.missing_inputs_for_step", return_value=[])
+        )
+        stack.enter_context(patch("tit.pre.structural.check_fastsurfer_installed"))
+        stack.enter_context(patch("tit.pre.structural.run_subject_atlas"))
+        if step == "dicom":
+            stack.enter_context(
+                patch("tit.pre.dicom2nifti._run_dcm2niix", side_effect=dcm2niix)
+            )
+        else:
+            stack.enter_context(patch(f"tit.pre.structural.{runner_name}"))
+        run_pipeline(
+            [SID], replace_existing_outputs=True, runner=_runner(), **{flag: True}
+        )
+
+    after = _files(project)
+    gone = {path for path, data in before.items() if after.get(path) != data}
+    assert gone == planned
+    if state == "complete":
+        assert planned, "a finished output is something replace deletes"

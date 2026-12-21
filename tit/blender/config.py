@@ -125,18 +125,20 @@ def tetrahedral_mesh_candidates(sim_dir: str) -> list[str]:
     """Legacy volume meshes under *sim_dir* that hold the head's skin.
 
     ``TI/mesh/*_TI_final.msh`` / ``*_T1.msh`` and every ``high_Frequency/mesh/*.msh``,
-    unsorted.
+    unsorted. OS junk files (``._x.msh``) are skipped.
     """
+    from tit.paths import is_junk
+
     candidates: list[str] = []
     ti_mesh_dir = os.path.join(sim_dir, "TI", "mesh")
     if os.path.isdir(ti_mesh_dir):
         for f in os.listdir(ti_mesh_dir):
-            if f.endswith("_TI_final.msh") or f.endswith("_T1.msh"):
+            if f.endswith(("_TI_final.msh", "_T1.msh")) and not is_junk(f):
                 candidates.append(os.path.join(ti_mesh_dir, f))
     hf_mesh_dir = os.path.join(sim_dir, "high_Frequency", "mesh")
     if os.path.isdir(hf_mesh_dir):
         for f in os.listdir(hf_mesh_dir):
-            if f.endswith(".msh"):
+            if f.endswith(".msh") and not is_junk(f):
                 candidates.append(os.path.join(hf_mesh_dir, f))
     return candidates
 

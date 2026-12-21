@@ -1646,6 +1646,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog/tissue-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A subject's tissue volumes and thickness (tissue_analysis.json) and its files */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Always 200 for a known subject; a subject never analysed has `record: null`, no figure, no map and no legacy figures. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TissueAnalysis"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description unknown subject */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog/freehand": {
         parameters: {
             query?: never;
@@ -2414,7 +2460,7 @@ export interface paths {
         };
         /**
          * The job's output folder as it is on disk — every file, with sizes
-         * @description The Artifacts tab's one source. `folder` is the directory the job's registered artifacts point at (a `dir` artifact first, else the directory of its first file artifact); `files` is read from the filesystem at request time (bounded walk, three levels, jailed to the project), so a run's outputs are listed whether or not the runner registered each one. `folder` is null and `files` empty for a job that registered nothing (failed before writing, or `project_init`).
+         * @description The Artifacts tab's one source. `folder` is the job's `output_dir` (`GET /api/jobs/{id}`), so a pre-processing stage, which registers nothing, lists its stage folder; when there is none (a simulation of several montages, a group analysis whose folder is named by its start time), the directory the job's registered artifacts point at (a `dir` artifact first, else the directory of its first file artifact). `files` is read from the filesystem at request time (bounded walk, three levels, hidden files skipped, jailed to the project), so a run's outputs are listed whether or not the runner registered each one. `folder` is null and `files` empty for a job with neither (failed before writing, or `project_init`).
          */
         get: {
             parameters: {
@@ -6119,6 +6165,8 @@ export interface components {
             objective_label: string;
             /** @enum {string} */
             objective_direction: "minimize" | "maximize";
+            /** @description flex only -- the configured goal the run's manifest records (mean, max, focality, focality_tf); absent for ex/mEx */
+            goal?: string | null;
             metrics: {
                 [key: string]: number | null;
             };
@@ -6891,6 +6939,76 @@ export interface components {
             /** Format: date-time */
             created: string;
         };
+        /** @description One subject's tissue analysis, from `PathManager.tissue_analysis_output(sid)` (`tit/catalog.py::tissue_analysis`). Paths are absolute container paths. */
+        TissueAnalysis: {
+            /** @description the subject's tissue-analysis folder */
+            path: string;
+            /** @description tissue_analysis.json as written; null when absent or unreadable */
+            record: components["schemas"]["TissueRecord"] | null;
+            /** @description tissue_thickness.png */
+            figure: string | null;
+            /** @description tissue_thickness.nii.gz */
+            thickness_map: string | null;
+            /** @description tissue_analysis.csv */
+            table: string | null;
+            /** @description PNGs of the older layout (one <tissue>_analysis/ folder per tissue) */
+            legacy_figures: components["schemas"]["Artifact"][];
+        };
+        /** @description tissue_analysis.json (`tit/pre/tissue_analyzer.py`), written last by a tissue analysis. Volumes in cm^3 and thickness in mm, as `units` states; thickness statistics pool the medial-surface voxels of the analysed region. */
+        TissueRecord: {
+            format_version: number;
+            toolbox_version: string;
+            created: string;
+            /** @description the label volume analysed */
+            input: string;
+            voxel_size_mm: number[];
+            units: {
+                [key: string]: string;
+            };
+            method: {
+                [key: string]: unknown;
+            };
+            tissues: components["schemas"]["TissueResult"][];
+            /** @description the figure and thickness-map file names, relative to the record's folder; the figure is null when no tissue had a thickness to draw */
+            files: {
+                [key: string]: string | null;
+            };
+        };
+        TissueResult: {
+            /** @description bone, csf or skin */
+            tissue: string;
+            name: string;
+            labels: {
+                label: number;
+                /** @description from labeling_LUT.txt; the label number when it is absent */
+                name: string;
+                voxels: number;
+            }[];
+            padding_voxels: number;
+            inferior_limit_z_mm: number | null;
+            voxels_total: number;
+            voxels_kept: number;
+            volume_cm3: number;
+            thickness_mm: components["schemas"]["TissueThickness"] | null;
+            histogram: {
+                edges_mm: number[];
+                counts: number[];
+                beyond: number;
+            } | null;
+        };
+        TissueThickness: {
+            /** @description medial voxels pooled */
+            n: number;
+            mean: number;
+            sd: number;
+            median: number;
+            q1: number;
+            q3: number;
+            min: number;
+            max: number;
+            p5: number;
+            p95: number;
+        };
         ElectrodePosition: {
             label?: string;
             x: number;
@@ -7010,6 +7128,28 @@ export interface components {
             output_dir: string;
             exists: boolean;
             will_overwrite: boolean;
+            /** @description kind=pre only: what Replace would permanently delete for this job, whatever the policy sent (the app asks before the policy is chosen). Project-relative POSIX paths, from the same function the runner deletes with. `contains` names user content inside a folder ("ROIs/ (3 files)"). [] when nothing would be deleted, and always [] on other kinds. */
+            removes?: components["schemas"]["PlanRemoval"][];
+            /** @description kind=pre conversion stage only: raw scans already in place whose modality has no source under sourcedata/, so no policy touches them. Project-relative POSIX paths; [] on every other stage and kind. */
+            keeps?: string[];
+        };
+        PlanRemoval: {
+            path: string;
+            contains: string[];
+        };
+        /** @description kind=pre: which raw scan a subject's run reads (tit.bids). `selected` is null with more than one candidate when the run cannot start until `PreprocessConfig.bids_filters` picks one. Paths are project-relative. */
+        PlanInput: {
+            subject: string;
+            /** @enum {string} */
+            scan: "T1w" | "T2w";
+            selected: string | null;
+            candidates: {
+                path: string;
+                /** @description pybids entity names (session, acquisition, run, ...) and their values. */
+                entities: {
+                    [key: string]: string | number;
+                };
+            }[];
         };
         /** @description The machine PlanCost.eta_minutes was computed for (tit.jobs.eta.detect_system): the container's core count, whether the image is running under CPU emulation (an amd64 image under Rosetta/QEMU, ~3x slower), and the resulting multiplier applied to every calibrated constant. Lets the UI say "on this machine" rather than quoting a universal duration. */
         PlanSystem: {
@@ -7056,6 +7196,7 @@ export interface components {
             search_space?: {
                 [key: string]: unknown;
             };
+            inputs?: components["schemas"]["PlanInput"][];
         };
         PlanResult: {
             jobs: components["schemas"]["PlanJob"][];
@@ -7618,17 +7759,19 @@ export interface components {
          *     output_fields : list[str]
          *         Which volume-mesh fields to compute and write. Logical names from
          *         :data:`tit.constants.SELECTABLE_OUTPUT_FIELDS`: ``"TI_max"``,
-         *         ``"TI_avg"``, ``"hf_peak"``, ``"hf_rms"``, ``"hf_power_density"``.
-         *         ``"TI_max"`` maps to ``mTI_max`` on disk for mTI meshes. ``None``
+         *         ``"TI_avg"``, ``"TI_mix"``, ``"hf_peak"``, ``"hf_rms"``,
+         *         ``"hf_power_density"``.  ``"TI_max"`` maps to ``mTI_max`` on disk for mTI meshes. ``None``
          *         (the default) is :data:`tit.constants.DEFAULT_OUTPUT_FIELDS` --
          *         ``["TI_max", "hf_peak", "hf_rms"]``, the envelope and the carrier
          *         fields an analysis's carrier metrics read -- or, for a *carrier_only*
-         *         run, which has no envelope, ``["hf_peak", "hf_rms"]``.  ``TI_avg`` and
-         *         ``hf_power_density`` are opt-in; a field not saved here is computed
+         *         run, which has no envelope, ``["hf_peak", "hf_rms"]``.  ``TI_avg``,
+         *         ``TI_mix`` and ``hf_power_density`` are opt-in; a field not saved here is computed
          *         later, from the kept channel meshes, by the step that needs it
          *         (``hf_power_density`` excepted: its conductivity is not kept).
          *         ``hf_power_density`` (W/m^3) uses the conductivity of this run's own
-         *         solve, the full tensor under the anisotropic models.
+         *         solve, the full tensor under the anisotropic models.  ``TI_mix``
+         *         (with ``TI_mix_normal`` on the central surface) is defined for
+         *         two-channel TI only and is refused for an mTI montage.
          *     tissue_conductivities : dict[int, float] or None
          *         Per-tissue conductivity overrides (S/m), keyed by SimNIBS tissue
          *         number (1-based, matching ``tdcs.cond`` index + 1). ``None`` (the
@@ -7660,7 +7803,8 @@ export interface components {
          *         number outside 1..1000 or a non-positive value, if *electrode_shape* is not
          *         ``"ellipse"`` or ``"rect"`` or any electrode dimension, *gel_thickness*
          *         or *rubber_thickness* is not a finite number above 0, if *carrier_only* is set with an envelope
-         *         output field or a montage that is not two-channel TI.  Filesystem checks (the m2m directory, the
+         *         output field or a montage that is not two-channel TI, if ``"TI_mix"`` is selected with an
+         *         mTI montage.  Filesystem checks (the m2m directory, the
          *         EEG-net CSV) happen later, in :func:`run_simulation`.
          *
          *     Examples
@@ -8333,6 +8477,13 @@ export interface components {
          *         ``"within_pairs"``: each channel's minus electrode is the mirror of
          *         its plus electrode (e.g. F7-F8).  ``"cross_pairs"``: channel 2 is the
          *         mirror image of channel 1 (``e2+ = mirror(e1+)``, ``e2- = mirror(e1-)``).
+         *     min_electrode_distance : float
+         *         Minimum distance in mm between any two of a montage's four
+         *         electrodes, within a channel and across the two.  A montage with a
+         *         closer pair is not evaluated; a pair exactly this far apart is kept.
+         *         The distance is the straight line between electrode centres, at the
+         *         subject-space positions the leadfield was computed with.  ``0.0``
+         *         (default) evaluates every montage.
          *
          *     Raises
          *     ------
@@ -8340,7 +8491,8 @@ export interface components {
          *         If *current_step*, *total_current*, *channel_limit* or
          *         *roi_radius* is not a finite number above 0, if *symmetric_bucket* is set with pool electrodes,
          *         if *symmetry_pairing* is not ``"within_pairs"``/``"cross_pairs"``,
-         *         or if *roi_coordinate_space* is not ``"subject"`` or ``"mni"``.
+         *         if *roi_coordinate_space* is not ``"subject"`` or ``"mni"``, or if
+         *         *min_electrode_distance* is negative or not a finite number.
          *
          *     Examples
          *     --------
@@ -8441,6 +8593,11 @@ export interface components {
              * @default within_pairs
              */
             symmetry_pairing: string;
+            /**
+             * Min Electrode Distance
+             * @default 0
+             */
+            min_electrode_distance: number;
         };
         /**
          * MExConfig
@@ -8796,11 +8953,21 @@ export interface components {
          *         Skip selected steps when their output already exists.
          *     replace_existing_outputs : bool
          *         Remove selected existing outputs before rerunning their steps.
+         *     bids_filters : dict or None
+         *         Which raw image to use when a subject has several (sessions, ``acq-``,
+         *         ``run-``): ``{"t1w": {"session": "01", "acquisition": "mprage"}, "t2w":
+         *         {...}, "dwi": {...}, "fmap": {...}}``, the ``--bids-filter-file`` shape of
+         *         fMRIPrep and QSIPrep, with pybids entity names; a value is a label, an
+         *         integer, a list of them, or ``None`` for "this entity must be absent".
+         *         Applies to every subject of the run. ``None`` keeps the default: the plain
+         *         ``sub-X/anat/sub-X_T1w`` when there is one, else the only candidate
+         *         (:mod:`tit.bids`).
          *
          *     Raises
          *     ------
          *     ValueError
-         *         If *subject_ids* is empty.
+         *         If *subject_ids* is empty, or *bids_filters* names an unknown scan,
+         *         entity or value.
          *
          *     Notes
          *     -----
@@ -8934,6 +9101,13 @@ export interface components {
              * @default false
              */
             replace_existing_outputs: boolean;
+            /**
+             * Bids Filters
+             * @default null
+             */
+            bids_filters: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * QSIPrepConfig
@@ -8965,6 +9139,9 @@ export interface components {
          *         which uses the MNI transform to place its fieldmap prior.
          *     use_gpu : bool
          *         Run eddy on the GPU (requires NVIDIA Docker runtime).
+         *     bids_filter : dict or None
+         *         Content of QSIPrep's ``--bids-filter-file`` (:func:`tit.bids.qsiprep_filter`),
+         *         or ``None`` to pass no filter file.
          */
         QSIPrepConfig: {
             /** Subject Id */
@@ -9010,6 +9187,13 @@ export interface components {
              * @default false
              */
             use_gpu: boolean;
+            /**
+             * Bids Filter
+             * @default null
+             */
+            bids_filter: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * QSIReconConfig

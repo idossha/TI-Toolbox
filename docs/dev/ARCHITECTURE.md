@@ -771,6 +771,13 @@ Ex runs one balanced split by default: `ExConfig.channel_limit=None` is `[(total
 2.0 mA total; only an explicit limit above half the total sweeps. `run_config.json` records the
 limit enumerated (`total/2` when unset); a null there is a run from before 2026-10-24, which swept
 to `total - step`.
+`ExConfig.min_electrode_distance` (mm, 0 = off) is applied inside the enumeration
+(`_electrode_combinations`), from the leadfield HDF5's own `electrode_pos`
+(`tit.opt.leadfield.leadfield_electrodes`, read once per run with the names). The client has no
+positions, so with a distance set the Ex count shown is `POST /api/plan/ex`'s
+`search_space.n_combinations` only when `search_space.min_electrode_distance_applied`; otherwise,
+and until the row's own plan arrives, the line is the unfiltered count marked as an upper bound.
+The plan never fails on an unreadable leadfield (a dependent step's leadfield does not exist yet).
 A leadfield is the field of one electrode placed at every position of its net, so that electrode
 is part of what the leadfield is. `LeadfieldConfig` carries `SimulationConfig`'s
 `electrode_shape`, `electrode_dimensions`, `gel_thickness` and `rubber_thickness` (defaults: ellipse
@@ -1073,6 +1080,20 @@ folder another queued or running job will write, whatever `overwrite` says: the 
 disk, where a queued job has written nothing yet. A finished, failed or cancelled job releases its
 folder, so Replace and rerun and retries are unaffected.
 
+**Pre-processing Replace never touches a raw scan conversion cannot rebuild.** A raw scan is a
+conversion output only when `sourcedata/sub-<id>/<modality>/` holds files; the plan's `removes`
+(every path Replace permanently deletes, with the user content inside a folder) comes from the
+function the runner deletes with, and each derivative is deleted only after its inputs and
+environment are checked again. Conversion stages into a hidden folder and swaps a modality after its
+new NIfTI exists. Decision: ADR 36.
+
+**One resolver answers "which raw file is this subject's X".** [`tit/bids.py`](../../tit/bids.py), on
+pybids with an adjusted config, serves charm, FastSurfer, FreeSurfer, preflight, the plan
+(`resolved.inputs`), the QSIPrep helpers and the DTI grid check; `PreprocessConfig.bids_filters`
+(the fMRIPrep `--bids-filter-file` shape) is its only selection input, and several candidates without
+one are an error. The catalog uses its stdlib `datatype_dirs`, so listing subjects and `tit launch`
+never import pybids.
+
 Sources: [`overwrite_policy.py`](../../tit/server/overwrite_policy.py),
 [`ExistingOutputsDialog.tsx`](../../desktop/src/renderer/pages/_shared/run/ExistingOutputsDialog.tsx),
 [`JobDetailPane.tsx`](../../desktop/src/renderer/app/jobs-rail/JobDetailPane.tsx).
@@ -1164,6 +1185,13 @@ their routes or retained page instances.
 Simulator's saved-definition manager deletes montage or freehand definitions only. Confirmed
 deletion clears matching draft job selections, preserving completed simulation outputs. Freehand
 deletion is subject-scoped through `DELETE /api/catalog/freehand/{name}?subject=...`.
+A free-hand placement, like any XYZ montage (`freehand`, `flex_free`), is one subject's: it is
+saved in and listed from that subject's `m2m_<id>/stim_configs/`, a job row's subject change clears
+it, and one sim config carrying an inline XYZ montage is refused (422 / plan error) wherever it would
+reach more than one subject: `POST /api/plan/sim`, `POST /api/jobs/groups`, a proposal's sim step and
+the agent plugin's `plan_job`/`submit_job` all apply `tit.sim.config.check_xyz_montages_one_subject`.
+The desktop plan step never copies one subject's points to another (`pages/simulator/planStep.ts`).
+Per-subject `montage_sources` resolve from each subject's own folder and are unaffected.
 The manager uses a fixed-height scroll region. Bulk deletion reports partial success and leaves
 failed definitions selected for retry rather than claiming the entire selection was deleted.
 
@@ -1356,7 +1384,14 @@ keyed in the file's column order); the table renders exactly those columns and c
 `GET /api/catalog/optimization-candidates` sorts on any of them over every row (`Montage` as text,
 empty cells last; default `Composite_Index`, descending). The plot's vertical axis offers only the
 CSV's metric columns that hold a number, against `TImean_ROI`, with round-number ticks. Flex review
-keeps its recorded metric columns.
+shows only the metrics its rows recorded as columns, sort options and axes, and names the rest once.
+Each flex candidate carries its manifest's `goal`; the horizontal axis and the default sort are the
+ROI intensity that goal optimised (`roi_p99_9` for `max`, otherwise `roi_mean`, descending), and the
+default vertical axis is the recorded ROI / non-ROI ratio, else a non-ROI metric, else the other ROI
+intensity. `objective_label` says the optimizer objective is SimNIBS's minimised value and names the
+goal; it never stands in for the optimised quantity itself. Candidate `positions` list each channel's
+positive electrode first, the order replay uses. An ex/mEx run folder without `final_output.csv`
+lists no candidates rather than failing.
 
 The candidate plot loads at most 10,000 records in the selected sort order, using abortable
 500-record requests and an O(n log n) frontier calculation. The limit is displayed and does
@@ -1414,8 +1449,15 @@ record predates them.
 **Slice figures share one convention.** `tit/plotting/slices.py` reorders every volume to the closest
 RAS voxel order, draws neurological panels (subject left on image left, anterior up in axial,
 superior up in coronal and sagittal, anterior right in sagittal), and picks slices by MNI coordinate
-through charm's `Conform2MNI_nonl` warp, never on a slice with under 200 brain voxels. A panel is never cropped:
-it is the whole slice of the volume in a black frame of `MARGIN` voxels (a brain crop cut the scalp). Without the warp,
+through charm's `Conform2MNI_nonl` warp, never on a slice with under 200 brain voxels. Panels are drawn to
+scale: `oriented(vol, affine, axis, i)` takes the affine (required) and resamples each panel by linear
+interpolation to square pixels of the volume's smallest voxel size, so an anisotropic grid
+(0.8 × 0.5 × 0.5 mm, 1 × 1 × 3 mm) is not stretched and every panel of a mosaic shares one mm per pixel;
+an oblique grid is drawn in its closest-canonical axes at that scale. A volume drawn over another must
+share its grid (shape and affine), or the figure is not drawn and the report says why. Only
+`tit/plotting/slices.py` turns a volume slice into pixels; `tests/test_no_raw_slice_rendering.py` holds
+the allowlist of other drawing functions. A panel is never cropped:
+it is the whole slice of the volume in a black frame of `MARGIN` pixels (a brain crop cut the scalp). Without the warp,
 coordinates are approximate and captions say so.
 
 **Simulator, flex-search and ex-search reports are written by their pipelines and read only the run's

@@ -92,7 +92,8 @@ const GROUP_OUTPUTS: readonly QueryKey[] = [
  */
 export const EEG_NET_QUERIES: readonly QueryKey[] = [["eeg-nets"], ["eeg-net-electrodes"], ["leadfield-eta"], ["subject-detail"]];
 
-/** Head model, EEG nets, atlases and the scene panes all come from `m2m_<sid>`. */
+/** Head model, EEG nets, atlases and the scene panes all come from `m2m_<sid>`. A pre job's tissue
+ * analyzer step rewrites the Results tissue card and its `tissue_analysis.json` in place. */
 const HEAD_MODEL: readonly QueryKey[] = [
   ...EEG_NET_QUERIES,
   ["atlases"],
@@ -101,12 +102,14 @@ const HEAD_MODEL: readonly QueryKey[] = [
   ["rois"],
   ["scene"],
   ["results-reports"],
+  ["results-tissue"],
+  ["results-file-text"],
 ];
 
 /** One entry per job kind the server runs (`JOB_KINDS`), and no other kinds. */
 export const BY_KIND: Readonly<Record<string, readonly QueryKey[]>> = {
-  pre: HEAD_MODEL,
-  project_init: HEAD_MODEL,
+  pre: [...HEAD_MODEL, ["plan-pre"]],
+  project_init: [...HEAD_MODEL, ["plan-pre"]],
   sim: SIMULATIONS,
   // A flex run is also a montage source for the Simulator (`flex-runs` / `flex-mapping`).
   flex: [...SEARCH_RESULTS, ["flex-runs"], ["flex-mapping"]],

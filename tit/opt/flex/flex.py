@@ -28,7 +28,7 @@ import numpy as np
 from tit.cpu import job_cpus
 from tit.opt.config import FlexConfig, FlexResult, _as_list
 from tit.logger import add_file_handler, stage_heartbeat
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, is_junk, iter_real
 from . import builder, utils
 from .skin_visualization import create_valid_skin_region_visualization
 
@@ -177,7 +177,7 @@ def clear_previous_run(folder: str, logger: logging.Logger | None = None) -> Non
     """
     removed = []
     # Listed up front: readdir after a removal is unspecified on some (bind-mount, FUSE) filesystems.
-    for entry in list(os.scandir(folder)):
+    for entry in list(os.scandir(folder)):  # junk-ok: removes only run-output names
         name = entry.name
         if not (
             name.isdigit() or any(fnmatch.fnmatchcase(name, p) for p in RUN_OUTPUTS)
@@ -399,13 +399,14 @@ def _run_flex_search_inner(config: FlexConfig, report: bool = True) -> FlexResul
 
     # -- Promote best to base folder --
     best_folder = folders[best_idx]
-    for item in os.listdir(best_folder):
-        src = os.path.join(best_folder, item)
-        dst = os.path.join(base_folder, item)
+    for path in iter_real(best_folder):
+        src, dst = str(path), os.path.join(base_folder, path.name)
         if os.path.isdir(src):
             if os.path.exists(dst):
                 shutil.rmtree(dst)
-            shutil.copytree(src, dst)
+            shutil.copytree(
+                src, dst, ignore=lambda _, names: [n for n in names if is_junk(n)]
+            )
         else:
             shutil.copy2(src, dst)
 

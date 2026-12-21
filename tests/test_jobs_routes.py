@@ -77,6 +77,15 @@ def seed_head_model(
     (eeg / "GSN-HydroCel-185.csv").write_text(rows)
 
 
+def seed_t1w_source(project: Path, subject_id: str) -> None:
+    """T1w DICOMs waiting in sourcedata: what a pre job's conversion turns into the T1w charm
+    reads. Without a source, conversion produces nothing and submission refuses charm.
+    """
+    folder = project / "sourcedata" / f"sub-{subject_id}" / "T1w" / "dicom"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "IM0001.dcm").write_bytes(b"\0" * 128 + b"DICM")
+
+
 @pytest.fixture()
 def project(tmp_path: Path) -> Path:
     for subject_id in ("001", "002", "003", "ernie"):
@@ -309,6 +318,7 @@ def test_group_records_the_agent_on_every_member(
     client: TestClient, project: Path
 ) -> None:
     allow_agent_submissions(client)
+    seed_t1w_source(project, "001")
     r = client.post(
         "/api/jobs/groups",
         headers=BEARER,
@@ -663,9 +673,10 @@ def test_cancel_unknown_job_404(client: TestClient) -> None:
 # ---------------------------------------------------------------------------------------------
 
 
-def test_groups_submits_a_preprocessing_dag(client: TestClient) -> None:
+def test_groups_submits_a_preprocessing_dag(client: TestClient, project: Path) -> None:
     # tit.jobs.plans.plan_preprocessing (B3) landed during Stage 1; PreprocessConfig requires a
     # non-empty subject_ids of its own even though plan_preprocessing takes the batch separately.
+    seed_t1w_source(project, "001")
     r = client.post(
         "/api/jobs/groups",
         headers=BEARER,
@@ -1191,7 +1202,11 @@ def test_a_cancelled_jobs_folder_is_free_again(client: TestClient) -> None:
     blocker = client.post(
         "/api/jobs",
         headers=BEARER,
-        json={"kind": "tools", "config": {"__fake": {"duration_s": 5.0}}, "subject_ids": []},
+        json={
+            "kind": "tools",
+            "config": {"__fake": {"duration_s": 5.0}},
+            "subject_ids": [],
+        },
     ).json()
     body = {
         "kind": "sim",
@@ -1354,10 +1369,13 @@ def test_an_electrode_overlay_tool_job_with_a_missing_config_is_refused_not_queu
     client: TestClient, project: Path
 ) -> None:
     """It was accepted and then failed with a FileNotFoundError traceback (smoke row
-    tools_electrode_overlay, job 6f516be8f8194e40); it is now the same 422 as every kind."""
+    tools_electrode_overlay, job 6f516be8f8194e40); it is now the same 422 as every kind.
+    """
     record = project / "derivatives" / "SimNIBS" / "sub-001" / "Simulations"
     record = record / "gone" / "documentation" / "config.json"
-    reference = project / "derivatives" / "SimNIBS" / "sub-001" / "m2m_001" / "T1.nii.gz"
+    reference = (
+        project / "derivatives" / "SimNIBS" / "sub-001" / "m2m_001" / "T1.nii.gz"
+    )
     reference.parent.mkdir(parents=True, exist_ok=True)
     reference.write_bytes(b"nii")
     body = {

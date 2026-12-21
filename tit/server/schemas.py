@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from tit.paths import validate_name, validate_subject_id
+from tit.paths import is_valid_name, validate_name, validate_subject_id
 
 # ── request-side name grammars ─────────────────────────────────────────────────
 #
@@ -26,6 +26,19 @@ SubjectId = Annotated[str, AfterValidator(validate_subject_id)]
 #: One path component -- simulation, run, montage, ROI, atlas, EEG net, analysis
 #: name: ``tit.paths.NAME_RE``; a dot is allowed inside, never first.
 EntityName = Annotated[str, AfterValidator(validate_name)]
+
+
+def _validate_atlas_id(value: str) -> str:
+    # FreeSurfer's volumes carry "+" (aparc.DKTatlas+aseg.deep.mgz) and a custom mask is
+    # listed as "masks/<file>". Safe because an atlas id is only ever looked up among the
+    # subject's listed atlases, never joined into a path.
+    if not is_valid_name(value.removeprefix("masks/").replace("+", "_")):
+        validate_name(value)  # raises, naming the rule
+    return value
+
+
+#: An atlas id exactly as ``GET /api/catalog/atlases`` lists it.
+AtlasId = Annotated[str, AfterValidator(_validate_atlas_id)]
 
 
 class Health(BaseModel):
@@ -334,6 +347,78 @@ class SimulationNetworks(BaseModel):
     own_assessed: list[str]
     has_edges: bool
     renders: list[NetworkRender]
+
+
+class Artifact(BaseModel):
+    path: str = Field(description="container path")
+    kind: str
+    label: str
+
+
+class TissueThickness(BaseModel):
+    n: int = Field(description="medial voxels pooled")
+    mean: float
+    sd: float
+    median: float
+    q1: float
+    q3: float
+    min: float
+    max: float
+    p5: float
+    p95: float
+
+
+class TissueLabel(BaseModel):
+    label: int
+    name: str
+    voxels: int
+
+
+class TissueHistogram(BaseModel):
+    edges_mm: list[float]
+    counts: list[int]
+    beyond: int = Field(description="medial voxels above the last edge")
+
+
+class TissueResult(BaseModel):
+    # tissue_analysis.json is a file format: keys a later analyzer adds pass through.
+    model_config = ConfigDict(extra="allow")
+
+    tissue: str = Field(description="bone, csf or skin")
+    name: str
+    labels: list[TissueLabel]
+    padding_voxels: int
+    inferior_limit_z_mm: float | None
+    voxels_total: int
+    voxels_kept: int
+    volume_cm3: float
+    thickness_mm: TissueThickness | None
+    histogram: TissueHistogram | None
+
+
+class TissueRecord(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    format_version: int
+    toolbox_version: str
+    created: str
+    input: str = Field(description="the label volume analysed")
+    voxel_size_mm: list[float]
+    units: dict[str, str]
+    method: dict[str, Any]
+    tissues: list[TissueResult]
+    files: dict[str, str | None]
+
+
+class TissueAnalysis(BaseModel):
+    path: str = Field(description="the subject's tissue-analysis folder")
+    record: TissueRecord | None = Field(
+        description="tissue_analysis.json; null when absent or not in this shape"
+    )
+    figure: str | None
+    thickness_map: str | None
+    table: str | None
+    legacy_figures: list[Artifact]
 
 
 class MemoryInfo(BaseModel):

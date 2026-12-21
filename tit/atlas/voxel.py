@@ -15,6 +15,7 @@ from tit.atlas.segstats import (
     resolve_lut_for_atlas,
     write_segstats_sum,
 )
+from tit.paths import is_junk
 
 
 def parse_region_label(region_display: str) -> int:
@@ -126,7 +127,7 @@ class VoxelAtlasManager:
 
         found: list[tuple[str, str]] = []
         for name in sorted(os.listdir(self.masks_dir)):
-            if not name.lower().endswith(MASK_EXTENSIONS):
+            if is_junk(name) or not name.lower().endswith(MASK_EXTENSIONS):
                 continue
             path = os.path.join(self.masks_dir, name)
             if os.path.isfile(path):

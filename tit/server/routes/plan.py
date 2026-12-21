@@ -17,7 +17,10 @@ Per-kind output-dir resolution
 -------------------------------
 ``sim``
     One :class:`PlanJob` per ``(subject, montage)``. ``config.montages`` applies to every
-    subject in the plan; the request body's top-level ``montage_sources`` field
+    subject in the plan, so an XYZ (free-hand / ``flex_free``) montage there is refused (422)
+    when the plan names more than one subject
+    (:func:`tit.sim.config.check_xyz_montages_one_subject`); the request body's top-level
+    ``montage_sources`` field
     (``contracts/openapi.yaml``'s ``MontageSources`` -- ``{"flex": [{"subject"?, "run",
     "electrode_type"?, "eeg_net"?}], "freehand": [{"subject"?, "name"} | "name"]}``) is
     resolved via :mod:`tit.sim.montage_sources` into extra montages attached **only** to
@@ -35,7 +38,11 @@ Per-kind output-dir resolution
 ``ex`` / ``mex``
     ``config.run_name`` or a timestamp, under ``ex-search`` / ``m-ex-search``.
     ``resolved.search_space`` gives the exact combination count from
-    :mod:`tit.opt.ex.logic` / :mod:`tit.opt.mex.logic` (never materializing the search).
+    :mod:`tit.opt.ex.logic` / :mod:`tit.opt.mex.logic` (never materializing the search),
+    after ex's ``min_electrode_distance`` (read from the leadfield's attributes) when
+    ``search_space.min_electrode_distance_applied``. A leadfield whose positions cannot be read
+    yet (not generated, being written, not the subject's own) gives the unfiltered count and a
+    warning; a distance that leaves no montage counts 0 with the runner's refusal as a warning.
 ``leadfield``
     Existing leadfield lookup via ``LeadfieldGenerator.list_leadfields`` (no SimNIBS import).
 ``analyzer``
@@ -53,7 +60,10 @@ Per-kind output-dir resolution
     ``exists`` is :func:`tit.pre.preflight.existing_outputs_for_step` for that stage -- the
     output the run's skip/replace policy acts on -- not the directory's existence (``G2a``
     and ``G6`` both touch ``m2m_<subject>/``). Under "skip", a stage whose output an
-    interrupted run left incomplete gets a warning naming the subject and the stage. The
+    interrupted run left incomplete gets a warning naming the subject and the stage.
+    ``removes`` is :func:`tit.pre.preflight.paths_replace_removes` of those outputs (what
+    "replace" deletes, the same list the runner deletes), each with the user content inside
+    it; ``keeps`` (conversion only) the hand-placed raw scans conversion never touches. The
     stages run one at a time (one job per product), so the ETA is their sum and the cost is
     one stage's.
 ``source``
@@ -88,14 +98,15 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from tit.jobs.spec import JobKind
 from tit.server.schemas import SubjectId
-from tit.paths import PathManager, get_path_manager, is_within
+from tit.paths import PathManager, get_path_manager, has_real_entries, is_within
 from tit.server.app_defaults import with_app_defaults
 from tit.server.routes.validate import ALL_KINDS, KindNotConfigurable, cls_for
 
@@ -126,12 +137,45 @@ class PlanRequest(BaseModel):
     created_by: str | None = None
 
 
+class PlanRemoval(BaseModel):
+    """A path "replace existing outputs" permanently deletes, project-relative POSIX."""
+
+    path: str
+    #: User content inside the folder a rerun does not write back (``ROIs/ (3 files)``).
+    contains: list[str] = []
+
+
 class PlanJob(BaseModel):
     kind: JobKind
     subject: str
     output_dir: str
     exists: bool
     will_overwrite: bool
+    #: kind ``pre`` only: what Replace would delete, whatever the current policy (the
+    #: desktop asks before the policy is chosen). Same list the runner deletes.
+    removes: list[PlanRemoval] = []
+    #: kind ``pre`` conversion only: raw scans present whose modality has no source files,
+    #: which conversion never touches.
+    keeps: list[str] = []
+
+
+class PlanCandidate(BaseModel):
+    #: Project-relative POSIX path.
+    path: str
+    #: pybids entities that tell variants apart (session, acquisition, run, ...), as a
+    #: ``bids_filters`` entry takes them.
+    entities: dict[str, str | int]
+
+
+class PlanInput(BaseModel):
+    """kind=pre: the raw scan a subject's run reads (:mod:`tit.bids`). ``candidates`` is
+    every image of that scan, whatever the filter; ``selected`` is the filter's (or the
+    default's) choice, ``None`` when the user must choose or the filter matches none."""
+
+    subject: str
+    scan: Literal["T1w", "T2w"]
+    selected: str | None
+    candidates: list[PlanCandidate]
 
 
 class LockConflict(BaseModel):
@@ -300,6 +344,7 @@ def _plan_sim(
     montage_sources_field: dict[str, Any] | None = None,
 ) -> tuple[list[PlanJob], dict[str, Any]]:
     from tit.sim import montage_sources
+    from tit.sim.config import check_xyz_montages_one_subject
 
     source_montages: dict[str, list[Any]] = {}
     sources = _montage_sources_for_request(montage_sources_field, raw_config)
@@ -350,6 +395,11 @@ def _plan_sim(
     for sid in source_montages:
         if sid not in subjects:
             subjects.append(sid)
+    # config.montages apply to every subject below; an XYZ one belongs to one head.
+    try:
+        check_xyz_montages_one_subject(raw_config, subjects)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     if not subjects:
         warnings.append(
@@ -367,7 +417,7 @@ def _plan_sim(
             warnings.append(f"{sid}: no montages resolved")
         for montage in montages:
             output_dir = pm.simulation(sid, montage.name)
-            exists = _dir_exists(output_dir) and bool(os.listdir(output_dir))
+            exists = _dir_exists(output_dir) and has_real_entries(output_dir)
             jobs.append(
                 PlanJob(
                     kind=kind,
@@ -418,7 +468,13 @@ def _plan_ex(
     kind: str, pm: PathManager, config: Any, subject_ids: list[str], warnings: list[str]
 ) -> tuple[list[PlanJob], dict[str, Any]]:
     from tit.opt.config import ExConfig
-    from tit.opt.ex.logic import count_combinations, generate_current_ratios
+    from tit.opt.ex.logic import (
+        count_combinations,
+        electrodes_too_close,
+        explain_zero_combinations,
+        generate_current_ratios,
+    )
+    from tit.opt.leadfield import leadfield_electrodes
 
     subjects = subject_ids or ([config.subject_id] if config.subject_id else [])
     jobs: list[PlanJob] = []
@@ -452,11 +508,53 @@ def _plan_ex(
         config.current_step,
         config.channel_limit,
     )
-    n_combinations = count_combinations(e1p, e1m, e2p, e2m, ratios, all_combinations)
+    too_close = None
+    distance = config.min_electrode_distance
+    if distance > 0:
+        from tit.jobs.preflight import _not_own
+
+        # The positions the leadfield was computed with, read from its attributes as the
+        # runner does. A leadfield a pipeline has not written yet (or is writing) must not
+        # make the plan of a dependent step fail, so the count falls back to unfiltered.
+        try:
+            leadfield = os.path.join(
+                pm.leadfields(config.subject_id), config.leadfield_hdf
+            )
+            if _not_own(pm, config.subject_id, leadfield):
+                raise ValueError(
+                    f"{config.leadfield_hdf!r} is not in sub-{config.subject_id}'s "
+                    "leadfields"
+                )
+            _, positions = leadfield_electrodes(leadfield)
+            too_close = electrodes_too_close(
+                [*e1p, *e1m, *e2p, *e2m], positions, distance
+            )
+        except (ValueError, OSError) as exc:
+            warnings.append(
+                f"search-space count ignores min_electrode_distance={distance:g} mm "
+                f"(the leadfield's electrode positions could not be read: {exc}); "
+                "this is an upper bound"
+            )
+    n_combinations = count_combinations(
+        e1p, e1m, e2p, e2m, ratios, all_combinations, too_close=too_close
+    )
+    if too_close is not None and n_combinations == 0:
+        # The runner refuses this config with the same sentence; say it before Run.
+        reason = explain_zero_combinations(
+            e1p,
+            e1m,
+            e2p,
+            e2m,
+            ratios,
+            all_combinations,
+            min_electrode_distance=distance,
+        )
+        warnings.append(f"ex-search has no candidate montages to evaluate: {reason}")
     return jobs, {
         "search_space": {
             "n_combinations": n_combinations,
             "n_current_ratios": len(ratios),
+            "min_electrode_distance_applied": too_close is not None,
         }
     }
 
@@ -661,7 +759,8 @@ def _analysis_dir(pm: PathManager, sid: str, config: Any) -> str:
 #: section for the caveat: several stages share a directory with other content).
 def _pre_stage_output_dir(pm: PathManager, sid: str, stage: str) -> str:
     return {
-        "G1": pm.bids_anat(sid),
+        # Conversion writes anat/, dwi/ and fmap/ (tit.pre.dicom2nifti.MODALITIES).
+        "G1": pm.bids_subject(sid),
         "G2a": pm.m2m(sid),
         "G2b": pm.fastsurfer_subject(sid),
         "G2c": pm.freesurfer_subject(sid),
@@ -702,6 +801,10 @@ def _plan_pre(
         "G6": preflight.STEP_DTI,
         "G7": preflight.STEP_TRACTOGRAPHY,
     }
+
+    def rel(path) -> str:
+        return Path(path).relative_to(pm.project_dir).as_posix()
+
     planned = plan_preprocessing(config, subjects)
     jobs: list[PlanJob] = []
     stages: list[dict[str, Any]] = []
@@ -742,6 +845,18 @@ def _plan_pre(
                 output_dir=output_dir,
                 exists=exists,
                 will_overwrite=will_overwrite,
+                removes=[
+                    PlanRemoval(
+                        path=rel(path),
+                        contains=preflight.user_content(pm.project_dir, sid, path),
+                    )
+                    for path in preflight.paths_replace_removes(outputs)
+                ],
+                keeps=(
+                    [rel(p) for p in preflight.kept_raw_scans(pm.project_dir, sid)]
+                    if sid and stage == "G1"
+                    else []
+                ),
             )
         )
         stages.append(
@@ -753,7 +868,71 @@ def _plan_pre(
                 "tags": planned_job.tags,
             }
         )
-    return jobs, {"stages": stages}
+    inputs = _pre_inputs(pm, config, subjects, warnings)
+    return jobs, {"stages": stages, "inputs": inputs}
+
+
+def _pre_inputs(
+    pm: PathManager, config: Any, subjects: list[str], warnings: list[str]
+) -> list[dict[str, Any]]:
+    """The raw T1w/T2w the run reads per subject: every candidate and the one chosen.
+
+    Rows are :class:`PlanInput`. ``candidates`` ignores the filter; ``selected`` is
+    ``None`` with several candidates when the user must choose
+    (:func:`tit.bids.select_anat`); a filter that matches none adds a warning. Only
+    the scans a selected step reads are listed. Paths are project-relative POSIX.
+    """
+    from pathlib import Path
+
+    from tit.bids import BidsInputError, candidates, select_anat
+    from tit.pre.preflight import _modalities_dicom_conversion_will_produce
+
+    reads_t1w = (
+        config.create_m2m
+        or config.run_fastsurfer
+        or (config.run_freesurfer and config.freesurfer_recon_all)
+        or config.run_qsiprep
+        or config.extract_dti
+    )
+    scans = [s for s, on in (("T1w", reads_t1w), ("T2w", config.create_m2m)) if on]
+    root = Path(pm.project_dir).absolute()
+    out: list[dict[str, Any]] = []
+    for sid in subjects:
+        converted = _modalities_dicom_conversion_will_produce(
+            str(root),
+            sid,
+            convert_dicom=config.convert_dicom,
+            skip_existing_outputs=config.skip_existing_outputs,
+        )
+        for scan in scans:
+            found: list[dict[str, Any]] = []
+            selected = None
+            filtered = bool((config.bids_filters or {}).get(scan.lower()))
+            try:
+                found = candidates(root, sid, scan)
+                selected = select_anat(root, sid, scan, config.bids_filters)
+            except BidsInputError as exc:
+                # Ambiguity without a filter is the picker's job; a filter's failure, or
+                # an image that cannot be read (an unfetched link), is news.
+                if filtered or not found:
+                    warnings.append(str(exc))
+            if scan in converted and not filtered:
+                # This run's conversion writes the plain name, which then wins (select_anat).
+                selected = root / f"sub-{sid}" / "anat" / f"sub-{sid}_{scan}.nii.gz"
+            row = PlanInput(
+                subject=sid,
+                scan=scan,
+                selected=selected.relative_to(root).as_posix() if selected else None,
+                candidates=[
+                    PlanCandidate(
+                        path=c["path"].relative_to(root).as_posix(),
+                        entities=c["entities"],
+                    )
+                    for c in found
+                ],
+            )
+            out.append(row.model_dump())
+    return out
 
 
 def _plan_source(

@@ -439,7 +439,9 @@ class TestListSimulations:
         sims = sub / "Simulations"
         sims.mkdir()
         (sims / "montA").mkdir()
+        (sims / "montA" / "TI").mkdir()
         (sims / "montB").mkdir()
+        (sims / "montB" / "TI").mkdir()
         (sims / ".hidden").mkdir()  # should be excluded
         pm = PathManager(project_dir=root)
         assert pm.list_simulations("001") == ["montA", "montB"]

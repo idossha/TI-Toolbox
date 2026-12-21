@@ -77,16 +77,8 @@ ALLOWLISTS: dict[str, list[dict[str, str]]] = {
     # `pip install -e '.[test]'` venv (measured 2026-10-22 with TIT_DATASET_000 unset:
     # 100 selected, 82 passed, 18 skipped, all of them these). Anything else that skips -- a
     # missing Pillow or scipy, a synthetic test -- fails the leg.
-    "host-numerical": [
-        *_HOST_NUMERICAL_DATASET_000,
-        {
-            "test": "tests.numerical.test_tissue_geometry."
-            "test_figures_show_anatomical_views_whatever_the_storage_order",
-            "message": "needs real matplotlib",
-            "why": "the CI venv has no matplotlib by design (a host leg is numpy, scipy and "
-            "nibabel only, tests/numerical/conftest.py); the image leg runs this figure test",
-        },
-    ],
+    # The tissue figure tests are not host_numerical, so the leg deselects them; none skips.
+    "host-numerical": [*_HOST_NUMERICAL_DATASET_000],
     # dev/run_realdata_tests.sh: every Dataset 000 gate is set, so only the variables Dataset 000
     # cannot satisfy may skip.
     "realdata": [
@@ -185,6 +177,12 @@ ALLOWLISTS: dict[str, list[dict[str, str]]] = {
             "test": "tests.numerical.test_bids_fieldmap_tools.*",
             "message": "qsiprep absent",
             "why": "QSIPrep runs as its own container, not inside the toolbox image",
+        },
+        {
+            "test": "tests.numerical.test_bids_fieldmap_tools.*",
+            "message": "qsiplan absent",
+            "why": "qsiplan is QSIPrep 26.1's grouping, shipped in its container, not the "
+            "toolbox image",
         },
         {
             "test": "tests.numerical.test_bids_fieldmap_tools.*",

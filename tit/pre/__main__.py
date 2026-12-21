@@ -109,6 +109,7 @@ def main() -> None:
                 extract_dti=config.extract_dti,
                 skip_existing_outputs=config.skip_existing_outputs,
                 replace_existing_outputs=config.replace_existing_outputs,
+                bids_filters=config.bids_filters,
             )
             if exit_code == 0 and config.run_tractography:
                 # Run from a script: the job route plans this as its own `tract` stage (G7).

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from tit.opt.leadfield_config import LeadfieldConfig
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, iter_real
 
 log = logging.getLogger(__name__)
 
@@ -143,6 +143,38 @@ def read_leadfield_electrode(sidecar: str | Path) -> dict[str, Any] | None:
     }
 
 
+def leadfield_electrodes(
+    hdf5_path: str | Path,
+) -> tuple[list[str], dict[str, list[float]]]:
+    """The electrodes a leadfield holds: ``(names, {name: [x, y, z] mm})``, from attributes only.
+
+    SimNIBS's ``TDCSLEADFIELD`` writes the ``tdcs_leadfield`` dataset's ``electrode_names``
+    (the reference electrode included; :func:`simnibs.utils.TI_utils.load_leadfield` builds
+    its electrode index from them) and ``electrode_pos``, the cap CSV's subject-space centres
+    in the same order. Both are attributes, so the multi-GB field is never read. These
+    positions, not the cap CSV on disk today, are the ones the leadfield's fields belong to.
+    The positions are ``{}`` when the file records none.
+
+    Raises:
+        FileNotFoundError: If there is no file at *hdf5_path*.
+    """
+    import h5py
+    import numpy as np
+
+    if not os.path.isfile(hdf5_path):
+        raise FileNotFoundError(f"Leadfield file not found: {hdf5_path}")
+    with h5py.File(hdf5_path, "r") as handle:
+        attrs = handle["mesh_leadfield"]["leadfields"]["tdcs_leadfield"].attrs
+        names = [
+            n.decode() if isinstance(n, bytes) else str(n)
+            for n in attrs["electrode_names"]
+        ]
+        if "electrode_pos" not in attrs:
+            return names, {}
+        points = np.asarray(attrs["electrode_pos"], dtype=float).reshape(-1, 3)
+    return names, dict(zip(names, points.tolist()))
+
+
 class LeadfieldGenerator:
     """Generate and list leadfield matrices for TI optimization.
 
@@ -190,6 +222,7 @@ class LeadfieldGenerator:
         for directory in dirs:
             for f in glob.glob(str(directory / "simnibs_simulation*.mat")):
                 os.remove(f)
+            # junk-ok: module glob skips dot-names; deletes SimNIBS artefacts only
             for f in glob.glob(str(directory / "*_electrodes_*.msh")):
                 os.remove(f)
         shutil.rmtree(m2m_dir / "leadfield", ignore_errors=True)
@@ -319,7 +352,7 @@ class LeadfieldGenerator:
         if not leadfields_dir.is_dir():
             return out
 
-        for item in leadfields_dir.iterdir():
+        for item in iter_real(leadfields_dir):
             if item.suffix != ".hdf5":
                 continue
 

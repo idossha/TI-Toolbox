@@ -20,7 +20,7 @@ class TestPathManagerSimulationPaths:
         # Create a simulation directory
         sim_name = "my_montage"
         sim_dir = pm.simulation(sid, sim_name)
-        os.makedirs(sim_dir, exist_ok=True)
+        os.makedirs(os.path.join(sim_dir, "TI"), exist_ok=True)
 
         # list_simulations should discover it
         sims = pm.list_simulations(sid)

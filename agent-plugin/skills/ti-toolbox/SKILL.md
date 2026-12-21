@@ -123,6 +123,8 @@ Simulator is not an optimiser; say so when a user treats it as one.
                                        (fmap: the DWI's short reverse phase-encoding scan, e.g. PA;
                                        two full opposite-PE DWI series both go in dwi)
   sub-<id>/anat/sub-<id>_T1w.nii.gz      raw NIfTI (+T2w, ct)
+                                         (or sub-<id>/ses-<s>/anat/..._acq-<a>_run-<n>_T1w.nii.gz;
+                                         tit.bids resolves them, config bids_filters chooses)
   sub-<id>/fmap/sub-<id>_dir-PA_epi.nii.gz  reverse-PE DWI fieldmap (dir- from the data)
   code/ti-toolbox/
     config/*.json                        montage_list.json, EEG nets, settings

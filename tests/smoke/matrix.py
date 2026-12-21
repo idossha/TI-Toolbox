@@ -514,7 +514,7 @@ ROWS: tuple[Row, ...] = (
         banner=(r"^Tissue analysis$", r"Tissue analysis: Started"),
         creates=lambda ctx: [ctx.ti_toolbox("tissue_analysis", "sub-LA")],
         expect_files=lambda ctx: [
-            ctx.ti_toolbox("tissue_analysis", "sub-LA", "bone_analysis", "bone_analysis.txt")
+            ctx.ti_toolbox("tissue_analysis", "sub-LA", "tissue_analysis.json")
         ],
     ),
     Row(

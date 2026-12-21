@@ -34,8 +34,9 @@ from pathlib import Path
 import numpy as np
 
 from tit import constants as const
-from tit.paths import get_path_manager
-from tit.pre.utils import PreprocessError, _find_nifti
+from tit.paths import get_path_manager, is_junk
+from tit.bids import BidsInputError, select_anat
+from tit.pre.utils import PreprocessError
 
 from . import tensor_math as tm
 
@@ -319,10 +320,15 @@ def _one(paths: list[Path], what: str, where: Path) -> Path:
     return paths[0]
 
 
+def _glob(directory: Path, pattern: str) -> list[Path]:
+    """*directory*'s *pattern* matches, sorted, skipping OS junk files (``._<name>``)."""
+    return sorted(p for p in directory.glob(pattern) if not is_junk(p.name))
+
+
 def qsiprep_inputs(qsiprep_sub: Path) -> dict[str, Path]:
     """Locate the QSIPrep files the DTI step reads, or raise naming the missing one."""
     dwi = _one(
-        sorted(qsiprep_sub.glob("**/dwi/*_space-ACPC_desc-preproc_dwi.nii.gz")),
+        _glob(qsiprep_sub, "**/dwi/*_space-ACPC_desc-preproc_dwi.nii.gz"),
         "preprocessed DWI",
         qsiprep_sub,
     )
@@ -333,17 +339,17 @@ def qsiprep_inputs(qsiprep_sub: Path) -> dict[str, Path]:
         "grad": dwi.with_name(f"{stem}_desc-preproc_dwi.b"),
         "dwi_mask": dwi.with_name(f"{stem}_desc-brain_mask.nii.gz"),
         "xfm": _one(
-            sorted(anat.glob("*_from-ACPC_to-anat_mode-image_xfm.mat")),
+            _glob(anat, "*_from-ACPC_to-anat_mode-image_xfm.mat"),
             "ACPC-to-anat transform",
             anat,
         ),
         "acpc_t1": _one(
-            sorted(anat.glob("*_space-ACPC_desc-preproc_T1w.nii.gz")),
+            _glob(anat, "*_space-ACPC_desc-preproc_T1w.nii.gz"),
             "ACPC T1w",
             anat,
         ),
         "acpc_mask": _one(
-            sorted(anat.glob("*_space-ACPC_desc-brain_mask.nii.gz")),
+            _glob(anat, "*_space-ACPC_desc-brain_mask.nii.gz"),
             "ACPC brain mask",
             anat,
         ),
@@ -399,9 +405,7 @@ def record_advisories(
             adv.compute(vols, qsiprep_sub, Path(pm.bids_subject(subject_id)), ref_fa)
         )
         dwi = next(
-            iter(
-                sorted(qsiprep_sub.glob("**/dwi/*_space-ACPC_desc-preproc_dwi.nii.gz"))
-            ),
+            iter(_glob(qsiprep_sub, "**/dwi/*_space-ACPC_desc-preproc_dwi.nii.gz")),
             None,
         )
         inputs = {
@@ -429,8 +433,12 @@ def extract_dti_tensor(
     subject_id: str,
     *,
     logger: logging.Logger,
+    bids_filters: dict | None = None,
 ) -> Path:
     """Fit, register and write ``DTI_coregT1_tensor.nii.gz`` for *subject_id*.
+
+    *bids_filters* chooses the raw T1w the transform chain starts from, as it chose
+    the one QSIPrep registered to (:mod:`tit.bids`).
 
     Reads QSIPrep output and the charm m2m folder; writes the tensor and
     ``DTI_coregT1_qc.json`` into the m2m folder, then a DTI QC report.
@@ -458,7 +466,11 @@ def extract_dti_tensor(
         raise PreprocessError(
             f"DTI tensor already exists at {output_path}. Remove it before rerunning."
         )
-    raw_t1_path = _find_nifti(Path(pm.bids_anat(subject_id)), f"sub-{subject_id}_T1w")
+    try:
+        # The T1w QSIPrep was pinned to (tit.bids.qsiprep_filter): the same resolver.
+        raw_t1_path = select_anat(project_dir, subject_id, "T1w", bids_filters)
+    except BidsInputError as exc:
+        raise PreprocessError(str(exc)) from exc
     if raw_t1_path is None:
         raise PreprocessError(
             f"sub-{subject_id}_T1w not found in {pm.bids_anat(subject_id)}; the "

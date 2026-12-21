@@ -80,7 +80,16 @@ export function freehandPlacementProblem(positions: ElectrodePosition[]): string
   return null;
 }
 
-export function FreehandEditor({ subjects: selectedSubjects, onClose }: { subjects: string[]; onClose: () => void }) {
+export function FreehandEditor({
+  subjects: selectedSubjects,
+  onClose,
+  onSaved,
+}: {
+  subjects: string[];
+  onClose: () => void;
+  /** After a save: job rows hold a copy of a placement's coordinates, so an overwrite must reach them. */
+  onSaved?: (subject: string, config: FreehandConfig) => void;
+}) {
   const queryClient = useQueryClient();
 
   // One draft for the page (see `freehandDraft.tsx`): the 3-D pane writes into the same rows this
@@ -102,20 +111,18 @@ export function FreehandEditor({ subjects: selectedSubjects, onClose }: { subjec
   } = useFreehandDraft();
 
   const activeEditSubject = editSubject ?? selectedSubjects[0];
+  // Positions are this subject's head-mesh millimetres, meaningless on another head — the rule
+  // `MontageManager.startNewFreehand` already follows.
+  const subjectLocked = positions.some(isPlaced);
 
   // The radio targets, so ↑/↓ can move focus with the selection.
   const targets = useRef<Array<HTMLButtonElement | null>>([]);
 
   const save = useMutation({
-    mutationFn: () => {
-      // FreehandConfig.type is on-disk stim_configs semantics (unipolar/multipolar), not
-      // xyz/label — U for a 2-pair (4-position) montage, M for 4+ pairs (8+ positions). See
-      // contracts/openapi.yaml's FreehandConfig doc comment / tit/catalog.py::_read_freehand_file.
-      const type: FreehandConfig["type"] = positions.length / 2 >= 4 ? "M" : "U";
-      return putFreehand(activeEditSubject!, name.trim(), { name: name.trim(), type, electrode_positions: positions });
-    },
-    onSuccess: () => {
-      notify.success(`Saved free-hand configuration "${name.trim()}" for ${activeEditSubject}.`);
+    mutationFn: (config: FreehandConfig) => putFreehand(activeEditSubject!, config.name, config),
+    onSuccess: (_data, config) => {
+      onSaved?.(activeEditSubject!, config);
+      notify.success(`Saved free-hand configuration "${config.name}" for ${activeEditSubject}.`);
       reset();
       // The job row's Montage cell reads this key, so it picks the new set up straight away.
       void queryClient.invalidateQueries({ queryKey: ["freehand", activeEditSubject] });
@@ -149,11 +156,16 @@ export function FreehandEditor({ subjects: selectedSubjects, onClose }: { subjec
             <Select
               id="sim-freehand-subject"
               value={activeEditSubject}
-              onValueChange={setEditSubject}
+              onValueChange={(s) => !subjectLocked && setEditSubject(s)}
               options={selectedSubjects.map((s) => ({ value: s, label: s }))}
               placeholder="Choose a subject"
-              disabled={selectedSubjects.length === 0}
+              disabled={selectedSubjects.length === 0 || subjectLocked}
             />
+            {subjectLocked && selectedSubjects.length > 1 && (
+              <span className="field-help" data-testid="freehand-subject-locked">
+                The positions are placed on this subject's head; clear them to choose another subject.
+              </span>
+            )}
           </Field>
           <Field label="Configuration name" htmlFor="sim-freehand-name" required>
             <TextInput id="sim-freehand-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. custom_4electrode" />
@@ -241,9 +253,12 @@ export function FreehandEditor({ subjects: selectedSubjects, onClose }: { subjec
                   {(["x", "y", "z"] as const).map((axis) => (
                     <td key={axis} data-align="right">
                       <NumberInput
-                        value={pos[axis]}
+                        /* An empty or unfinished cell (a lone "-") is NaN, not 0: 0 would be written
+                           back over the "-" and the next digits saved a mirrored electrode. The
+                           Save gate refuses NaN as "not a number". */
+                        value={Number.isNaN(pos[axis]) ? undefined : pos[axis]}
                         step={0.1}
-                        onValueChange={(v) => setPositions((p) => p.map((row, idx) => (idx === i ? { ...row, [axis]: v ?? 0 } : row)))}
+                        onValueChange={(v) => setPositions((p) => p.map((row, idx) => (idx === i ? { ...row, [axis]: v ?? Number.NaN } : row)))}
                         aria-label={`Position ${i + 1} ${axis.toUpperCase()}`}
                       />
                     </td>
@@ -305,7 +320,16 @@ export function FreehandEditor({ subjects: selectedSubjects, onClose }: { subjec
               loading={save.isPending}
               disabled={saveProblem !== null}
               title={saveProblem ?? undefined}
-              onClick={() => save.mutate()}
+              onClick={() =>
+                save.mutate({
+                  name: trimmedName,
+                  // FreehandConfig.type is on-disk stim_configs semantics (unipolar/multipolar), not
+                  // xyz/label — U for a 2-pair (4-position) montage, M for 4+ pairs (8+ positions). See
+                  // contracts/openapi.yaml's FreehandConfig doc comment / tit/catalog.py::_read_freehand_file.
+                  type: positions.length / 2 >= 4 ? "M" : "U",
+                  electrode_positions: positions,
+                })
+              }
             >
               Save placement
             </Button>

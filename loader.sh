@@ -30,7 +30,7 @@ closing the tab. Docker, Compose and curl are required; no host Python is needed
 is optional for the desktop app, which opens its own project page without one; the browser
 requires it.
 
-  --image IMAGE:TAG   image override
+  --image IMAGE:TAG   container image to run, also with --dev; a bare TAG is idossha/ti-toolbox:TAG
   --port PORT        first host port to try (8765)
   --timeout SECONDS  startup wait (180)
   --desktop          require the desktop app; never fall back to the browser
@@ -38,8 +38,10 @@ requires it.
   --no-open          print the session URL without opening a UI
   --existing ACTION  attach or recreate the selected running container
   --container ID     select a running container for either action
-  --dev [DIR]        mount a source checkout over the image's code (reload + its built UI)
-  --dev --build      build the image from that checkout; --dev --web runs Vite (dev:web)
+  --dev [DIR]        run a checkout's backend and UI; its libraries still come from the image
+  --dev --build      build the image from that checkout (tag: dev), then run it with
+                     --dev --image dev; needed when a branch changes the dependencies
+  --dev --web        run the checkout with Vite in the browser (dev:web)
   --print-config     print the resolved settings and exit; no Docker calls
   --interactive      choose a project interactively (browser mode)
   --status           show this project's container
@@ -361,11 +363,12 @@ if [ "$build" = 1 ] || [ "$web" = 1 ]; then
     if [ "$build" = 1 ]; then
         blueprint="$repo/container/blueprint/build.sh"
         [ -f "$blueprint" ] || die "$blueprint not found; is this a full checkout?"
-        build_tag="${image:-idossha/ti-toolbox:dev}"
+        image="${image:-dev}"
+        build_tag="$(resolved_image)"
         printf '[dev] %s --tag %s\n' "$blueprint" "$build_tag"
         cd "$repo" && exec "$blueprint" --tag "$build_tag"
     fi
-    web_image="${image:-$(compose_image)}"
+    web_image="$(resolved_image)"
     case "$web_image" in
         idossha/ti-toolbox:*) case "$web_image" in *@*) web_image='' ;; esac ;;
         *) web_image='' ;;

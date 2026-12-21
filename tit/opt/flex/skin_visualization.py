@@ -32,7 +32,7 @@ def create_valid_skin_region_visualization(
             create_new_connectivity_list_point_mask,
             subject2mni_coords,
         )
-        from tit.paths import get_path_manager
+        from tit.paths import get_path_manager, is_junk
     except ImportError as exc:
         logger.warning(
             f"Could not import SimNIBS skin visualization dependencies: {exc}"
@@ -43,7 +43,7 @@ def create_valid_skin_region_visualization(
     m2m = Path(pm.m2m(config.subject_id))
     mesh_path = m2m / f"{m2m.name.removeprefix('m2m_')}.msh"
     if not mesh_path.exists():
-        candidates = list(m2m.glob("*.msh"))
+        candidates = sorted(p for p in m2m.glob("*.msh") if not is_junk(p.name))
         if not candidates:
             logger.warning(f"Could not create skin visualization: no .msh under {m2m}")
             return

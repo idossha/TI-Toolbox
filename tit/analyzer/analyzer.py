@@ -442,17 +442,23 @@ class Analyzer:
     def volume_fields_read(space: str, field: str | None) -> list[str]:
         """The volume fields an analysis of *field* in *space* reads (job preflight asks too).
 
-        The analysed field itself (not ``TI_normal``, a surface field) and, for a modulation
+        The analysed field itself (not ``TI_normal``, a surface field; ``TI_mix`` for
+        ``TI_mix_normal``, which the surface carries with it) and, for a modulation
         field, the ``hf_peak`` / ``hf_rms`` its carrier metrics read. A request
-        :func:`select_field_file` will refuse (unknown field or space, ``TI_normal`` in voxel
-        space) reads none.
+        :func:`select_field_file` will refuse (unknown field or space, a surface field in
+        voxel space) reads none.
         """
         name = field or const.FIELD_TI_MAX
         if space not in ("mesh", "voxel") or name not in const.get_field_names():
             return []
-        if space == "voxel" and name == const.FIELD_TI_NORMAL:
+        if space == "voxel" and name in const.SURFACE_FIELDS:
             return []
-        needed = [] if name == const.FIELD_TI_NORMAL else [name]
+        if name == const.FIELD_TI_NORMAL:
+            needed = []
+        elif name == const.FIELD_TI_MIX_NORMAL:
+            needed = [const.FIELD_TI_MIX]
+        else:
+            needed = [name]
         if name in MODULATION_FIELDS:
             needed += [const.FIELD_HF_PEAK, const.FIELD_HF_RMS]
         return needed

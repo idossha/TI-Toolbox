@@ -49,6 +49,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from tit.opt.config import FlexConfig
+from tit.paths import is_junk, iter_real
 
 # ---------------------------------------------------------------------------
 # Data classes
@@ -349,15 +350,18 @@ def _promote_best_run(result: ParetoSweepResult, base_folder: str) -> str | None
     if done:
         best = min(done, key=lambda p: p.focality_score)
         if os.path.isdir(best.output_folder):
-            for item in os.listdir(best.output_folder):
-                src = os.path.join(best.output_folder, item)
-                dst = os.path.join(base_folder, item)
+            for path in iter_real(best.output_folder):
+                src, dst = str(path), os.path.join(base_folder, path.name)
                 if os.path.isfile(src):
                     shutil.copy2(src, dst)
                 elif os.path.isdir(src):
                     if os.path.exists(dst):
                         shutil.rmtree(dst)
-                    shutil.copytree(src, dst)
+                    shutil.copytree(
+                        src,
+                        dst,
+                        ignore=lambda _, names: [n for n in names if is_junk(n)],
+                    )
         best_folder = best.output_folder
     else:
         best_folder = None

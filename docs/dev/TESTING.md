@@ -369,7 +369,9 @@ dev/smoke.sh --full <row>
 Select `TIT_SMOKE_CONTAINER` when multiple stacks exist. Heavy rows wait for an idle queue; never
 run competing FEM jobs under emulation. Fresh output namespaces and cleanup manifests live under
 `tests/smoke/artifacts/`; `--keep` preserves generated artifacts. State whether each check completed
-computation or only tested start/cancel. Real UI specs can record payloads for replay.
+computation or only tested start/cancel. Real UI specs record payloads for replay into
+`tests/smoke/payloads/` only with `TIT_E2E_RECORD_PAYLOADS=1`; the bodies carry per-run names, so commit
+a re-recording deliberately.
 
 Before restarting a backend, inspect running/queued jobs. After reload, wait for health and probe
 behavior proving the new source loaded; immediate health may still come from the old process.
@@ -397,6 +399,11 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   synthetic phantom (DIPY fit leg skips without `dipy`). `tests/numerical/test_dti_real.py` runs the
   whole DTI step on CHN when `TIT_DTI_REAL` names a Dataset-000-shaped root (read only; outputs go
   to a scratch project) and compares V1 with the prototype tensor at `TIT_DTI_PROTO` if set.
+- Raw-input safety: `tests/test_pre_replace_safety.py` (raw scans survive Replace; failed or cancelled
+  conversion keeps the old file; deletion rechecks inputs), `tests/test_pre_existing_output_contract.py`
+  and `tests/test_plan_pre_removes.py` (the plan's deletion list equals what is deleted);
+  `tests/test_bids.py` and `tests/test_pre_bids_inputs.py` pin the resolver (sessions, `acq-`/`run-`,
+  ids such as `a_ses-1`, inherited sidecars, filters) through the real pybids.
 - `tests/numerical/test_bids_fieldmap_tools.py` hands the DWI/fieldmap tree DICOM conversion writes
   to readers that are not ours: sdcflows `find_estimators` (PEPOLAR estimator), qsiplan 0.5, the grouping QSIPrep 26.1 runs,
   and QSIPrep 26.0.0's `collect_data` + `group_by_warpspace` (fmap `_epi` assigned; `dir-AP`/`dir-PA` DWI paired) and,
@@ -423,7 +430,12 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   `cond2elmdata` (subprocess; skips without SimNIBS, so run it with `simnibs_python` in the image).
   `tests/test_reporting_dti_qc.py` checks the report's structure without pixels (sections, links, alt
   text, offline, rows vs `failures`, roles, citations) and that a failed gate still writes the record and
-  report; `tests/test_plotting_slices.py` pins the neurological panel convention. Rebuild CHN's report,
+  report; `tests/test_plotting_slices.py` pins the neurological panel convention and that panels are
+  drawn to scale (a world sphere stays round on 2 × 1 × 1, 1 × 1 × 3 and 0.8 × 0.5 × 0.5 mm grids);
+  `tests/numerical/test_slices_anisotropic.py` (`host_numerical`) repeats that through real `canonical` on
+  LPS, PSR and 10° oblique grids, `test_report_simulation_figure.py` and `test_dti_advisories.py` on the
+  composed report figures, and `tests/test_no_raw_slice_rendering.py` fails on any other function in
+  `tit/` that calls `rot90`, `imshow` or `fromarray` outside its allowlist. Rebuild CHN's report,
   read-only on the dataset, with `python -m tit.reporting.generators.dti_qc <root> CHN --out /tmp/x`.
 - `tests/test_reporting_runs.py` checks the simulator, flex-search and ex-search reports the same way
   (sections, links, alt text, offline, no checks or advisories, the simulator's grey-matter headline and
@@ -457,6 +469,12 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   directory; it does not replace these desktop, numerical and artifact acceptance layers.
 
 ## Gotchas
+
+- Directory scans in `tit/` go through `tit.paths.iter_real`, `is_junk` or `has_real_entries`, so
+  `.DS_Store`, `._*` AppleDouble files, `Thumbs.db` and the like are never listed or counted.
+  `tests/test_no_raw_dir_scans.py` fails on a raw `iterdir`/`listdir`/`scandir`/`glob` scan;
+  `# junk-ok: <reason>` on the line is the escape. `agent-plugin/mcp/server.py` keeps a copy of
+  `is_junk` that `tests/test_agent_plugin_inspect_project.py` pins.
 
 - A script that works on the host can fail in the container, or the reverse: the image runs SimNIBS
   Python with NumPy 2.3.5 on a case-sensitive filesystem. Verify in the container.

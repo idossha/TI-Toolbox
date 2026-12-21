@@ -12,7 +12,7 @@ import logging
 from pathlib import Path
 
 from tit import constants as const
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, has_real_entries, is_junk
 from tit.pre.utils import CommandRunner, PreprocessError
 
 from .config import QSIReconConfig, ResourceConfig
@@ -39,7 +39,7 @@ def existing_reconstructions(project_dir: str, subject_id: str) -> list[Path]:
     return sorted(
         candidate
         for candidate in recon_root.glob(f"qsirecon-*/sub-{subject_id}")
-        if candidate.is_dir() and any(candidate.iterdir())
+        if candidate.is_dir() and has_real_entries(candidate)
     )
 
 
@@ -132,7 +132,8 @@ def run_qsirecon(
         # (opt-in) MNI normalization ran.
         qsiprep_anat = Path(get_path_manager(project_dir).qsiprep_subject(subject_id))
         if atlases and not any(
-            qsiprep_anat.glob("**/anat/*_to-MNI152NLin2009cAsym_*xfm.h5")
+            not is_junk(p.name)
+            for p in qsiprep_anat.glob("**/anat/*_to-MNI152NLin2009cAsym_*xfm.h5")
         ):
             raise PreprocessError(
                 "QSIRecon atlases need QSIPrep's MNI normalization, which this "

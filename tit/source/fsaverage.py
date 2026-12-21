@@ -60,7 +60,7 @@ import numpy as np
 
 from tit.constants import FSAVG_NODES as _FSAVG_NODES
 from tit.calc import hf_peak, hf_power
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, is_junk
 from tit.source.config import FsavgMapConfig
 
 logger = logging.getLogger(__name__)
@@ -91,7 +91,7 @@ def _carrier_volume_meshes(pm, subject_id: str, sim: str) -> tuple[Path, ...]:
     matches = sorted(
         p
         for p in sim_dir.glob("high_Frequency/**/*_TDCS_*.msh")
-        if not p.name.startswith("._") and not p.name.endswith("_central.msh")
+        if not is_junk(p.name) and not p.name.endswith("_central.msh")
     )
     if len(matches) < 2:
         raise FileNotFoundError(

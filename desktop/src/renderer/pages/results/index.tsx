@@ -41,6 +41,7 @@ import { SUBJECT_PARAM, SUBJECT_SYNC_STATE } from "../../app/subjectSpine";
 import { useSubjectContext } from "../../app/subjectContext";
 import { isElectron } from "../../env";
 import { Button, IconButton } from "../../ui/Button";
+import { DataTable, type DataTableColumn } from "../../ui/DataTable";
 import { Callout, EmptyState, Skeleton } from "../../ui/Feedback";
 import { PageLayout, PaneHeaderControls, usePaneController } from "../../ui/Layout";
 import { SegmentedControl } from "../../ui/SegmentedControl";
@@ -57,6 +58,7 @@ import {
   getReports,
   getSimulationsFor,
   getTextFile,
+  getTissueAnalysis,
   reportUrl,
   type Artifact,
   type GroupStatsDetail,
@@ -68,6 +70,15 @@ import { NetworkRanking } from "./NetworkRanking";
 import { flexManifestSummary, flexPositionsPath, flexSummaryPath, parseFlexPositions, parseFlexSummaryText } from "./preview/flex";
 import { parseSimulationConfig, simulationConfigPath, type SummaryRow } from "./preview/simulation";
 import { analysisView, type TableLike } from "./preview/analysis";
+import {
+  isLegacyOnly,
+  tissueFigures,
+  tissueFiles,
+  tissueHeader,
+  tissueMethodNote,
+  tissueRows,
+  type TissueRow,
+} from "./preview/tissue";
 import type { KeyNumber } from "./preview/metrics";
 import { Lightbox, ResultLayout, type ResultSection } from "./preview/ResultLayout";
 import {
@@ -160,6 +171,14 @@ function simulationFieldFiles(sim: SimulationDetail): Artifact[] {
     ...sim.meshes.map((m) => ({ path: m.path, kind: "mesh", label: `${m.kind} mesh` })),
   ];
 }
+
+/** The tissue table's columns. Display columns (no accessor), so three rows are not sortable. */
+const TISSUE_COLUMNS: DataTableColumn<TissueRow>[] = [
+  { id: "tissue", header: "Tissue", cell: ({ row }) => row.original.tissue },
+  { id: "volume", header: "Volume, cm³", cell: ({ row }) => row.original.volume, numeric: true },
+  { id: "median", header: "Median thickness (IQR), mm", cell: ({ row }) => row.original.median, numeric: true },
+  { id: "mean", header: "Mean ± SD, mm", cell: ({ row }) => row.original.mean, numeric: true },
+];
 
 // ----------------------------------------------------------------------- viewer deep link
 
@@ -308,6 +327,11 @@ function Preview({
     enabled: isSimulation,
     retry: false,
     staleTime: Infinity,
+  });
+  const tissue = useQuery({
+    queryKey: ["results-tissue", subject],
+    queryFn: () => getTissueAnalysis(subject),
+    enabled: preview.type === "tissue",
   });
   const groupStats = useQuery({
     queryKey: [
@@ -562,6 +586,43 @@ function Preview({
       },
       { kind: "figures", figures },
       filesSection(),
+    ];
+  } else if (preview.type === "tissue") {
+    pending = tissue.isPending;
+    const t = tissue.data;
+    const record = t?.record ?? undefined;
+    const note = record ? tissueMethodNote(record) : undefined;
+    const tFiles = t ? tissueFiles(t) : [];
+    sections = [
+      { kind: "header", rows: record ? tissueHeader(record) : [] },
+      !!tissue.error && {
+        kind: "notice" as const,
+        tone: "danger" as const,
+        message: "Could not read this subject's tissue analysis.",
+      },
+      !!t && isLegacyOnly(t) && {
+        kind: "notice" as const,
+        tone: "info" as const,
+        message:
+          "Written by an earlier version (one folder per tissue). Run the Tissue analyzer step again with Replace for the summary table and the thickness map.",
+      },
+      !!record && {
+        kind: "table" as const,
+        title: "Volume and thickness",
+        testid: "results-tissue-table",
+        content: <DataTable data={tissueRows(record)} columns={TISSUE_COLUMNS} emptyMessage="This analysis lists no tissues." />,
+      },
+      !!note && {
+        kind: "custom" as const,
+        testid: "results-tissue-method",
+        content: <p className="results-carrier-note">{note}</p>,
+      },
+      { kind: "figures", figures: t ? tissueFigures(t) : [] },
+      tFiles.length > 0 && {
+        kind: "files" as const,
+        title: `Files · ${tFiles.length}`,
+        content: <FileList files={tFiles} rootDir={node.path} />,
+      },
     ];
   } else {
     sections = [{ kind: "header", rows: [{ label: "Kind", value: node.kind }] }, filesSection()];

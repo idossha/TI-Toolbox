@@ -2046,6 +2046,50 @@
         }
       }
     },
+    "/api/catalog/tissue-analysis": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "A subject's tissue volumes and thickness (tissue_analysis.json) and its files",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Always 200 for a known subject; a subject never analysed has `record: null`, no figure, no map and no legacy figures.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TissueAnalysis"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "unknown subject"
+          }
+        }
+      }
+    },
     "/api/catalog/freehand": {
       "get": {
         "tags": [
@@ -2942,7 +2986,7 @@
           "jobs"
         ],
         "summary": "The job's output folder as it is on disk \u2014 every file, with sizes",
-        "description": "The Artifacts tab's one source. `folder` is the directory the job's registered artifacts point at (a `dir` artifact first, else the directory of its first file artifact); `files` is read from the filesystem at request time (bounded walk, three levels, jailed to the project), so a run's outputs are listed whether or not the runner registered each one. `folder` is null and `files` empty for a job that registered nothing (failed before writing, or `project_init`).",
+        "description": "The Artifacts tab's one source. `folder` is the job's `output_dir` (`GET /api/jobs/{id}`), so a pre-processing stage, which registers nothing, lists its stage folder; when there is none (a simulation of several montages, a group analysis whose folder is named by its start time), the directory the job's registered artifacts point at (a `dir` artifact first, else the directory of its first file artifact). `files` is read from the filesystem at request time (bounded walk, three levels, hidden files skipped, jailed to the project), so a run's outputs are listed whether or not the runner registered each one. `folder` is null and `files` empty for a job with neither (failed before writing, or `project_init`).",
         "security": [
           {
             "cookieAuth": []
@@ -7988,6 +8032,11 @@
               "maximize"
             ]
           },
+          "goal": {
+            "type": "string",
+            "nullable": true,
+            "description": "flex only -- the configured goal the run's manifest records (mean, max, focality, focality_tf); absent for ex/mEx"
+          },
           "metrics": {
             "type": "object",
             "additionalProperties": {
@@ -10801,6 +10850,281 @@
           }
         }
       },
+      "TissueAnalysis": {
+        "type": "object",
+        "description": "One subject's tissue analysis, from `PathManager.tissue_analysis_output(sid)` (`tit/catalog.py::tissue_analysis`). Paths are absolute container paths.\n",
+        "required": [
+          "path",
+          "record",
+          "figure",
+          "thickness_map",
+          "table",
+          "legacy_figures"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "the subject's tissue-analysis folder"
+          },
+          "record": {
+            "description": "tissue_analysis.json as written; null when absent or unreadable",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TissueRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "figure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "tissue_thickness.png"
+          },
+          "thickness_map": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "tissue_thickness.nii.gz"
+          },
+          "table": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "tissue_analysis.csv"
+          },
+          "legacy_figures": {
+            "description": "PNGs of the older layout (one <tissue>_analysis/ folder per tissue)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            }
+          }
+        }
+      },
+      "TissueRecord": {
+        "type": "object",
+        "description": "tissue_analysis.json (`tit/pre/tissue_analyzer.py`), written last by a tissue analysis. Volumes in cm^3 and thickness in mm, as `units` states; thickness statistics pool the medial-surface voxels of the analysed region.\n",
+        "required": [
+          "format_version",
+          "toolbox_version",
+          "created",
+          "input",
+          "voxel_size_mm",
+          "units",
+          "method",
+          "tissues",
+          "files"
+        ],
+        "properties": {
+          "format_version": {
+            "type": "integer"
+          },
+          "toolbox_version": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          },
+          "input": {
+            "type": "string",
+            "description": "the label volume analysed"
+          },
+          "voxel_size_mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "units": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "tissues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TissueResult"
+            }
+          },
+          "files": {
+            "type": "object",
+            "description": "the figure and thickness-map file names, relative to the record's folder; the figure is null when no tissue had a thickness to draw\n",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "TissueResult": {
+        "type": "object",
+        "required": [
+          "tissue",
+          "name",
+          "labels",
+          "padding_voxels",
+          "inferior_limit_z_mm",
+          "voxels_total",
+          "voxels_kept",
+          "volume_cm3",
+          "thickness_mm",
+          "histogram"
+        ],
+        "properties": {
+          "tissue": {
+            "type": "string",
+            "description": "bone, csf or skin"
+          },
+          "name": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "name",
+                "voxels"
+              ],
+              "properties": {
+                "label": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "from labeling_LUT.txt; the label number when it is absent"
+                },
+                "voxels": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "padding_voxels": {
+            "type": "integer"
+          },
+          "inferior_limit_z_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "voxels_total": {
+            "type": "integer"
+          },
+          "voxels_kept": {
+            "type": "integer"
+          },
+          "volume_cm3": {
+            "type": "number"
+          },
+          "thickness_mm": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TissueThickness"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "histogram": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Equal bins from half a bin below the thinnest value to the 99.5th percentile; `beyond` counts the medial voxels above the last edge.\n",
+                "required": [
+                  "edges_mm",
+                  "counts",
+                  "beyond"
+                ],
+                "properties": {
+                  "edges_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "counts": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "beyond": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TissueThickness": {
+        "type": "object",
+        "required": [
+          "n",
+          "mean",
+          "sd",
+          "median",
+          "q1",
+          "q3",
+          "min",
+          "max",
+          "p5",
+          "p95"
+        ],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "description": "medial voxels pooled"
+          },
+          "mean": {
+            "type": "number"
+          },
+          "sd": {
+            "type": "number"
+          },
+          "median": {
+            "type": "number"
+          },
+          "q1": {
+            "type": "number"
+          },
+          "q3": {
+            "type": "number"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "p5": {
+            "type": "number"
+          },
+          "p95": {
+            "type": "number"
+          }
+        }
+      },
       "ElectrodePosition": {
         "type": "object",
         "required": [
@@ -11254,6 +11578,99 @@
           },
           "will_overwrite": {
             "type": "boolean"
+          },
+          "removes": {
+            "description": "kind=pre only: what Replace would permanently delete for this job, whatever the policy sent (the app asks before the policy is chosen). Project-relative POSIX paths, from the same function the runner deletes with. `contains` names user content inside a folder (\"ROIs/ (3 files)\"). [] when nothing would be deleted, and always [] on other kinds.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanRemoval"
+            }
+          },
+          "keeps": {
+            "description": "kind=pre conversion stage only: raw scans already in place whose modality has no source under sourcedata/, so no policy touches them. Project-relative POSIX paths; [] on every other stage and kind.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PlanRemoval": {
+        "type": "object",
+        "required": [
+          "path",
+          "contains"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "contains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PlanInput": {
+        "type": "object",
+        "description": "kind=pre: which raw scan a subject's run reads (tit.bids). `selected` is null with more than one candidate when the run cannot start until `PreprocessConfig.bids_filters` picks one. Paths are project-relative.",
+        "required": [
+          "subject",
+          "scan",
+          "selected",
+          "candidates"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "scan": {
+            "type": "string",
+            "enum": [
+              "T1w",
+              "T2w"
+            ]
+          },
+          "selected": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "path",
+                "entities"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "entities": {
+                  "description": "pybids entity names (session, acquisition, run, ...) and their values.",
+                  "type": "object",
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -11392,6 +11809,12 @@
           "search_space": {
             "type": "object",
             "additionalProperties": true
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanInput"
+            }
           }
         }
       },
@@ -13291,7 +13714,7 @@
         }
       },
       "SimulationConfig": {
-        "description": "Full configuration for a TI or mTI simulation run.\n\nPassed to :func:`tit.sim.run_simulation` to execute one or more\nmontage simulations for a single subject.  Electrode geometry,\nconductivity model, and output mapping options are all set here.\n\nAttributes\n----------\nsubject_id : str\n    Subject identifier without the ``sub-`` prefix (e.g. ``\"ernie\"``,\n    ``\"101\"``); must match an existing ``m2m_<subject_id>`` directory.\nmontages : list[Montage]\n    One or more :class:`Montage` definitions to simulate.  Two channels\n    (electrode pairs) is TI, four or more (even) is mTI -- detected\n    per montage, so a list may mix both.\nconductivity : str\n    Tissue conductivity model.  One of:\n\n    - ``\"scalar\"`` -- isotropic scalar conductivities (default).\n    - ``\"vn\"`` -- volume-normalized anisotropic conductivities.\n    - ``\"dir\"`` -- directly-mapped anisotropic conductivities.\n    - ``\"mc\"`` -- mean-conductivity anisotropic conductivities.\n\n    The anisotropic modes (``\"vn\"``, ``\"dir\"``, ``\"mc\"``) require\n    DTI tensors registered to the head mesh.\nintensities : list[float]\n    Current per channel in mA, in ``electrode_pairs`` order (one value\n    per channel).  A TI montage reads the first two values; an mTI montage\n    needs one value per channel (``len(intensities) >= num_pairs``).  A\n    single value is **not** broadcast -- a 4-channel montage with the default\n    two values is rejected.  Default ``[1.0, 1.0]``.\nelectrode_shape : str\n    Electrode shape, ``\"ellipse\"`` or ``\"rect\"``.  Default\n    ``\"ellipse\"``.\nelectrode_dimensions : list[float]\n    ``[width, height]`` of each electrode in mm.  Default\n    ``[8.0, 8.0]``.\ngel_thickness : float\n    Conductive-gel (saline) layer thickness in mm, between the skin and\n    the rubber.  Default ``1.0``.\nrubber_thickness : float\n    Rubber (silicone) layer thickness in mm.  Default ``2.0``.\nmap_to_vol : bool\n    Write NIfTI volumes of the field meshes (SimNIBS's own meaning of the\n    name; ``tit.tools.mesh2nii`` does the conversion after the run): one\n    3-D ``<mesh>_subject_<field>.nii.gz`` per field of each field mesh --\n    the brain-tissue mesh and its grey- and white-matter copies -- so the\n    NIfTI set is the mesh field set, name for name, plus each channel's\n    ``magnE``.  Default ``False``: the field meshes are the output, and a\n    step that needs a NIfTI (a voxel analysis, the group tools) writes the\n    one it reads on demand (:mod:`tit.volume_fields`).\nmap_to_mni : bool\n    Also write each field NIfTI in MNI space (``<mesh>_MNI_MNI_<field>.nii.gz``)\n    and the T1 in MNI space.  MNI output is itself a NIfTI, so ``True`` turns\n    *map_to_vol* on as well (subject and MNI NIfTIs).  Default ``False``.\nmap_to_fsavg : bool\n    After each TI montage finishes, project its surface fields\n    (``TI_max``, ``TI_normal``, ``hf_peak``, ``hf_rms``) onto fsaverage5\n    for group surface analysis.  Default ``True``; set ``False`` to\n    skip.  Failures are logged and never abort the simulation.\naniso_maxratio : float\n    Maximum eigenvalue ratio clamp for anisotropic conductivity\n    tensors.  Default ``10.0``.\naniso_maxcond : float\n    Maximum absolute conductivity clamp (S/m) for anisotropic\n    tensors.  Default ``2.0``.\noutput_fields : list[str]\n    Which volume-mesh fields to compute and write. Logical names from\n    :data:`tit.constants.SELECTABLE_OUTPUT_FIELDS`: ``\"TI_max\"``,\n    ``\"TI_avg\"``, ``\"hf_peak\"``, ``\"hf_rms\"``, ``\"hf_power_density\"``.\n    ``\"TI_max\"`` maps to ``mTI_max`` on disk for mTI meshes. ``None``\n    (the default) is :data:`tit.constants.DEFAULT_OUTPUT_FIELDS` --\n    ``[\"TI_max\", \"hf_peak\", \"hf_rms\"]``, the envelope and the carrier\n    fields an analysis's carrier metrics read -- or, for a *carrier_only*\n    run, which has no envelope, ``[\"hf_peak\", \"hf_rms\"]``.  ``TI_avg`` and\n    ``hf_power_density`` are opt-in; a field not saved here is computed\n    later, from the kept channel meshes, by the step that needs it\n    (``hf_power_density`` excepted: its conductivity is not kept).\n    ``hf_power_density`` (W/m^3) uses the conductivity of this run's own\n    solve, the full tensor under the anisotropic models.\ntissue_conductivities : dict[int, float] or None\n    Per-tissue conductivity overrides (S/m), keyed by SimNIBS tissue\n    number (1-based, matching ``tdcs.cond`` index + 1). ``None`` (the\n    default) uses SimNIBS's own tissue defaults for every tissue.\n    JSON object keys are always strings, so this round-trips as\n    ``{\"<tissue number>\": <S/m>}`` on disk; :func:`tit.config_io.deserialize_config`\n    coerces the keys back to ``int``, and this dataclass's own\n    ``__post_init__`` does the same for an instance built directly\n    with string keys. Applied to every channel's TDCS list by\n    ``tit.sim.base.BaseSimulation._apply_tissue_conductivities`` and\n    recorded in the run's ``config.json``.\ncarrier_only : bool\n    Carrier-only control: both channels run at the same frequency, in\n    phase (\u0394F = 0), so there is no beat.  The carrier fields ``hf_peak``,\n    ``hf_rms`` and ``hf_power_density`` then add the two channel fields\n    coherently (``|E1+E2|``, see :func:`tit.calc.hf_peak`) and no envelope\n    field (``TI_max``, ``TI_avg``, ``TI_normal``) is computed.  Requires a\n    two-channel TI montage; an explicit ``output_fields`` must be drawn\n    from those carrier fields (the default already is).  Default ``False``.\n\nRaises\n------\nValueError\n    If *conductivity* is not one of the valid model names, if\n    *output_fields* contains an unknown name or is empty, if any\n    montage has a channel that is not exactly two electrodes, if\n    *intensities* is shorter than a montage needs (2 for TI, one per\n    channel for mTI), if *tissue_conductivities* contains a tissue\n    number outside 1..1000 or a non-positive value, if *electrode_shape* is not\n    ``\"ellipse\"`` or ``\"rect\"`` or any electrode dimension, *gel_thickness*\n    or *rubber_thickness* is not a finite number above 0, if *carrier_only* is set with an envelope\n    output field or a montage that is not two-channel TI.  Filesystem checks (the m2m directory, the\n    EEG-net CSV) happen later, in :func:`run_simulation`.\n\nExamples\n--------\n>>> from tit.sim import SimulationConfig, Montage, MontageMode\n>>> montage = Montage(\n...     name=\"L_Insula\", mode=MontageMode.NET,\n...     electrode_pairs=[(\"E010\", \"E011\"), (\"E012\", \"E013\")],\n...     eeg_net=\"GSN-HydroCel-185.csv\",\n... )\n>>> cfg = SimulationConfig(\n...     subject_id=\"ernie\",\n...     montages=[montage],\n...     conductivity=\"scalar\",\n...     intensities=[1.0, 1.0],\n...     electrode_shape=\"ellipse\",\n...     electrode_dimensions=[8.0, 8.0],\n...     output_fields=[\"TI_max\", \"hf_peak\"],\n... )\n>>> cfg.output_fields\n['TI_max', 'hf_peak']\n\nA carrier-only control of the same montage (both channels at one\nfrequency, in phase; no envelope, so only carrier fields):\n\n>>> sham = SimulationConfig(\n...     subject_id=\"ernie\", montages=[montage], intensities=[1.0, 1.0],\n...     carrier_only=True,\n... )\n>>> sham.output_fields\n['hf_peak', 'hf_rms']\n\nThen ``run_simulation(cfg)`` (needs SimNIBS and the subject's m2m\ndirectory).\n\nSee Also\n--------\nMontage : Electrode montage contained in ``montages``.\nrun_simulation : Entry point that consumes this config.\nparse_intensities : Helper to build the ``intensities`` list.",
+        "description": "Full configuration for a TI or mTI simulation run.\n\nPassed to :func:`tit.sim.run_simulation` to execute one or more\nmontage simulations for a single subject.  Electrode geometry,\nconductivity model, and output mapping options are all set here.\n\nAttributes\n----------\nsubject_id : str\n    Subject identifier without the ``sub-`` prefix (e.g. ``\"ernie\"``,\n    ``\"101\"``); must match an existing ``m2m_<subject_id>`` directory.\nmontages : list[Montage]\n    One or more :class:`Montage` definitions to simulate.  Two channels\n    (electrode pairs) is TI, four or more (even) is mTI -- detected\n    per montage, so a list may mix both.\nconductivity : str\n    Tissue conductivity model.  One of:\n\n    - ``\"scalar\"`` -- isotropic scalar conductivities (default).\n    - ``\"vn\"`` -- volume-normalized anisotropic conductivities.\n    - ``\"dir\"`` -- directly-mapped anisotropic conductivities.\n    - ``\"mc\"`` -- mean-conductivity anisotropic conductivities.\n\n    The anisotropic modes (``\"vn\"``, ``\"dir\"``, ``\"mc\"``) require\n    DTI tensors registered to the head mesh.\nintensities : list[float]\n    Current per channel in mA, in ``electrode_pairs`` order (one value\n    per channel).  A TI montage reads the first two values; an mTI montage\n    needs one value per channel (``len(intensities) >= num_pairs``).  A\n    single value is **not** broadcast -- a 4-channel montage with the default\n    two values is rejected.  Default ``[1.0, 1.0]``.\nelectrode_shape : str\n    Electrode shape, ``\"ellipse\"`` or ``\"rect\"``.  Default\n    ``\"ellipse\"``.\nelectrode_dimensions : list[float]\n    ``[width, height]`` of each electrode in mm.  Default\n    ``[8.0, 8.0]``.\ngel_thickness : float\n    Conductive-gel (saline) layer thickness in mm, between the skin and\n    the rubber.  Default ``1.0``.\nrubber_thickness : float\n    Rubber (silicone) layer thickness in mm.  Default ``2.0``.\nmap_to_vol : bool\n    Write NIfTI volumes of the field meshes (SimNIBS's own meaning of the\n    name; ``tit.tools.mesh2nii`` does the conversion after the run): one\n    3-D ``<mesh>_subject_<field>.nii.gz`` per field of each field mesh --\n    the brain-tissue mesh and its grey- and white-matter copies -- so the\n    NIfTI set is the mesh field set, name for name, plus each channel's\n    ``magnE``.  Default ``False``: the field meshes are the output, and a\n    step that needs a NIfTI (a voxel analysis, the group tools) writes the\n    one it reads on demand (:mod:`tit.volume_fields`).\nmap_to_mni : bool\n    Also write each field NIfTI in MNI space (``<mesh>_MNI_MNI_<field>.nii.gz``)\n    and the T1 in MNI space.  MNI output is itself a NIfTI, so ``True`` turns\n    *map_to_vol* on as well (subject and MNI NIfTIs).  Default ``False``.\nmap_to_fsavg : bool\n    After each TI montage finishes, project its surface fields\n    (``TI_max``, ``TI_normal``, ``hf_peak``, ``hf_rms``) onto fsaverage5\n    for group surface analysis.  Default ``True``; set ``False`` to\n    skip.  Failures are logged and never abort the simulation.\naniso_maxratio : float\n    Maximum eigenvalue ratio clamp for anisotropic conductivity\n    tensors.  Default ``10.0``.\naniso_maxcond : float\n    Maximum absolute conductivity clamp (S/m) for anisotropic\n    tensors.  Default ``2.0``.\noutput_fields : list[str]\n    Which volume-mesh fields to compute and write. Logical names from\n    :data:`tit.constants.SELECTABLE_OUTPUT_FIELDS`: ``\"TI_max\"``,\n    ``\"TI_avg\"``, ``\"TI_mix\"``, ``\"hf_peak\"``, ``\"hf_rms\"``,\n    ``\"hf_power_density\"``.  ``\"TI_max\"`` maps to ``mTI_max`` on disk for mTI meshes. ``None``\n    (the default) is :data:`tit.constants.DEFAULT_OUTPUT_FIELDS` --\n    ``[\"TI_max\", \"hf_peak\", \"hf_rms\"]``, the envelope and the carrier\n    fields an analysis's carrier metrics read -- or, for a *carrier_only*\n    run, which has no envelope, ``[\"hf_peak\", \"hf_rms\"]``.  ``TI_avg``,\n    ``TI_mix`` and ``hf_power_density`` are opt-in; a field not saved here is computed\n    later, from the kept channel meshes, by the step that needs it\n    (``hf_power_density`` excepted: its conductivity is not kept).\n    ``hf_power_density`` (W/m^3) uses the conductivity of this run's own\n    solve, the full tensor under the anisotropic models.  ``TI_mix``\n    (with ``TI_mix_normal`` on the central surface) is defined for\n    two-channel TI only and is refused for an mTI montage.\ntissue_conductivities : dict[int, float] or None\n    Per-tissue conductivity overrides (S/m), keyed by SimNIBS tissue\n    number (1-based, matching ``tdcs.cond`` index + 1). ``None`` (the\n    default) uses SimNIBS's own tissue defaults for every tissue.\n    JSON object keys are always strings, so this round-trips as\n    ``{\"<tissue number>\": <S/m>}`` on disk; :func:`tit.config_io.deserialize_config`\n    coerces the keys back to ``int``, and this dataclass's own\n    ``__post_init__`` does the same for an instance built directly\n    with string keys. Applied to every channel's TDCS list by\n    ``tit.sim.base.BaseSimulation._apply_tissue_conductivities`` and\n    recorded in the run's ``config.json``.\ncarrier_only : bool\n    Carrier-only control: both channels run at the same frequency, in\n    phase (\u0394F = 0), so there is no beat.  The carrier fields ``hf_peak``,\n    ``hf_rms`` and ``hf_power_density`` then add the two channel fields\n    coherently (``|E1+E2|``, see :func:`tit.calc.hf_peak`) and no envelope\n    field (``TI_max``, ``TI_avg``, ``TI_normal``) is computed.  Requires a\n    two-channel TI montage; an explicit ``output_fields`` must be drawn\n    from those carrier fields (the default already is).  Default ``False``.\n\nRaises\n------\nValueError\n    If *conductivity* is not one of the valid model names, if\n    *output_fields* contains an unknown name or is empty, if any\n    montage has a channel that is not exactly two electrodes, if\n    *intensities* is shorter than a montage needs (2 for TI, one per\n    channel for mTI), if *tissue_conductivities* contains a tissue\n    number outside 1..1000 or a non-positive value, if *electrode_shape* is not\n    ``\"ellipse\"`` or ``\"rect\"`` or any electrode dimension, *gel_thickness*\n    or *rubber_thickness* is not a finite number above 0, if *carrier_only* is set with an envelope\n    output field or a montage that is not two-channel TI, if ``\"TI_mix\"`` is selected with an\n    mTI montage.  Filesystem checks (the m2m directory, the\n    EEG-net CSV) happen later, in :func:`run_simulation`.\n\nExamples\n--------\n>>> from tit.sim import SimulationConfig, Montage, MontageMode\n>>> montage = Montage(\n...     name=\"L_Insula\", mode=MontageMode.NET,\n...     electrode_pairs=[(\"E010\", \"E011\"), (\"E012\", \"E013\")],\n...     eeg_net=\"GSN-HydroCel-185.csv\",\n... )\n>>> cfg = SimulationConfig(\n...     subject_id=\"ernie\",\n...     montages=[montage],\n...     conductivity=\"scalar\",\n...     intensities=[1.0, 1.0],\n...     electrode_shape=\"ellipse\",\n...     electrode_dimensions=[8.0, 8.0],\n...     output_fields=[\"TI_max\", \"hf_peak\"],\n... )\n>>> cfg.output_fields\n['TI_max', 'hf_peak']\n\nA carrier-only control of the same montage (both channels at one\nfrequency, in phase; no envelope, so only carrier fields):\n\n>>> sham = SimulationConfig(\n...     subject_id=\"ernie\", montages=[montage], intensities=[1.0, 1.0],\n...     carrier_only=True,\n... )\n>>> sham.output_fields\n['hf_peak', 'hf_rms']\n\nThen ``run_simulation(cfg)`` (needs SimNIBS and the subject's m2m\ndirectory).\n\nSee Also\n--------\nMontage : Electrode montage contained in ``montages``.\nrun_simulation : Entry point that consumes this config.\nparse_intensities : Helper to build the ``intensities`` list.",
         "properties": {
           "subject_id": {
             "title": "Subject Id",
@@ -13859,7 +14282,7 @@
         "additionalProperties": false
       },
       "ExConfig": {
-        "description": "Full configuration for exhaustive search optimization.\n\nExhaustive search evaluates every valid electrode combination from\na user-defined pool or bucket set, sweeping current amplitudes at\ndiscrete steps.\n\nAttributes\n----------\nsubject_id : str\n    Subject identifier matching the m2m directory name.\nleadfield_hdf : str\n    Filename of the precomputed leadfield HDF5 (e.g.\n    ``\"ernie_leadfield_EEG10-10_UI_Jurak_2007.hdf5\"``), resolved under\n    the subject's ``leadfields/`` directory\n    (:meth:`tit.paths.PathManager.leadfields`); an absolute path is\n    also accepted.\nroi_name : str\n    ROI CSV filename (e.g. ``\"target.csv\"``) in the subject's ``ROIs/``\n    directory (:meth:`tit.paths.PathManager.rois`).  The ``\".csv\"``\n    suffix is appended automatically if missing.  Used as the\n    metric-key prefix and (with the net name) the output-directory\n    label.\nroi_names : list of str or None\n    Optional list of ROI CSV filenames to **union** into a single\n    target.  When provided (combined mode), the spherical masks of\n    every listed ROI are OR-folded into one region.  ``None``\n    (default) keeps single-ROI behavior driven by *roi_name*.  An\n    explicit empty list means \"no spherical centers at all\" -- useful\n    for a purely atlas-driven ROI (*roi_atlas* only).  Each entry gets\n    the ``\".csv\"`` suffix appended if missing.\nroi_atlas : list of AtlasROI or None\n    Volumetric atlas or mask ROI(s) to union with the spherical\n    centers from *roi_name*/*roi_names*.  ``None`` (default) keeps\n    the existing spherical-only behavior.\nroi_coordinate_space : str\n    Space of the *roi_name*/*roi_names* CSV centers -- ``\"subject\"``\n    (default) or ``\"mni\"``.  MNI centers are transformed to subject\n    space with ``simnibs.mni2subject_coords`` before the search runs.\n    Does not affect *roi_atlas*, which declares its own atlas_space.\nelectrodes : BucketElectrodes or PoolElectrodes\n    Electrode specification, either a single shared pool\n    (:class:`PoolElectrodes`) or separate per-channel buckets\n    (:class:`BucketElectrodes`).  A plain dict is auto-converted\n    in ``__post_init__``.\ntotal_current : float\n    Total injected current in mA, split across the two channels.\n    Default ``2.0``.\ncurrent_step : float\n    Current amplitude step size in mA for the sweep (used only with\n    a *channel_limit*).  Default ``0.5``.\nchannel_limit : float or None\n    Maximum current per channel in mA.  ``None`` (default) runs the\n    single balanced split, ``total_current / 2`` on each channel;\n    set a limit above ``total_current / 2`` to sweep splits in\n    *current_step* increments.\nroi_radius : float\n    Spherical ROI radius in mm for the target region.  Default ``3.0``.\nrun_name : str or None\n    Optional name for this run.  Defaults to a datetime stamp.  The\n    run name is the output directory, so a repeated name overwrites\n    the earlier run in place.\nn_jobs : int\n    Worker processes evaluating candidates in parallel.  ``-1``\n    (default) uses the global CPU limit (Settings; 70 % of the\n    container's cores by default, see :func:`tit.cpu.cpu_limit`);\n    a larger explicit value is clamped to that limit; ``1``\n    evaluates in-process.  Results and CSV ordering do not depend\n    on it.\nsymmetric_bucket : bool\n    When True in bucket mode, evaluate only left/right mirrored\n    montages (see :func:`tit.opt.ex.buckets.build_electrode_mirror_map`).\nsymmetry_eeg_csv : str or None\n    EEG-position CSV used to derive mirrored electrode pairs.  If\n    unset, it is inferred from the leadfield's net name.\nsymmetry_pairing : str\n    Symmetry interpretation when *symmetric_bucket* is True.\n    ``\"within_pairs\"``: each channel's minus electrode is the mirror of\n    its plus electrode (e.g. F7-F8).  ``\"cross_pairs\"``: channel 2 is the\n    mirror image of channel 1 (``e2+ = mirror(e1+)``, ``e2- = mirror(e1-)``).\n\nRaises\n------\nValueError\n    If *current_step*, *total_current*, *channel_limit* or\n    *roi_radius* is not a finite number above 0, if *symmetric_bucket* is set with pool electrodes,\n    if *symmetry_pairing* is not ``\"within_pairs\"``/``\"cross_pairs\"``,\n    or if *roi_coordinate_space* is not ``\"subject\"`` or ``\"mni\"``.\n\nExamples\n--------\n>>> from tit.opt import ExConfig\n>>> cfg = ExConfig(\n...     subject_id=\"ernie\",\n...     leadfield_hdf=\"ernie_leadfield_EEG10-10_UI_Jurak_2007.hdf5\",\n...     roi_name=\"L-Insula\",                 # \".csv\" is appended\n...     electrodes=ExConfig.PoolElectrodes(\n...         electrodes=[\"Fp1\", \"Fp2\", \"C3\", \"C4\", \"Cz\", \"Pz\", \"T7\", \"T8\"]),\n...     total_current=2.0, current_step=0.5, channel_limit=1.2,\n...     roi_coordinate_space=\"mni\",\n... )\n>>> cfg.roi_name\n'L-Insula.csv'\n\nPer-channel buckets instead of one pool:\n\n>>> ExConfig.BucketElectrodes(e1_plus=[\"F7\"], e1_minus=[\"F8\"],\n...                           e2_plus=[\"P7\"], e2_minus=[\"P8\"]).e2_minus\n['P8']\n\nThen ``run_ex_search(cfg)`` (needs the leadfield HDF5 under the\nsubject's leadfield folder).\n\nSee Also\n--------\nExResult : Result container returned by :func:`~tit.opt.ex.ex.run_ex_search`.\ntit.opt.ex.ex.run_ex_search : Consumes this config.",
+        "description": "Full configuration for exhaustive search optimization.\n\nExhaustive search evaluates every valid electrode combination from\na user-defined pool or bucket set, sweeping current amplitudes at\ndiscrete steps.\n\nAttributes\n----------\nsubject_id : str\n    Subject identifier matching the m2m directory name.\nleadfield_hdf : str\n    Filename of the precomputed leadfield HDF5 (e.g.\n    ``\"ernie_leadfield_EEG10-10_UI_Jurak_2007.hdf5\"``), resolved under\n    the subject's ``leadfields/`` directory\n    (:meth:`tit.paths.PathManager.leadfields`); an absolute path is\n    also accepted.\nroi_name : str\n    ROI CSV filename (e.g. ``\"target.csv\"``) in the subject's ``ROIs/``\n    directory (:meth:`tit.paths.PathManager.rois`).  The ``\".csv\"``\n    suffix is appended automatically if missing.  Used as the\n    metric-key prefix and (with the net name) the output-directory\n    label.\nroi_names : list of str or None\n    Optional list of ROI CSV filenames to **union** into a single\n    target.  When provided (combined mode), the spherical masks of\n    every listed ROI are OR-folded into one region.  ``None``\n    (default) keeps single-ROI behavior driven by *roi_name*.  An\n    explicit empty list means \"no spherical centers at all\" -- useful\n    for a purely atlas-driven ROI (*roi_atlas* only).  Each entry gets\n    the ``\".csv\"`` suffix appended if missing.\nroi_atlas : list of AtlasROI or None\n    Volumetric atlas or mask ROI(s) to union with the spherical\n    centers from *roi_name*/*roi_names*.  ``None`` (default) keeps\n    the existing spherical-only behavior.\nroi_coordinate_space : str\n    Space of the *roi_name*/*roi_names* CSV centers -- ``\"subject\"``\n    (default) or ``\"mni\"``.  MNI centers are transformed to subject\n    space with ``simnibs.mni2subject_coords`` before the search runs.\n    Does not affect *roi_atlas*, which declares its own atlas_space.\nelectrodes : BucketElectrodes or PoolElectrodes\n    Electrode specification, either a single shared pool\n    (:class:`PoolElectrodes`) or separate per-channel buckets\n    (:class:`BucketElectrodes`).  A plain dict is auto-converted\n    in ``__post_init__``.\ntotal_current : float\n    Total injected current in mA, split across the two channels.\n    Default ``2.0``.\ncurrent_step : float\n    Current amplitude step size in mA for the sweep (used only with\n    a *channel_limit*).  Default ``0.5``.\nchannel_limit : float or None\n    Maximum current per channel in mA.  ``None`` (default) runs the\n    single balanced split, ``total_current / 2`` on each channel;\n    set a limit above ``total_current / 2`` to sweep splits in\n    *current_step* increments.\nroi_radius : float\n    Spherical ROI radius in mm for the target region.  Default ``3.0``.\nrun_name : str or None\n    Optional name for this run.  Defaults to a datetime stamp.  The\n    run name is the output directory, so a repeated name overwrites\n    the earlier run in place.\nn_jobs : int\n    Worker processes evaluating candidates in parallel.  ``-1``\n    (default) uses the global CPU limit (Settings; 70 % of the\n    container's cores by default, see :func:`tit.cpu.cpu_limit`);\n    a larger explicit value is clamped to that limit; ``1``\n    evaluates in-process.  Results and CSV ordering do not depend\n    on it.\nsymmetric_bucket : bool\n    When True in bucket mode, evaluate only left/right mirrored\n    montages (see :func:`tit.opt.ex.buckets.build_electrode_mirror_map`).\nsymmetry_eeg_csv : str or None\n    EEG-position CSV used to derive mirrored electrode pairs.  If\n    unset, it is inferred from the leadfield's net name.\nsymmetry_pairing : str\n    Symmetry interpretation when *symmetric_bucket* is True.\n    ``\"within_pairs\"``: each channel's minus electrode is the mirror of\n    its plus electrode (e.g. F7-F8).  ``\"cross_pairs\"``: channel 2 is the\n    mirror image of channel 1 (``e2+ = mirror(e1+)``, ``e2- = mirror(e1-)``).\nmin_electrode_distance : float\n    Minimum distance in mm between any two of a montage's four\n    electrodes, within a channel and across the two.  A montage with a\n    closer pair is not evaluated; a pair exactly this far apart is kept.\n    The distance is the straight line between electrode centres, at the\n    subject-space positions the leadfield was computed with.  ``0.0``\n    (default) evaluates every montage.\n\nRaises\n------\nValueError\n    If *current_step*, *total_current*, *channel_limit* or\n    *roi_radius* is not a finite number above 0, if *symmetric_bucket* is set with pool electrodes,\n    if *symmetry_pairing* is not ``\"within_pairs\"``/``\"cross_pairs\"``,\n    if *roi_coordinate_space* is not ``\"subject\"`` or ``\"mni\"``, or if\n    *min_electrode_distance* is negative or not a finite number.\n\nExamples\n--------\n>>> from tit.opt import ExConfig\n>>> cfg = ExConfig(\n...     subject_id=\"ernie\",\n...     leadfield_hdf=\"ernie_leadfield_EEG10-10_UI_Jurak_2007.hdf5\",\n...     roi_name=\"L-Insula\",                 # \".csv\" is appended\n...     electrodes=ExConfig.PoolElectrodes(\n...         electrodes=[\"Fp1\", \"Fp2\", \"C3\", \"C4\", \"Cz\", \"Pz\", \"T7\", \"T8\"]),\n...     total_current=2.0, current_step=0.5, channel_limit=1.2,\n...     roi_coordinate_space=\"mni\",\n... )\n>>> cfg.roi_name\n'L-Insula.csv'\n\nPer-channel buckets instead of one pool:\n\n>>> ExConfig.BucketElectrodes(e1_plus=[\"F7\"], e1_minus=[\"F8\"],\n...                           e2_plus=[\"P7\"], e2_minus=[\"P8\"]).e2_minus\n['P8']\n\nThen ``run_ex_search(cfg)`` (needs the leadfield HDF5 under the\nsubject's leadfield folder).\n\nSee Also\n--------\nExResult : Result container returned by :func:`~tit.opt.ex.ex.run_ex_search`.\ntit.opt.ex.ex.run_ex_search : Consumes this config.",
         "properties": {
           "subject_id": {
             "title": "Subject Id",
@@ -13995,6 +14418,11 @@
             "default": "within_pairs",
             "title": "Symmetry Pairing",
             "type": "string"
+          },
+          "min_electrode_distance": {
+            "default": 0.0,
+            "title": "Min Electrode Distance",
+            "type": "number"
           }
         },
         "required": [
@@ -14291,7 +14719,7 @@
         "additionalProperties": false
       },
       "PreprocessConfig": {
-        "description": "Configuration for one preprocessing-pipeline run.\n\nEvery step is opt-in via its own boolean flag; disabled steps are\nskipped. Mirrors ``run_pipeline``'s keyword arguments exactly (see\n:func:`tit.pre.structural.run_pipeline`).\n\nAttributes\n----------\nsubject_ids : list of str\n    Subject identifiers (without the ``sub-`` prefix). Must be\n    non-empty.\nconvert_dicom : bool\n    Run DICOM-to-NIfTI conversion.\nrun_fastsurfer : bool\n    Run FastSurfer ``--seg_only`` deep segmentation. Requires a BIDS\n    T1w image; the UI offers it checked whenever one exists.\nfastsurfer_threads : int or None\n    Thread count for FastSurfer inference. ``None`` uses\n    the user preference (automatic: the global CPU limit), with\n    ``$TIT_FASTSURFER_THREADS`` taking precedence.\nrun_freesurfer : bool\n    Run optional FreeSurfer in a disposable project-bound container.\nfreesurfer_recon_all : bool\n    Run full recon-all before selected subregions.\nfreesurfer_subregions : list of str\n    Optional thalamus and hippo-amygdala segmentations. Without recon-all,\n    a completed FreeSurfer reconstruction must already exist.\nfreesurfer_threads : int or None\n    Worker CPU limit; None uses the user preference (automatic: the\n    global CPU limit), capped by available resources.\ncreate_m2m : bool\n    Run SimNIBS ``charm`` (also runs ``subject_atlas``).\nrun_tissue_analysis : bool\n    Run tissue-volume and thickness analysis.\nrun_qsiprep : bool\n    Run QSIPrep DWI preprocessing via Docker.\nrun_qsirecon : bool\n    Run QSIRecon reconstruction via Docker (optional: tractography, scalar\n    maps, connectivity; the DTI tensor does not need it).\nqsiprep_config : QSIPrepSettings or None\n    Extra QSIPrep configuration. Serializes to the same flat shape\n    :func:`tit.pre.structural.run_pipeline` reads via\n    ``qsiprep_cfg.get(...)`` -- see :class:`QSIPrepSettings`.\nqsi_recon_config : QSIReconSettings or None\n    Extra QSIRecon configuration. Same shape guarantee as\n    *qsiprep_config* -- see :class:`QSIReconSettings`.\nextract_dti : bool\n    Fit the DTI tensor for SimNIBS anisotropic conductivity from QSIPrep\n    output (DIPY; needs QSIPrep and charm).\nrun_tractography : bool\n    Track the whole brain and build the region connectome (stage ``G7``, a ``tract`` job,\n    needs QSIPrep output and charm).\ntractography_atlas : str\n    Cortical annotation the streamline ends are labelled with.\ntractography_seeds : int\n    Random seeds placed in white matter.\nskip_existing_outputs : bool\n    Skip selected steps when their output already exists.\nreplace_existing_outputs : bool\n    Remove selected existing outputs before rerunning their steps.\n\nRaises\n------\nValueError\n    If *subject_ids* is empty.\n\nNotes\n-----\n**Deprecated keys.** ``run_recon`` (FreeSurfer ``recon-all``),\n``parallel_recon``, ``parallel_cores`` and\n``run_subcortical_segmentations`` (thalamic nuclei / hippocampal\nsubfields, MATLAB-runtime binaries) were removed with the old FreeSurfer\ncontainer. The optional worker uses the explicit ``run_freesurfer`` fields;\nit does not reinterpret these legacy flags. :func:`tit.pre.config.migrate_legacy_keys` still reads them\noff an old config JSON: ``run_recon`` maps onto ``run_fastsurfer`` with\na warning, the other three are dropped with a warning. Existing\n``derivatives/freesurfer`` output on disk keeps working -- every atlas\nreader still discovers it.\n\n``qsiprep_config`` / ``qsi_recon_config`` are deliberately **not**\n:class:`tit.pre.qsi.config.QSIPrepConfig` / ``QSIReconConfig`` (those\ndataclasses carry a required ``subject_id`` and nest resource knobs\nunder ``resources: ResourceConfig`` -- shapes built and consumed\ninternally by :func:`tit.pre.qsi.qsiprep.run_qsiprep` /\n:func:`tit.pre.qsi.qsirecon.run_qsirecon` themselves, per call, once\n``run_pipeline`` already knows which subject it is processing).\n:class:`QSIPrepSettings` / :class:`QSIReconSettings` are the flat,\nsubject-independent settings shape ``run_pipeline`` actually reads off\nthese two fields (via ``qsiprep_cfg.get(\"cpus\")`` etc.) for every\nsubject in *subject_ids*; :mod:`tit.pre.__main__` converts each to a\nplain dict before calling ``run_pipeline``.\n\nSee Also\n--------\ntit.pre.structural.run_pipeline : Consumes these values as keyword\n    arguments (not this dataclass).",
+        "description": "Configuration for one preprocessing-pipeline run.\n\nEvery step is opt-in via its own boolean flag; disabled steps are\nskipped. Mirrors ``run_pipeline``'s keyword arguments exactly (see\n:func:`tit.pre.structural.run_pipeline`).\n\nAttributes\n----------\nsubject_ids : list of str\n    Subject identifiers (without the ``sub-`` prefix). Must be\n    non-empty.\nconvert_dicom : bool\n    Run DICOM-to-NIfTI conversion.\nrun_fastsurfer : bool\n    Run FastSurfer ``--seg_only`` deep segmentation. Requires a BIDS\n    T1w image; the UI offers it checked whenever one exists.\nfastsurfer_threads : int or None\n    Thread count for FastSurfer inference. ``None`` uses\n    the user preference (automatic: the global CPU limit), with\n    ``$TIT_FASTSURFER_THREADS`` taking precedence.\nrun_freesurfer : bool\n    Run optional FreeSurfer in a disposable project-bound container.\nfreesurfer_recon_all : bool\n    Run full recon-all before selected subregions.\nfreesurfer_subregions : list of str\n    Optional thalamus and hippo-amygdala segmentations. Without recon-all,\n    a completed FreeSurfer reconstruction must already exist.\nfreesurfer_threads : int or None\n    Worker CPU limit; None uses the user preference (automatic: the\n    global CPU limit), capped by available resources.\ncreate_m2m : bool\n    Run SimNIBS ``charm`` (also runs ``subject_atlas``).\nrun_tissue_analysis : bool\n    Run tissue-volume and thickness analysis.\nrun_qsiprep : bool\n    Run QSIPrep DWI preprocessing via Docker.\nrun_qsirecon : bool\n    Run QSIRecon reconstruction via Docker (optional: tractography, scalar\n    maps, connectivity; the DTI tensor does not need it).\nqsiprep_config : QSIPrepSettings or None\n    Extra QSIPrep configuration. Serializes to the same flat shape\n    :func:`tit.pre.structural.run_pipeline` reads via\n    ``qsiprep_cfg.get(...)`` -- see :class:`QSIPrepSettings`.\nqsi_recon_config : QSIReconSettings or None\n    Extra QSIRecon configuration. Same shape guarantee as\n    *qsiprep_config* -- see :class:`QSIReconSettings`.\nextract_dti : bool\n    Fit the DTI tensor for SimNIBS anisotropic conductivity from QSIPrep\n    output (DIPY; needs QSIPrep and charm).\nrun_tractography : bool\n    Track the whole brain and build the region connectome (stage ``G7``, a ``tract`` job,\n    needs QSIPrep output and charm).\ntractography_atlas : str\n    Cortical annotation the streamline ends are labelled with.\ntractography_seeds : int\n    Random seeds placed in white matter.\nskip_existing_outputs : bool\n    Skip selected steps when their output already exists.\nreplace_existing_outputs : bool\n    Remove selected existing outputs before rerunning their steps.\nbids_filters : dict or None\n    Which raw image to use when a subject has several (sessions, ``acq-``,\n    ``run-``): ``{\"t1w\": {\"session\": \"01\", \"acquisition\": \"mprage\"}, \"t2w\":\n    {...}, \"dwi\": {...}, \"fmap\": {...}}``, the ``--bids-filter-file`` shape of\n    fMRIPrep and QSIPrep, with pybids entity names; a value is a label, an\n    integer, a list of them, or ``None`` for \"this entity must be absent\".\n    Applies to every subject of the run. ``None`` keeps the default: the plain\n    ``sub-X/anat/sub-X_T1w`` when there is one, else the only candidate\n    (:mod:`tit.bids`).\n\nRaises\n------\nValueError\n    If *subject_ids* is empty, or *bids_filters* names an unknown scan,\n    entity or value.\n\nNotes\n-----\n**Deprecated keys.** ``run_recon`` (FreeSurfer ``recon-all``),\n``parallel_recon``, ``parallel_cores`` and\n``run_subcortical_segmentations`` (thalamic nuclei / hippocampal\nsubfields, MATLAB-runtime binaries) were removed with the old FreeSurfer\ncontainer. The optional worker uses the explicit ``run_freesurfer`` fields;\nit does not reinterpret these legacy flags. :func:`tit.pre.config.migrate_legacy_keys` still reads them\noff an old config JSON: ``run_recon`` maps onto ``run_fastsurfer`` with\na warning, the other three are dropped with a warning. Existing\n``derivatives/freesurfer`` output on disk keeps working -- every atlas\nreader still discovers it.\n\n``qsiprep_config`` / ``qsi_recon_config`` are deliberately **not**\n:class:`tit.pre.qsi.config.QSIPrepConfig` / ``QSIReconConfig`` (those\ndataclasses carry a required ``subject_id`` and nest resource knobs\nunder ``resources: ResourceConfig`` -- shapes built and consumed\ninternally by :func:`tit.pre.qsi.qsiprep.run_qsiprep` /\n:func:`tit.pre.qsi.qsirecon.run_qsirecon` themselves, per call, once\n``run_pipeline`` already knows which subject it is processing).\n:class:`QSIPrepSettings` / :class:`QSIReconSettings` are the flat,\nsubject-independent settings shape ``run_pipeline`` actually reads off\nthese two fields (via ``qsiprep_cfg.get(\"cpus\")`` etc.) for every\nsubject in *subject_ids*; :mod:`tit.pre.__main__` converts each to a\nplain dict before calling ``run_pipeline``.\n\nSee Also\n--------\ntit.pre.structural.run_pipeline : Consumes these values as keyword\n    arguments (not this dataclass).",
         "properties": {
           "subject_ids": {
             "items": {
@@ -14451,6 +14879,19 @@
             "default": false,
             "title": "Replace Existing Outputs",
             "type": "boolean"
+          },
+          "bids_filters": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bids Filters"
           }
         },
         "title": "PreprocessConfig",
@@ -14458,7 +14899,7 @@
         "additionalProperties": false
       },
       "QSIPrepConfig": {
-        "description": "Configuration for a QSIPrep run.\n\nAttributes\n----------\nsubject_id : str\n    Subject identifier (without 'sub-' prefix).\noutput_resolution : float\n    Target output resolution in mm (default: 2.0).\nresources : ResourceConfig\n    Resource allocation settings.\nimage_tag : str\n    Docker image tag for QSIPrep.\nskip_bids_validation : bool\n    Whether to skip BIDS validation (useful for non-BIDS datasets).\ndenoise_method : str\n    Denoising method: 'dwidenoise', 'patch2self', or 'none'.\nunringing_method : str\n    Unringing method: 'mrdegibbs', 'rpg', or 'none' (already resolved; the\n    pipeline setting 'auto' is resolved by ``run_qsiprep``).\nuse_syn_sdc : bool\n    Run fieldmap-less SyN distortion correction.\n    Set by ``run_qsiprep`` when the subject has no usable fieldmap.\nmni_normalization : bool\n    Run QSIPrep's anatomical normalization to MNI. Off by default: only\n    QSIRecon atlases/template-space specs need it. Always on with SyN SDC,\n    which uses the MNI transform to place its fieldmap prior.\nuse_gpu : bool\n    Run eddy on the GPU (requires NVIDIA Docker runtime).",
+        "description": "Configuration for a QSIPrep run.\n\nAttributes\n----------\nsubject_id : str\n    Subject identifier (without 'sub-' prefix).\noutput_resolution : float\n    Target output resolution in mm (default: 2.0).\nresources : ResourceConfig\n    Resource allocation settings.\nimage_tag : str\n    Docker image tag for QSIPrep.\nskip_bids_validation : bool\n    Whether to skip BIDS validation (useful for non-BIDS datasets).\ndenoise_method : str\n    Denoising method: 'dwidenoise', 'patch2self', or 'none'.\nunringing_method : str\n    Unringing method: 'mrdegibbs', 'rpg', or 'none' (already resolved; the\n    pipeline setting 'auto' is resolved by ``run_qsiprep``).\nuse_syn_sdc : bool\n    Run fieldmap-less SyN distortion correction.\n    Set by ``run_qsiprep`` when the subject has no usable fieldmap.\nmni_normalization : bool\n    Run QSIPrep's anatomical normalization to MNI. Off by default: only\n    QSIRecon atlases/template-space specs need it. Always on with SyN SDC,\n    which uses the MNI transform to place its fieldmap prior.\nuse_gpu : bool\n    Run eddy on the GPU (requires NVIDIA Docker runtime).\nbids_filter : dict or None\n    Content of QSIPrep's ``--bids-filter-file`` (:func:`tit.bids.qsiprep_filter`),\n    or ``None`` to pass no filter file.",
         "properties": {
           "subject_id": {
             "title": "Subject Id",
@@ -14506,6 +14947,19 @@
             "default": false,
             "title": "Use Gpu",
             "type": "boolean"
+          },
+          "bids_filter": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bids Filter"
           }
         },
         "required": [

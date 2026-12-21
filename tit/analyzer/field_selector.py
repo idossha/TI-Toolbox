@@ -19,7 +19,7 @@ import logging
 import re
 from pathlib import Path
 
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, iter_real
 from tit import constants as const
 
 logger = logging.getLogger(__name__)
@@ -68,7 +68,8 @@ def select_field_file(
         If the expected field file does not exist.
     ValueError
         If *space* is not ``"mesh"``/``"voxel"``, *field* is unknown, or
-        ``TI_normal`` is requested in voxel space (it has no NIfTI export).
+        a surface field (``TI_normal``, ``TI_mix_normal``) is requested in voxel
+        space (it has no NIfTI export).
 
     See Also
     --------
@@ -216,9 +217,9 @@ def _select_mesh(
     )
     field_name = _canonical_field_name(field_name, is_mti)
 
-    # TI_normal is a surface field: node data on the run's central surface, beside the
-    # volume fields mapped onto it (tit.volume_fields.central_surface).
-    if field_name == const.FIELD_TI_NORMAL:
+    # TI_normal and TI_mix_normal are surface fields: node data on the run's central surface,
+    # beside the volume fields mapped onto it (tit.volume_fields.central_surface).
+    if field_name in const.SURFACE_FIELDS:
         mode = "mTI" if is_mti else "TI"
         surface = (
             sim_dir / mode / "mesh" / "surfaces" / f"{simulation}_{mode}_central.msh"
@@ -275,9 +276,9 @@ def _select_voxel(
     )
     field_name = _canonical_field_name(field_name, is_mti)
 
-    if field_name == const.FIELD_TI_NORMAL:
+    if field_name in const.SURFACE_FIELDS:
         raise ValueError(
-            "TI_normal is a surface (mesh) field and is not exported to NIfTI; "
+            f"{field_name} is a surface (mesh) field and is not exported to NIfTI; "
             "select space='mesh' to analyze it."
         )
 
@@ -292,11 +293,7 @@ def _select_voxel(
             )
         raise FileNotFoundError(f"NIfTI directory not found: {nifti_dir}.{hint}")
 
-    niftis = sorted(
-        p
-        for p in nifti_dir.iterdir()
-        if p.name.endswith(".nii.gz") or p.name.endswith(".nii")
-    )
+    niftis = [p for p in iter_real(nifti_dir) if p.name.endswith((".nii.gz", ".nii"))]
 
     if not niftis:
         raise FileNotFoundError(f"No NIfTI files found in {nifti_dir}")

@@ -1440,3 +1440,49 @@ and `desktop/src/renderer/api/schema.d.ts`.
 ## 2026-11-07 — QSIPrep 26.1.1 and QSIRecon 26.0.1 are the default image tags
 
 `QSIPrepSettings.image_tag` and `QSIPrepConfig.image_tag` default to `26.1.1`, and `QSIReconSettings.image_tag` and `QSIReconConfig.image_tag` to `26.0.1`. No field is added or removed, and a saved or explicit tag still applies. Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-12-17 — `ExConfig.min_electrode_distance`
+
+`ExConfig` gains optional `min_electrode_distance` (mm, default `0.0` = off; finite and >= 0, else
+422 at validation). `POST /api/plan/ex` adds `resolved.search_space.min_electrode_distance_applied`
+(bool; `PlanResolved.search_space` is an open object, so the schema does not change). When it is
+`true`, `n_combinations` counts after the filter, from the electrode positions in the leadfield.
+When the distance is set and the positions cannot be read (no file yet, being written, not in the
+subject's own `leadfields/`, no positions recorded), the plan answers 200 with the unfiltered count,
+`false` and a warning, so a pipeline whose leadfield step runs first still plans. A distance that
+leaves no montage answers 200 with `n_combinations: 0` and the runner's refusal as a warning. The
+ex runner's `run_config.json` always records `min_electrode_distance_mm` (`0.0` when off).
+Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
+`desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-12-17 — `GET /api/catalog/tissue-analysis`
+
+New path `GET /api/catalog/tissue-analysis?subject=<id>` (`tit/catalog.py::tissue_analysis`):
+`TissueAnalysis` with the subject's tissue-analysis folder, `record` (`tissue_analysis.json` as
+`tit/pre/tissue_analyzer.py` writes it, `TissueRecord`; `null` when absent or unreadable),
+`figure`, `thickness_map`, `table` (`tissue_analysis.csv`; absolute paths or `null`) and
+`legacy_figures` (`Artifact[]`, the PNGs of the earlier one-folder-per-tissue layout). Each tissue's
+`histogram` has equal bins up to the 99.5th percentile and `beyond`, the count above the last edge.
+404 for an unknown subject. New schemas
+`TissueAnalysis`, `TissueRecord`, `TissueResult`, `TissueThickness`. Additive; no existing path
+changes. Regenerated `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-12-17 — `GET /api/jobs/{id}/artifacts` lists the job's `output_dir`
+
+`JobOutputs.folder` is the job's `output_dir` (the folder `GET /api/jobs/{id}` names) when there is
+one, else the folder of the registered artifacts as before. A pre-processing stage registers no
+artifact, so its Artifacts tab listed nothing; it now lists its stage folder, and DICOM conversion's
+stage folder (`PlanJob.output_dir`, G1) is `sub-<id>/`, which holds the `anat/`, `dwi/` and `fmap/`
+it writes. Hidden files (`.DS_Store`, `._*`) are no longer listed. No schema changes; the operation description in `contracts/generated/openapi.json` and
+`desktop/src/renderer/api/schema.d.ts` was regenerated.
+
+## 2026-12-17 — Listing routes leave out hidden names
+
+Every route that lists files or folders from disk leaves out names starting with `.` (Finder's
+`.DS_Store`, `._*` AppleDouble files, dot-folders; `tit.paths.is_hidden`): `/api/catalog/subjects`
+(a `sourcedata/sub-<id>/` holding only hidden files no longer makes a sourcedata-only subject),
+`/api/catalog/subjects/{id}`, `rois`, `leadfields`, `reports`, `freehand`, `analyses`, `group`,
+`group/stats/{name}`, `atlases`, `/api/viewer/candidates`, `/api/viewer/tree`, `/api/viewer/scenes`,
+and the artifact events `tit.jobs.events.emit_new_artifacts` registers (analyzer, group statistics,
+Blender). Simulations, EEG nets, notebooks, flex/ex run artifacts and job artifacts already did. No
+schema changes; nothing regenerated.
