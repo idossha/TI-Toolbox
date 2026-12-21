@@ -85,7 +85,7 @@ Open a job's settings with the row's settings button, or double-click the row. A
 - **Electrodes**: **Shape** (Ellipse or Rectangle), **Dimensions** (width × height, mm) and **Gel thickness** (the saline layer between skin and the 2 mm rubber). Defaults: ellipse, 8 × 8 mm, 1 mm gel. The **?** beside **Electrodes** explains each, with a diagram and links to the SimNIBS electrode reference and Saturnino et al. 2015.
 - **Conductivity**: the **Model** and, for the anisotropic models, its bounds (see [Conductivity and Anisotropy](#conductivity-and-anisotropy)). **Edit values…** overrides the per-tissue conductivities.
 - **Output fields**: see [Output Fields](#output-fields) and [Carrier-only control](#carrier-only-control).
-- **Output files**: **Write NIfTI volumes (one per field)** (off by default) also saves every output field as a 3-D NIfTI (see [Output Layout](#output-layout-and-cli)); **Also in MNI space**, its sub-option, writes their MNI-space copies and the T1 in MNI space; ticking it ticks **Write NIfTI volumes** too (MNI output is itself a NIfTI), and unticking **Write NIfTI volumes** unticks it. Without them the field mesh is the output: a voxel analysis or a group tool ([cluster permutation testing]({{ site.baseurl }}/wiki/cluster-permutation-testing/), [NIfTI group averaging]({{ site.baseurl }}/wiki/nifti-group-averaging/), [Nilearn visuals]({{ site.baseurl }}/wiki/nilearn-visuals/)) writes the NIfTI it reads when it first needs it (see [Fields computed on demand](#fields-computed-on-demand)). **Map fields to fsaverage** (off by default in the app; `map_to_fsavg` defaults to `True` in Python) projects the fields to fsaverage5 after simulation, for TI and mTI alike. The result is `fsaverage/sub-<id>_sim-<sim>_space-fsaverage5_fields.msh` in the simulation folder, a surface mesh you can open in the Viewer or Gmsh (see [Extensions]({{ site.baseurl }}/wiki/extension/)).
+- **Output files**: **Write NIfTI volumes (one per field)** (off by default) also saves every output field as a 3-D NIfTI (see [A simulation's folder]({{ site.baseurl }}/wiki/results/#simulation-folder)); **Also in MNI space**, its sub-option, writes their MNI-space copies and the T1 in MNI space; ticking it ticks **Write NIfTI volumes** too (MNI output is itself a NIfTI), and unticking **Write NIfTI volumes** unticks it. Without them the field mesh is the output: a voxel analysis or a group tool ([cluster permutation testing]({{ site.baseurl }}/wiki/cluster-permutation-testing/), [NIfTI group averaging]({{ site.baseurl }}/wiki/nifti-group-averaging/), [Nilearn visuals]({{ site.baseurl }}/wiki/nilearn-visuals/)) writes the NIfTI it reads when it first needs it (see [Fields computed on demand](#fields-computed-on-demand)). **Map fields to fsaverage** (off by default in the app; `map_to_fsavg` defaults to `True` in Python) projects the fields to fsaverage5 after simulation, for TI and mTI alike. The result is `fsaverage/sub-<id>_sim-<sim>_space-fsaverage5_fields.msh` in the simulation folder, a surface mesh you can open in the Viewer or Gmsh (see [Extensions]({{ site.baseurl }}/wiki/extension/)).
 
 ### Your defaults for new jobs
 
@@ -189,32 +189,9 @@ For complete DTI processing instructions, see the [Diffusion Processing]({{ site
 
 {% include figure.html src="/assets/imgs/simulator/dti_CC.png" alt="The brain cut in the midline with conductivity eigenvectors drawn as short lines, and a close-up of the corpus callosum" caption="Corpus callosum: the eigenvectors that scale conductivity follow its fibres across the midline." %}
 
-## Output layout and CLI {#output-layout-and-cli}
+## From the command line {#output-layout-and-cli}
 
-```
-derivatives/SimNIBS/sub-{ID}/Simulations/{montage}/
-├── documentation/config.json            # provenance snapshot used by the report
-├── high_Frequency/
-│   ├── mesh/{sid}_TDCS_{k}_{cond}.msh, *_el_currents.geo   # each channel's SimNIBS field
-│   ├── analysis/fields_summary.txt
-│   └── niftis/                           # only with Write NIfTI volumes
-├── TI/                                   # standard TI (2 channels)
-│   ├── mesh/{montage}_TI.msh             # TI_max / TI_avg / hf_peak / hf_rms / hf_power_density (selected)
-│   ├── mesh/surfaces/{montage}_TI_central.msh   # cortical surface: every field above + TI_normal
-│   ├── niftis/                           # only with Write NIfTI volumes, or written on demand
-│   └── montage_imgs/{montage}_highlighted_visualization.png
-├── mTI/                                  # multipolar TI (4+ channels), instead of TI/
-│   ├── mesh/{montage}_mTI.msh            # mTI_max in place of TI_max
-│   ├── mesh/surfaces/{montage}_mTI_central.msh
-│   ├── niftis/                           # as TI/niftis/
-│   └── montage_imgs/                     # combined_montage_visualization.png
-├── fsaverage/                            # only with Map fields to fsaverage
-└── Analyses/                             # what the Analyzer writes
-```
-
-The field mesh `{montage}_TI.msh` (`{montage}_mTI.msh`) holds every saved field over every head tissue (tags 1–99 and 1001–1099: brain, CSF, skull, scalp and the rest), with the electrodes and gel removed. Its central surface `surfaces/{montage}_TI_central.msh` is the subject's cortical (central) surface, left then right hemisphere, with every saved field and `TI_normal` as node data; mesh analyses read it. With **Write NIfTI volumes (one per field)** (`map_to_vol`), every field of the field mesh is also written as one 3-D NIfTI for all of those head tissues and for their grey- and white-matter parts, `{mesh}_subject_{field}.nii.gz` (for example `grey_{montage}_TI_subject_hf_peak.nii.gz`), and each channel's `magnE` to `high_Frequency/niftis/`; the run fails if the NIfTIs are not exactly the mesh's fields. **Also in MNI space** (`map_to_mni`, which turns `map_to_vol` on) adds `{mesh}_MNI_MNI_{field}.nii.gz` and the T1 in MNI space. ROI inputs elsewhere in the toolbox accept either space, with automatic transformation between them.
-
-The app runs each job as `simnibs_python -m tit.sim config.json` in the container; the same command works from a shell (see [Scripting]({{ site.baseurl }}/wiki/notebooks/#example-workflow) for the `SimulationConfig` fields).
+The app runs each job as `simnibs_python -m tit.sim config.json` in the container; the same command works from a shell, and the files it writes are listed under [A simulation's folder]({{ site.baseurl }}/wiki/results/#simulation-folder) (see [Scripting]({{ site.baseurl }}/wiki/notebooks/#example-workflow) for the `SimulationConfig` fields).
 
 ## Report generation
 

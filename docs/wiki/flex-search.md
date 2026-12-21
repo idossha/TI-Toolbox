@@ -175,7 +175,7 @@ Open a finished run in **Results ▸ Evaluated candidates**. The table and its s
 
 **Report.** Every run writes a flex-search report: the target, what the score means, the optimized electrode centres with the valid-scalp figure, the dose, and one row per optimization run. It draws no EEG cap, because flex positions are free; mapped labels, when mapping ran, are in `electrode_mapping_<net>.json` (older runs wrote `electrode_mapping.json`, which is still read). See [Reports]({{ site.baseurl }}/wiki/reports/).
 
-**`flex_meta.json`.** Every run writes this manifest to its folder; the app reads it instead of parsing folder names. It records the goal, post-processing, current, electrode, ROI and non-ROI, thresholds, intensity weight, current-ratio settings and chosen `current_split`, number of runs, minimum electrode distance, and the result (`success`, `best_value`, `best_run_index`, `all_values`). Evaluated candidates are under `candidate_history/`. See [Results]({{ site.baseurl }}/wiki/results/#on-disk) for the folder layout.
+**`flex_meta.json`.** Every run writes this manifest to its folder; the app reads it instead of parsing folder names. It records the goal, post-processing, current, electrode, ROI and non-ROI, thresholds, intensity weight, current-ratio settings and chosen `current_split`, number of runs, minimum electrode distance, and the result (`success`, `best_value`, `best_run_index`, `all_values`). Evaluated candidates are under `candidate_history/`.
 
 ## Example outputs
 

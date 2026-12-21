@@ -8,7 +8,7 @@ The montage visualizer draws a montage's electrodes on a top-down EEG-cap diagra
 
 ## TI and mTI {#simulation-modes}
 
-Unipolar (standard TI) montages use **4 electrodes** arranged in **2 channels** and write one image per montage. Multipolar (mTI) montages use **8 or more electrodes** arranged in **4 or more channels** and are drawn as a single combined image.
+A [TI montage]({{ site.baseurl }}/wiki/simulator/#simulation-modes) gets one image per montage. An mTI montage, with its 4 or more channels, is drawn as a single combined image.
 
 <div class="figures">
 {% include figure.html src="/assets/imgs/simulator/unipolar.png" alt="An EEG cap diagram with four ringed electrodes, two blue and two red" caption="Unipolar: channel 1 (E1+ `E034`, E1- `E020`) in blue and channel 2 (E2+ `E095`, E2- `E070`) in red, on the GSN-HydroCel-185 net." class="figure--paper" %}
@@ -17,11 +17,7 @@ Unipolar (standard TI) montages use **4 electrodes** arranged in **2 channels** 
 
 ## Where the picture goes {#output-location}
 
-```
-derivatives/SimNIBS/sub-{ID}/Simulations/{montage}/
-├── TI/montage_imgs/{montage}_highlighted_visualization.png     # unipolar
-└── mTI/montage_imgs/combined_montage_visualization.png         # multipolar
-```
+In the simulation's `montage_imgs/` folder: see [A simulation's folder]({{ site.baseurl }}/wiki/results/#simulation-folder).
 
 ## Supported EEG nets {#supported-eeg-networks}
 
