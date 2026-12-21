@@ -6,7 +6,11 @@ permalink: /wiki/tractography-targets/
 
 A flex-search, ex-search or mEx-search row can target the fibres between chosen brain regions. The chosen edges of the subject's [tractography]({{ site.baseurl }}/wiki/tractography/) network are written to a mask, which the search then uses as its target. A subject with no network is offered the tractography step instead.
 
-{% include figure.html src="/assets/imgs/tract-renders/direction-superior.webp" width="480" alt="A dark, see-through head seen from above, nose at the top. Streamlines fan out from both thalami, in the middle, back and up into the parietal and occipital cortex of each hemisphere, colored mostly green and blue." caption="A network target before it becomes a mask: one subject's posterior thalamocortical preset, 18 edges and 1,407 streamlines, seen from above with the front at the top. Color is the fibre's local direction: red left–right, green front–back, blue up–down." %}
+<div class="figures figures--steps figures--wide">
+{% include figure.html src="/assets/imgs/tract-renders/step-regions.webp" alt="A dark, see-through brain seen from above, front at the top. Both thalami in the middle and the cortex at the back of each hemisphere glow amber." caption="**1. The regions** you choose: here both thalami and the posterior cortex, seen from above." %}
+{% include figure.html src="/assets/imgs/tract-renders/step-network.webp" alt="A dark, see-through brain seen from above, front at the top. Streamlines now fan out from both thalami, back and up into the glowing cortex, colored mostly green and blue." caption="**2. The network**: the 1,407 streamlines that join them (18 edges). Color is direction: red left–right, green front–back, blue up–down." %}
+{% include figure.html src="/assets/imgs/tract-renders/step-field.webp" alt="A dark, see-through brain seen from above, front at the top. The same streamlines colored from purple to yellow, brightest beside the thalami, with two electrodes on each side of the head." caption="**3. The field on it**: <code>TI_max</code> of one simulation on the same streamlines, purple 0 to yellow 0.69 V/m, with its electrodes." %}
+</div>
 
 ## Run it
 

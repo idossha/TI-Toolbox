@@ -46,6 +46,13 @@
   @media (max-width: 520px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+// Steps of one picture, read left to right: always in one row, or one under the other on a phone.
+.figures--steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.2rem;
+  @media (max-width: 520px) { grid-template-columns: minmax(0, 1fr); }
+}
+
 // As wide as the article's column, which is wider than the text: never under the outline beside it.
 .figure--wide, .figures--wide { width: #{"min(100cqi, 62.5rem)"}; }
 

@@ -8,7 +8,7 @@ Tractography tracks a subject's whole brain from their diffusion data and builds
 
 So far tracking has been run end to end on one subject. The [check of the network tools]({{ site.baseurl }}/wiki/tractography-targets/#check-on-one-participant) used an existing tractogram, so it does not cover this step.
 
-{% include figure.html src="/assets/imgs/tract-renders/direction-posterior.webp" width="480" alt="A dark, see-through head seen from behind, with the brain inside. Streamlines run from both thalami, in the middle, up and back into the parietal and occipital cortex of each hemisphere, colored mostly green and blue with some red and violet." caption="One subject's posterior thalamocortical preset, seen from behind: 1,407 streamlines between each thalamus and 9 cortical regions of its own hemisphere. Color is the fibre's local direction: red left–right, green front–back, blue up–down. One panel of a network render." %}
+{% include figure.html src="/assets/imgs/tract-renders/direction-posterior.webp" width="480" alt="A dark, see-through head seen from behind, with the brain inside. Streamlines run from both thalami, in the middle, up and back into the parietal and occipital cortex of each hemisphere, colored mostly green and blue with some red and violet." caption="One subject's posterior thalamocortical preset, seen from behind: 1,407 streamlines between each thalamus and 9 cortical regions of its own hemisphere. Color is the fibre's local direction: red left–right, green front–back, blue up–down." %}
 
 ## Run it
 

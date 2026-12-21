@@ -22,7 +22,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 #: The panels the pages show, as (colouring, view).
-CUTS = (("direction", "superior"), ("direction", "anterior"), ("direction", "posterior"), ("ti_max", "anterior"), ("ti_max", "posterior"))
+CUTS = (("direction", "posterior"), ("ti_max", "posterior"))
 
 
 def main(folder: str, out: str = str(ROOT / "docs/assets/imgs/tract-renders")) -> None:
