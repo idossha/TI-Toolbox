@@ -9,11 +9,11 @@ Tissue analysis is a step of the pre-processing pipeline (`tit.pre.tissue_analyz
 ## Key Features
 
 - **Multi-Tissue Support**: CSF, bone and skin, each with its own labels and analysis region
-- **Volume**: tissue voxels times the voxel volume from the NIfTI header, in subject space
+- **Volume** in subject space
 - **3D Thickness Analysis**: distance-transform thickness on the tissue's medial surface, summarised as median, interquartile range, mean, SD, range and 5th/95th percentiles (experimental)
 - **One summary figure** for all tissues, a **thickness map** you can open in the viewer, a **JSON record** of every number and a **CSV table** of the same numbers for statistics across subjects
 
-{% include figure.html src="/assets/imgs/tissue-analyzer/tissue-thickness.png" alt="The tissue analysis figure for subject LA: one row each for bone, CSF and skin, with axial, coronal and sagittal slices of the tissue coloured by thickness over the T1, a colour bar in millimetres and a histogram of the thickness values" caption="The figure the analyzer writes for subject LA (`tissue_thickness.png`). One row per tissue: its volume and thickness summary, then axial, coronal and sagittal slices drawn to scale over the subject's T1, in neurological orientation (subject left on image left), cut through the centre of all analysed tissue. Each tissue voxel takes the thickness of the nearest point of the tissue's medial surface; the colour bar runs from the thinnest value to the 95th percentile. Light grey is tissue outside the analysed region, and the dashed line is the region's inferior limit. The histogram pools the medial voxels in 0.1 mm bins, coloured on the same scale as the slices, from half a bin below the thinnest value to the 99.5th percentile; the panel states the maximum and the share of voxels beyond the axis. The line is the median and the grey bar along the top the interquartile range (never drawn narrower than one bin). When one bar is more than 2.5 times the next tallest, as the thinnest value often is, the axis is fitted to the others and that bar is cut at the top and labelled with its percentage." class="figure--wide figure--paper" %}
+{% include figure.html src="/assets/imgs/tissue-analyzer/tissue-thickness.png" alt="The tissue analysis figure for subject LA: one row each for bone, CSF and skin, with axial, coronal and sagittal slices of the tissue coloured by thickness over the T1, a colour bar in millimetres and a histogram of the thickness values" caption="The figure the analyzer writes for subject LA (`tissue_thickness.png`). One row per tissue: its volume and thickness summary, then axial, coronal and sagittal slices drawn to scale over the subject's T1, in neurological orientation (subject left on image left), cut through the centre of all analysed tissue. The colour bar runs from the thinnest value to the 95th percentile. Light grey is tissue outside the analysed region, and the dashed line is the region's inferior limit. The histogram pools the medial voxels in 0.1 mm bins, coloured on the same scale as the slices, from half a bin below the thinnest value to the 99.5th percentile; the panel states the maximum and the share of voxels beyond the axis. The line is the median and the grey bar along the top the interquartile range (never drawn narrower than one bin). When one bar is more than 2.5 times the next tallest, as the thinnest value often is, the axis is fitted to the others and that bar is cut at the top and labelled with its percentage." class="figure--wide figure--paper" %}
 
 ## Analysis Pipeline
 
@@ -34,21 +34,13 @@ Tissue analysis is a step of the pre-processing pipeline (`tit.pre.tissue_analyz
 
 ## Calculation Methodology
 
-**Volume Calculation Methodology**
-
-Volume is calculated by multiplying the number of tissue voxels in the analysis region by the volume of each voxel:
+**Volume** is the number of tissue voxels in the analysis region times the volume of one voxel, from the NIfTI header:
 
 $$
 V_{\text{tissue}} \; [\mathrm{cm}^3] = n_{\text{voxels}} \times v_{\text{voxel}} / 1000
 $$
 
-Where:
-- **Number of tissue voxels** $$n_{\text{voxels}}$$: tissue voxels inside the analysis region
-- **Voxel volume** $$v_{\text{voxel}}$$: product of the voxel dimensions from the NIfTI header, $$d_x \times d_y \times d_z$$ in mm³
-
-**Thickness Calculation Methodology**
-
-Thickness is calculated using a 3D Euclidean distance transform:
+**Thickness** comes from a 3D Euclidean distance transform:
 
 1. **Distance transform**: calculate the distance $$d$$ from each tissue voxel to the nearest voxel outside the tissue.
 2. **Medial surface**: keep the voxels whose $$d$$ no neighbour exceeds, the middle of the tissue.
@@ -87,29 +79,17 @@ They appear on the **Results** page as **Tissue analysis** in the subject's **He
 
 ## Data Requirements
 
-### Input NIfTI Files
-- **Segmentation**: `labeling.nii.gz`, charm's tissue labels
+Read from the head model folder `derivatives/SimNIBS/sub-<id>/m2m_<id>/`:
+
+- **Segmentation**: `segmentation/labeling.nii.gz`, charm's tissue labels
 - **Label names**: `labeling_LUT.txt` beside it (optional; without it the record lists label numbers only)
 - **Anatomy for the figure**: the head model's `T1.nii.gz`, when it is on the label volume's grid (otherwise the figure draws the head's outline)
-
-### Directory Structure
-```
-derivatives/
-└── SimNIBS/
-    └── sub-XX/
-        └── m2m_XX/
-            ├── T1.nii.gz                # Anatomy under the figure's slices
-            ├── segmentation/
-            │   ├── labeling.nii.gz      # Input segmentation (CHARM output)
-            │   └── labeling_LUT.txt     # Label names (optional)
-            └── ...
-```
 
 ## Usage Workflow
 
 ### Python Usage
 
-There is no standalone command; run it through the pre-processing pipeline (`run_tissue_analysis=True` in the JSON config for `simnibs_python -m tit.pre`, or **Pre-processing ▸ Structural ▸ Tissue analyzer** in the app) or call it directly:
+There is no standalone command; run it through the pre-processing pipeline (`run_tissue_analysis=True` in the JSON config for `simnibs_python -m tit.pre`) or call it directly:
 
 ```python
 import logging

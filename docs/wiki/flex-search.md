@@ -15,12 +15,7 @@ Flex-search finds where to put the four electrodes of a TI montage anywhere on t
 
 ## What flex-search does
 
-Flex-search places two channels (four electrodes) freely on the subject's valid scalp and uses differential evolution, solving the FEM for every candidate, to find the placement that best meets a goal in a target region. Unlike [ex-search]({{ site.baseurl }}/wiki/ex-search/) it is not restricted to an EEG net, and unlike ex-search it is stochastic: a finished run is the best placement it evaluated, not a proven global optimum.
-
-- **Goals**: Mean TImax, Max TImax (99.9th percentile), threshold-free focality, threshold-based focality.
-- **Field post-processing**: `max_TI` (`TI_max`), `dir_TI_normal` (`TI_normal`) or `dir_TI_tangential` (the tangential envelope), each defined under [Direction]({{ site.baseurl }}/wiki/field-definitions/#direction-ti).
-- **Conductivity**: isotropic (`scalar`) or volume-normalized anisotropic (`vn`).
-- **Optional**: a joint search over the two channels' current split, several independent optimization runs, and a simulation of the winner on the free or EEG-net-mapped positions.
+It moves two channels (four electrodes) over the valid scalp with differential evolution, solving the FEM for every candidate. The search is stochastic: a finished run is the best placement it evaluated, not a proven global optimum.
 
 For scripting, the same form is `FlexConfig`; see [Scripting]({{ site.baseurl }}/wiki/notebooks/#example-workflow).
 
@@ -57,6 +52,8 @@ The Scene pane follows the active job. Cortical and subcortical regions are draw
 
 ## Goals
 
+Every goal scores the field chosen under **Post-processing**: `max_TI` (`TI_max`), `dir_TI_normal` (`TI_normal`) or `dir_TI_tangential` (the tangential envelope), each defined under [Direction]({{ site.baseurl }}/wiki/field-definitions/#direction-ti).
+
 **Mean TImax** maximizes the mean field in the ROI. **Max TImax** maximizes its 99.9th percentile, a robust peak.
 
 **Threshold-free focality** concentrates the field in the ROI and keeps it out of the non-ROI without a field threshold. It scores the ratio of the mean ROI field to the mean non-ROI field:
@@ -79,7 +76,7 @@ Under **Threshold mode**:
 - **Adaptive thresholds** (default): a first Mean TImax run finds the achievable ROI intensity, then a focality run uses thresholds at a share of it. Defaults: ROI 80 %, non-ROI 20 %.
 - **Multi-threshold**: one Mean TImax calibration run, then one focality run per ROI × non-ROI pair of percentages. Defaults: ROI 80, non-ROI 20, 30, 40 (three runs). The form shows the number of combinations and the total cost.
 
-{% include figure.html src="/assets/imgs/flex-search/focality_thresholds.png" alt="Focality of the best placement under three threshold choices: 50 % relative, 80 % relative and fixed, one line per case, with the mean and spread of each" caption="Each line is one case. Focality is highest with thresholds at 50 % of the peak, and lowest at 80 %." class="figure--paper" width="420" %}
+{% include figure.html src="/assets/imgs/flex-search/focality_thresholds.png" alt="Focality of the best placement under three threshold choices: 50 % relative, 80 % relative and fixed, one line per case, with the mean and spread of each" caption="Focality of the best placement under each threshold choice, one line per case." class="figure--paper" width="420" %}
 
 **Threshold choice changes the result.** Relative thresholds (50 % of the peak from a first Mean TImax pass) gave 75 % higher focality than fixed 0.1/0.3 V/m thresholds, while 80 % thresholds reduced it by 37 %. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
 
@@ -144,19 +141,19 @@ The cost line under the section reads `population × generations [× runs] [× s
 
 Several runs explore different starting populations; each run's best value is listed in `flex_meta.json` (`result.all_values`, with `result.best_run_index` for the winner) and gets its own row in the report.
 
-{% include figure.html src="/assets/imgs/flex-search/multi-start.png" alt="Mean field in the ROI after one run and after the best of three runs, one line per case, with the mean and spread of each" caption="Each line is one case: the best of three runs is a little stronger than one run." class="figure--paper" width="420" %}
+{% include figure.html src="/assets/imgs/flex-search/multi-start.png" alt="Mean field in the ROI after one run and after the best of three runs, one line per case, with the mean and spread of each" caption="Mean ROI field after one run and after the best of three, one line per case." class="figure--paper" width="420" %}
 
 **Multiple runs help modestly**: the best of several independent runs improved mean TImax by 4.18 % over a single run, at a proportional cost. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
 
 ## Valid skin region
 
-Electrodes are only placed on the valid skin region. In the figure, green is valid skin and red "x" marks are EEG-net electrodes outside it; turn on **Solver ▸ Skin visualization ▸ Plot EEG net electrodes** and choose a net to draw them.
+Electrodes are only placed on the valid skin region. To see which electrodes of a net fall outside it, turn on **Solver ▸ Skin visualization ▸ Plot EEG net electrodes** and choose the net.
 
 {% include figure.html src="/assets/imgs/flex-search/valid_skin.png" alt="The scalp mesh from four sides: valid skin in green, EEG-net electrodes inside it in blue and outside it in red" caption="Green is the valid skin; red marks are EEG-net electrodes outside it, low on the head and around the face and ears." class="figure--paper" width="480" %}
 
 **Solver ▸ Skin region margin** (mm, default 0) grows (positive) or shrinks (negative) the SimNIBS valid region. With a positive margin, **Landmark exclusion ▸ Avoid eye/ear landmarks** (on by default) keeps zones around the fiducials (`Nz`, `LPA`, `RPA`) invalid. If the target needs positions outside the region, adjust the margin or use ex-search, which is not limited by it.
 
-{% include figure.html src="/assets/imgs/flex-search/valid_skin_region_margins.webp" alt="The same head at margins of −20, 0, +20 and +40 mm. The valid skin, in green, grows from the top of the head down to the cheeks, while the skin round the eyes and ears stays out" caption="The valid region at four margins. It grows with the margin; above 0 mm the eye and ear zones are kept out." width="640" %}
+{% include figure.html src="/assets/imgs/flex-search/valid_skin_region_margins.webp" alt="The same head at margins of −20, 0, +20 and +40 mm. The valid skin, in green, grows from the top of the head down to the cheeks, while the skin round the eyes and ears stays out" caption="The valid region at margins of −20, 0, +20 and +40 mm." width="640" %}
 
 ## Anisotropy
 
@@ -169,7 +166,7 @@ Electrodes are only placed on the valid skin region. In the figure, green is val
 
 ## Results
 
-Open a finished run in **Results ▸ Evaluated candidates**. The table and its sort list show only the metrics the run recorded; a line under the sort names the ones it did not. Mean and max goals record ROI mean and ROI p99.9 only, so a run with either goal is sorted by the quantity its goal optimised (ROI mean for **Mean TImax**, ROI p99.9 for **Max TImax**), highest first, and plotted with that quantity horizontally and the other one on the **Vertical axis**. Focality goals also record the non-ROI mean and p95 and their ratio, and the plot defaults to ROI mean against that ratio. The **Objective** column is the value SimNIBS minimised: for the mean and max goals it is the negated ROI mean or ROI p99.9. Expand the preview pane for a side-by-side table and plot; narrower, the plot sits below the table. Selecting a row or point highlights the same candidate and updates the montage preview, with each channel's positive electrode labelled `+`. Outlined points are the frontier among the loaded candidates (up to 10,000), not a guaranteed global Pareto front. Read intensity alongside focality: a high ratio can still have a weak target field. **Use in Simulator** sends the candidate to the [Simulator]({{ site.baseurl }}/wiki/simulator/#ex-search-results-and-evaluated-candidates), where it can be [snapped to a cap]({{ site.baseurl }}/wiki/electrode-mapping/#in-the-application).
+Open a finished run in **Results ▸ Evaluated candidates**. The table and its sort list show only the metrics the run recorded; a line under the sort names the ones it did not. Mean and max goals record ROI mean and ROI p99.9 only, so a run with either goal is sorted by the quantity its goal optimised (ROI mean for **Mean TImax**, ROI p99.9 for **Max TImax**), highest first, and plotted with that quantity horizontally and the other one on the **Vertical axis**. Focality goals also record the non-ROI mean and p95 and their ratio, and the plot defaults to ROI mean against that ratio. The **Objective** column is the value SimNIBS minimised: for the mean and max goals it is the negated ROI mean or ROI p99.9. Expand the preview pane for a side-by-side table and plot; narrower, the plot sits below the table. Selecting a row or point highlights the same candidate and updates the montage preview, with each channel's positive electrode labelled `+`. Outlined points are the frontier among the loaded candidates (up to 10,000), not a guaranteed global Pareto front. **Use in Simulator** sends the candidate to the [Simulator]({{ site.baseurl }}/wiki/simulator/#ex-search-results-and-evaluated-candidates), where it can be [snapped to a cap]({{ site.baseurl }}/wiki/electrode-mapping/#in-the-application).
 
 **Report.** Every run writes a [flex-search report]({{ site.baseurl }}/wiki/reports/#the-five-reports).
 

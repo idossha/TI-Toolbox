@@ -20,11 +20,11 @@ A simulation assumes that the device delivers exactly the currents you set. The 
 {% include figure.html src="/assets/imgs/v3/simulator-run-page.png" alt="The Simulator page: a job row on subject ernie with the net EEG10-10_UI_Jurak_2007 and the montage Thalamus, beside the Scene pane, which shows ernie's scalp from the left with the net's electrodes and the first pair in blue" caption="One row is one job, here ernie with a two-channel TI montage. The Scene pane draws the active row's electrodes on that subject's own head. The chips above it (E1+ FT7 · E1- P7) pick a channel; **Electrode names** and **Actual size** switch how the electrodes are drawn. The second pair is on the far side of the head." class="figure--wide" %}
 
 - **Jobs**: one row per simulation, each with its own **Subject** and **Source**: `Montage`, `Flex result` or `Free-hand` (see [Montage Sources](#montage-sources)). Line 2 of a row lists its channels, each named by its two electrodes (`E1+ F3 · E1- F4`: channel k runs from electrode Ek+ to Ek-) with its own current field in mA. **Add job** adds a row; the copy button duplicates one.
-- **TI or mTI**: not a control. It is read off the number of channels: 2 channels run standard TI, 4, 6, 8 … run mTI (see [How the Toolbox Detects mTI](#how-the-toolbox-detects-mti)).
-- **Montages**: **New montage**, the pencil **Edit** on a Montage row, and **Manage montages**, which deletes saved montages and free-hand placements (see [Montage Sources](#montage-sources)). **New placement** opens the [free-hand placement editor]({{ site.baseurl }}/wiki/electrode-placement/).
+- **TI or mTI**: read off the number of channels (see [How the Toolbox Detects mTI](#how-the-toolbox-detects-mti)).
+- **Montages**: **New montage**, **Edit** and **Manage montages** (see [Montage list](#1-montage-list)), and **New placement** (see [Free-hand](#3-free-hand)).
 - **Job settings**: electrodes, conductivity, output fields, the carrier-only control and output files, per job (see [Job settings](#job-settings)).
 - **Scene pane**: shows what you last touched, marked by an accent tint and bar, on that job's own subject's head: a job (its row or any control in it, not its action buttons) with the electrodes its cells name and its channels, the **New montage** form with its net and channels, or the **New placement** form with its subject's head and positions. The pane draws the scalp and the electrodes, with no cortex, and the head hides electrodes round the back. Until the subject's head is ready the reference head stands in, and the line under the pane says so. Clicking a job while a form is open shows the job and keeps the form; clicking the form, or an electrode on the head, shows the form again; **Cancel** or **Save** returns to the job. **New montage**, **New placement** and **Edit** never discard an open draft.
-- **Progress**: each job's progress and log are on [Jobs]({{ site.baseurl }}/wiki/jobs/).
+
 
 
 ## Montage sources {#montage-sources}
@@ -37,8 +37,6 @@ A job row's **Source** says where its electrodes come from:
 
 Named montages saved per EEG net. Pick the row's **EEG net**, then a **Montage**; the list shows only that net's montages.
 
-- **Standard TI**: 2 channels (4 electrodes: E1+, E1-, E2+, E2-)
-- **mTI**: an even number of 4 or more channels (8, 12, … electrodes)
 - **New montage**: choose a net (it starts on the selected job's, if it has one), name the montage and fill its **Channels**: channel k is electrodes **Ek+** and **Ek-**. The Scene pane draws the form's net on the job's subject's head (a net that subject does not carry, such as a cap applied to another subject in [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/), is reported as missing); clicking an electrode sets the highlighted slot, in the order E1+, E1-, E2+, E2- …, or the slot whose picker you last opened. Clicking a set electrode again clears it, an electrode already in one slot cannot be picked for another, and **Add 2 channels** extends the montage to mTI. With **Actual size** on, the set electrodes are drawn at the job's electrode size and the rest of the net stays pickable. Its polarity (TI or mTI) is shown, not chosen.
 - **Edit**: the pencil on a Montage row opens that montage in the same editor, which can also delete it.
 - **Manage montages**: delete saved montages (per net) and [free-hand placements]({{ site.baseurl }}/wiki/electrode-placement/) (per subject), one at a time or several at once. Existing simulation results are kept.
@@ -60,7 +58,7 @@ The row starts with the run's own currents (its optimised current split when the
 
 A placement you clicked onto the subject's scalp or typed in, saved per subject: pick the **Free-hand set**. **New placement** opens the [placement editor]({{ site.baseurl }}/wiki/electrode-placement/).
 
-A placement belongs to the subject it was placed on: a row offers only its own subject's placements, and changing a row's subject clears its placement (see [Good to know]({{ site.baseurl }}/wiki/electrode-placement/#good-to-know)).
+A row offers only its own subject's placements, and changing its subject clears the placement (see [Good to know]({{ site.baseurl }}/wiki/electrode-placement/#good-to-know)).
 
 ### Ex-search results and evaluated candidates
 

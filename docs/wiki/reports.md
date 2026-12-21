@@ -55,7 +55,7 @@ derivatives/ti-toolbox/reports/sub-ernie/
 └── ex_search_report_20260928_125409.html
 ```
 
-Reports are self-contained HTML: no sidecar files, no links between reports, no PDF export.
+There are no sidecar files, no links between reports and no PDF export.
 
 ## Rebuilding a report
 

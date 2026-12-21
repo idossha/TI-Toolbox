@@ -38,36 +38,32 @@ rows unchanged. Import checks table structure and values; dataset files are chec
 
 ## Run an analysis {#workflow-examples}
 
-Open **Extensions ▸ Cluster permutation**, choose the **Analysis type**, fill the subject table (or import it, below), set the parameters and press **Run analysis**. The two examples below show typical settings; processing time depends on the dataset size, the number of permutations and the CPU cores.
+Open **Extensions ▸ Cluster permutation**, choose the **Analysis type**, fill the subject table (or [import it](#import-and-export-participant-rows)), set the parameters and press **Run analysis**. The two examples below show typical settings; processing time depends on the dataset size, the number of permutations and the CPU cores.
 
 ### Classification: responders and non-responders {#classification-analysis-responder-vs-non-responder}
 
-1. **Open tool**: **Extensions ▸ Cluster permutation** in the navigation rail (see [Before you start](#before-you-start))
-2. **Select Mode**: **Analysis type ▸ Classification**
-3. **Configure Subjects**:
+1. **Select Mode**: **Analysis type ▸ Classification**
+2. **Configure Subjects**:
    - Subject 001: Simulation "HIPP_L", Responder
    - Subject 002: Simulation "HIPP_L", Non-Responder
    - ... (10+ subjects total)
-4. **Set Parameters**:
+3. **Set Parameters**:
    - Test type: Unpaired
    - Permutations: 1,000
    - Cluster statistic: Mass
-5. **Run Analysis**: Processing time depends on dataset size, permutations, and CPU cores
 
 ### Correlation: dose and response {#correlation-analysis-dose-response-relationship}
 
-1. **Open tool**: **Extensions ▸ Cluster permutation** in the navigation rail (see [Before you start](#before-you-start))
-2. **Select Mode**: **Analysis type ▸ Correlation**
-3. **Configure Subjects**:
+1. **Select Mode**: **Analysis type ▸ Correlation**
+2. **Configure Subjects**:
    - Subject 001: Simulation "HIPP_L", Effect Size: 0.85
    - Subject 002: Simulation "HIPP_L", Effect Size: 0.72
    - ... (10+ subjects with continuous outcome measures)
-4. **Set Parameters**:
+3. **Set Parameters**:
    - Correlation type: Pearson
    - Use weights: Enabled (if applicable)
    - Permutations: 1,000
    - Cluster statistic: Mass
-5. **Run Analysis**: Processing time depends on dataset size, permutations, and CPU cores
 
 ## Output structure {#output-structure}
 
@@ -161,14 +157,6 @@ Traditional voxelwise tests at every brain voxel create a massive multiple-compa
 <summary>The method in detail</summary>
 
 
-Cluster-based permutation testing:
-
-1. Performing voxelwise statistics (t-values or correlations)
-2. Forming clusters of adjacent significant voxels **of the same sign**
-3. Using cluster statistics (mass or size) instead of individual voxels
-4. Building null distributions through data permutations
-5. Controlling family-wise error at the cluster level
-
 **Group comparison (binary outcomes)**
 
 **Traditional Approach**: Compare electric field distributions between responders and non-responders.
@@ -200,13 +188,6 @@ and in what a permutation shuffles:
 6. **Significance Testing**: Compare observed clusters to null distribution
 
 </details>
-
-## Good to know {#key-features}
-
-- Two modes: group comparison (responders against non-responders) and correlation with a continuous outcome (dose-response).
-- No assumption about the distribution of the data; family-wise error is controlled at the cluster level.
-- Subjects' files are found in the project's BIDS tree, and the permutations run on several CPU cores.
-- Outputs are statistical maps, cluster tables and a written report.
 
 ## References
 

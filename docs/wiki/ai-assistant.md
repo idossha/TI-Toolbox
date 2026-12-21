@@ -88,7 +88,7 @@ With the TI-Toolbox desktop app open on your project, you can ask for work inste
 
 The assistant then looks at the scans, asks you when it is unsure which series is the T1w, T2w, CT, DWI or the DWI's short reverse phase-encoding scan, and copies them into the project's `sourcedata/sub-101/<T1w|T2w|ct|dwi|fmap>/` with its own file tools — your CLI asks your permission for each copy, and it never moves or overwrites your files. It then **proposes** the work as a plan for you to approve: pre-processing first, then — once it can find the left and right thalamus in that subject's own atlas — the flex-search and a simulation of its winning electrodes. Each approved step is an ordinary job: it appears in **Jobs** and in the page's terminal as it runs, writes the same outputs and reports as a job you start yourself, carries a small **agent** badge, and can be cancelled from the app.
 
-**It uses your own assistant and your own login.** Claude Code runs on your Claude Pro/Max login, Codex on your ChatGPT login. TI-Toolbox never sees, stores or forwards those credentials and has no AI service of its own; the job tools talk only to the TI-Toolbox running on your computer.
+**It uses your own assistant and your own login.** Claude Code runs on your Claude Pro/Max login, Codex on your ChatGPT login. TI-Toolbox never sees, stores or forwards those credentials (it only checks whether the assistant reports itself signed in) and has no AI service of its own; the job tools talk only to the TI-Toolbox running on your computer.
 
 - **Claude Code:** nothing more to do; the plugin installed above includes the job server (`ti-toolbox-jobs`) and the `ti-run-pipelines` skill.
 - **Codex:** register the second server too, and expose the `ti-run-pipelines` skill as described in the [plugin README](https://github.com/idossha/TI-Toolbox/blob/main/agent-plugin/README.md#codex-cli-or-desktop):
@@ -106,14 +106,14 @@ The job server needs the `docker` command on the assistant's `PATH`, except when
 
 ### The Assistant page in the desktop app
 
-No setup at all: open **Assistant** in the desktop app's rail (just above System). It is a real terminal running your own `claude` or `codex` on your computer, in your project folder, already connected to the TI-Toolbox you have open — there is nothing to install or configure in TI-Toolbox itself.
+No setup at all: open **Assistant** in the desktop app's rail (just above System). It is a real terminal running your own `claude` or `codex` on your computer, in your project folder, already connected to the TI-Toolbox you have open.
 
-{% include figure.html src="/assets/imgs/v3/ai-assistant-page.png" alt="The Assistant page before starting: Claude Code or Codex, Not started, Start Claude Code, Open in system terminal, example prompts, and the Effort and Model menus above the empty terminal" caption="The Assistant page before a session starts: pick the assistant, then **Start**." %}
+{% include figure.html src="/assets/imgs/v3/ai-assistant-page.png" alt="The Assistant page before starting: Claude Code or Codex, Not started, Start Claude Code, Open in system terminal, example prompts, and the Effort and Model menus above the empty terminal" caption="The Assistant page before a session starts." %}
 
 1. Pick **Claude Code** or **Codex** at the top.
 2. **Start** it. If it is not signed in yet, sign in inside the pane: type `/login` in Claude Code; Codex asks you to sign in with ChatGPT when it starts.
 3. Ask for what you want, or click an example such as **Bilateral thalamus pipeline**: it types the request into the assistant's input so you can edit it before pressing Enter.
-4. The assistant proposes the work as a plan; approve it on the **Jobs** page (see [Approving a plan](#approving-a-plan)). Nothing runs before you do.
+4. The assistant proposes the work as a plan; approve it on the **Jobs** page (see [Approving a plan](#approving-a-plan)).
 
 The app starts the assistant with the TI-Toolbox plugin of the same version attached for that session only (Claude Code: `--plugin-dir`; Codex: `-c mcp_servers.…` overrides plus a pointer to the `ti-run-pipelines` guide), reading the documentation and source of that version (`TI_TOOLBOX_REF=v<app version>`) rather than GitHub `main`. Nothing is written to your `~/.claude` or `~/.codex`, and a plugin you installed yourself is not registered twice. It also tells the job tools exactly which TI-Toolbox to use, so the page works without Docker on the assistant's `PATH`, with a native (non-Docker) session too.
 
@@ -124,8 +124,6 @@ The app starts the assistant with the TI-Toolbox plugin of the same version atta
 - **Restart** starts a fresh session; **Stop** ends it. Closing the project, switching projects or quitting the app ends every Assistant session.
 - The Assistant page needs the desktop app and a project on this computer; in a browser session it explains this instead.
 
-Your login stays with your assistant: TI-Toolbox never sees, stores or forwards it, and only checks whether the assistant reports itself signed in.
-
 ### Approving a plan
 
 Nothing the assistant asks for runs until you approve it. Its plan appears as a card at the top of the **Jobs** page, and the **Jobs** item in the side bar shows how many plans are waiting (a notice pops up when one arrives, and a system notification when the app is in the background). The **Overview** also lists each waiting plan on one line (*"Claude Code proposes …"*); **Review** opens its card on Jobs. The card shows:
@@ -135,7 +133,7 @@ Nothing the assistant asks for runs until you approve it. Its plan appears as a 
 - which steps wait for others ("after step 1"): a later step starts by itself when the steps it waits on have succeeded — a simulation of a flex-search result picks up that run's electrodes and currents once it exists;
 - in red, **any existing result the plan would replace**.
 
-{% include figure.html src="/assets/imgs/v3/ai-assistant-plan.png" alt="A plan card on the Jobs page from Claude Code, waiting for you: step 1 Flex-search for one subject with its goal, target, current, electrodes and run name; step 2 Simulate the flex-search result after step opt; Reject and Approve and run buttons" caption="A two-step plan waiting on the Jobs page: the second step starts after the first succeeds." %}
+{% include figure.html src="/assets/imgs/v3/ai-assistant-plan.png" alt="A plan card on the Jobs page from Claude Code, waiting for you: step 1 Flex-search for one subject with its goal, target, current, electrodes and run name; step 2 Simulate the flex-search result after step opt; Reject and Approve and run buttons" caption="A two-step plan waiting on the Jobs page." %}
 
 Then:
 
@@ -153,7 +151,7 @@ To let the assistant queue jobs directly, without a plan card, turn on **Setting
 - **Give it your project path.** `inspect_project` needs the absolute path of your BIDS project (the folder you point the desktop app at). On the host that is e.g. `/Users/you/Studies/my_project`; inside the container it is `/mnt/my_project`.
 - **Ask it to check, not assume.** Prompts like *"read the wiki page before answering"* or *"verify the config fields in the source"* make it use the tools.
 - **Scripts still run in the container.** The assistant writes code; you run it with `simnibs_python` inside the SimNIBS container, or paste it into the app's **Notebooks** page, whose kernel already runs there (see [Scripting]({{ site.baseurl }}/wiki/notebooks/#example-workflow)). The assistant knows this and will remind you.
-- **Versions.** With a local checkout the plugin reads that checkout. Without one it reads `main` by default; set `TI_TOOLBOX_REF` to your installed release (for example `TI_TOOLBOX_REF=v3.1.3`) so it reads matching docs and source. The app's own **Assistant** page does this for you: it pins `TI_TOOLBOX_REF` to the installed app version.
+- **Versions.** With a local checkout the plugin reads that checkout. Without one it reads `main` by default; set `TI_TOOLBOX_REF` to your installed release (for example `TI_TOOLBOX_REF=v3.1.3`) so it reads matching docs and source. The **Assistant** page does this for you.
 
 ## Privacy and safety
 

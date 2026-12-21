@@ -8,7 +8,7 @@ Pre-processing turns a subject's MRI into the head model that every simulation a
 
 ## Run it
 
-1. Put the subject's scans under `sourcedata/sub-<id>/` (see [Put the scans in place](#required-input-data-structure)). The subject appears in the table as *not converted*.
+1. Put the subject's scans under `sourcedata/sub-<id>/` (see [Put the scans in place](#required-input-data-structure)). The subject then appears in the table as *not converted*; there is no "Add subject" button.
 2. On **Pre-processing**, tick the subjects, then the stages you need. Every subject needs **Convert DICOM to NIfTI** (it also copies a NIfTI from `sourcedata/` into place; only a scan you put in `sub-<id>/anat/` yourself skips it) and **SimNIBS charm**; the other stages are optional.
 3. Review the plan. It shows how the stages depend on each other and which outputs already exist; for those, choose whether to skip them or replace and rerun.
 4. Press **Run preprocessing** (**Queue N jobs** for several subjects), and follow the jobs on [Jobs]({{ site.baseurl }}/wiki/jobs/): live progress, logs, cancelling and failures. The [Overview]({{ site.baseurl }}/wiki/overview/) shows which outputs each subject has.
@@ -71,7 +71,7 @@ If instead you acquired the full diffusion series twice with opposite phase enco
 
 A T1-weighted scan (typically MPRAGE) is required; a T2-weighted scan (typically CUBE/SPACE) is recommended.
 
-- **DICOM files** (`.dcm`, `.dicom`) under `sourcedata/sub-{subject_id}/{T1w,T2w}/dicom/`; nested folders are searched recursively
+- **DICOM files** (`.dcm`, `.dicom`) under `sourcedata/sub-{subject_id}/{T1w,T2w}/dicom/`
 - **Compressed DICOM archives** (`.zip`, `.tar`, `.tar.gz`, `.tgz`) placed directly in a modality folder or its `dicom/` folder
 - **NIfTI files** (`.nii`, `.nii.gz`), if already converted
 
@@ -131,9 +131,6 @@ cannot be converted, the old file stays and the stage stops with an error naming
 have no `sourcedata/` files for their modality are never deleted, listed for deletion or overwritten,
 whichever you choose; the dialog shows them under **Kept**.
 
-**How a subject appears.** There is no "Add subject" button. Create `sourcedata/sub-{id}/T1w/dicom/`
-(or put a NIfTI in `T1w/`) and the subject shows up in the table as *not converted*.
-
 ## Head models and atlas alignment
 
 CHARM accepts T1w alone or T1w with T2w. The pipeline runs `subject_atlas` after CHARM to generate
@@ -152,7 +149,7 @@ a draft until you press **Save pre-processing preferences**. Automatic thread al
 the [CPU limit]({{ site.baseurl }}/wiki/jobs/#how-many-cpus-jobs-may-use). Each control shows the available capacity; container limits and the job
 scheduler still constrain execution.
 
-{% include figure.html src="/assets/imgs/v3/settings-preprocessing.png" alt="Settings, Pre-processing tab: FastSurfer, FreeSurfer, SimNIBS CHARM and QSIPrep sections with thread controls" caption="**Settings ▸ Pre-processing**. Each tool has its own thread controls; leave them on Auto to follow the CPU limit." class="figure--wide" %}
+{% include figure.html src="/assets/imgs/v3/settings-preprocessing.png" alt="Settings, Pre-processing tab: FastSurfer, FreeSurfer, SimNIBS CHARM and QSIPrep sections with thread controls" caption="**Settings ▸ Pre-processing**: each tool has its own thread controls." class="figure--wide" %}
 
 - **FastSurfer / FreeSurfer:** thread controls, Apple GPU enablement and FreeSurfer operations.
   See the [surfer guide]({{ site.baseurl }}/wiki/fastsurfer/) for setup and permissions.

@@ -5,9 +5,9 @@ permalink: /wiki/extension/
 ---
 
 Optional tools are **panels** you switch on per project in **Settings &#9656; Extensions**. A change
-takes effect after a reload of the app. An enabled panel gets its own row under Extensions in the nav rail. Quick notes is not a panel: it is always available, as a global drawer opened from the command palette or its shortcut.
+takes effect after a reload of the app. An enabled panel gets its own row under Extensions in the nav rail. [Quick notes]({{ site.baseurl }}/wiki/quick-notes/) is not a panel: it is always available, as a drawer opened from the command palette or its shortcut.
 
-{% include figure.html src="/assets/imgs/v3/settings-extensions.png" alt="Settings, Extensions tab: a checkbox for each of the six feature panels, all ticked" caption="Settings (&#8984;,) &#9656; Extensions. One checkbox per panel; enabled panels appear under Extensions in the sidebar." class="figure--wide" %}
+{% include figure.html src="/assets/imgs/v3/settings-extensions.png" alt="Settings, Extensions tab: a checkbox for each of the six feature panels, all ticked" caption="Settings (&#8984;,) &#9656; Extensions, one checkbox per panel." class="figure--wide" %}
 
 The panels are [Source](#source-eeg-forward-model), [Cluster
 permutation]({{ site.baseurl }}/wiki/cluster-permutation-testing/), [NIfTI group
@@ -17,7 +17,7 @@ exporter]({{ site.baseurl }}/wiki/blender/) and [EEG caps]({{ site.baseurl }}/wi
 
 Computational tools use the same layout as the main run pages: **inputs on the left**, with
 the **plan and live terminal on the right**. Submitted jobs remain available in that terminal
-after completion and when you return to the page. [Quick notes]({{ site.baseurl }}/wiki/quick-notes/) remains an autosaving note drawer, not a job runner.
+after completion and when you return to the page.
 
 The 3D visual exporter adds **Scene / Terminal** tabs. Its scene follows the selected export
 type; see the [export preview guide]({{ site.baseurl }}/wiki/blender/#preview-and-export).

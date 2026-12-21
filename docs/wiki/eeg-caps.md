@@ -27,8 +27,6 @@ this head and projected onto the scalp, and written to `m2m_<id>/eeg_positions/<
 `.geo` for Gmsh). It takes a few seconds per cap. If a cap is already on the subject, the panel asks
 first: **Skip** keeps the existing file, **Replace and rerun** overwrites it.
 
-Re-apply a cap to refresh it on an existing head model instead of rebuilding the head model.
-
 ### Add your own cap
 
 **Add MNI cap…** takes a CSV in MNI millimetres with one electrode per row,

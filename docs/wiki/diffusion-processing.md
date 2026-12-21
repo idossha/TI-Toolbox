@@ -34,7 +34,7 @@ run_pipeline(
 
 - Raw DWI in BIDS format (`.nii.gz` + `.bval` + `.bvec` + `.json` sidecar with `PhaseEncodingDirection`). QSIPrep also needs `TotalReadoutTime`; when the sidecar lacks it, TI-Toolbox writes it into that sidecar before QSIPrep starts, derived from `EstimatedTotalReadoutTime` or `EffectiveEchoSpacing × (ReconMatrixPE − 1)`. With neither, it writes a 0.05 s placeholder only when the subject has no `fmap/` image and one phase-encoding direction, and otherwise stops and asks for the value.
 - A T1w image, and the SimNIBS head model (`m2m` folder from charm) built from **that same T1w file**
-- An x86-64 host for QSIPrep (above)
+- An x86-64 host for QSIPrep (see [Platform](#platform))
 
 ### Platform
 

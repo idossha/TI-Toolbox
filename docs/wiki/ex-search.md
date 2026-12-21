@@ -55,24 +55,17 @@ The **Target** section offers four choices:
 - **NIfTI mask** imports a local `.nii` or `.nii.gz` file into the project. Positive voxels define the target. Subject-space masks are used directly; MNI masks use the subject’s SimNIBS registration in `m2m_<subject>/toMNI`, with nearest-neighbor resampling. The conformation affine alone is not an MNI registration.
 - **Network** chooses edges of the subject's white-matter network as a mask: see [Network targets]({{ site.baseurl }}/wiki/tractography-targets/). A finished two-channel run can also be [ranked on a network]({{ site.baseurl }}/wiki/tractography-analysis/#rank-an-ex-search-run).
 
-**Electrodes** is a separate section: set **Count** to **2 channels (TI)** or **4 channels (mTI)**, then configure the search space. Channel k is electrodes Ek+ and Ek-, so the buckets are E1+, E1-, E2+, E2- (and E3±, E4± for mTI).
-
 ## Defining the search space {#defining-the-search-space}
 
 ### Bucketed
 
-**Electrodes ▸ Search space ▸ Bucketed** pre-assigns electrodes to channel positions:
-
-- **E1+**: Electrodes for positive channel 1
-- **E1-**: Electrodes for negative channel 1
-- **E2+**: Electrodes for positive channel 2
-- **E2-**: Electrodes for negative channel 2
+**Electrodes ▸ Search space ▸ Bucketed** gives each position of the montage its own electrodes to try: channel k is electrodes Ek+ and Ek-, so the buckets are E1+, E1-, E2+ and E2- (and E3±, E4± for mTI).
 
 **Combinations**: at most $$N_1 \times N_2 \times N_3 \times N_4$$, where $$N_i$$ is the number of electrodes in bucket $$i$$ (a choice that uses one electrode twice is skipped, and physically identical montages are evaluated once: TI ignores which electrode of a channel is + or − and, when the current splits are symmetric, which channel is which, so overlapping buckets give fewer combinations).
 
 <div class="figures figures--wide">
-{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-buckets-map-light.webp" dark="/assets/imgs/ex-search/search-buckets-map-dark.webp" alt="A flat head seen from above, nose up, with the 10-10 positions as dots. Four outlined buckets: E1+ holds F7 and F3, E1- holds P7 and P3, E2+ holds F8 and F4, E2- holds P8 and P4. Lines join each + site to each - site of its channel." caption="Bucketed: each electrode has its own bucket of candidate sites. Sites of the EEG10-10 Jurak net on the example head ernie." %}
-{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-buckets-montages-light.webp" dark="/assets/imgs/ex-search/search-buckets-montages-dark.webp" alt="Sixteen small heads, one for each montage the four buckets make, channel 1 in blue and channel 2 in yellow." caption="Two sites in each of the four buckets make 2 × 2 × 2 × 2 = 16 montages, times the current splits." %}
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-buckets-map-light.webp" dark="/assets/imgs/ex-search/search-buckets-map-dark.webp" alt="A flat head seen from above, nose up, with the 10-10 positions as dots. Four outlined buckets: E1+ holds F7 and F3, E1- holds P7 and P3, E2+ holds F8 and F4, E2- holds P8 and P4. Lines join each + site to each - site of its channel." caption="Four buckets of two sites each, on the EEG10-10 Jurak net and the example head ernie." %}
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-buckets-montages-light.webp" dark="/assets/imgs/ex-search/search-buckets-montages-dark.webp" alt="Sixteen small heads, one for each montage the four buckets make, channel 1 in blue and channel 2 in yellow." caption="They make 2 × 2 × 2 × 2 = 16 montages, times the current splits." %}
 </div>
 
 ### All combinations
@@ -84,7 +77,7 @@ The **Target** section offers four choices:
 **Trade-off**: a larger search space and a longer run, in exchange for the best montage over every combination of the electrodes you give it.
 
 <div class="figures figures--wide">
-{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-pool-map-light.webp" dark="/assets/imgs/ex-search/search-pool-map-dark.webp" alt="The same head with the same eight sites in one colour, every site joined to every other." caption="All combinations: the same eight sites in one pool. Any of them can take any position." %}
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-pool-map-light.webp" dark="/assets/imgs/ex-search/search-pool-map-dark.webp" alt="The same head with the same eight sites in one colour, every site joined to every other." caption="The same eight sites in one pool." %}
 {% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-pool-montages-light.webp" dark="/assets/imgs/ex-search/search-pool-montages-dark.webp" alt="210 tiny heads, one for each montage of the pool. The 16 that the buckets make are ringed." caption="The pool makes 210 montages, times the current splits. The 16 from the buckets are ringed." %}
 </div>
 
@@ -101,7 +94,7 @@ Two-channel bucketed searches can be restricted to left/right-mirrored montages 
 
 The distance is the straight line between electrode centres in the subject's head, at the positions the leadfield was computed with (recorded in the leadfield file), so it is not the distance along the scalp and not the gap between electrode edges. Flex-search's **Min distance** measures something else: SimNIBS takes the distance between the nearest skin-mesh nodes under two electrodes and refuses a pair exactly at the limit, so the same number keeps flex electrodes farther apart, by up to one electrode width. A leadfield that records no positions cannot be filtered: the run stops and asks you to generate the leadfield again. A distance that removes every montage stops the run before it starts and names the distance.
 
-{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/min-distance-map-light.webp" dark="/assets/imgs/ex-search/min-distance-map-dark.webp" width="380" alt="Map of the electrodes around F3 with two rings. F5 and F1 are within 30 mm of F3. AF7, AF3, FC5, FC3 and FC1 are between 30 and 50 mm away. All others are farther." caption="The rings join the points 30 mm and 50 mm from F3 in a straight line. A montage that uses F3 is skipped when another of its electrodes lies inside the ring. The same rule holds for every pair." %}
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/min-distance-map-light.webp" dark="/assets/imgs/ex-search/min-distance-map-dark.webp" width="380" alt="Map of the electrodes around F3 with two rings. F5 and F1 are within 30 mm of F3. AF7, AF3, FC5, FC3 and FC1 are between 30 and 50 mm away. All others are farther." caption="Rings 30 mm and 50 mm from F3. A montage that uses F3 is skipped when another of its electrodes lies inside the ring." %}
 
 <div class="figures figures--wide">
 {% include figure.html class="figure--plain" src="/assets/imgs/ex-search/min-distance-30-light.webp" dark="/assets/imgs/ex-search/min-distance-30-dark.webp" alt="Focality against strength for every montage, coloured by kept or skipped at a 30 mm limit. 7 % are skipped. The best montage, F7–F6 with FT7–O1, is kept." caption="A 30 mm limit skips 7 % of the montages and keeps the best one (ringed), the one with the highest `Composite_Index`." %}
@@ -162,8 +155,8 @@ Each run writes to `derivatives/SimNIBS/sub-{id}/ex-search/{run_name}/`:
 - Five PNG figures: `montage_distributions.png` (histograms of TImax, TImean, focality), `intensity_vs_focality_scatter.png`, and three EEG-map figures — `electrode_score_heatmap.png` (electrode participation across the top-50 montages: colour = summed Composite Index, size = frequency), `montage_strength_map.png` and `montage_focality_map.png` (the top-150 montages drawn as arcs on the cap, coloured by `TImean_ROI` / `Focality`, best montage highlighted). The maps need the net's EEG-position CSV (resolved like `symmetry_eeg_csv`) and are skipped with a log line otherwise; regenerate them for an existing run with `simnibs_python -m tit.opt.ex.results <run_dir> [--eeg-csv CSV]`.
 
 <div class="figures">
-{% include figure.html src="/assets/imgs/ex-search/electrode_score_heatmap.png" alt="An EEG cap diagram with the electrodes that recur in the best montages drawn larger and brighter" caption="`electrode_score_heatmap.png`: which electrodes recur in the 50 best montages, here F3, F7 and TP9 (a 16,807-evaluation run)." class="figure--paper" %}
-{% include figure.html src="/assets/imgs/ex-search/montage_strength_map.png" alt="An EEG cap diagram with the 150 best montages drawn as arcs between their electrodes, coloured by ROI strength" caption="`montage_strength_map.png`: the 150 strongest montages as arcs, the best one ringed." class="figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/electrode_score_heatmap.png" alt="An EEG cap diagram with the electrodes that recur in the best montages drawn larger and brighter" caption="`electrode_score_heatmap.png` of a 16,807-evaluation run: F3, F7 and TP9 recur." class="figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/montage_strength_map.png" alt="An EEG cap diagram with the 150 best montages drawn as arcs between their electrodes, coloured by ROI strength" caption="`montage_strength_map.png`." class="figure--paper" %}
 </div>
 
 ## Example results {#example-results}
@@ -183,9 +176,9 @@ _(example output from v2.4.0)_ Top 5 of 16,807 evaluations by `Composite_Index` 
 
 </details>
 
-{% include figure.html src="/assets/imgs/ex-search/ex-search_distribution.png" alt="Three histograms: TImax, TImean and focality across all evaluations" caption="`montage_distributions.png` from the same run: TImax, TImean and focality across all 16,807 evaluations." class="figure--wide figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/ex-search_distribution.png" alt="Three histograms: TImax, TImean and focality across all evaluations" caption="`montage_distributions.png` of the same run." class="figure--wide figure--paper" %}
 
-{% include figure.html src="/assets/imgs/ex-search/intensity_vs_focality_scatter.png" alt="A scatter plot of focality against mean ROI intensity for every evaluation, coloured by composite index" caption="`intensity_vs_focality_scatter.png`: every evaluation, coloured by `Composite_Index`. The best trade-offs lie along the upper-right edge: beyond it no montage gains intensity without losing focality. Equal 1.0/1.0 mA splits fill the high-intensity end; strongly unequal splits (0.2/1.8) fall to the low-intensity cluster on the left." class="figure--paper" width="520" %}
+{% include figure.html src="/assets/imgs/ex-search/intensity_vs_focality_scatter.png" alt="A scatter plot of focality against mean ROI intensity for every evaluation, coloured by composite index" caption="`intensity_vs_focality_scatter.png`, coloured by `Composite_Index`. The best trade-offs lie along the upper-right edge: beyond it no montage gains intensity without losing focality. Equal 1.0/1.0 mA splits fill the high-intensity end; strongly unequal splits (0.2/1.8) fall to the low-intensity cluster on the left." class="figure--paper" width="520" %}
 
 ### Symmetric example
 

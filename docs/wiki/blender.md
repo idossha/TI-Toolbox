@@ -18,8 +18,8 @@ available after they finish. To cancel an export, select its job in **Jobs** and
 Exports are written under `derivatives/ti-toolbox/visual_exports/sub-<id>/`.
 
 - **Cortical regions:** preview the selected subject's atlas and click regions to update the
-  same selection used by the export. The whole grey matter surface is always exported; with an
-  empty selection it is the only output.
+  same selection used by the export. With an empty selection, only the whole grey matter
+  surface is exported.
 - **Sub-cortical:** preview the selected segmentation volume; clicking a labeled region toggles
   its export selection. Selected labels are outlined in the full atlas. This is the source
   segmentation, not a preview of final mesh cleanup.
@@ -49,7 +49,7 @@ Cuts the simulation's central cortical surface into the regions of an atlas (DK4
 
 What is produced, under `derivatives/ti-toolbox/visual_exports/sub-<id>/<simulation>/`:
 
-- **STL**, geometry only, for CAD software and 3D printing: `stl/cortical_stls/whole_gm.stl` and `stl/cortical_stls/regions/<region>.stl`.
+- **STL**, for CAD software and 3D printing: `stl/cortical_stls/whole_gm.stl` and `stl/cortical_stls/regions/<region>.stl`.
 - **PLY**, with each vertex colored by the field (`TI_max` by default, on the viridis scale, one range for every region): `ply/cortical_plys/whole_gm.ply` and `ply/cortical_plys/regions/<region>.ply`.
 - The PLY export's intermediate meshes, kept for checking: `ply/whole_gm.msh` and `ply/meshes/<region>_region.msh`.
 

@@ -86,7 +86,7 @@ $$
 \mathrm{TI\_avg} = \lVert \mathbf{E}_1 \rVert + \lVert \mathbf{E}_2 \rVert - \tfrac{1}{2}\bigl( \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert + \lVert \mathbf{E}_1 - \mathbf{E}_2 \rVert \bigr)
 $$
 
-<figure class="figure">{% include ti-normal.svg %}<figcaption markdown="span">`TI_normal` is the envelope along the surface normal $$\hat{\mathbf{n}}$$: each channel's field is reduced to its normal component (dotted), and the beat of those two components is taken, twice the smaller. Where both fields run along the normal (left) it is close to `TI_max`, 0.38 against 0.40 V/m; where they run along the cortex (right) it falls to 0.06 V/m although `TI_max` hardly changes. Every length is computed by `tit.calc`.</figcaption></figure>
+<figure class="figure">{% include ti-normal.svg %}<figcaption markdown="span">Dotted: each channel's component along the surface normal $$\hat{\mathbf{n}}$$. Where both fields run along the normal (left) `TI_normal` is close to `TI_max`, 0.38 against 0.40 V/m; where they run along the cortex (right) it falls to 0.06 V/m although `TI_max` hardly changes. Every length is computed by `tit.calc`.</figcaption></figure>
 
 <details markdown="1">
 <summary>Details: why <code>TI_normal</code> is not a projection, the <code>TI_avg</code> derivation, the <code>tit.calc</code> functions</summary>
@@ -160,11 +160,11 @@ A channel with no beating partner enters with a zero field as its partner, `[E1,
 
 </details>
 
-{% include figure.html src="/assets/imgs/mti/mti_envelope_time.png" alt="mTI time domain: per-pair envelopes and the joint envelope at one point" caption="One point of an mTI field (4 channels, 2 beating pairs), every channel field along one axis. Pair 1 carries 0.5 + 0.5 V/m and pair 2 0.3 + 0.7 V/m: alone, their envelope amplitudes are 1.00 and 0.60 V/m. Together the pairs' power envelopes add, not their amplitudes: the joint envelope amplitude is 1.01 V/m (`envelope_max`), not 1.60, and a TI-of-TI recombination would give 1.20 V/m. `hf_peak` = 2.00 V/m is the peak of the summed field and `hf_rms` = 0.73 V/m its RMS over time (see [Carrier fields](#safety-metrics))." class="figure--wide figure--paper" %}
+{% include figure.html src="/assets/imgs/mti/mti_envelope_time.png" alt="mTI time domain: per-pair envelopes and the joint envelope at one point" caption="One point of an mTI field (4 channels, 2 beating pairs), every channel field along one axis. Pair 1 carries 0.5 + 0.5 V/m and pair 2 0.3 + 0.7 V/m: alone, their envelope amplitudes are 1.00 and 0.60 V/m. Together it is 1.01 V/m (`envelope_max`). `hf_peak` = 2.00 V/m is the peak of the summed field and `hf_rms` = 0.73 V/m its RMS over time (see [Carrier fields](#safety-metrics))." class="figure--wide figure--paper" %}
 
 {% include figure.html src="/assets/imgs/mti/mti_envelope_3d.png" alt="mTI directional envelope surface in 3D vector space" caption="The same idea in vector space. Left, the four channel fields at one point. Right, the envelope amplitude along each direction drawn as a radius: `mTI_max` is the farthest point, 0.88 V/m here, which `envelope_max` finds, and `TI_avg`, 0.35 V/m, is the mean over all directions." class="figure--wide figure--paper" %}
 
-Two shortcuts give different and wrong numbers, and the toolbox offers neither: adding the per-pair envelopes (the pairs' power envelopes add, not their amplitudes), and feeding per-pair envelopes back into the two-channel formula as if they were fields (TI-of-TI). How the toolbox tells a TI montage from an mTI montage is described on the [Simulator page]({{ site.baseurl }}/wiki/simulator/#how-the-toolbox-detects-mti).
+Two shortcuts give different and wrong numbers, and the toolbox offers neither: adding the per-pair envelopes (1.60 V/m in the time-domain figure), and feeding them back into the two-channel formula as if they were fields (TI-of-TI, 1.20 V/m). How the toolbox tells a TI montage from an mTI montage is described on the [Simulator page]({{ site.baseurl }}/wiki/simulator/#how-the-toolbox-detects-mti).
 
 ### How each quantity is computed {#method-and-accuracy}
 
