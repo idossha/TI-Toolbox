@@ -43,7 +43,7 @@ A Flex job row has a **Target** and four form sections:
 
 ## Choosing the target
 
-The **Target** picker has four modes:
+The **Target** picker has five modes:
 
 - **Cortical**: regions from a FreeSurfer `.annot` atlas, chosen by name; regions from both hemispheres can be combined into one target.
 - **Subcortical**: labels from a volumetric atlas in subject or MNI space, restricted to GM, WM or both.
@@ -88,7 +88,7 @@ Under **Threshold mode**:
 Both focality goals compare the ROI to a **Non-ROI**:
 
 - **Everything else** (default): the complement of the ROI.
-- **Specific region**: a second picker with the same four modes.
+- **Specific region**: a second picker with the same modes except **Network**.
 
 A specific region can be a different type from the ROI (for example a sphere ROI against a cortical atlas region); each is built as what it is. Non-ROI spheres keep their own Subject/MNI space and their own surface/volumetric setting. A volumetric non-ROI is evaluated on the **ROI's tissue** when the ROI is also volumetric; against a cortical-surface ROI it uses its own tissue setting.
 

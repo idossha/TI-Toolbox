@@ -44,7 +44,7 @@ Open an Ex job's settings from its row (the settings button, or double-click the
 
 ## Defining the target {#defining-the-target-roi}
 
-The **Target** section offers three choices:
+The **Target** section offers four choices:
 
 - **Saved** uses spherical ROIs saved for the subject: tick one or more, or create one with **Add ROI** (a new subject shows "No saved ROIs for this subject yet"). **Radius** sets the sphere (1–10 mm, default 3 mm) and **Space** says whether the centres are Subject or MNI coordinates. **Combine selected ROIs into one target** unions the selected spheres into a single Ex-search; without it each selected ROI runs its own search.
 - **Subcortical** selects regions from a volumetric atlas.
