@@ -4,7 +4,7 @@ title: 3D visual exporter
 permalink: /wiki/blender/
 ---
 
-The 3D visual exporter writes a simulation's cortical surfaces, field vectors, electrodes, scalp and sub-cortical structures as 3D files for Blender, CAD software and other 3D tools. Use it to make figures and animations for papers and talks; run it from the app, or call its Python functions for batch jobs.
+The 3D visual exporter writes a simulation's cortical surfaces, field vectors, electrodes, scalp and sub-cortical structures as 3D files for Blender, CAD software and other 3D tools, and renders its white-matter networks. Use it to make figures and animations for papers and talks; run it from the app, or call its Python functions for batch jobs.
 
 Enable **3D visual exporter** in **Settings ▸ Extensions** to add it to the navigation rail.
 
@@ -133,6 +133,12 @@ Exports combine in Blender or a web viewer, such as this model of a GSN-HydroCel
 
 <div class="frame"><model-viewer src="{{ site.baseurl }}/assets/imgs/blender/ernie_electrodes_GSN-HydroCel-256_subcor.glb" loading="lazy" reveal="auto" camera-controls alt="GSN-HydroCel-256 electrodes on ernie's scalp with sub-cortical structures, a 3D model you can turn"><img slot="poster" src="{{ site.baseurl }}/assets/imgs/blender/ernie_electrodes_GSN-HydroCel-256_subcor_poster.webp" alt="GSN-HydroCel-256 electrodes on ernie's scalp with sub-cortical structures, a 3D model you can turn"></model-viewer></div>
 
+### Networks {#networks}
+
+Renders a simulation's white-matter network as a PNG figure, with an optional MP4 turntable and Blender scene, colored by fibre direction or by `TI_max` along the fibres. It needs the subject's [tractography]({{ site.baseurl }}/wiki/tractography/). Choosing a network, the options and the files written are on [Network renders]({{ site.baseurl }}/wiki/tractography-renders/).
+
+**Assess connections**, in the same mode, samples the simulation's fields along every streamline: see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/).
+
 ## Python API
 
 Each mode has a config dataclass and a runner; paths come from the project, so a subject and a simulation are enough:
@@ -150,7 +156,7 @@ config = RegionConfig(
 run_regions(config)
 ```
 
-The others are `VectorConfig` with `run_vectors`, `MontageConfig` with `run_montage`, and `SubcorticalConfig` with `run_subcortical`.
+The others are `VectorConfig` with `run_vectors`, `MontageConfig` with `run_montage`, and `SubcorticalConfig` with `run_subcortical`. A network render's `network.json` renders it again with `simnibs_python -m tit.blender network.json ti_max`.
 
 ## Good to know {#tips-and-troubleshooting}
 
