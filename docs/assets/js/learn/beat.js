@@ -112,10 +112,10 @@ export async function start(root) {
     const place = named ? (/^(left|right) /.test(named) ? 'the ' + named : named) : 'the brain';
     const [e1, e2] = [Math.sqrt(aa[here]), Math.sqrt(bb[here])];
     const apart = (Math.acos(Math.max(-1, Math.min(1, ab[here] / (e1 * e2)))) * 180) / Math.PI;
-    const fieldsAre = `The two fields are ${e1.toFixed(3)} and ${volts(e2)} long, ${Math.round(apart)}\u00b0 apart.`;
-    now.textContent = d === 0
-      ? `In ${place}, with both fields at 2,000\u00a0Hz and in phase, the amplitude of the sum along n* is constant at ${volts(peak)}: there is no beat. ${fieldsAre}`
-      : `In ${place}, the amplitude of the sum along n* is modulated at ${d}\u00a0Hz, between ${trough.toFixed(3)} and ${volts(peak)}. ${fieldsAre}`;
+    // Only what the readouts do not show: where the point is, and the two fields' lengths and angle.
+    const Place = place.charAt(0).toUpperCase() + place.slice(1);
+    now.textContent = `${Place}${d === 0 ? ', one frequency, no beat' : ''}: the two fields are ${e1.toFixed(3)} and ${volts(e2)} long, ${Math.round(apart)}\u00b0 apart.`;
+    now.title = now.textContent;
     const point = root.querySelector('.beat__point');
     [point.style.left, point.style.top] = slice.percent(cut.at(here)).map((v) => v + '%');
     if (!sound) return;

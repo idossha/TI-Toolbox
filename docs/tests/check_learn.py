@@ -954,7 +954,7 @@ def check_point(visit: Visit, expected: dict) -> None:
         due = {"blue": v3(want["a"]) + " along n*", "yellow": v3(want["b"]) + " along n*", "peak": v3(want["peak"]), "swing": v3(want["tiMax"])}
         for name, text in due.items():
             visit.expect(f"beat, {go}, {name}", visit.text(f"#beat [data-says={name}]"), text)
-        said = f"between {want['trough']:.3f} and {v3(want['peak'])}. The two fields are {want['blue']:.3f} and {v3(want['yellow'])} long, {math.floor(want['angle'] + 0.5)}\u00b0 apart."
+        said = f": the two fields are {want['blue']:.3f} and {v3(want['yellow'])} long, {math.floor(want['angle'] + 0.5)}\u00b0 apart."
         if not visit.text("#beat [data-now]").endswith(said):
             visit.faults.append(f"beat, {go}: says {visit.text('#beat [data-now]')!r}, expected it to end {said!r}")
         check_sizes(visit, f"beat, {go}", blue, yellow, swing, peak)

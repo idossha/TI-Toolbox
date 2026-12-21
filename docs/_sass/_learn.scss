@@ -83,7 +83,9 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
     p { margin: 0; line-height: 1.5; }
     sub { line-height: 0; }
   }
-  .lesson__now { min-height: 1lh; }
+  // One line always: a sentence that wraps when a number changes would move the frame below it.
+  .lesson__now { min-height: 1lh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 40rem) { .lesson__now { min-height: 3lh; white-space: normal; } } // a phone: three lines kept free instead
 }
 .lesson__stage--beat {
   --half: #{"clamp(2rem, 7svh - 0.875rem, 4rem)"}; // the height of a pair's plot, and of each half of the sum's
