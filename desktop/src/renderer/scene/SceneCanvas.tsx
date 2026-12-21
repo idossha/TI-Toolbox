@@ -63,7 +63,7 @@ import {
   type SceneMode,
   type SceneSelection,
 } from "./selection";
-import type { LegendEntry, ScenePart, SceneMarker, ScenePick, SceneStats } from "./types";
+import type { LegendEntry, SceneLines, ScenePart, SceneMarker, ScenePick, SceneStats } from "./types";
 import "./scene.css";
 
 /**
@@ -118,6 +118,10 @@ export interface SceneDebugHandle {
    * colour model of the shader. `null` when there is no renderer or no camera yet.
    */
   samplePixels(points: Array<[number, number]>, withMarkers?: boolean): number[][] | null;
+  /** What a click at each canvas CSS point would hit — a region, a marker or an edge. */
+  samplePicks(points: Array<[number, number]>): Array<PickTarget | null>;
+  /** The line set this canvas was given, by count. */
+  lines: { streamlines: number; points: number; groups: number } | null;
   /**
    * The region id under each canvas CSS point, `null` where no labelled surface was hit.
    *
@@ -128,8 +132,6 @@ export interface SceneDebugHandle {
    * no spike" about the rendered image rather than about the geometry (`scene/labelFaces.ts`).
    */
   sampleRegions(points: Array<[number, number]>): Array<number | null>;
-  /** What a click at each CSS point would pick, of any kind. */
-  samplePicks(points: Array<[number, number]>): Array<PickTarget | null>;
   /** `sampleRegions` of every device pixel, in one pass: a border read per pixel (`atlas-borders.spec.ts`). */
   regionFrame(): { width: number; height: number; regions: (number | null)[] } | null;
   /**
@@ -159,6 +161,8 @@ export interface SceneCanvasProps {
   parts: ScenePart[];
   /** Memoise this too. */
   markers?: SceneMarker[];
+  /** Memoise this too. Lines over the head, one colour per group; a click on one reports its group. */
+  lines?: SceneLines | null;
   /** Subject-space displacement annotations, projected with the same orbit camera. */
   connections?: { from: Vec3; to: Vec3; label: string }[];
   /**
@@ -205,6 +209,8 @@ export interface SceneCanvasProps {
    */
   actualSize?: boolean;
   onActualSizeChange?: (on: boolean) => void;
+  /** Told whether a part the user can switch off (`ScenePart.switchable`) is off right now. */
+  onPartSwitchedOffChange?: (off: boolean) => void;
   /** Controlled selection. Omit for an uncontrolled pane. */
   selection?: SceneSelection;
   onSelectionChange?: (next: SceneSelection) => void;
@@ -290,6 +296,7 @@ export function SceneCanvas({
   mode,
   parts,
   markers: markersProp,
+  lines = null,
   connections,
   markersOccluded = true,
   markerScale,
@@ -298,6 +305,7 @@ export function SceneCanvas({
   namesOn,
   actualSize,
   onActualSizeChange,
+  onPartSwitchedOffChange,
   selection,
   onSelectionChange,
   onPick,
@@ -355,6 +363,7 @@ export function SceneCanvas({
    * component's own state, which is the page-session: the pane is retained across a collapse, so
    * the switch survives one exactly as the opacity sliders do.
    */
+  const [layersOpen, setLayersOpen] = useState(false);
   const [showNames, setShowNames] = useState(namesOn ?? false);
   // Adjusted during render rather than in an effect (the `react-hooks/set-state-in-effect` pattern
   // `pages/panels/source` uses): the pane asks for names the moment the free-hand editor opens, and
@@ -763,7 +772,7 @@ export function SceneCanvas({
       for (const part of parts) {
         // A locked part ignores anything the page-session remembered: a stale value from before it
         // was locked must never make it translucent again.
-        const value = part.opacityLocked
+        const value = part.opacityLocked && !part.switchable
           ? part.opacity
           : (previous[part.id] ?? DEFAULT_OPACITY[part.id] ?? part.opacity);
         next[part.id] = value;
@@ -773,6 +782,11 @@ export function SceneCanvas({
     });
     requestFrame();
   }, [parts, requestFrame, webgl2]);
+
+  useEffect(() => {
+    sceneRef.current?.setLines(lines);
+    requestFrame();
+  }, [lines, requestFrame, webgl2]);
 
   // Before the markers effect: a marker set that is not occluded (placement dots, sphere centres)
   // is never posed on the skin, so the first upload must already know which kind it is.
@@ -886,11 +900,12 @@ export function SceneCanvas({
       return scene.pick(x, y, camera, {
         markers: isPickable(rules, "marker"),
         regions: isPickable(rules, "region"),
+        lines: lines !== null,
         depth,
         allSurfaces: pickAnySurface,
       });
     },
-    [rules, pickAnySurface],
+    [rules, pickAnySurface, lines],
   );
 
   const applyPick = useCallback(
@@ -1055,6 +1070,9 @@ export function SceneCanvas({
 
   /** The surfaces that get a slider. The grey matter is locked opaque and has none. */
   const adjustableParts = useMemo(() => parts.filter((part) => !part.opacityLocked), [parts]);
+  const switchableParts = useMemo(() => parts.filter((part) => part.switchable), [parts]);
+  const partSwitchedOff = switchableParts.some((part) => opacities[part.id] === 0);
+  useEffect(() => onPartSwitchedOffChange?.(partSwitchedOff), [partSwitchedOff, onPartSwitchedOffChange]);
 
   const setOpacity = useCallback((partId: string, value: number) => {
     setOpacities((previous) => ({ ...previous, [partId]: value }));
@@ -1082,7 +1100,7 @@ export function SceneCanvas({
           id: part.id,
           triangles: part.indices.length / 3,
           vertices: part.positions.length / 3,
-          opacity: part.opacityLocked ? part.opacity : (opacities[part.id] ?? part.opacity),
+          opacity: opacities[part.id] ?? part.opacity,
         }));
       },
       get markers() {
@@ -1133,20 +1151,23 @@ export function SceneCanvas({
         // `Uint8Array` into `{"0":…}` and makes every assertion read like a puzzle.
         return read ? read.map((rgba) => Array.from(rgba)) : null;
       },
+      samplePicks(points) {
+        return points.map(([x, y]) => pickAt(x, y)?.target ?? null);
+      },
+      get lines() {
+        return lines ? { streamlines: lines.groups.length, points: lines.positions.length / 3, groups: lines.colors.length } : null;
+      },
       sampleRegions(points) {
         return points.map(([x, y]) => {
           const target = pickAt(x, y)?.target ?? null;
           return target && target.kind === "region" ? target.index : null;
         });
       },
-      samplePicks(points) {
-        return points.map(([x, y]) => pickAt(x, y)?.target ?? null);
-      },
       regionFrame() {
         const scene = sceneRef.current;
         const camera = cameraRef.current;
         if (!scene || !camera) return null;
-        return scene.regionFrame(camera, { markers: false, regions: true, depth: false, allSurfaces: pickAnySurface });
+        return scene.regionFrame(camera, { markers: false, regions: true, lines: false, depth: false, allSurfaces: pickAnySurface });
       },
       setMarkerOcclusion(occluded) {
         const scene = sceneRef.current;
@@ -1174,7 +1195,7 @@ export function SceneCanvas({
     return () => {
       if (window.__scene === handle) delete window.__scene;
     };
-  }, [markers, mode, opacities, parts, pickAt, sceneBounds, publishDebugHandle]);
+  }, [lines, markers, mode, opacities, parts, pickAt, sceneBounds, publishDebugHandle]);
 
   // --- render ---------------------------------------------------------------------------------
   const legendRows = useMemo<LegendEntry[]>(() => {
@@ -1286,7 +1307,20 @@ export function SceneCanvas({
         </div>
       )}
 
+      {/* Closed by default, and an overlay when open: the canvas never gives up room to them, and
+          what they cover is only what the user asked to see. */}
       <div className="scene-chrome scene-chrome-bottom">
+        <button
+          type="button"
+          className="scene-layers-toggle"
+          data-testid="scene-layers-toggle"
+          aria-expanded={layersOpen}
+          onClick={() => setLayersOpen((open) => !open)}
+        >
+          Layers
+        </button>
+      </div>
+      <div className="scene-layers" data-testid="scene-layers" hidden={!layersOpen}>
         <div className="scene-chrome-stack">
           <ul className="scene-legend" data-testid="scene-legend">
             {legendRows.map((row) => (
@@ -1297,17 +1331,29 @@ export function SceneCanvas({
               </li>
             ))}
           </ul>
-          {markers.length > 0 && (
+          {(markers.length > 0 || switchableParts.length > 0) && (
             /* One box, the switches side by side; it wraps onto a second line in a narrow pane. */
             <div className="scene-toggles" data-testid="scene-toggles">
-              <label className="scene-names-toggle" data-testid="scene-names-toggle">
-                <Switch
-                  checked={showNames}
-                  onCheckedChange={setShowNames}
-                  aria-label="Electrode names"
-                />
-                <span>Electrode names</span>
-              </label>
+              {switchableParts.map((part) => (
+                <label key={part.id} className="scene-names-toggle" data-testid={`scene-part-switch-${part.id}`}>
+                  <Switch
+                    checked={(opacities[part.id] ?? part.opacity) > 0}
+                    onCheckedChange={(on) => setOpacity(part.id, on ? part.opacity : 0)}
+                    aria-label={part.label}
+                  />
+                  <span>{part.label}</span>
+                </label>
+              ))}
+              {markers.length > 0 && (
+                <label className="scene-names-toggle" data-testid="scene-names-toggle">
+                  <Switch
+                    checked={showNames}
+                    onCheckedChange={setShowNames}
+                    aria-label="Electrode names"
+                  />
+                  <span>Electrode names</span>
+                </label>
+              )}
               {onActualSizeChange && (
                 <label className="scene-names-toggle" data-testid="scene-actual-size-toggle">
                   <Switch checked={!!actualSize} onCheckedChange={onActualSizeChange} aria-label="Actual size" />

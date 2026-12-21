@@ -4217,6 +4217,536 @@ one kind still accepted with a missing input: it queued, started and died with a
 that can disagree with argparse); checking every tool's positionals (inputs and outputs are not
 distinguishable without each tool's own parser); a readable error inside the tool (it would still
 queue a job that cannot run).
+
+## 2026-11-04 — White-matter networks: DIPY tractography in m2m world, fields at the containing element
+
+**Superseded in part 2026-11-04** (one tractography route: the tensor route, PTT and the linear
+sampler are removed).
+
+**Decision.** A new module `tit.tract` (ARCHITECTURE §15) adds tractography-defined white-matter
+targets: DIPY whole-brain tracking (single-shell CSD + ACT + probabilistic for QSIPrep DWI; EuDX on
+the DTI V1 when only the m2m tensor exists), endpoint-to-region association by a KD-tree of
+annotation vertices and label-volume voxel centres within 3 mm, TI fields sampled at the
+tetrahedron containing each streamline point, a TRX/JSON/NPZ output contract, and a tract-density
+mask that runs through the existing flex/ex ROI types unchanged. No new dependency: DIPY 1.12.1 and
+trx-python are already in the image. `TractConfig` gets a `_type` discriminator but stays out of
+`CONFIG_CLASS_REGISTRY` until it becomes a job kind, so the generated contract schema is unchanged.
+
+**Why.** The toolbox handled grey-matter ROIs only. The frame chain is the one the DTI extractor
+already uses: the QSIPrep ACPC -> T1 map rebuilt here equals the one `DTI_coregT1_qc.json` records
+to 5e-7 (the same code, so only self-consistency); the independent evidence that the map is right
+is that record's own NCC of 0.984 between QSIPrep's ACPC T1 and the m2m T1 under it. The 8-flip
+check makes a wrong frame fail the run: for the csd route the tangent/V1 coherence against the
+tensor's separate b <= 1500 fit (CHN: unflipped 0.985 median |cos| against 0.87-0.88 for the
+flips on the 48-voxel block; run 2026-11-04); for the tensor route, which follows that V1 and so
+cannot be scored against it, the mean streamline length (MRtrix `dwigradcheck`'s criterion).
+Synthetic volumes with a planted direction on LPS, PSR and oblique affines pin the frame code
+(`tests/numerical/test_tract_frames.py`). The element lookup is exact for SimNIBS's
+piecewise-constant field; SPR/linear interpolation is kept as the comparison method. Because that
+field is constant per tetrahedron, the activating function is the derivative of `E . t` smoothed
+over +/- 2 mm (its value otherwise grew as the step shrank: 15, 25, 40 V/m^2 at 1, 0.5, 0.25 mm on
+an ernie bundle, against 11.6, 13.0, 13.1 now). Alignment is reported with its baseline: `ti_avg`
+(the envelope averaged over directions) gives `ti_avg / ti_max`, what `ti_along / ti_max` is for
+a random direction (0.475 on that bundle), and `ti_along / ti_avg` above 1 means more envelope along
+the fibre than along a random direction.
+
+**Alternatives rejected.** Multi-shell CSD (DIPY's needs cvxpy, absent from the image); MRtrix3 or
+TractSeg inside the image (not installed; MRtrix stays the external reference, `tractogram_acpc.tck`
+is written for it); STREAM-4D's code (non-commercial licence, incompatible with GPL-3; its method is
+re-implemented and cited); union-of-vertices association (gives several labels per end, which a
+connectome cannot use); a default stimulation threshold or a designated metric (see the 2026-11-02
+"Field metrics are described" entry); RecoBundles/HCP842 named bundles (a 300 MB download and an
+emulated whole-brain SLR; left for later).
+
+**Revisit if.** cvxpy enters the image (multi-shell CSD), or the module becomes a job kind (register
+the config, regenerate the contract).
+
+## 2026-11-05 — DIPY ACT accepts the inferior brain-stem exit
+
+**Superseded in part 2026-11-04** (one tractography route: the tensor route, PTT and the linear
+sampler are removed).
+
+**Decision.** `tit.tract`'s csd route marks brain-stem, cerebellar-WM and spinal-cord voxels
+(label volume 16, 7, 46, charm 512) that have no fitted fibre orientation as a valid ACT end
+(`tracking.inferior_exit`, ARCHITECTURE §15). Ending in CSF stays invalid. Pinned by
+`tests/numerical/test_tract_frames.py::test_act_keeps_a_tract_leaving_the_mask_through_the_brain_stem_only`.
+
+**Why.** The DIPY-vs-MRtrix3 comparison found almost no corticospinal streamlines in CHN's DIPY
+tractogram. Read back with `return_all` (2026-11-05): the DWI brain mask, and so the FOD, stops at
+z -62 mm ACPC inside charm's spinal cord, which charm calls WM; descending streamlines stopped
+there with no direction, and DIPY's ACT dropped them (no kept streamline reached below -55 mm).
+MRtrix ACT accepts streamlines that leave this way. With the exit, on the comparison agent's own
+measures (`validation/v1_compare/scripts/12_brainstem_check.py`, re-typed): cortex to lower brain
+stem 0.005 % to 0.46 % of streamlines, entering the brain stem 3.1 % to 5.0 %, and 37 % of those
+end within 5 mm of its bottom (0 % before); MRtrix iFOD2 with ACT on a 5TT from the same charm
+tissues gives 0.54 %, 10.2 % and 24 %.
+
+**Alternatives rejected.** Treating every WM voxel outside the DWI mask as a valid end (accepts
+streamlines cut off at susceptibility drop-outs anywhere); `return_all=True` for the tractogram
+(keeps streamlines ending in CSF); particle-filtering tractography (backtracking; heavier, and the
+missing streamlines were not CSF endings). Changing the tracker defaults for tortuosity: on CHN,
+probabilistic max_angle 20 / pmf 0.2 raises mean |t . V1| from 0.878 to 0.905 but keeps 32 % fewer
+streamlines, and PTT (now `algorithm: "ptt"`) gives 0.890 at 4.4x the run time; not enough to
+change the default.
+
+## 2026-11-04 — One tractography route; tensor-only and PTT removed per user
+
+**Decision.** `tit.tract` offers one route: QSIPrep-preprocessed DWI -> single-shell CSD -> ACT
+(charm tissues, with the deep-grey and inferior-exit rules) -> DIPY probabilistic tracking, and one
+field sampler, the element containing each point (ARCHITECTURE §15). Removed:
+`TrackConfig.route` and the tensor-only EuDX route with its `fa_threshold` and streamline-length
+flip check (`eudx_on_tensor`, `tensor_flip_test`, `track_tensor`, `resolve_route`);
+`TrackConfig.algorithm` and the PTT direction getter; `AssessConfig.method` and the `"linear"`
+sampler. A subject without QSIPrep output, or without the m2m DTI tensor the frame check reads,
+is refused in `tracking.csd_inputs` naming the path and the `tit.pre` step that makes it.
+`tensor_peaks`/`m2m_tensor` stay: the CSD frame check's coherence reads the tensor's V1 through
+them; `tit/pre/qsi` (the anisotropic-conductivity pipeline) is untouched. Pinned by
+`tests/numerical/test_tract_frames.py` (CSD on LPS, PSR and oblique affines; `tensor_peaks`
+against the FA closed form) and `tests/numerical/test_tract_fields.py` (the V2 comparison now
+calls SimNIBS's `interpolate_scattered` directly).
+
+**Why.** The user's rule (2026-11-04): "we do not need multiple approaches. if using the raw
+diffusion data is better, this is what we offer. no need to offer secondary lesser approaches."
+The tensor route cannot resolve crossing fibres; PTT was kept off by default (the 2026-11-05
+entry above: 0.890 mean |t . V1| against the probabilistic tracker's 0.878 at 4.4x the run time,
+CHN); the linear sampler is a smoothed reading of a field that is constant per element.
+
+**Alternatives rejected.** Keeping them as hidden or deprecated options (still a second approach
+to document and test); deleting the V2 comparison with the option (its evidence that the element
+lookup agrees with SimNIBS's interpolation is kept as a test). Subjects with only an m2m tensor
+(ernie) cannot be tracked; that is the intended cost.
+
+**Supersedes** the tensor-route, `algorithm: "ptt"` and `linear`-method parts of the 2026-11-04
+"White-matter networks" and 2026-11-05 "inferior brain-stem exit" entries.
+
+## 2026-11-04 — Tract renders join the `blender` job kind as `TractVisualConfig`
+
+**Decision.** `tit.blender.__main__` dispatches a fifth `_type`, `TractVisualConfig`, to
+`tit.blender.tract_publication.run_tract`; the config is registered in `tit.config_io`, the server's
+ambiguous-kind table and the plan's output-directory table, and `contracts/openapi.yaml` gains its
+`x-tit-config: TractVisualConfig` placeholder and `PipelineConfig` member (additive: a client that never
+sends it is unaffected). ARCHITECTURE §8 *Tract renders are a `blender` job* describes the outputs.
+Pinned by `tests/test_tract_viz.py`, `tests/numerical/test_tract_viz_real.py`,
+`tests/test_config_schema.py` and `tests/test_config_registry_guards.py`.
+
+**Why.** The tract pipeline (`tit/tract/`) writes per-fibre field values that need publication
+stills, videos, an interactive view and a connectome figure; every other visual export is already a
+`blender` job with the same process boundary (SimNIBS-side extraction, Blender-side scene).
+
+**Alternatives rejected.** A new job kind (the boundary, locks and costs are the montage export's);
+a hand-authored HTML viewer (data must be generated per run); matplotlib-only 3-D (no tubes, glow or
+transparency at publication quality); STREAM-4D's code or scene file (non-commercial licence).
+
+**Named `TractVisualConfig`, not `TractConfig`** (renamed 2026-11-04 when `feat/tract-network` and
+`feat/tract-viz` were integrated): both branches registered `"TractConfig"` in
+`tit.config_io._TYPE_DISCRIMINATED_BY_NAME`, so `tit.tract`'s runner config and this render config
+would have written the same `_type` and a dict literal would have kept only one entry. The render
+config, the only one of the two on the wire contract, took the new name; `tit.tract.TractConfig`
+keeps its name for the day it becomes a job kind. Pinned by
+`tests/test_tract_viz.py::test_render_and_runner_tract_configs_carry_distinct_type_tags`.
+
+**Measured** (2026-11-04, synthetic 8 092-streamline tractogram in sub-ernie, this machine): one
+2400×1600 still at 48 EEVEE samples took 893 s in the image's Blender 4.4.3 under amd64 emulation
+and 3.9 s in a host Blender 5.1; stills default to 32 samples, and the videos are opt-in.
+
+## 2026-11-05 — Tractography's frame check fits its own tensor; the m2m DTI tensor is not needed
+
+**Decision.** `tit.tract`'s track stage fits the frame check's reference tensor itself
+(`tracking.dti_reference`: the DTI extractor's `fit_tensor`, DIPY WLS, on the tracked QSIPrep DWI
+and brain mask, b0 + shells up to 1500 s/mm^2, else the lowest shell; recorded in `qc.json`
+`dti_reference`) and compares tangents with its principal eigenvector in ACPC world. Tracking
+needs only QSIPrep output and the charm m2m folder; `tensor_peaks`/`m2m_tensor` and the m2m-tensor
+refusal are gone (ARCHITECTURE §15). Supersedes that refusal in the 2026-11-04 "One tractography
+route" entry. Pinned by `tests/numerical/test_tract_frames.py::test_frame_check_reference_is_the_planted_direction_from_the_dwi_alone`.
+
+**Why.** A 43-participant EEG study will have QSIPrep output but no m2m tensor unless it also runs
+the separate DTI extraction, which the tractography does not otherwise use. The same fit on the
+same data is the independent low-shell estimate the check needs (CSD runs on the high shell).
+
+**Alternatives rejected.** Keeping the m2m tensor as an optional reference (two references, two
+code paths); dropping the frame check (it is what catches a wrong gradient frame).
+
+## 2026-11-05 — Tractography's CSD shell defaults to the one closest to b3000, not the highest
+
+**Decision.** With no `TrackConfig.shell`, `tit.tract`'s track stage fits single-shell CSD on the
+shell whose b-value is closest to 3000 s/mm^2 among shells with >= 30 directions, ties to the shell
+with more directions (`tracking.pick_shell`); `qc.json` records `shell`, `shell_directions` and
+`shell_rule`; an explicit `TrackConfig.shell` overrides it (ARCHITECTURE §15). Pinned by
+`tests/test_tract_shell.py`.
+
+**Why.** The highest shell is the noisiest. The 43-participant study acquires b300/1000/2000/4100
+with 32/44/72/95 directions (acquisition protocol), where b4100 is noisy; the rule picks b2000
+(|2000 - 3000| = 1000 < |4100 - 3000| = 1100). CHN's b1200/3000 still gives b3000, unchanged. The
+30-direction floor (the maintainer's rule) keeps a sparse shell from winning on b-value alone; a scan
+with no shell above it is refused with the override named.
+
+**Alternatives rejected.** The highest shell (the old default; b4100 on the study scan); the
+shell with the most directions (b4100 again); multi-shell CSD (`MultiShellDeconvModel` needs cvxpy,
+which the image lacks).
+
+## 2026-11-05 — Tract renders get a Networks tab in the Visual exporter; the thalamocortical sequence joins the config
+
+**Decision.** The Visual exporter gains a fifth mode, **Networks**, instead of a new extension page.
+`TractVisualConfig` gains `views`, `quality` and `thalamocortical_sequence`, and
+`GET /api/catalog/simulations/{name}/networks` lists a simulation's `tract/*.trx` stems and rendered
+PNG and MP4 files (`contracts/CHANGES.md`, additive; ARCHITECTURE §8). The sequence's region lists and
+parameters move from a development script into
+`tract_publication.py`, so the approved video (8db67690) is one option rather than a script.
+Pinned by `tests/test_tract_viz.py`, `tests/test_catalog_metadata_boundaries.py`,
+`desktop/tests/unit/visual-exporter-defaults.test.ts`, `visual-exporter-gates.test.ts` and the corpus.
+
+**Why.** The other modes are already Blender exports, and the server already accepted the config
+through the `blender` job kind. Listing stays a catalog read rather than a `SimulationDetail` field,
+because every list item of `GET /api/catalog/simulations` is a detail and most simulations have no
+tract directory; `/api/tract/*` belongs to the network targeting routes.
+
+**Alternatives rejected.** A separate extension page (a second run pane and job grammar for one more
+`_type`); launching the host's Blender from the desktop app (see ARCHITECTURE §8); a preview that
+keeps all 864 sequence frames (see below); adding the web viewer and connectome figure to the tab, which
+stay `web: false, connectome: false` there because the tab shows PNG and MP4 files.
+
+**Measured** (2026-11-05, this machine, sub-CHN thalamus, the sequence's frame 300 at 960x540 and 6
+samples, `docker run` of `idossha/ti-toolbox:v3.1.3` against the bundles in
+that render): 76 s including the scene build in Blender 4.4.3 under
+amd64 emulation, against about 2.3 s per frame in a host Blender 5.1, with the same picture by eye.
+Through the app in the same emulated image: a 960x640 oblique still of `cst_lh` (103 streamlines) in
+53 s and its 48-frame preview turntable in 8.9 min. The app's sequence bundles re-rendered as a preview
+(216 frames, 36 s at 6 fps) in 87 s in the host Blender.
+
+## 2026-11-05 — Networks are chosen in the optimizers, through a `tract` job kind
+
+**Decision.** `tit.tract` becomes a job kind (`TractConfig` in `CONFIG_CLASS_REGISTRY`) with routes
+`/api/tract/{manifest,edges,streamlines,mask,masks,rankings}`, and a network mask gets a sidecar whose
+fingerprint flex and ex preflight compare with the current tractogram and network (ARCHITECTURE §15).
+Requests name edges by region pairs. Answers the design's open questions as the maintainer did: the
+job is a Pre-processing step (see the entry below) and is offered from the optimizer's empty state, ranking is an explicit
+action, targets are WM only in subject space, and the atlas is chosen in the job form. Pinned by
+`tests/test_tract_routes.py` and `tests/numerical/test_tract_mask.py`.
+
+**Why.** The output is already a target the optimizers accept (`SubcorticalROI(label=None)`,
+`roi_atlas`), so `FlexConfig`, `ExConfig` and their runners do not change. The fingerprint is the one
+check the mask's existence cannot give: a mask from a replaced network still loads and optimizes.
+
+**Measured.** `load_trx` reads CHN's 163 MB tractogram (99 955 streamlines, 13.5 M points) in 0.13 s on
+this machine (2026-11-05), so the mask route answers synchronously and the pane's subsample needs one
+cold build per network, not one per selection.
+
+**Alternatives rejected.** Selection in TetraVox (a cross-process reply protocol, and no remote
+projects); edge ids on the wire (they renumber on rebuild); a cache per edge list (each new selection
+would rebuild); field-weighted subsampling for the pane (it would favour a metric); a streaming POST
+for masks (a held request is fine for one explicit, sub-minute action).
+
+## 2026-11-05 — The run-page pane draws streamlines as flat-coloured lines over the head
+
+**Decision.** `renderer/scene` gains one line pass (`setLines`, `TVSL1`, pick kind 3): about two device
+pixels (half-pixel offset draws, because one strip under MSAA fully covers no pixel), no depth test, one colour per edge row. A pick within 4 CSS px of a line wins. Pinned by
+`desktop/tests/e2e/scene-lines.spec.ts` (midpoint pixels equal the swatches, picks return each group),
+`desktop/tests/unit/tvsl.test.ts` and `desktop/tests/unit/network-target.test.ts`.
+
+**Why.** Choosing edges needs to see them, and the pane is already where targets are chosen. Colour
+by row keeps decision S1 (no colormaps and no field overlays on the panes): the swatch names a table
+row, not a value.
+
+**Alternatives rejected.** A depth-tested line (the cortex is opaque and hides almost all of them);
+ribbons or tubes (TetraVox and Blender own display quality; this is a form control); an exact-pixel
+line pick (a one-pixel target is not clickable); per-streamline colour from a metric (a viewer's job,
+and it would favour that metric while a target is being chosen).
+
+## 2026-11-05 — Tractography is a Pre-processing step, stage G7 of the page's one run
+
+**Decision.** `PreprocessConfig` gains `run_tractography`, `tractography_atlas` and
+`tractography_seeds`; `plan_preprocessing` plans stage `G7`, a `tract` job (track + network) after `G4`
+and `G2a`. The section is **Diffusion**, ordered QSIPrep, Extract DTI tensor, Tractography, QSIRecon.
+Preflight treats it like DTI extraction: QSIPrep and charm output must exist or be in the same run.
+`TractConfig.skip_existing` carries the page's existing-output policy; a network is skipped only when
+built with the chosen atlas. Pinned by `tests/test_preprocess_stage_parity.py`,
+`tests/test_tract_routes.py` and `tests/test_runner_dispatch_replay.py`.
+
+**Why.** The maintainer asked (2026-11-05) that it read like its neighbours, under QSIPrep because
+QSIPrep is the mandatory first step. A row with its own submit path was a second way to run one page.
+
+**Alternatives rejected.** A `tit.pre` stage running tracking inside the `pre` runner (it would need
+the kind's locks and cost, which the `tract` kind already has); the separate "Build…" job button (the
+maintainer's reason above). The optimizer's empty state keeps a direct `tract` job, because no
+Pre-processing Run is in progress there.
+
+## 2026-11-05 — A named network is one Selection, set up by one pure function, and outputs coexist
+
+**Decision.** `TractVisualConfig` gains `selection`, `preset` and `overrides`, and `views` gains
+`posterior`. `resolve_network_setup` decides every render setting from a Selection and its edge counts. File
+names and the scene folder carry the network. Rendering a network not assessed queues a `tract` job and a
+render `after` it. Ranking offers every montage of a run by default (`top_n: null`). Pinned by
+`tests/test_network_setup.py`, `tests/test_tract_routes.py`, `desktop/tests/unit/network-target.test.ts`,
+`desktop/tests/unit/visual-exporter-network-run.test.tsx`, `desktop/tests/e2e/visual-exporter.spec.ts` and
+`desktop/tests/e2e/real/network-chain.spec.ts`.
+
+**Why.** The maintainer asked (2026-11-05) to visualize any network with no manual tuning and to do the
+proof-of-concept chain in the app. Every export from one simulation overwrote the last, and the top-20 default
+ranked by composite index filtered out the direction-aware winner, about the 94.5th percentile on mask mean.
+
+**Alternatives rejected.** A saved-network store (`pairs` in a Selection already travels through the mask
+sidecar and `summary.json`); a per-network folder (the catalog's flat listing would change, and existing
+outputs would need a second code path); a `dict` of region sets on the client (the server already validates
+against the network, and scripts get the same presets); pruning by field in a render (it would favour a
+metric, so the budget is an even sample).
+
+## 2026-11-05 — Thalamocortical presets keep same-side connections by default
+
+**Decision.** Frontal, posterior and temporal thalamocortical presets resolve to same-hemisphere pairs, by
+atlas label, with a visible **Include opposite-hemisphere connections**. Removed counts per direction appear in
+the picker, Plan, caption and manifest. Other presets, by-region, by-connection and strongest are unfiltered.
+This supersedes the first brief's "no contralateral filter", on the maintainer's decision after a literature
+check. The sequence keeps every thalamocortical edge: its work is closed, and it stays as it was.
+
+**Why.** Follows common tractography practice (doi:10.1038/nn1075, doi:10.1016/j.nicl.2018.01.008,
+doi:10.1016/j.neuroimage.2020.116923), because crossed streamlines are often artefactual. It is a specificity
+choice: modest crossed projections exist in the macaque (doi:10.1002/cne.903440403, doi:10.1002/cne.902570211),
+so it is reported and can be turned off. On sub-CHN's posterior set 191 of 1,598 streamlines are left out, a
+proportion MRtrix also reports (13-14 %); the midline band in that render belonged largely to them.
+
+**Alternatives rejected.** A new Selection kind (pairs carry it to the mask, assess, ranking and render with
+nothing new downstream); a midline-plane test (the head is not aligned to it, and labels are native-space; a
+plane is used only for the QC count of same-side streamlines crossing twice, which labels cannot catch); a
+filter on every selection (the user picked those edges by hand).
+
+## 2026-11-05 — A network's renders are one folder, two stills and no bundle; the scene owns the column
+
+**Decision.** `networks/<network>/<colour>_<view>.png` plus `network.json`, replacing the flat folder of
+`<sid>_<sim>_<network>_tract_<metric>_<view>.png` from earlier the same day (unreleased, so no compatibility).
+Automatic setup draws two views, not four. Bundles are deleted after a successful render (`keep_bundle` keeps
+them). A movie is written outside the output folder. On the Networks tab the Plan is one line, setup moved to
+the form, renders are a tab; `SceneCanvas` folds its legend and sliders behind **Layers** on every page. Pinned
+by `tests/test_tract_viz.py`, `tests/test_tract_routes.py` and `desktop/tests/e2e/network-scene-layout.spec.ts`.
+
+**Why.** The maintainer's review (2026-11-05): 101 files and 133 MB for one simulation, 106 MB of it bundles, and
+a 200 px scene under the Plan that could not practically be rotated. A hidden partial movie stayed behind when a
+job was killed mid-render, which a `finally` cannot catch.
+
+**Measured.** Canvas at 1440x900: 518 x 662 px, was about 518 x 180 px. A named network's render peaks at 3.93 to
+4.13 GB (`tit/jobs/costs.py`).
+
+**Alternatives rejected.** A folder per colour (a network's renders are looked at together); keeping the
+bundle by default (`network.json`'s config rebuilds it in under a minute); a draggable split (the existing
+expand and the taller pane were enough, and it is a second gesture to maintain).
+
+## 2026-11-05 — Across DIPY and MRtrix3, directions, bundle summaries and dominant edges hold; edge rankings and counts do not
+
+**Decision.** State a `tit.tract` result at bundle level or for a dominant edge that repeats across seeds. Quote a
+field on a named edge to no better than about 10 %, rank only edges with at least 20 streamlines, and treat edge ranks
+below about 5, edge counts and track density as tool-dependent. MRtrix3 stays an external reference
+(`tractogram_acpc.tck` exists for it), not a dependency. The full write-up, `results.json` and scripts are under
+`derivatives/ti-toolbox/tract_validation/v1_compare/` in Dataset 000, and earlier entries' `validation/v1_compare/...`
+paths mean that folder.
+
+**Design.** sub-CHN, two between-tool comparisons, each tool's run-to-run variation as the yardstick. Original: DIPY at
+`3bde9823` against MRtrix3 3.0.8 iFOD2 on msmt-CSD with WM seeds, brain-mask termination and no ACT. ACT-matched: DIPY at
+`2cbdbb43`, which has the brain-stem exit, against iFOD2 with ACT on a 5TT built from the same charm segmentation
+(`-backtrack -crop_at_gmwmi`), same seeds, mask, count and lengths. What remains between the two is the tracking
+algorithm and the FOD model (SSST against msmt-CSD), plus each tool's sub-cortical convention. All tractograms went
+through the same network and assess stages. Density and connectome use 95,895 streamlines per run; science metrics use
+the full tractograms (DIPY 95,895 / 96,031, fixed DIPY 99,955 / 99,998, MRtrix 200,000 each).
+
+| Metric | Between, original | Between, ACT-matched | Floor: fixed DIPY | Floor: MRtrix+5TT |
+|---|---|---|---|---|
+| Density Spearman, WM (537,943 voxels) | 0.610 | 0.753 | 0.936 | 0.939 |
+| Density Dice, TDI ≥ 1 / ≥ 10 | 0.779 / 0.737 | 0.888 / 0.827 | 0.943 / 0.902 | 0.947 / 0.919 |
+| Density Spearman, WM > 5 mm deep / FA > 0.4 | 0.31 / 0.31 | 0.46 / 0.55 | 0.91 / 0.92 | 0.77 / 0.88 |
+| Connectome Spearman log(1+count), 87 regions | 0.552 | 0.740 | 0.916 | 0.907 |
+| Top-50 edge overlap | 0.46 | 0.70 | 0.92 | 0.90 |
+| Both ends assigned | DIPY 0.967, MRtrix 0.650 | DIPY 0.968, MRtrix 0.941 | | |
+| Bundle median ti_along, median (max) relative difference | 4.5 % (20.9 %) | 5.7 % (12.9 %) | 0.5 % (1.9 %) | 0.3 % (5.1 %) |
+| Bundle alignment index (ti_along/ti_avg), median (max) \|Δ\| | 0.091 (0.187) | 0.059 (0.115) | 0.008 (0.018) | 0.006 (0.040) |
+| Edge ti_along Spearman, insula / thalamus / LH2 | 0.84 / 0.83 / 0.93 | 0.90 / 0.89 / 0.96 | 0.97 / 0.96 / 0.99 | 0.96 / 0.96 / 0.98 |
+| Edge ti_along median relative difference | 8.9–9.5 % | 7.1–7.5 % | 2.8–3.3 % | 2.7–2.9 % |
+| Top-10 edge overlap, n ≥ 20 in both, mean of 3 montages | 0.53 | 0.67 | 0.90 | 0.80 |
+
+Direction agrees: the median angle between the DIPY CSD peak and the MRtrix FOD peak is 1.25° (IQR 0.78–1.98°, 98.4 %
+within 10°, WM with MRtrix FA > 0.4, 194,180 voxels); a wrong-frame control gives 46.8°.
+
+**What it means.** Matching the tissue model closes about half of the gap, and a gap beyond the noise floor remains at
+every level. It does not shrink with more streamlines: the edge-level difference stays about 7 % whatever the edge size
+while run-to-run difference falls from about 6 % to 1.5 %, so more streamlines buy precision, not cross-tool accuracy.
+
+- Three headline claims under the ACT-matched comparison. The thalamus montage's top edges are cingulum: 4 of 5 in both
+  MRtrix runs, 5 and 4 of 5 in fixed DIPY, with the ti_along/ti_max range 0.7–0.93. The left_insula_mean montage's top
+  edge is pars opercularis to caudate: rank 1 in all four runs, 0.345 / 0.347 V/m in DIPY against 0.296 / 0.294 in MRtrix.
+  The whole tractogram is aligned at or below chance with the TI maximum direction: alignment index 0.63 / 1.01 / 0.87
+  in DIPY against 0.67 / 0.95 / 0.86 in MRtrix for left_insula_mean / thalamus / LH2.
+- The original comparison's failure on pars opercularis to caudate was a termination artefact: without ACT, MRtrix
+  streamlines run through the caudate rather than ending there.
+- Sub-cortical convention: MRtrix ACT lets a streamline enter a nucleus and stop inside it, DIPY stops on contact.
+  Strict thalamocortical streamlines run a median 4.5 mm inside the left thalamus with MRtrix+5TT and 0 mm with DIPY, and
+  under the thalamus montage this bundle gets +13 % ti_along with MRtrix+5TT. Edges into deep grey nuclei depend on it.
+- The gap in deep, high-FA white matter (0.46–0.55 against a 0.77–0.94 floor) survives length matching and smoothing, and
+  is the algorithm and the FOD model. Tortuosity is not the cause: mean |tangent·V1| 0.860 fixed DIPY, 0.865 MRtrix+5TT.
+- The brain-stem exit works: cortex to lower brain stem 0.005 % to 0.458 % / 0.501 % (seeds 1 / 2) against 0.543 % /
+  0.537 % for MRtrix+5TT. The remaining entry gap (5.0 % against 10.2 %) is the binary-CSF ACT difference around the brain
+  stem and fourth ventricle.
+
+**5TT.** `scripts/15_make_5tt.py` from `final_tissues` and `segmentation/labeling`, nearest neighbour through the ACPC to
+T1 chain, the same maps `ActStoppingCriterion` receives. cGM 559,761 voxels, sGM 52,985 (aseg 10–13, 17, 18, 26, 49–54, 58),
+WM 564,594 including brain stem and ventral DC (as the code's `DEEP_GREY` does), CSF 396,064, pathological empty. `5ttcheck`
+passes.
+
+**MRtrix gradient gotcha.** Give MRtrix QSIPrep's `.b` table (`mrconvert -grad`), not `-fslgrad`. The QSIPrep `.bvec` is
+in the LPS+ voxel frame, and MRtrix's `-fslgrad` adds the FSL x-flip for positive-determinant images: `dwigradcheck` scored
+that table 38.9 mm mean streamline length against 61.5 mm for its x-flip, which is QSIPrep's `.b` (max difference 5e-9).
+`dwigradcheck` alone cannot exclude a z-flip (60.4 mm against 61.05 mm, within about 1 %). `tit.tract` reads the `.b`
+table, never the `.bvec`, and maps its world directions to voxel axes through the affine. (Corrected 2026-11-07: this
+paragraph said DIPY must read the `.bvec` in the array frame, which the code does not do; see "QSIPrep gradient and
+readout-time pitfalls".)
+
+**Checks that passed.** ACPC to T1 map against `qc.json`, to 4.8e-7; applied to DIPY's `.tck` it reproduces `tractogram.trx`
+to 4.6e-5 mm, and its inverse misses by 125 mm. Own TDI against `tckmap`, Spearman 0.99985. DIPY seed-1 rerun bit-identical.
+
+**Not compared.** `f_am` (step-dependent) and signed `e_par` (its sign follows the tracking direction). SIFT2 weights exist
+for the original MRtrix run 1 only, so that row has no floor and no ACT-matched counterpart.
+
+**Alternatives rejected.** A fixed agreement threshold (each tool's own floor is the yardstick); treating the no-ACT MRtrix
+run as the reference (its 0.650 both-ends fraction and through-nucleus paths compare different fibres).
+
+## 2026-11-05 — Proof of concept: on sub-CHN, a direction-aware montage out-scored `thalamus` along the posterior thalamocortical network
+
+**Status: proof of concept on one subject, not a montage to use.** The montage pool was **20 electrodes, 14,535
+montages**; the search over all 60 electrodes (about 1.46 million montages) was skipped. Every field value is a descriptor
+along fibres, not a prediction of activation. It ran by CLI at `feat/tract` `4c73d1eb` in `idossha/ti-toolbox:v3.1.3`, and
+13 of 14 criteria passed, 1e being partial. The report, `results.json`, configs and scripts are under
+`derivatives/ti-toolbox/tract_validation/poc_20261105/` in Dataset 000; its outputs sit where a toolbox run would write them.
+Later entries today moved the app route on; the numbers below are the run's.
+
+**Why record it.** It is the first end-to-end evidence for this feature, and the same-side and every-montage ranking entries
+above cite it.
+
+**Result.** CPz-F7 + Pz-F8, 1 mA + 1 mA, against `thalamus` (F7-P7 + F8-P8) on the same 1,598 streamlines, FEM both sides:
+
+| | Optimized | `thalamus` | Difference | Streamlines higher |
+|---|---:|---:|---:|---:|
+| ti_along (V/m) | 0.1501 | 0.0373 | +0.1128 (+302 %) | 99.4 % |
+| TI_max (V/m) | 0.2371 | 0.1009 | +0.1362 (+135 %) | 100 % |
+| align_index (random-direction baseline 1) | 1.553 | 0.819 | +0.734 (+90 %) | 85.7 % |
+
+**Limits.**
+- The winner's rank 1 is true by construction. The distance from the pool median (ti_along 0.045 V/m) is the informative part.
+- It depends on the pool: 16 electrodes nearest the network centroid plus F7, P7, F8, P8, added so `thalamus` is a pool
+  member. All of the top five along-fibre montages use F7 and F8, and those five lie within 3 %.
+- The gain is not exclusive. From `thalamus` to optimized, frontal ti_along rises 56 % and TI_max 80 %, with frontal
+  alignment not improving (0.794 against 0.834). Posterior beats frontal under optimized (ti_along 0.150 against 0.059 V/m)
+  and not under `thalamus` (0.037 against 0.038).
+- Field outside the mask rises: GM mean +75 %, whole-head p99.9 about 5.7-fold (12.67 against 2.23 V/m by element count),
+  and the whole-head maximum sits in compact bone in all three montages (35.76, 80.81 and 18.28 V/m). Reported with no
+  threshold applied.
+- Leadfield against FEM on the mask, same 14,770 elements: -0.28 %, -0.08 % and **+5.24 %** for CP3-P8 + CP4-CP5 (the top
+  `TImean_ROI` montage, 0.3375 against 0.3551 V/m). Its cause was not found, and only 3 of 14,535 montages were checked, so
+  a similar error could exist in a pool whose top five sit closer than that.
+
+**Findings that changed the code or stay open.**
+- Direction changes the choice. Across the pool `TImean_ROI` tracks streamline TI_max (Spearman 0.994) better than ti_along
+  (0.902). The rank-1 montage on TI_max is rank 886 on ti_along, and the winner is p94.5 on `TImean_ROI`.
+- Tractography is reproducible: same seed, parameters and 8 workers gave identical streamlines and a byte-identical `.tck`;
+  the `.trx` differs only in zip timestamps. Track + network took 345 s, of which 109 s is the frame check's tensor.
+- Cross-tool Spearman reproduced at 0.746 and 0.740 (MRtrix run-to-run 0.908).
+- Posterior midline crossing is 191/1,598 = 12.0 % (MRtrix 14.2 % / 13.3 %), frontal 2.4 %, lopsided 167 against 24. Without
+  them ti_along is 0.154 against 0.037 V/m (+313 %).
+- The mask (23,876 voxels, 98.87 % WM) is white matter touching its ends: only 39 of 6,815 and 84 of 6,833 thalamus voxels
+  are inside it, because ACT stops streamlines at the grey boundary.
+- Ranking on Dataset 000 against the reference copy: one bundle point of 233,131 falls inside the leadfield mesh in one and not
+  the other, cause not established; 275 rows change `rank_by_ti_along` by up to 12 places among near-ties, top 20 unchanged.
+  Two regenerations were identical, so it is systematic, not run-to-run noise.
+
+**Not validated by this run.** The desktop app, queue, preflight and picker (later covered by
+`desktop/tests/e2e/real/network-chain.spec.ts`); whether the winner survives on another tractogram; montages outside the pool;
+a second subject; anisotropic conductivity; any link between these values and neural response.
+
+## 2026-11-05 — Selection stays in the optimizer and inspection in TetraVox, as a core layer
+
+**Decision.** This records the design note behind the `tract` job kind entry above. Choosing a network happens in the
+desktop optimizer; inspecting field-coloured streamlines happens in TetraVox, as a core layer rather than an extension; both
+read TRX on disk; Blender stays the publication and 4-D renderer. TetraVox's side is its own decision ("Tractogram display
+enters the core; tractography stays out", TetraVox `docs/DECISIONS.md`), written generically: "other users coming with other
+file organizations should be able to load data and be able to show tracts and potentially map fields on those".
+
+**Why.** A core layer, because an extension cannot add a layer kind (`Layer` is a closed union with an exhaustive registry) and
+would need its own install inside TI's copy, while a core layer arrives through updates TI already manages. Field colour on the
+panes would undo decision S1. There is no field before simulation, so the only gain of selecting inside TetraVox is small.
+
+**Budgets stated by the design (budgets, not measurements).** Pane preview at most 64 edges × 100 streamlines per edge, ~0.3 M
+points, ~4 MB. The view side at full resolution was estimated at 13 M points, about 210 MB of GPU memory, against TetraVox's
+limits of GPU ≤ 500 MB and renderer heap ≤ 400 MB; TetraVox's own measurements superseded this, and its vertex is 18 B.
+
+**Not yet connected.** TI does not send a tractogram to TetraVox. The change is written down, unapplied, in
+`dev/upstream/tetravox-tracts/`; it is open work in [ROADMAP.md](ROADMAP.md).
+
+**Alternatives rejected.** Everything in TetraVox (a cross-process reply protocol, TI concepts such as edges and min-n in a generic
+viewer, no remote projects, targeting tied to the viewer's release cadence); field-weighted display subsampling (it would favour
+a metric, so uniform).
+
+## 2026-11-05 — The tract development folder is retired; reference data live in Dataset 000
+
+**Decision.** `tract_network_dev/` (19 GB) is gone. Design and results are in this log, [TESTING.md](TESTING.md) and
+[ROADMAP.md](ROADMAP.md); testing and output from now on go to Dataset 000, and code and docs to this repository or TetraVox. The
+reference data, originals of what was condensed here, the checksums and a manifest of what was removed with sizes are
+`derivatives/ti-toolbox/tract_validation/README.md` in Dataset 000.
+
+**Why.** The maintainer's instruction: "everything should either be under the ti-toolbox or tetravox projects. no need for this
+intermediary path. any testing and output should go to the 000 dataset." The removal includes the ernie and CHN LH2 simulations,
+the only copies, by that instruction.
+
+**Kept beyond the data TetraVox's checks read.** `v1_compare/mrtrix_act`, the two iFOD2 + ACT runs. `mrtrix_ref` is the no-ACT run,
+so without them the like-for-like comparison would need the MRtrix environment rebuilt and tracking rerun, which is stochastic.
+
+**Alternatives rejected.** Images or data in git (a public repository, and the data are gigabytes); the participant inventory and full
+secondary-analysis plan in git (unpublished study detail, see ROADMAP; the originals stay in Dataset 000).
+
+## 2026-11-05 — The server keeps PETSc's signal handler out of its own process
+
+**Decision.** `tit.server` sets `-no_signal_handler` in `PETSC_OPTIONS` at startup, as job runners already do (2026-09-03).
+
+**Why.** A Plan's config import loads SimNIBS and PETSc into the server's worker, and PETSc's handler turns SIGPIPE, which Python ignores, into
+`MPI_Abort`: when a page left a playing `<video>` in the Renders gallery the worker died, the reloader kept the port, and every request hung
+(once in the real Networks spec; log `Caught signal number 13 Broken Pipe`). Read from `/proc/<worker>/status` after a Plan: `SigCgt` held SIGPIPE
+before this and does not now. Forty dropped streams through Docker's port proxy did not reproduce the death, so the check is the handler's
+absence, not the crash.
+
+**Lost in exchange.** PETSc's own message on a crash of the server process, which runs no solver.
+
+**Alternatives rejected.** Keeping SimNIBS out of the worker (every Plan's config import would need rewriting, and one later import would bring it
+back); restoring `SIG_IGN` after the import (no one place knows when that happens).
+
+## 2026-11-05 — A network's render is one figure with no text; its numbers live in network.json
+
+**Decision.** A network's render is one image per colouring, four fixed panels on one scale (lateral, superior, anterior, posterior),
+holding only the model and its fibres; a turntable holds no text either. `network.json` carries what the caption and legend carried, and
+an opt-in `network.blend` holds the scene. This supersedes the automatic choice of two views and the on-image title, caption, region names
+and colour key of 2026-11-05's "One network definition", and their settings are gone rather than hidden: `title`, `caption`, `views` and
+`region_labels` in `overrides` and `TractVisualConfig`. The thalamocortical sequence, explicitly out of scope, and the propagation video,
+which the form does not offer, keep their overlays.
+
+**Why.** The maintainer, looking at a still with title, caption, region labels and legend burned in: "remove all the text from the figure
+regarding metrics etc. just keep the model and tractography"; "instead of multipl figures just have a single figure in multiple fixed
+directions. like lateral, top, etc."; "have a sidecar like a .json with metric if needed"; "an option to export also the .blend file like we
+do with the other blender 3d output". A number burned into pixels cannot be read back or restyled for a journal. Fixed panels also make two
+networks comparable side by side, which a view chosen per network did not.
+
+**Layout choices.** Two to a row, lateral and superior above, anterior and posterior below, in the order the maintainer named them; no gutter,
+since the panels share a black background. Lateral shows the network's side, left when each hemisphere holds a quarter of its ends or
+more (`BILATERAL_MIN_SHARE`); before, a bilateral network with more ends on the right showed the right. Panels are square at the
+pixels per millimetre of the old stills, so fibres keep their width on screen: preview 800 px per panel (3.2 px/mm on sub-CHN's 251 mm panel,
+the old 3.2), final 2000 (8.0, the old 8.0). The frame runs from the crown to the chin, 55 mm below the brain.
+
+**Sidecar shape.** What holds whichever colour or budget renders the network sits in `metrics`; what depends on one render (drawn, sampling,
+shell, colours) in `metrics.images.<file>`, so re-rendering one colour with another budget cannot contradict the other's image. Per-region
+counts cover the whole network, where the old labels counted what was drawn; the two differ only above the 8,000-streamline budget.
+
+**.blend.** One `network.blend` per network, as asked, holding the colour just rendered, with `network.json` naming which: two colours would
+need a material switch nobody asked for. It is written by `save_as_mainfile` as the montage's is, and needs no packing because the scene holds
+no external file; the check opens it with the bundle gone and asserts `bpy.utils.blend_paths` is empty. Electrode objects of a montage placed by
+coordinates are named by index: named by those coordinates, truncated to fit, the file made by Blender 4.4 crashed Blender 5.1 on opening
+(`stoi: out of range`), which reads the digits after the last dot as a numeric suffix.
+
+**Alternatives rejected.** Keeping per-view PNGs as well (a second form of the same output); a colour bar as a separate PNG (the sidecar has the
+map and range); composing the figure in `simnibs_python` (a kept bundle must re-render in another Blender); migrating or re-rendering older
+folders (the gallery reads them as they are; nothing else touches them).
+
 ## 2026-11-06 — A subject's cortex in every pane is its central surfaces, whole
 
 **Decision.** `tit/scene/build.py` builds a subject's `gm` part from `surfaces/{lh,rh}.central.gii`, unsimplified, whenever both
@@ -4229,7 +4759,7 @@ distance 0, then the one-ring mode filter, then the flat `vLabel` shading of "Na
 worse: 1,090 loops, 368 lateral, 3,361 non-manifold edges, up to 3.11 mm off, with 1.95 mm mean edges against a label map defined on
 0.71 mm ones, which is the teeth. The central surfaces hold 983,040 triangles, 0 boundary and 0 non-manifold edges, and every vertex's
 label exactly. TetraVox (central plus annot) and Blender's glass (central) already read them, so the panes were the ones that differed.
-At one camera in a subject's pane the region borders go from 123 islands and 3.19 % tooth pixels to 53 and 1.74 %, at 122 fps both.
+At one camera in the Networks pane the region borders go from 123 islands and 3.19 % tooth pixels to 53 and 1.74 %, at 122 fps both.
 `desktop/tests/e2e/real/atlas-borders.spec.ts` holds this and fails on the old path.
 
 **Cost.** 17.7 MB for the part on sub-CHN, about three times the old budget, over the local connection. The panes lose the cerebellum and
@@ -4243,6 +4773,85 @@ for its translucent shell, where no region border is drawn (`GLASS_TRIANGLES`); 
 
 **Revisit if.** A subject without central surfaces is common enough that the fallback's look matters, or a pane over a remote connection
 makes 18 MB matter; then measure a real decimator, not a grid.
+
+## 2026-11-06 — The thalamocortical sequence is removed
+
+**Decision.** `thalamocortical_sequence`, its form row, `render_sequence` and what only it reached (per-frame fade and prune, callouts,
+`prune_keep_fraction`, `label_regions`, `sequence_caption`, DK40 region words) are gone. An old config carrying one of those keys is refused
+with a plain message, by strict reading at `-m tit.blender` as at `POST /api/jobs`. A network's figure is unchanged, by 0 differing pixels
+at 1600x1600 against the figure before the removal (`posterior_thalamocortical`, `TI_max`, with shell and thalamus).
+
+**Why.** The maintainer: "remove the 'thalamocortical sequence' why do we have it there by itself?". It was one approved video promoted
+into a form, needing a full tractogram, many hours on an emulated host, and its own render path beside the network form.
+
+**Kept.** The propagation video and its overlay code, reachable by config and offered by no form (`build_overlay`, `fit_overlay`, `_legend`, `_text`,
+`flat_material`, `_keyed_frame`), since the maintainer did not ask for it to go. The glass thalamus, which figures use. `network_from`, `network_to`
+and `network_bundle`, for scripts. `_fade` and `_keyed`, for the turntable's crossfade.
+
+**Cost.** An earlier `network.json` holds the removed keys, so it no longer re-renders: a network is rendered again from the form.
+Silently ignoring them would have re-rendered something other than what the file asked for. The 2026-11-05 entry's "Other removed fields are
+ignored" in `contracts/CHANGES.md` is corrected by the 2026-11-06 entry.
+
+## 2026-11-06 — A network file is the user's own, checked against the head model and never transformed
+
+**Decision.** The Networks tab's **Existing file**, a dropdown over `Simulations/<sim>/tract/`, becomes **Your own file**: a TRX, TCK or TRK upload,
+stored at `tractography/own/` and assessed to `tract/own_<name>/`. Its ends are labelled by the network stage's own `assign_endpoints`; a streamline with
+an end in no region is drawn, and counted. The render uses every streamline and the same automatic setup. The Optimizer does not offer it.
+
+**Why.** The maintainer: "for the existing file option maybe we can just allow users to load their own netowrk file if they have one they created for the
+head model". The dropdown only reached files the toolbox had written, which **By connection** reaches already.
+
+**The check.** At least `MIN_IN_BRAIN` = 95 % of a file's points in `final_tissues.nii.gz` tissues 1, 2 or 3 (white matter, grey matter, CSF). Measured on sub-CHN's own tractogram: unchanged
+100 %; shifted by 20 mm in x 92.2 %, 30 mm in y 88.4 %, 40 mm in z 62.5 %, 100 mm 7 %, 200 mm 0; the same streamlines in QSIPrep's ACPC space
+(`tractogram_acpc.tck`) 68.5 %. A left-right flip passes at 99.87 %, and so can another subject's file in a similar space, so `NOT_PROVEN` says the checks
+cannot prove the file was made for this subject, in the form and in the sidecar. **Cost.** A native file with more than 5 % of its points outside those
+tissues is refused; the one native file measured has none outside.
+
+**Alternatives rejected.** Applying a transform or guessing a space: a silently moved tractogram is worse than a refused one. Rebuilding the mask
+stage for it in the Optimizer: it needs the fingerprint and sidecar logic for a tractogram outside the track stage, for a request that named rendering. Keeping the
+dropdown as well: a second path to files **By connection** already reaches.
+
+**Revisit if.** Users load files with real streamlines ending past the brain, which would move the 95 %; or ask to target their file, which is a new mask source.
+
+## 2026-11-06 — Real-data tests read Dataset 000 as it is after sub-101's simulations were removed
+
+**Decision.** The maintainer removed `sub-101/Simulations` on purpose, so tests that read them are repointed at runs that exist, not skipped. The TI recompute and the V2 mesh
+comparison read `sub-CHN/left_insula_mean`; the no-NIfTI catalog case reads `sub-CHN/posterior_timax`. With one analysis left (ernie's voxel ROI), the results test
+checks that one and that it covered every `results.csv` found on disk, in place of a floor of five. Sub-101's two ex runs now share a leadfield but no montage, so the
+"same grey-matter mean" test still has nothing to compare and skips saying that. The asserts themselves are unchanged.
+
+## 2026-11-06 — A network's render is a dated folder, and asks for no name
+
+**Decision.** Each render writes `networks/<datetime>/`, `%Y%m%d_%H%M%S` as `tit/opt/ex/ex.py` names an ex-search run. The Visual exporter's Network
+name field, its checks and the replace question for renders are gone. Supersedes "A network's renders are one folder" (2026-11-05) on names and on a colour
+replacing itself, and a second colour of one network is now a second folder. Existing folders are not renamed and list under their own names.
+
+**Why.** The maintainer: "under networks, we should name the output using datetime convention instead of something like this '2_regions_to_4_regions'".
+A generated name said little, a repeat overwrote the last figure, and the name field was one more thing to fill in for a choice already made.
+
+**Gallery.** `tit.catalog._network_label` reads the folder's `network.json`: the source filename, else the preset's label, else two region names and how many
+more, then the datetime. A folder without a dated name is labelled by that name, since it says what it is.
+
+**Kept.** The assessed bundle under `Simulations/<sim>/tract/` is a separate artifact, with the name the choice generates (`autoNetworkName`), hidden now.
+`bundleName` reuses a bundle whose `summary.json` entry holds the same edges under any name, and otherwise adds `_2`, `_3` to a name taken by other edges, so a
+repeat costs no assessment and no selection replaces another's bundle. The one question left is a bundle holding these edges at another streamline count, after
+the network was rebuilt. Optimizer masks keep their names and field. A config naming `output_dir` still writes there, for scripts, so `network.json`'s merging of
+colours stays for that path alone.
+
+**Cost.** Two colours of one network no longer sit in one folder, and a stored config renders into a new folder, so renders accumulate; deleting old ones is the
+user's. **Alternatives rejected.** A hash in the folder name: not the toolbox's convention, and it reads no better. A `<name>_<datetime>` folder: the name is what
+was asked to go.
+
+## 2026-11-06 — One network run can render both colourings into one folder
+
+**Decision.** The form's "Colour by" is two checkboxes, fibre direction ticked by default as before. `TractVisualConfig.extra_metrics` adds colours to `metric`; `run_tract` reads
+the tractogram, setup, shell and metrics once and renders each colour in turn into one dated folder with one `network.json`. The assess job is not doubled, and a colour added in a
+later run gets its own folder. Amends "A network's render is a dated folder" (2026-11-06) on a second colour being a second folder. One `network.blend` holds the first colour, TI_max when both are ticked.
+
+**Why.** The maintainer asked for both colours together in one folder. Measured: 3.54 GB and 109 s for one colour against 4.07 GB and 169 s for two (BENCHMARKS), so the 6 GB claim stands at preview.
+
+**Alternatives rejected.** Two jobs into one folder: refused by the shared-output rule, and the tractogram would be read twice. One Blender session switching materials: less process work, but a second render path for a saving not
+shown to matter. A `.blend` per colour: two large files that differ by a material; `network.json` says which colour it holds.
 
 ## 2026-11-07 — The midlayer is the cortex on every head, MNI cortical volumes are painted on it, and whole cortices got cheap
 
@@ -4261,6 +4870,7 @@ makes 18 MB matter; then measure a real decimator, not a grid.
 | Target space = MNI, sub-cortical volume atlas | `guide-mni`: that NIfTI's own surface, skin |
 | `sub-MNI152` as a project subject | The subject path: its midlayer, grey until its `segmentation/*.annot` exist, as any head; `subject_atlas` then labels 93.7 % of it with DK40 |
 | Subject-space sub-cortical target | The Ernie guide's surface of its own `labeling.nii.gz`, unchanged; the job uses the subject's own volume |
+| Blender network render on an MNI152 head | Already `central.gii` (`tract_publication`); no DWI, so no network in practice |
 | Viewer / TetraVox `_MNI_` field volumes, group NIfTI averages, target preview | No pane cortex; unchanged |
 
 **Why not ship annotations on the template.** The MNI route targets volumes (`RoiPicker` offers no cortical atlas in MNI, and `Cortical + MNI` has no meaning to `mni2subject`). DK40 on the template would draw a region the row cannot target.
@@ -4272,6 +4882,16 @@ makes 18 MB matter; then measure a real decimator, not a grid.
 **Cost.** MNI region outlines step at the 1 mm voxel scale: 100 islands and 2.98 % tooth pixels against 53 and 1.74 % for an annotation, and more filter passes do not help (27,549 mixed triangles at 3 passes, 27,087 at 20). Glasser is in NLin2009cAsym and the head in NLin6Asym, so its outlines are up to the ~1.3 mm between templates off. 95 % of the template's vertices are labelled; the medial wall and each atlas' gaps stay grey. The first surface in a fresh profile now takes 0.4–1.7 s where the 300 ms budget in `scene-atlas-border.spec.ts` assumed a 2.6 MB cortex; that budget is 2 s and says why. The guides' cortices add 15.6 MB to the repository's history, offset by the `gii` removals in the tree: 21 and 31 MB against 21 and 25 MB.
 
 **Alternatives rejected.** Gzip on the wire or at rest: 33 % smaller (17.7 to 11.8 MB, indices no better than positions) for a second serving path. Decimating the central surfaces: holes come back (2026-11-06). Drawing cortex translucent around a sub-cortical atlas: not asked for and a behaviour change, though `final/` has pictures of it from a temporary build. Annotations on the template: above.
+
+## 2026-11-07 — The cortex switch belongs to the Networks tab
+
+User: "only in the network visualizer have the cortex and it should be togglable. in other visualizer like simulator/optimizer, do not have cortex with sub-coritcal."
+
+**Decision.** The Visual exporter's Networks pane has a **Cortex** switch in **Layers**, on by default. No other pane offers it. A sub-cortical atlas stays its own NIfTI surface with the skin and no cortex (`tests/unit/scene-cortex.test.tsx` checks both packaged manifests; `tests/e2e/scene-space.spec.ts` the drawn parts). The Optimizer's Network target keeps its cortex and has no switch, because seeds are clicked on it. Rendered figures are unchanged.
+
+**Why opacity, not removing the part.** `framingSignature` includes every part, so a part leaving `parts` re-frames the camera and throws away the view the user orbited to, and every `parts` change uploads all surfaces again. At opacity 0 a part is already out of every pass (`glScene.ordered`), as the explode veil relies on.
+
+**Alternatives rejected.** Unlocking the cortex's opacity slider: a translucent cortex is what was ruled out for the other panes, and the request was on or off. A separate control beside **Layers**: a second place for layer visibility.
 
 ## 2026-11-07 — A guide payload's URL names the guide's version; the Simulator has no cortex; a net is drawn one way
 
@@ -4289,28 +4909,6 @@ The maintainer reported Harvard-Oxford and Glasser on MNI as all grey on a puffy
 **Alternatives rejected.** `v=guide_version`: needs someone to remember a bump, the same defect later. Per-file hashes: three fields and a wider contract, to save one re-download after a rebuild. `no-cache` with the existing ETag: an entry already cached as `immutable` is never revalidated, so the user's would have stayed stale; URLs had to change anyway. Telling users to clear a cache: every user who updates would hit it.
 
 Verified by `tests/e2e/scene-pane-status.spec.ts`, `tests/unit/scene-labels-status.test.ts`, `tests/test_guide_routes.py::test_content_hash_is_a_version_a_client_can_put_in_its_urls`.
-
-## 2026-11-05 — The server keeps PETSc's signal handler out of its own process
-
-**Decision.** `tit.server` sets `-no_signal_handler` in `PETSC_OPTIONS` at startup, as job runners already do (2026-09-03).
-
-**Why.** A Plan's config import loads SimNIBS and PETSc into the server's worker, and PETSc's handler turns SIGPIPE, which Python ignores, into
-`MPI_Abort`: when a page left a playing `<video>` in the Renders gallery the worker died, the reloader kept the port, and every request hung
-(once in a real spec; log `Caught signal number 13 Broken Pipe`). Read from `/proc/<worker>/status` after a Plan: `SigCgt` held SIGPIPE
-before this and does not now. Forty dropped streams through Docker's port proxy did not reproduce the death, so the check is the handler's
-absence, not the crash.
-
-**Lost in exchange.** PETSc's own message on a crash of the server process, which runs no solver.
-
-**Alternatives rejected.** Keeping SimNIBS out of the worker (every Plan's config import would need rewriting, and one later import would bring it
-back); restoring `SIG_IGN` after the import (no one place knows when that happens).
-
-## 2026-11-06 — Real-data tests read Dataset 000 as it is after sub-101's simulations were removed
-
-**Decision.** The maintainer removed `sub-101/Simulations` on purpose, so tests that read them are repointed at runs that exist, not skipped. The TI recompute and the V2 mesh
-comparison read `sub-CHN/left_insula_mean`; the no-NIfTI catalog case reads `sub-CHN/posterior_timax`. With one analysis left (ernie's voxel ROI), the results test
-checks that one and that it covered every `results.csv` found on disk, in place of a floor of five. Sub-101's two ex runs now share a leadfield but no montage, so the
-"same grey-matter mean" test still has nothing to compare and skips saying that. The asserts themselves are unchanged.
 
 ## 2026-11-07 — Reading a list never imports SimNIBS
 
@@ -4393,6 +4991,95 @@ A subject-space volume that neither the subject's scene nor a guide lists (a mas
 
 Verified by `desktop/tests/e2e/scene-pane.spec.ts` ("a volume only the subject has draws the subject's skin…") against the mock, and offscreen against Dataset 000 on sub-CHN with `masks/tract-posterior_tc.nii.gz`.
 
+
+## 2026-11-07 — QSIPrep gradient and readout-time pitfalls
+
+Two upstream QSIPrep behaviours that a consumer of its files can trip on. The code is safe against both today;
+the guardrails that would keep it safe are open in [ROADMAP.md](ROADMAP.md). Wiki: [diffusion processing](../wiki/diffusion-processing.md).
+
+**1. The preprocessed `.bvec` is not FSL convention.** QSIPrep's preprocessed DWI is LPS+ (sub-CHN, 26.0.0: affine
+diag(-1, -1, 1), det +1), and its final `.bvec` is written on purpose in the image-axis ("DIPY") frame:
+`bvec_convention='DIPY'  # Resampled is always LPS+` (`qsiprep/workflows/dwi/finalize.py:654` at 26.0.0;
+`workflows/dwi/resampling.py:495` and `finalize.py:1042` at 26.1.1). ConformDwi flips bvec signs with the axes and never
+checks the determinant (`qsiprep/interfaces/images.py:459` at 26.0.0, `:592` at 26.1.1 and main). The `.b` is
+diag(-1, -1, 1)·bvec exactly (`interfaces/mrtrix.py:70`); on Dataset 000 `derivatives/qsiprep/sub-CHN/dwi/` the max
+difference is 0.0, and 1.97 with an extra x flip. FSL reads bvecs in radiological voxel coordinates and negates x when
+det(affine) > 0 ([FSL diffusion FAQ](https://fsl.fmrib.ox.ac.uk/fsl/docs/diffusion/faq.html)), so for FSL tools (dtifit,
+bedpostx) and MRtrix `-fslgrad` the QSIPrep `.bvec` is x-mirrored: `dwigradcheck` on sub-CHN scored it 38.9 mm mean
+streamline length against 61.5 mm for its x flip, which equals the `.b`. DIPY with image-axis vectors, DSI Studio's
+`.b_table.txt` and MRtrix `-grad <.b>` read it correctly. QSIPrep's own eddy runs in LAS (inferred from
+`workflows/dwi/base.py:241`, not run), so its preprocessing is believed unaffected; QSIRecon reorients to LAS before its FSL
+tools (`qsirecon/workflows/recon/converters.py:185`).
+
+Upstream: [#592](https://github.com/PennLINC/qsiprep/issues/592) open since 2023 (a 2026-10-06 comment confirms it on
+26.0.0, FSL included); [#619](https://github.com/PennLINC/qsiprep/issues/619) open, the maintainer leaning to a docs fix;
+[#218](https://github.com/PennLINC/qsiprep/issues/218) closed (dtifit gave a wrong V1, fixed by an x flip). Unchanged at
+26.1.1 and main, whose `docs/outputs.rst:129` says FSL reads the pair correctly, which is wrong for LPS+ output.
+
+Open: `dwigradcheck` could not exclude a z flip (61.05 against 60.4 mm). The QSIPrep convention does not explain one (the
+`.b` is derived from the `.bvec`), so a z problem would come from the input data; not investigated.
+
+**2. A missing `TotalReadoutTime` crashes the eddy path.** `read_nifti_sidecar` returns
+`metadata.get('TotalReadoutTime')`, so `None` (`qsiprep/interfaces/epi_fmap.py:79`, `:92` at 26.1.1);
+`spec_line % spec['TotalReadoutTime']` at `:400` runs before the `topup_requested` guard at `:408` and raises
+`TypeError: must be real number, not NoneType`; `:177` formats it the same way. `GatherEddyInputs` calls it unconditionally
+(`interfaces/eddy.py:168-186`). The fallback `get_trt` (`interfaces/fmap.py:863-925`) is not wired in and ignores
+`EstimatedTotalReadoutTime`. Present at 26.1.1 and main `06c51861`. Issues
+[#198](https://github.com/PennLINC/qsiprep/issues/198), [#453](https://github.com/PennLINC/qsiprep/issues/453),
+[#458](https://github.com/PennLINC/qsiprep/issues/458) and [#978](https://github.com/PennLINC/qsiprep/issues/978) closed
+with no code fix; maintainers said `EstimatedTotalReadoutTime` "should be fine". Per the eddy FAQ the value matters almost
+not at all when topup and eddy share the acqp file, but it does scale a non-topup `--field` (26.1's GRE-in-eddy path).
+
+TI-Toolbox's workaround is `ensure_total_readout_time` (`tit/pre/qsi/utils.py:470-584`), run by `run_qsiprep` before the
+container starts. For each `*_dwi.json` lacking a positive `TotalReadoutTime` it takes `EstimatedTotalReadoutTime`, else
+`EffectiveEchoSpacing × (ReconMatrixPE − 1)` (`AcquisitionMatrixPE` if no recon size). Failing both, it writes the 0.05 s
+placeholder (`QSI_FALLBACK_TOTAL_READOUT_TIME`) only when the subject has no image at all under any `fmap/` and one
+phase-encoding direction; otherwise it refuses with the reason. It rewrites the user's raw BIDS DWI sidecar in place,
+re-serialised with sorted keys; `repair=False` only reports. `plan_distortion_correction` writes a derived value into a
+usable reverse-PE fieldmap's own sidecar, never a placeholder.
+
+- **GRE fieldmaps.** `_subject_has_fieldmaps` counts every `fmap/*.nii*`, GRE phasediff and magnitude included, so the
+  placeholder can never meet a GRE `--field`: that guarantee holds. A *derived* value can: with a GRE fieldmap present,
+  an `EstimatedTotalReadoutTime` (dcm2niix's estimate) is written and is preferred over the echo-spacing formula when both
+  exist, and on the GRE-in-eddy path it scales the field directly.
+- **The placeholder case runs SyN.** No fieldmap and one PE direction is exactly when `plan_distortion_correction`
+  chooses fieldmap-less SyN, so the function's docstring ("no susceptibility correction is estimated") is wrong about why
+  the value is inert. Read at 26.1.1: SyN writes a standalone warp (`utils/sdc.py` `sdc_warp_source` returns `fieldwarp`)
+  and no readout time enters it; the readout time reaches only eddy's single acqp row and the TOPUP / GRE-in-eddy
+  rebuild (`workflows/dwi/resampling.py:434`). So it is inert at 26.1.1 by that reading; 26.0.0's SyN path was not read.
+- **GRE fieldmaps are not planned.** `plan_distortion_correction` looks at `fmap/*_epi` only, so a subject whose only
+  fieldmap is GRE gets the SyN command, while QSIPrep may still find the GRE through `IntendedFor`. Which correction then
+  runs is not established.
+
+**Audit, 2026-11-07.** Every reader and writer of DWI gradient files and `TotalReadoutTime` in `tit/`, `resources/`,
+`dev/`, `tests/`, `agent-plugin/` and `container/`. Nothing reads a QSIPrep `.bvec`, a `b_table`, `-fslgrad` or
+`dwigradcheck`; the MRtrix comparison above ran outside the repository.
+
+| Where | Reads or writes | Frame it assumes | Safe |
+|---|---|---|---|
+| `tit/pre/qsi/dti_extractor.py` `qsiprep_inputs` (:322-333) | locates `*_desc-preproc_dwi.b`, the one gradient locator `tit.tract` shares | — | yes; `tests/test_pre_qsi_dti.py:50` pins the `.b` name |
+| `tit/pre/qsi/dti_extractor.py` `fit_tensor` (:106-144) | QSIPrep `.b` into DIPY as is | world RAS, so a world-frame tensor; the SimNIBS frame is applied after | yes |
+| `tit/tract/tracking.py` `load_shell` / `fit_csd` (:203-242) | QSIPrep `.b` | world RAS, mapped to voxel axes by `M^-1`, `M` = affine / column norms | yes |
+| `tit/tract/tracking.py` `dti_reference` (:511) | QSIPrep `.b` through `fit_tensor` | world RAS | yes |
+| `tit/pre/qsi/dti_advisories.py` `acquisition` (:405) | `.b` column 4 (b-values) | none | yes |
+| `tit/pre/qsi/utils.py` `_validate_gradient_table` (:263-385) | raw BIDS `.bval`/`.bvec`: counts, shape, non-zero directions | none | yes |
+| `tit/pre/dicom2nifti.py` (:42, :390-515, :673) | copies dcm2niix's raw `.bval`/`.bvec` verbatim | dcm2niix's own (FSL) | yes |
+| `tit/pre/preflight.py:223`, `tit/reporting/generators/dti_qc.py` | a message; b-values from the QC record | none | yes |
+| `tit/pre/qsi/utils.py` `ensure_total_readout_time` (:470-584), `_derive_total_readout_time` (:444-467) | writes `TotalReadoutTime` into raw DWI sidecars | — | see above |
+| `tit/pre/qsi/utils.py` `plan_distortion_correction` (:662-767) | writes a derived `TotalReadoutTime` into a reverse-PE fieldmap sidecar | — | yes; never a placeholder |
+| `tit/constants.py:505-509` | the 0.05 s placeholder | — | — |
+| `tests/numerical/test_tract_frames.py`, `test_dti_roundtrip.py` | synthetic `.b`, LPS / PSR / oblique affines | world RAS | pins the `.b` algebra, not file choice |
+| `tests/conftest.py:460-473`, `test_pre_qsi_utils.py`, `test_pre_qsi_sdc.py`, `test_pre_dicom.py`, `test_pre_preflight.py`, `test_pre_submission_preflight.py`, `test_pre_dicom_outcome.py` | raw BIDS `.bval`/`.bvec` and `TotalReadoutTime` fixtures | none | yes |
+
+**What the existing checks cover.** The track stage's 8-flip check (`tracking.py:352`, `flip_verdict`) fails a run when a
+flipped CSD frame beats the unflipped one on tangent/V1 coherence; its reference tensor is fitted from the same `.b`, so
+it catches a frame error in the tracker's own conversion and, by construction, cannot see a table mirrored relative to the
+anatomy. The DTI step's advisory flip test (`dti_advisories.py:180`, Jeurissen 2014 continuity over 48 permutations and
+flips) can, and `tests/numerical/test_dti_advisories.py` finds a planted x flip with it, but it is advisory and never
+blocks.
+
+**Alternatives rejected.** Converting QSIPrep's `.bvec` to FSL convention now: nothing reads it. Patching QSIPrep in the
+image: upstream owns it and #592 / #619 are open.
 
 ## 2026-11-17 — An XYZ montage runs on one subject only, refused wherever one config would reach two
 
@@ -4492,3 +5179,13 @@ The maintainer's tissue analysis on sub-LA (Dataset 000, job `ab19b05398964458`)
 **Alternatives rejected.** Having each pre step register its folder as a `dir` artifact: eight runners to change for what the plan already knows, and a record written before this change would stay empty. Listing only files modified after the job started: a stage that skipped would list nothing beside the folder its button opens.
 
 Verified by `tests/test_job_output_dir.py` (the real job record's spec and status; every stage of an all-flags group; a two-montage simulation; a time-named group analysis), the tissue and every-stage cases red against the previous source.
+
+## 2026-12-20 — Replace for Tractography lists the files its rerun overwrites
+
+After main's Replace dialog (PR #200) met the Tractography step in the merge, G7's list named `tractogram.trx` and `network.npz` while the `tract` job, which deletes nothing, overwrites six files in place (those two and `qc.json`, `tractogram_acpc.tck` with the default `export_acpc_tck`, `connectome_count.npz`, `network.json`) and leaves the rest of the folder (previews, loaded files, targets).
+
+**Decision.** `tit.tract.config` names the files once (`TRACTOGRAM`, `TRACK_QC`, `ACPC_TCK`, `NETWORK`, `CONNECTOME_COUNT`, `NETWORK_RECORD`); `run_track` and `run_network` write through those names, and `stage_files(stages, track)` is what `tit.pre.preflight` lists for G7: the existing ones among the track + network files at `TrackConfig`'s defaults, which is what `tit.jobs.plans._tractography_config` builds. The step counts as existing when any of them exists, incomplete without `tractogram.trx` or `network.npz`, so a folder left without its tractogram still shows what a rerun overwrites.
+
+**Alternatives rejected.** Deleting the folder (or the listed files) before the run, as the `pre` steps do: changes what the job does on disk and would destroy the loaded files and targets that live beside the tractogram. A second hand-typed list in preflight: the drift this replaces.
+
+Verified by `tests/test_tract_replace_list.py` (the writers run with tracking stubbed and their output names read off disk; the plan's own G7 config read back; the plan list over a folder with survivors; the plan-side cases red against the previous preflight).

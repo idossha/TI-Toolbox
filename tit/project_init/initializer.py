@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from tit.paths import is_junk
+
 logger = logging.getLogger(__name__)
 
 MARKER_FILES = (
@@ -25,15 +27,17 @@ MARKER_FILES = (
 
 
 def _dir_has_files(path: Path, *, patterns: Iterable[str] | None = None) -> bool:
-    """Check whether *path* contains any files, optionally matching *patterns*."""
+    """Check whether *path* contains any real files, optionally matching *patterns*.
+
+    OS junk files, and anything inside a junk folder (``__MACOSX/``, ``.Trashes/``), do not count.
+    """
     if not path.exists() or not path.is_dir():
         return False
-    if patterns:
-        for pattern in patterns:
-            if any(p.is_file() for p in path.rglob(pattern)):
-                return True
-        return False
-    return any(p.is_file() for p in path.rglob("*"))
+    return any(
+        p.is_file() and not any(is_junk(part) for part in p.relative_to(path).parts)
+        for pattern in (patterns or ("*",))
+        for p in path.rglob(pattern)
+    )
 
 
 def has_project_data_or_markers(project_dir: Path) -> bool:
@@ -65,7 +69,7 @@ def has_project_data_or_markers(project_dir: Path) -> bool:
     if _dir_has_files(project_dir / "derivatives"):
         return True
 
-    if any(project_dir.glob("*.nii*")):
+    if any(not is_junk(p.name) for p in project_dir.glob("*.nii*")):
         return True
 
     return False

@@ -176,15 +176,15 @@ def emit_new_artifacts(root: str, since: float, *, limit: int = 200) -> list[str
     """
     import os
 
-    from tit.paths import is_hidden
+    from tit.paths import is_junk
 
     found: list[str] = []
     if not root or not os.path.isdir(root):
         return found
     for dirpath, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if not is_hidden(d)]
+        dirs[:] = [d for d in dirs if not is_junk(d)]
         for name in files:
-            if is_hidden(name):
+            if is_junk(name):
                 continue
             path = os.path.join(dirpath, name)
             try:

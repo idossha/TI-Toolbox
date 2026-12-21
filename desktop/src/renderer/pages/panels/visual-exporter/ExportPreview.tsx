@@ -1,5 +1,7 @@
 import { useMutation, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { ScenePane } from "../../_shared/scene";
+import { NetworkPane } from "../../_shared/scene/NetworkPane";
+import type { NetworkRoiValue, RoiValue } from "../../_shared/roi/types";
 import {
   useSceneElectrodes,
   useSceneManifest,
@@ -34,6 +36,9 @@ export interface ExportPreviewProps {
   labels: number[];
   niftiPath: string;
   fieldName: string;
+  /** The network being chosen, drawn live; `null` while the tab draws the user's own file. */
+  networkValue?: NetworkRoiValue | null;
+  onNetworkChange?: (value: RoiValue) => void;
 }
 
 /** Each preview owns its channel: opening an export must not replace the retained Viewer scene. */
@@ -86,6 +91,12 @@ export function ExportPreview(props: ExportPreviewProps) {
       <p className="field-help">
         Choose a subject to preview its export inputs.
       </p>
+    );
+  if (mode === "networks")
+    return props.networkValue ? (
+      <NetworkPane subject={subjectId} value={props.networkValue} onChange={props.onNetworkChange} cortexSwitch />
+    ) : (
+      <p className="field-help">Your own file draws what it holds: nothing to choose here. Its renders are in the Renders tab.</p>
     );
   if (mode === "subcortical" || mode === "vectors") {
     if (mode === "subcortical" && !volumePath)

@@ -40,6 +40,7 @@ contains every ``failure`` text of the gap file is expected. Reproduce:
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 import os
 import sys
 from contextlib import nullcontext
@@ -230,6 +231,18 @@ def _science_patches(kind: str, rec: Recorder) -> list:
         return [
             patch("tit.opt.mex.__main__.run_m_ex_search", opt_result("run_m_ex_search"))
         ]
+    if kind == "tract":
+
+        def stage(name):
+            def run(_subject_id, config, *_args):
+                rec.record(name, config)
+
+            return run
+
+        return [
+            patch(f"tit.tract.{name}", stage(name))
+            for name in ("run_track", "run_network", "run_assess", "run_target")
+        ]
     if kind == "analyzer":
         instance = MagicMock(name="analyzer")
 
@@ -360,7 +373,10 @@ def _science_patches(kind: str, rec: Recorder) -> list:
             rec.record("run_pipeline", kwargs)
             return 0
 
-        return [patch("tit.pre.__main__.run_pipeline", run_pipeline)]
+        return [
+            patch("tit.pre.__main__.run_pipeline", run_pipeline),
+            patch("tit.pre.__main__._run_tractography", lambda _config: None),
+        ]
     if kind == "blender":
 
         def target(name):
@@ -380,6 +396,7 @@ def _science_patches(kind: str, rec: Recorder) -> list:
                 "tit.blender.subcortical_exporter.run_subcortical",
                 target("run_subcortical"),
             ),
+            patch("tit.blender.tract_publication.run_tract", target("run_tract")),
         ]
     raise AssertionError(f"no recorder for kind {kind!r}")
 
@@ -408,6 +425,7 @@ EXPECTED_TARGET = {
         "VectorConfig": "run_vectors",
         "RegionConfig": "run_regions",
         "SubcorticalConfig": "run_subcortical",
+        "TractVisualConfig": "run_tract",
     }[c["_type"]],
 }
 
@@ -728,6 +746,12 @@ def _assert_dispatch(kind: str, config: dict, rec: Recorder) -> None:
     if kind == "analyzer":
         _assert_analyzer_dispatch(config, rec)
         return
+    if kind == "tract":
+        # One entry per stage, in the runner's order, each handed its own block of the config.
+        assert [name for name, _ in rec.calls] == [f"run_{s}" for s in config["stages"]]
+        for stage, (_, typed) in zip(config["stages"], rec.calls):
+            _subset_equal(_plain(asdict(typed)), config.get(stage, {}), stage)
+        return
     assert [name for name, _ in rec.calls] == [EXPECTED_TARGET[kind](config)]
     name, typed = rec.calls[0]
     if kind == "nifti_average":
@@ -740,7 +764,14 @@ def _assert_dispatch(kind: str, config: dict, rec: Recorder) -> None:
         # keep every value the client set; run_pipeline then takes config.json's fields by
         # their own names.
         _set_values_kept(rec.written, _plain(config), "config.json")
-        on_file = {k: v for k, v in rec.written.items() if k != "project_dir"}
+        # Tractography is not run_pipeline's: the job route plans it as a `tract` stage (G7), and
+        # tit.pre.__main__ runs it after the pipeline for a script (recorded below).
+        on_file = {
+            k: v
+            for k, v in rec.written.items()
+            if k != "project_dir"
+            and not k.startswith(("run_tractography", "tractography_"))
+        }
         kwargs = _plain(typed)
         _subset_equal(kwargs, on_file, "run_pipeline")
     else:
@@ -847,6 +878,10 @@ def test_analyzer_argument_table_names_real_parameters() -> None:
 
 
 def _check_expect(case: dict, recs: list[tuple[dict, Recorder]]) -> None:
+    if case["page"] == "tract":
+        names = [name for _, rec in recs for name, _ in rec.calls]
+        assert names == [f"run_{s}" for s in case["expect"]["stages"]]
+        return
     exp = case["expect"]
     page = case["page"]
     calls = [(name, payload) for _, rec in recs for name, payload in rec.calls]
@@ -910,7 +945,10 @@ def _check_expect(case: dict, recs: list[tuple[dict, Recorder]]) -> None:
     elif page == "visual-exporter":
         assert [type(c).__name__ for _, c in calls] == exp["blender_types"]
     elif page == "preprocess":
-        flags = calls[0][1]
+        flags = {
+            **calls[0][1],
+            "run_tractography": recs[0][1].written.get("run_tractography", False),
+        }
         tags = {
             "convert_dicom": "G1",
             "create_m2m": "G2a",
@@ -920,6 +958,7 @@ def _check_expect(case: dict, recs: list[tuple[dict, Recorder]]) -> None:
             "run_qsiprep": "G4",
             "run_qsirecon": "G5",
             "extract_dti": "G6",
+            "run_tractography": "G7",
         }
         assert [t for f, t in tags.items() if flags[f]] == exp["stages_per_subject"]
         assert flags["skip_existing_outputs"] is exp["skip_existing_outputs"]

@@ -58,11 +58,17 @@ from tit.pre.config import (  # noqa: E402
 from tit.pre.qsi.config import QSIPrepConfig, QSIReconConfig  # noqa: E402
 from tit.stats.config import CorrelationConfig, GroupComparisonConfig  # noqa: E402
 from tit.source.config import SourceConfig, SourcePair  # noqa: E402
+from tit.tract.config import (  # noqa: E402
+    Selection,
+    TargetConfig,
+    TractConfig,
+)
 from tit.opt.leadfield_config import LeadfieldConfig  # noqa: E402
 from tit.blender.config import (  # noqa: E402
     MontageConfig,
     RegionConfig,
     SubcorticalConfig,
+    TractVisualConfig,
     VectorConfig,
 )
 from tit.stats.nifti_average_config import (  # noqa: E402
@@ -202,6 +208,14 @@ def _sample_instances() -> dict[str, object]:
             mode="fsavg_map",
             pairs=[SourcePair(subject_id="001", simulation="sim1")],
         ),
+        "TractConfig": TractConfig(
+            subject_id="001",
+            stages=["target"],
+            target=TargetConfig(
+                selection=Selection(name="net", kind="edges", pairs=[["a", "b"]]),
+                min_count=2,
+            ),
+        ),
         "LeadfieldConfig": LeadfieldConfig(subject_id="001", tissues=[1, 2]),
         "MontageConfig": MontageConfig(subject_id="001", simulation_name="sim1"),
         "VectorConfig": VectorConfig(
@@ -212,6 +226,12 @@ def _sample_instances() -> dict[str, object]:
         ),
         "SubcorticalConfig": SubcorticalConfig(
             subject_id="001", simulation_name="sim1", labels=[10, 49]
+        ),
+        "TractVisualConfig": TractVisualConfig(
+            subject_id="001",
+            simulation_name="sim1",
+            metric="ti_ratio",
+            roi_center_mm=[1.0, 2.0, 3.0],
         ),
         "NiftiAverageConfig": NiftiAverageConfig(
             output_name="responders_vs_non",

@@ -23,7 +23,7 @@ The 3D visual exporter adds **Scene / Terminal** tabs. Its scene follows the sel
 type; see the [export preview guide]({{ site.baseurl }}/wiki/blender/#preview-and-export).
 
 <div class="figures">
-  {% include figure.html src="/assets/imgs/v3/extension-visual-exporter.png" alt="The 3D visual exporter panel: ernie's Thalamus simulation, the four export modes, and the DK40 regions drawn on ernie's cortex" caption="The 3D visual exporter covers cortical regions, field vectors, montages and sub-cortical structures." %}
+  {% include figure.html src="/assets/imgs/v3/extension-visual-exporter.png" alt="The 3D visual exporter panel: ernie's Thalamus simulation, the export modes, and the DK40 regions drawn on ernie's cortex" caption="The 3D visual exporter covers cortical regions, field vectors, montages, sub-cortical structures and white-matter networks." %}
   {% include figure.html src="/assets/imgs/v3/extension-cluster-permutation.png" alt="The Cluster permutation panel: classification or correlation, a subject table with responses, and the test and cluster settings" caption="Cluster permutation provides non-parametric group-level statistics." %}
 </div>
 

@@ -48,7 +48,8 @@ from tit.constants import (
 from tit.tools.msh_fields import msh_field_names
 from tit.paths import (
     PathManager,
-    is_hidden,
+    has_real_entries,
+    is_junk,
     is_valid_subject_id,
     is_within,
     natural_key,
@@ -74,7 +75,7 @@ def _metadata_names(root: str, project_root: str | None) -> list[str]:
         return sorted(
             name
             for name in os.listdir(root)
-            if not is_hidden(name)
+            if not is_junk(name)
             and (not project_root or is_within(project_root, os.path.join(root, name)))
         )
     except OSError:
@@ -91,6 +92,7 @@ def _simulation_names(pm: PathManager, sid: str) -> list[str]:
         name
         for name in _metadata_names(root, pm.project_dir)
         if os.path.isdir(os.path.join(root, name))
+        and has_real_entries(os.path.join(root, name))
     ]
 
 
@@ -100,7 +102,8 @@ def _metadata_glob(root: str, pattern: str, project_root: str | None) -> list[st
     return [
         path
         for path in sorted(glob.glob(os.path.join(root, pattern)))
-        if not project_root or is_within(project_root, path)
+        if not is_junk(os.path.basename(path))
+        and (not project_root or is_within(project_root, path))
     ]
 
 
@@ -346,9 +349,9 @@ def _walk_files(
         if dirpath.rstrip(os.sep).count(os.sep) - root_depth >= max_depth:
             dirnames[:] = []
             continue
-        dirnames[:] = [d for d in dirnames if not is_hidden(d)]
+        dirnames[:] = [d for d in dirnames if not is_junk(d)]
         for name in filenames:
-            if is_hidden(name):
+            if is_junk(name):
                 continue
             path = os.path.join(dirpath, name)
             if project_root and not is_within(project_root, path):
@@ -949,6 +952,146 @@ def simulation_detail(pm: PathManager, sid: str, sim: str) -> dict | None:
         "niftis": niftis,
         "meshes": meshes,
     }
+
+
+def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
+    """A simulation's white-matter network outputs and the renders made of them.
+
+    ``networks`` are the stems of ``Simulations/<sim>/tract/*.trx`` (written by the tract job's
+    ``assess`` stage); ``assessed`` what ``summary.json`` recorded of those made from region
+    pairs, for telling a network already assessed from one that only shares its name;
+    ``has_edges`` whether the assess stage has run here at all, which is what gives ``edges.json``;
+    ``own_assessed`` the files the user loaded that this simulation has assessed;
+    ``renders`` the PNG, MP4 and ``.blend`` files in
+    ``visual_exports/sub-<id>/<sim>/networks/<datetime>/``, each with its folder as ``network``,
+    :func:`_network_label`'s ``label``, its colour and its view, newest first; a colour's figure has no view, and a ``.blend`` neither.
+    ``None`` if subject or simulation is unknown. A separate read for the reason :func:`simulation_figures` is: every list item of
+    ``GET /api/catalog/simulations`` is a :func:`simulation_detail`.
+    """
+    if sid not in subject_ids(pm) or sim not in _simulation_names(pm, sid):
+        return None
+    tract_dir = _jailed(pm, os.path.join(pm.simulation(sid, sim), "tract"))
+    networks_dir = _jailed(
+        pm,
+        os.path.join(pm.ti_toolbox(), "visual_exports", f"sub-{sid}", sim, "networks"),
+    )
+    networks = (
+        sorted(
+            name[: -len(".trx")]
+            for name in os.listdir(tract_dir)
+            if name.endswith(".trx") and not is_junk(name)
+        )
+        if tract_dir and os.path.isdir(tract_dir)
+        else []
+    )
+    renders = []
+    if networks_dir and os.path.isdir(networks_dir):
+        from tit.blender.config import TractVisualConfig
+
+        colours = {str(metric) for metric in TractVisualConfig.Metric}
+        for network in sorted(os.listdir(networks_dir)):
+            folder = _jailed(pm, os.path.join(networks_dir, network))
+            if is_junk(network) or not folder or not os.path.isdir(folder):
+                continue
+            label = _network_label(folder, network)
+            for name in sorted(os.listdir(folder)):
+                stem, extension = os.path.splitext(name)
+                kind = {".png": "image", ".mp4": "video", ".blend": "scene"}.get(
+                    extension
+                )
+                if is_junk(name):
+                    continue
+                path = _jailed(pm, os.path.join(folder, name))
+                if kind and path and os.path.isfile(path):
+                    # <colour>.png, or <colour>_<view>: a colour may hold an underscore, a view does
+                    # not. A folder rendered before the one-figure form has a view on every still.
+                    colour, view = stem, ""
+                    if kind == "scene":
+                        colour = ""
+                    elif stem not in colours and "_" in stem:
+                        colour, _, view = stem.rpartition("_")
+                    renders.append(
+                        {
+                            "path": path,
+                            "name": name,
+                            "kind": kind,
+                            "modified_at": _mtime_iso(path),
+                            "network": network,
+                            "label": label,
+                            "colour": colour,
+                            "view": view,
+                        }
+                    )
+    renders.sort(key=lambda r: (r["modified_at"], r["name"]), reverse=True)
+    own_assessed = (
+        sorted(
+            name[len("own_") :]
+            for name in os.listdir(tract_dir)
+            if name.startswith("own_")
+            and not is_junk(name)
+            and os.path.isfile(os.path.join(tract_dir, name, f"{name}.trx"))
+        )
+        if tract_dir and os.path.isdir(tract_dir)
+        else []
+    )
+    assessed = []
+    if tract_dir and os.path.isfile(os.path.join(tract_dir, "summary.json")):
+        try:
+            with open(os.path.join(tract_dir, "summary.json"), encoding="utf-8") as f:
+                bundles = json.load(f).get("bundles") or {}
+        except (OSError, ValueError):
+            bundles = {}
+        assessed = [
+            {
+                "name": name,
+                "pairs": record["pairs"],
+                "n_streamlines": record.get("n_selected", 0),
+            }
+            for name, record in sorted(bundles.items())
+            if name in networks and record.get("pairs")
+        ]
+    return {
+        "networks": networks,
+        "assessed": assessed,
+        "own_assessed": own_assessed,
+        "has_edges": bool(tract_dir)
+        and os.path.isfile(os.path.join(tract_dir, "edges.json")),
+        "renders": renders,
+    }
+
+
+def _network_label(folder: str, network: str) -> str:
+    """What a dated network folder shows and when, from its ``network.json``.
+
+    A folder named before networks were dated says what it is by its name, which is the label.
+    """
+    stamp = re.fullmatch(r"(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})", network)
+    if not stamp:
+        return network
+    y, mo, d, h, mi, s = stamp.groups()
+    when = f"{y}-{mo}-{d} {h}:{mi}:{s}"
+    try:
+        with open(os.path.join(folder, "network.json"), encoding="utf-8") as stream:
+            record = json.load(stream)
+    except (OSError, ValueError):
+        return when
+    from tit.tract.presets import PRESETS
+
+    source = (record.get("metrics") or {}).get("source") or {}
+    selection = record.get("selection") or {}
+    regions = list(selection.get("regions") or [])
+    regions = regions or sorted({r for p in selection.get("pairs") or [] for r in p})
+    preset = next((p.label for p in PRESETS if p.id == record.get("preset")), "")
+    if source.get("source_filename"):
+        what = source["source_filename"]
+    elif preset:
+        what = preset
+    elif regions:
+        rest = f" and {len(regions) - 2} more" if len(regions) > 2 else ""
+        what = ", ".join(regions[:2]) + rest
+    else:
+        what = "All streamlines"
+    return f"{what} · {when}"
 
 
 def simulation_figures(pm: PathManager, sid: str, sim: str) -> list[dict] | None:
@@ -1610,7 +1753,7 @@ def list_rois(pm: PathManager, sid: str) -> list[dict] | None:
     out = []
     for name in sorted(os.listdir(roi_dir)):
         if (
-            is_hidden(name)
+            is_junk(name)
             or not name.endswith(".csv")
             or not _project_paths_safe(pm, os.path.join(roi_dir, name))
         ):
@@ -1888,6 +2031,7 @@ def _flex_mappings(run_dir: str, *, project_root: str | None = None) -> list[dic
         return out
     try:
         # The legacy name last, so a net's own file wins over it.
+        # junk-ok: only electrode_mapping*.json names are read
         names = sorted(os.listdir(run_dir), key=lambda n: (n == LEGACY_FLEX_MAPPING, n))
     except OSError:
         return out
@@ -2032,7 +2176,7 @@ def ex_runs(pm: PathManager, sid: str, kind: str = "ex") -> list[dict] | None:
             pm, entry.path, os.path.join(entry.path, "run_config.json")
         ):
             continue
-        if not entry.is_dir() or is_hidden(entry.name):
+        if not entry.is_dir() or is_junk(entry.name):
             continue
         run_config = _read_json(os.path.join(entry.path, "run_config.json"))
         if run_config is None:  # no run_config.json: ignore, per the plan
@@ -2175,7 +2319,7 @@ def _find_analysis_dirs(
     }
     found: list[tuple[str, str, bool]] = []
     for dirpath, dirnames, filenames in os.walk(sim_dir):
-        dirnames[:] = sorted(d for d in dirnames if not is_hidden(d))
+        dirnames[:] = sorted(d for d in dirnames if not is_junk(d))
         if "analysis.json" in filenames and "results.csv" in filenames:
             dirnames.clear()  # an analysis contains no analyses
             if project_root and not all(
@@ -2348,7 +2492,7 @@ def reports(pm: PathManager, sid: str) -> list[dict] | None:
         return []
     entries = []
     for name in sorted(os.listdir(root)):
-        visible = name.endswith(".html") and not is_hidden(name)
+        visible = name.endswith(".html") and not is_junk(name)
         path = _jailed(pm, os.path.join(root, name)) if visible else None
         if path:
             entries.append(_report_entry(path, sid))
@@ -2457,7 +2601,7 @@ def freehand_configs(pm: PathManager, sid: str) -> list[dict] | None:
     out = []
     for name in sorted(os.listdir(stim_dir)):
         if (
-            is_hidden(name)
+            is_junk(name)
             or not name.endswith(".json")
             or not _project_paths_safe(pm, os.path.join(stim_dir, name))
         ):
@@ -2582,7 +2726,7 @@ def group_catalog(pm: PathManager) -> dict:
             return sorted(
                 n
                 for n in os.listdir(root)
-                if not is_hidden(n)
+                if not is_junk(n)
                 and _project_paths_safe(pm, os.path.join(root, n))
                 and os.path.isdir(os.path.join(root, n))
             )
@@ -2798,7 +2942,7 @@ def _stats_log_path(run_dir: str) -> str | None:
     """The newest ``*_analysis_<ts>.log`` in *run_dir*."""
     try:
         logs = sorted(
-            n for n in os.listdir(run_dir) if n.endswith(".log") and not is_hidden(n)
+            n for n in os.listdir(run_dir) if n.endswith(".log") and not is_junk(n)
         )
     except OSError:
         return None
@@ -2896,7 +3040,7 @@ def group_stats_detail(pm: PathManager, analysis_type: str, name: str) -> dict |
         return None
 
     try:
-        names = sorted(n for n in os.listdir(run_dir) if not is_hidden(n))
+        names = sorted(n for n in os.listdir(run_dir) if not is_junk(n))
     except OSError:
         names = []
 

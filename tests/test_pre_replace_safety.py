@@ -551,6 +551,7 @@ def test_run_pipeline_hands_every_option_to_its_input_check(tmp_path):
         "run_qsiprep": True,
         "run_qsirecon": True,
         "extract_dti": True,
+        "run_tractography": True,
         "skip_existing_outputs": True,
         "qsiprep_config": {"mni_normalization": True},
         "qsi_recon_config": {"atlases": ["AAL116"]},

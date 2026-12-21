@@ -142,7 +142,7 @@ jobs:
                 "import simnibs.segmentation, brainnet; print('charm imports OK')"
 
       - run:
-          name: Container pytest subset (server + viewspec + catalog + files routes)
+          name: Container pytest subset (server + viewspec + catalog + files routes + OS junk files)
           command: |
             set -euo pipefail
             docker exec tit-ci-smoke simnibs_python -m pip install --no-cache-dir --quiet pytest
@@ -157,7 +157,10 @@ jobs:
                 tests/test_viewspec_scene.py \
                 tests/test_files_raw.py \
                 tests/test_files_routes.py \
-                tests/test_pre_fastsurfer.py
+                tests/test_pre_fastsurfer.py \
+                tests/test_junk_names.py \
+                tests/test_junk_scan_sites.py \
+                tests/test_hidden_files_not_listed.py
 
       - run:
           name: Real-library numerical leg in the built image (tests/numerical)

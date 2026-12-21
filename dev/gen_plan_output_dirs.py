@@ -28,6 +28,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -136,6 +137,7 @@ _BLENDER = {
     "vector": {"_type": "VectorConfig", "simulation_name": "Thalamus"},
     "montage": {"_type": "MontageConfig", "simulation_name": "Thalamus"},
     "subcortical": {"_type": "SubcorticalConfig"},
+    "tract": {"_type": "TractVisualConfig", "simulation_name": "Thalamus"},
 }
 # No untyped blender case: ``tit.blender.__main__`` dispatches on ``_type`` alone, so the plan
 # route refuses a blender config without one (HTTP 422) and there is no folder to pin.
@@ -156,6 +158,18 @@ for _mode in ("region_stl", "vector", "montage", "subcortical"):
             },
         )
     )
+CASES.append(
+    (
+        "tract_assess",
+        "tract",
+        ["001"],
+        {
+            "subject_id": "001",
+            "stages": ["assess"],
+            "assess": {"simulations": ["Thalamus"]},
+        },
+    )
+)
 
 
 def _fill(value: Any, project: str) -> Any:
@@ -210,9 +224,11 @@ def build() -> dict[str, Any]:
             jobs = [
                 {
                     "subject": job["subject"],
-                    "output_dir": Path(
-                        os.path.relpath(job["output_dir"], project)
-                    ).as_posix(),
+                    "output_dir": re.sub(
+                        r"/networks/\d{8}_\d{6}$",
+                        "/networks/<datetime>",
+                        Path(os.path.relpath(job["output_dir"], project)).as_posix(),
+                    ),
                 }
                 for job in response.json()["jobs"]
             ]

@@ -202,6 +202,7 @@ describe("contract coverage: every openapi.yaml path+method", () => {
     await call("/api/catalog/subjects", "GET", "/api/catalog/subjects");
     await call("/api/catalog/simulations", "GET", "/api/catalog/simulations?subject=ernie");
     await call("/api/catalog/simulations/{name}", "GET", "/api/catalog/simulations/Thalamus?subject=ernie");
+    await call("/api/catalog/simulations/{name}/networks", "GET", "/api/catalog/simulations/Thalamus/networks?subject=ernie");
     await call("/api/system", "GET", "/api/system");
     await call("/api/system/storage", "GET", "/api/system/storage");
     await call("/api/system/terminate", "POST", "/api/system/terminate", { body: { pid: 999999 } }); // 404: no such pid, declared
@@ -394,6 +395,17 @@ describe("contract coverage: every openapi.yaml path+method", () => {
     await call("/api/kernels/{kernel_id}/interrupt", "POST", `/api/kernels/${kernelId}/interrupt`);
     await call("/api/kernels/{kernel_id}/restart", "POST", `/api/kernels/${kernelId}/restart`);
     await call("/api/kernels/{kernel_id}", "DELETE", `/api/kernels/${kernelId}`);
+
+    await call("/api/tract/manifest", "GET", "/api/tract/manifest?subject=ernie");
+    await call("/api/tract/edges", "GET", "/api/tract/edges?subject=ernie&seed=lh.insula");
+    await call("/api/tract/streamlines", "GET", "/api/tract/streamlines?subject=ernie&pair=lh.insula%7CLeft-Thalamus-Proper");
+    await call("/api/tract/mask", "POST", "/api/tract/mask", { body: { subject: "ernie", name: "contract", pairs: [["lh.insula", "Left-Thalamus-Proper"]] } });
+    await call("/api/tract/masks", "GET", "/api/tract/masks?subject=ernie");
+    await call("/api/tract/own", "POST", "/api/tract/own?subject=ernie&name=contract.tck", { rawBody: new Uint8Array([1]) });
+    await call("/api/tract/own", "GET", "/api/tract/own?subject=ernie");
+    await call("/api/tract/rankings", "GET", "/api/tract/rankings?subject=ernie&ex_run=none");
+    await call("/api/tract/presets", "GET", "/api/tract/presets?subject=ernie");
+    await call("/api/tract/connections", "GET", "/api/tract/connections?subject=ernie&simulation=Thalamus");
 
     await call("/api/scene/target-preview", "POST", "/api/scene/target-preview", {
       body: { subject: "ernie", roi: { kind: "spherical", space: "subject", spheres: [{ center: [0, 0, 0], radius: 10 }] } },

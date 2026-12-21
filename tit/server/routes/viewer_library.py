@@ -37,7 +37,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request
 from tit.server.schemas import EntityName, SubjectId
 
 from tit import viewspec
-from tit.paths import is_hidden
+from tit.paths import is_junk
 from tit.server.routes.viewers import (
     _SCENE_SUFFIX,
     viewer_scene_dir,
@@ -316,7 +316,7 @@ def list_scenes() -> dict[str, Any]:
         names = []
     out: list[dict[str, Any]] = []
     for entry in names:
-        if is_hidden(entry) or not entry.endswith(_SCENE_SUFFIX):
+        if is_junk(entry) or not entry.endswith(_SCENE_SUFFIX):
             continue
         stem = entry[: -len(_SCENE_SUFFIX)]
         path = os.path.join(directory, entry)

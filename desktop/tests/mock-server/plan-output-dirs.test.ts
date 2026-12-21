@@ -107,7 +107,7 @@ function fill<T>(value: T): T {
 
 describe("POST /api/plan: the output folder the real server plans", () => {
   it("has group, stats-type and export-mode cases to check", () => {
-    expect(new Set(planTable.cases.map((c) => c.kind))).toEqual(new Set(["stats", "nifti_average", "nilearn", "blender"]));
+    expect(new Set(planTable.cases.map((c) => c.kind))).toEqual(new Set(["stats", "nifti_average", "nilearn", "blender", "tract"]));
     expect(planTable.cases.filter((c) => "output_dir" in c.config).length).toBeGreaterThanOrEqual(4);
   });
 
@@ -118,7 +118,7 @@ describe("POST /api/plan: the output folder the real server plans", () => {
       const plan = (await res.json()) as { jobs: { subject: string; output_dir: string }[] };
       const relative = plan.jobs.map((j) => ({
         subject: j.subject,
-        output_dir: j.output_dir.startsWith(`${projectRoot}/`) ? j.output_dir.slice(projectRoot.length + 1) : j.output_dir,
+        output_dir: (j.output_dir.startsWith(`${projectRoot}/`) ? j.output_dir.slice(projectRoot.length + 1) : j.output_dir).replace(/\/networks\/\d{8}_\d{6}$/, "/networks/<datetime>"),
       }));
       expect(relative).toEqual(c.jobs);
     });

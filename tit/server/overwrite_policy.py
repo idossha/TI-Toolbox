@@ -66,7 +66,30 @@ def _named_folders(kind: str, config: dict[str, Any], jobs: list[Any]) -> set[st
     field = RUN_FOLDER_FIELD.get(kind)
     if field and not config.get(field):
         return set()
-    return {job.output_dir for job in jobs if job.output_dir}
+    folders = {job.output_dir for job in jobs if job.output_dir}
+    return _network_claims(kind, config, folders)
+
+
+def _network_claims(kind: str, config: dict[str, Any], folders: set[str]) -> set[str]:
+    """A tract folder holds many networks and a network's folder many colours: a job claims its own."""
+    if kind == "blender" and config.get("_type") == "TractVisualConfig":
+        metric = config.get("metric", "ti_along")
+        claims = {f"{folder}/{metric}*" for folder in folders}
+        if config.get("export_blend"):
+            claims |= {f"{folder}/network.blend" for folder in folders}
+        return claims
+    if kind == "tract" and isinstance(config.get("assess"), dict):
+        names = [s.get("name") for s in config["assess"].get("selections", [{}])]
+        return {
+            claim
+            for folder in folders
+            for claim in (
+                [f"{folder}/{name or 'all'}.trx" for name in names] or [folder]
+                if folder.endswith("/tract")
+                else [folder]
+            )
+        }
+    return folders
 
 
 def refuse_outputs_of_active_jobs(

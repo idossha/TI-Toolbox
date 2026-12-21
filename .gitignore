@@ -25,6 +25,10 @@ ENV/
 
 # System Files
 .DS_Store
+**/._*
+**/Thumbs.db
+**/desktop.ini
+**/__MACOSX
 
 # Logs
 *.log

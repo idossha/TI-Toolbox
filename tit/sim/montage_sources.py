@@ -42,7 +42,7 @@ import re
 from typing import Any
 
 from tit import constants as const
-from tit.paths import PathManager, resolve_within
+from tit.paths import PathManager, is_junk, resolve_within
 from tit.sim.config import Montage
 
 __all__ = [
@@ -368,7 +368,7 @@ def resolve_freehand_montage(pm: PathManager, subject_id: str, name: str) -> Mon
         raise ValueError(f"No stim_configs directory for subject {subject_id}")
 
     for config_file in sorted(os.listdir(stim_configs_dir)):
-        if not config_file.endswith(".json"):
+        if is_junk(config_file) or not config_file.endswith(".json"):
             continue
         try:
             config_path = _source_path(pm, os.path.join(stim_configs_dir, config_file))

@@ -292,7 +292,7 @@ def scan_project(
             partial = True
             break
         try:
-            entries = list(os.scandir(current))
+            entries = list(os.scandir(current))  # junk-ok: disk usage counts every byte
         except OSError:
             continue
         kind = classify(current, prefixes)

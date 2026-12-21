@@ -12,6 +12,7 @@
  * | `target`  | Optimizer | add/remove that atlas region from the ROI         | the ROI picker's region list IS the pane's selection |
  * | `target`  | Optimizer (Ex/mEx, **Electrodes** gesture) | toggle that electrode into the active bucket | editing a bucket re-colours its dots |
  * | `inspect` | Analyzer  | add/remove that atlas region from the analysis ROI | the analysis ROI is drawn where it will be measured |
+ * | `target`  | Optimizer (Network) | add/remove that region from the seeds; a line toggles its edge | the seed and edge lists ARE the pane's selection |
  *
  * An Ex/mEx row names a leadfield, and a leadfield is an EEG net: the pane draws that net's cap on
  * the head exactly as the Simulator does, and a **Target | Electrodes** segmented control in the
@@ -48,6 +49,7 @@ import {
   type LegendEntry,
   type PickTarget,
   type ScenePick,
+  type SceneLines,
   type ScenePart,
   type SceneSelection,
   type Vec3,
@@ -67,6 +69,7 @@ import {
   SCENE_PALETTE,
   applyElectrodePick,
   atlasLabelsStatus,
+  atlasSurfacePart,
   channelByElectrode,
   explodeOffered,
   firstEmptySlot,
@@ -209,6 +212,19 @@ export interface ScenePaneProps {
   /** `target`/`inspect`: the form's region list. The same array `<RoiPicker>` holds. */
   regions?: SceneRegionRef[];
   onRegionsChange?: (regions: SceneRegionRef[], atlas?: string) => void;
+  /** Streamlines over the head, coloured by the page's own rows (a network target's edge table). */
+  lines?: SceneLines | null;
+  /** A click on a line, by its group: the page's row, which the page toggles. */
+  onLinePick?: (group: number) => void;
+  /** What the cursor is over when it is over a line, by group. */
+  lineLabel?: (group: number) => string | null;
+  /** The page has fixed the atlas (a network's own), so the pane offers no atlas selector. */
+  atlasLocked?: boolean;
+  /** Layers offers a **Cortex** switch, on by default: the Visual exporter's Networks tab, where the
+   *  fibres inside the cortex are what is being looked at. */
+  cortexSwitch?: boolean;
+  /** Told whether that switch has the cortex hidden, for a page whose `note` offers cortex clicks. */
+  onCortexHiddenChange?: (hidden: boolean) => void;
   /** `false` neither fetches nor draws the cortex: the Simulator, where the scalp is what is aimed at. */
   cortex?: boolean;
   /** A page-supplied sentence for a target the pane cannot draw (subcortical, a saved ROI CSV). */
@@ -318,6 +334,12 @@ export function ScenePane({
   onRequestPairs,
   regions,
   onRegionsChange,
+  lines = null,
+  onLinePick,
+  lineLabel,
+  atlasLocked = false,
+  cortexSwitch = false,
+  onCortexHiddenChange,
   cortex = true,
   note,
   showing = null,
@@ -414,18 +436,10 @@ export function ScenePane({
     [onAtlasChange, manifestData],
   );
 
-  /**
-   * Which surface part carries the drawn atlas' per-vertex labels.
-   *
-   * The manifest says so (`atlases[].aligned_to`), because an MNI guide packages one surface per
-   * atlas volume — CIT168's regions are not MASSP's geometry — and a hard-coded `"subcortical"`
-   * would draw one atlas' anatomy with another's labels. `kind` is the fallback for the older
-   * manifests that carry no `aligned_to`.
-   */
   const atlasEntry = manifestData?.atlases.find((entry) => entry.id === effectiveAtlas) as
     | { kind?: string; aligned_to?: string }
     | undefined;
-  const atlasPart = atlasEntry?.aligned_to ?? (atlasEntry?.kind === "subcortical" ? "subcortical" : "gm");
+  const atlasPart = atlasSurfacePart(atlasEntry);
   /**
    * An atlas the drawn head cannot draw: a volume only this subject has, with no surface and no
    * legend on the subject's scene or a guide. Nothing of it can be drawn or picked, so the pane asks
@@ -519,7 +533,7 @@ export function ScenePane({
     if (gmData?.indices) {
       out.push({
         id: atlasPart,
-        label: atlasPart === "gm" ? "GM" : atlasPart === "subcortical" ? "Subcortical regions" : "Atlas regions",
+        label: atlasPart === "gm" ? (cortexSwitch ? "Cortex" : "GM") : atlasPart === "subcortical" ? "Subcortical regions" : "Atlas regions",
         positions: gmData.positions,
         indices: gmData.indices,
         labels: alignment.aligned ? (labelData?.labels ?? null) : null,
@@ -529,6 +543,7 @@ export function ScenePane({
         // veil over something behind it.
         opacity: 1,
         opacityLocked: true,
+        switchable: cortexSwitch && atlasPart === "gm",
         order: 0,
       });
     }
@@ -549,7 +564,7 @@ export function ScenePane({
       });
     }
     return out.length > 0 ? out : NO_PARTS;
-  }, [gmData, skinData, labelData, alignment.aligned, gesture, showingPlacements, atlasPart, offsets]);
+  }, [gmData, skinData, labelData, alignment.aligned, gesture, showingPlacements, atlasPart, offsets, cortexSwitch]);
 
   const box6 = (box: number[] | null | undefined): Bounds | undefined =>
     box && box.length === 6 ? (box as Bounds) : undefined;
@@ -633,6 +648,10 @@ export function ScenePane({
   const onPick = useCallback(
     (target: PickTarget | null) => {
       if (!target) return;
+      if (target.kind === "edge") {
+        onLinePick?.(target.index);
+        return;
+      }
       if (gesture === "place" && target.kind === "marker") {
         onPlacedPick?.(target.index);
         return;
@@ -663,7 +682,7 @@ export function ScenePane({
       // Deliberately nothing else. A pick on the guide names an electrode or a region; it can never
       // produce a coordinate, because these millimetres are `guide-ras`.
     },
-    [mode, gesture, electrodeMarkers, onElectrodePick, onPairsChange, onRequestPairs, activePairs, cursor, setCursor, legend, formRegions, onRegionsChange, onPlacedPick, effectiveAtlas],
+    [mode, gesture, electrodeMarkers, onElectrodePick, onPairsChange, onRequestPairs, activePairs, cursor, setCursor, legend, formRegions, onRegionsChange, onPlacedPick, effectiveAtlas, onLinePick],
   );
 
   /**
@@ -694,11 +713,12 @@ export function ScenePane({
         return setHovered(target?.kind === "marker" ? (placedMarkers?.[target.index]?.label ?? null) : null);
       }
       if (!target) return setHovered(null);
+      if (target.kind === "edge") return setHovered(lineLabel?.(target.index) ?? null);
       if (target.kind === "marker") return setHovered(electrodeMarkers[target.index]?.label ?? null);
       const row = legend.find((entry) => entry.label === target.index);
       setHovered(row ? `${row.name}${row.hemi ? ` · ${row.hemi}` : ""}` : null);
     },
-    [gesture, onPlacedHover, placedMarkers, electrodeMarkers, legend],
+    [gesture, onPlacedHover, placedMarkers, electrodeMarkers, legend, lineLabel],
   );
 
   // ---- states --------------------------------------------------------------------------------
@@ -945,12 +965,16 @@ export function ScenePane({
               ]}
             />
           ) : null}
-          <Select
-            aria-label="Atlas"
-            value={effectiveAtlas ?? ""}
-            onValueChange={chooseAtlas}
-            options={atlasOptions}
-          />
+          {atlasLocked ? (
+            <span className="field-help" data-testid="scene-pane-atlas-locked">Atlas: {effectiveAtlas}</span>
+          ) : (
+            <Select
+              aria-label="Atlas"
+              value={effectiveAtlas ?? ""}
+              onValueChange={chooseAtlas}
+              options={atlasOptions}
+            />
+          )}
           {onRegionsChange ? (
             <Button
               disabled={formRegions.length === 0}
@@ -959,7 +983,7 @@ export function ScenePane({
               Clear selection
             </Button>
           ) : null}
-          {canExplode ? <ExplodeButton exploded={exploded} onToggle={() => setExploded((value) => !value)} /> : null}
+          {canExplode && !lines ? <ExplodeButton exploded={exploded} onToggle={() => setExploded((value) => !value)} /> : null}
           <span className="scene-pane-hovered" data-testid="scene-pane-hovered">
             {hovered ?? ""}
           </span>
@@ -971,6 +995,7 @@ export function ScenePane({
             mode={CANVAS_MODE[gesture]}
             parts={parts}
             markers={markers}
+            lines={lines}
             connections={displacements}
             /*
              * Electrodes lie on the scalp, so the scalp hides the ones round the back — except the
@@ -985,6 +1010,7 @@ export function ScenePane({
             markersOccluded={!placedMarkers || placedOccluded}
             actualSize={actualSizeOn}
             onActualSizeChange={actualSizeOffered ? setActualSize : undefined}
+            onPartSwitchedOffChange={onCortexHiddenChange}
             /* A placement dot is one of four to eight, carries a name and has to be aimed at; an
                EEG net's is one of 185. */
             markerScale={placedMarkers && !placedOccluded ? 1.5 : undefined}
@@ -1005,7 +1031,7 @@ export function ScenePane({
             focus={focus}
             legend={paneLegend}
             labelColors={labelColors}
-            exploded={canExplode && exploded}
+            exploded={canExplode && !lines && exploded}
             label={`${drawnSubject ?? guideId ?? "guide"} head model`}
           />
         ) : (

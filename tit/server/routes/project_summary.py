@@ -41,6 +41,7 @@ def scan_storage(root: Path, derivatives: Path) -> SummaryStorage:
             directory = stack.pop()
             if not directory.resolve().is_relative_to(root):
                 raise OSError("Directory moved outside the project during scan")
+            # junk-ok: disk usage counts every byte
             with os.scandir(directory) as entries:
                 for entry in entries:
                     if time.monotonic() > deadline:

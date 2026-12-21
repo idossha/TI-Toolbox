@@ -15,7 +15,7 @@ from pathlib import Path
 
 from tit import constants as const
 from tit.bids import BidsInputError, qsiprep_filter
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, has_real_entries
 from tit.pre.utils import CommandRunner, PreprocessError
 
 from .config import QSIPrepConfig, ResourceConfig
@@ -181,9 +181,9 @@ def run_qsiprep(
 
         pm = get_path_manager(project_dir)
         output_dir = Path(pm.qsiprep_subject(subject_id))
-        # Docker `-v` can leave an empty directory behind; only a non-empty
-        # one is a real output.
-        if output_dir.exists() and any(output_dir.iterdir()):
+        # Docker `-v` can leave an empty directory behind; only one holding more
+        # than OS junk files is a real output.
+        if output_dir.exists() and has_real_entries(output_dir):
             raise PreprocessError(
                 f"QSIPrep output already exists at {output_dir}. "
                 "Remove the directory manually before rerunning. The working "

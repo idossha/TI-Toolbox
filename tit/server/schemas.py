@@ -324,6 +324,31 @@ class SimulationList(BaseModel):
     simulations: list[Simulation]
 
 
+class NetworkRender(BaseModel):
+    path: str
+    name: str
+    kind: Literal["image", "video", "scene"]
+    modified_at: str
+    network: str
+    label: str
+    colour: str
+    view: str
+
+
+class AssessedNetwork(BaseModel):
+    name: str
+    pairs: list[list[str]]
+    n_streamlines: int
+
+
+class SimulationNetworks(BaseModel):
+    networks: list[str]
+    assessed: list[AssessedNetwork]
+    own_assessed: list[str]
+    has_edges: bool
+    renders: list[NetworkRender]
+
+
 class Artifact(BaseModel):
     path: str = Field(description="container path")
     kind: str

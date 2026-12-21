@@ -1330,6 +1330,97 @@ after the 2026-09-03 removal of the Freeview launch routes; no client read it. `
 /api/view/{kind}` returns `space`, `layers`, `scene` and the optional `cursor`.
 `tit.viewspec.to_freeview_args` and `freeview_command` are deleted with it. Regenerated
 `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-11-04 — `TractVisualConfig`, a fifth `blender` config
+
+`PipelineConfig` gains `TractVisualConfig` (placeholder `x-tit-config: TractVisualConfig`): a
+`blender` job with `_type: "TractVisualConfig"` renders a simulation's tractography outputs (stills,
+web viewer, connectome figure; turntable and propagation videos opt-in). Additive: the other four
+`blender` configs and every other kind are unchanged. The name is not `TractConfig` because that
+`_type` belongs to `tit.tract`'s runner config. Regenerated `contracts/generated/config.schema.json`,
+`contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-11-05 — `TractVisualConfig` gains `views`, `quality` and `thalamocortical_sequence`; `GET /api/catalog/simulations/{name}/networks`
+
+Additive. `views` (empty: all three stills), `quality` (`final`, the previous behaviour, or `preview`)
+and `thalamocortical_sequence` (false) reproduce the previous renders when absent. The new read lists a
+simulation's `tract/*.trx` stems and rendered PNG and MP4 files for the Visual exporter's Networks tab.
+Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
+`desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-11-05 — `tract` job kind and `/api/tract/*`
+
+`JobKind`, `PipelineKind` and `JobGroupRequest.kind` gain `tract`; `PipelineConfig` gains `TractConfig` (registered in
+`CONFIG_CLASS_REGISTRY`, placeholder `x-tit-config: TractConfig`); `Selection.kind` gains `edges`
+with a `pairs` field. New paths `GET /api/tract/{manifest,edges,streamlines,masks,rankings}` and
+`POST /api/tract/mask`, new schemas `TractManifest`, `TractRegion`, `TractEdge(s)`,
+`TractMaskRequest`, `TractMask(s)`, `TractRanking(s)` and `TractRankingMontage`, and the `TVSL1`
+binary format (`tit/scene/tvsl.py`). Additive: every other kind and route is unchanged, a client that
+ignores `tract` sees nothing new. Regenerated `contracts/generated/config.schema.json`,
+`contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-11-05 — `PreprocessConfig` plans tractography
+
+`PreprocessConfig` gains `run_tractography`, `tractography_atlas` and `tractography_seeds`;
+`TractConfig` gains `skip_existing`. A `pre` group with the flag gains a `tract` job tagged `G7`.
+Additive: absent means no such stage. Regenerated `contracts/generated/config.schema.json`,
+`contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-11-05 — One network definition in the render, presets, connections
+
+`TractVisualConfig` gains `selection` (a `Selection` of kind `edges`), `preset` and `overrides`; `views` accepts
+`posterior`. `TargetConfig.top_n` may be `null`, every montage of the run. New `GET /api/tract/presets` and
+`GET /api/tract/connections`, with `TractPreset(s)` and `TractConnection(s)`. `SimulationNetworks` gains
+`assessed` and `has_edges`. `POST /api/plan/blender` returns `resolved.network_setup` for a selection. Additive:
+absent fields reproduce the previous render. Behaviour that moves: a render's `will_overwrite` and an assess's
+`will_overwrite` now name their own files rather than the folder. Regenerated
+`contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
+`desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-11-06 — One network run can render several colours
+
+`TractVisualConfig` gains `extra_metrics` (default empty, so a config without it renders `metric` alone, as before); a repeat of a
+colour is refused. `resolved.planned_outputs` names each colour's files. `network.json` gets one `colours` entry per colour, each with a config
+that renders that colour alone. Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
+`desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-11-06 — A network's render is a dated folder of its own
+
+A tract render's `output_dir` is `networks/<datetime>/`, so its plan never overwrites; `POST /api/plan/blender` loses
+`resolved.replaced_outputs`. `SimulationNetworks.renders[]` gains required `label`, what to call the folder; `network`
+stays the folder's name. `network.json`, `TractVisualConfig` and `Selection` are unchanged. A stored config now renders
+in a new folder unless it names `output_dir`. Regenerated `contracts/generated/openapi.json` and
+`desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-11-06 — A network from the user's own file; the thalamocortical sequence is gone
+
+`TractVisualConfig` loses `thalamocortical_sequence`, `prune_keep_fraction` and `label_regions`, and gains
+`own_network`; `AssessConfig` gains `own_network`. New `GET` and `POST /api/tract/own` (a file body, refused with
+a 422 and the reason) with `TractOwnNetworks`, `TractOwnNetwork` and `TractOwnChecks`. `SimulationNetworks` gains
+`own_assessed`. A `TractVisualConfig` with a key it does not have is now refused at `-m tit.blender` as at
+`POST /api/jobs`, which corrects the entry below: a `network.json` written earlier carries the removed fields, so
+it no longer re-renders and its network is rendered again from the form. Regenerated
+`contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
+`desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-11-05 — A network's render is one figure, and its numbers are in network.json
+
+`TractVisualConfig` loses `views` and `region_labels` and gains `export_blend`; `width` and `height` are the
+figure's and default to 3200. `overrides` no longer takes `title`, `caption`, `views` or `region_labels`, and
+`resolved.network_setup.values` no longer holds them: an old `overrides` with one of these keys is refused. Other
+removed fields in a stored config are ignored, as any unknown key is, and an older folder's `network.json` renders
+the new form. `POST /api/plan/blender` gains `resolved.planned_outputs` and, with `export_blend`,
+`resolved.blend_size_mb`. `SimulationNetworks.renders[]`: `kind` gains `scene`, for `network.blend`; `view` is
+empty for a colour's figure and a scene, and `colour` empty for a scene. Regenerated
+`contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and
+`desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-11-05 — A network's outputs are one folder
+
+`TractVisualConfig` gains `keep_bundle`. `POST /api/plan/blender` names `networks/<network>` and returns
+`resolved.replaced_outputs`. `SimulationNetworks.renders[]` gains `network`, `colour` and `view`, read from
+`visual_exports/sub-<id>/<sim>/networks/`. The flat layout of the earlier entry today never shipped.
+
 ## 2026-11-07 — Guide labels default to `tvsc`; a guide's cortex and the labels on it have no `gii`
 
 `GET /api/guide/labels` documents `format` as `tvsc` or `gii`, default `tvsc`, where it claimed `gii` only. A packaged

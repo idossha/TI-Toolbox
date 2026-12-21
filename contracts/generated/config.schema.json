@@ -2127,7 +2127,7 @@
       "additionalProperties": false
     },
     "PreprocessConfig": {
-      "description": "Configuration for one preprocessing-pipeline run.\n\nEvery step is opt-in via its own boolean flag; disabled steps are\nskipped. Mirrors ``run_pipeline``'s keyword arguments exactly (see\n:func:`tit.pre.structural.run_pipeline`).\n\nAttributes\n----------\nsubject_ids : list of str\n    Subject identifiers (without the ``sub-`` prefix). Must be\n    non-empty.\nconvert_dicom : bool\n    Run DICOM-to-NIfTI conversion.\nrun_fastsurfer : bool\n    Run FastSurfer ``--seg_only`` deep segmentation. Requires a BIDS\n    T1w image; the UI offers it checked whenever one exists.\nfastsurfer_threads : int or None\n    Thread count for FastSurfer inference. ``None`` uses\n    the user preference (automatic: the global CPU limit), with\n    ``$TIT_FASTSURFER_THREADS`` taking precedence.\nrun_freesurfer : bool\n    Run optional FreeSurfer in a disposable project-bound container.\nfreesurfer_recon_all : bool\n    Run full recon-all before selected subregions.\nfreesurfer_subregions : list of str\n    Optional thalamus and hippo-amygdala segmentations. Without recon-all,\n    a completed FreeSurfer reconstruction must already exist.\nfreesurfer_threads : int or None\n    Worker CPU limit; None uses the user preference (automatic: the\n    global CPU limit), capped by available resources.\ncreate_m2m : bool\n    Run SimNIBS ``charm`` (also runs ``subject_atlas``).\nrun_tissue_analysis : bool\n    Run tissue-volume and thickness analysis.\nrun_qsiprep : bool\n    Run QSIPrep DWI preprocessing via Docker.\nrun_qsirecon : bool\n    Run QSIRecon reconstruction via Docker (optional: tractography, scalar\n    maps, connectivity; the DTI tensor does not need it).\nqsiprep_config : QSIPrepSettings or None\n    Extra QSIPrep configuration. Serializes to the same flat shape\n    :func:`tit.pre.structural.run_pipeline` reads via\n    ``qsiprep_cfg.get(...)`` -- see :class:`QSIPrepSettings`.\nqsi_recon_config : QSIReconSettings or None\n    Extra QSIRecon configuration. Same shape guarantee as\n    *qsiprep_config* -- see :class:`QSIReconSettings`.\nextract_dti : bool\n    Fit the DTI tensor for SimNIBS anisotropic conductivity from QSIPrep\n    output (DIPY; needs QSIPrep and charm).\nskip_existing_outputs : bool\n    Skip selected steps when their output already exists.\nreplace_existing_outputs : bool\n    Remove selected existing outputs before rerunning their steps.\nbids_filters : dict or None\n    Which raw image to use when a subject has several (sessions, ``acq-``,\n    ``run-``): ``{\"t1w\": {\"session\": \"01\", \"acquisition\": \"mprage\"}, \"t2w\":\n    {...}, \"dwi\": {...}, \"fmap\": {...}}``, the ``--bids-filter-file`` shape of\n    fMRIPrep and QSIPrep, with pybids entity names; a value is a label, an\n    integer, a list of them, or ``None`` for \"this entity must be absent\".\n    Applies to every subject of the run. ``None`` keeps the default: the plain\n    ``sub-X/anat/sub-X_T1w`` when there is one, else the only candidate\n    (:mod:`tit.bids`).\n\nRaises\n------\nValueError\n    If *subject_ids* is empty, or *bids_filters* names an unknown scan,\n    entity or value.\n\nNotes\n-----\n**Deprecated keys.** ``run_recon`` (FreeSurfer ``recon-all``),\n``parallel_recon``, ``parallel_cores`` and\n``run_subcortical_segmentations`` (thalamic nuclei / hippocampal\nsubfields, MATLAB-runtime binaries) were removed with the old FreeSurfer\ncontainer. The optional worker uses the explicit ``run_freesurfer`` fields;\nit does not reinterpret these legacy flags. :func:`tit.pre.config.migrate_legacy_keys` still reads them\noff an old config JSON: ``run_recon`` maps onto ``run_fastsurfer`` with\na warning, the other three are dropped with a warning. Existing\n``derivatives/freesurfer`` output on disk keeps working -- every atlas\nreader still discovers it.\n\n``qsiprep_config`` / ``qsi_recon_config`` are deliberately **not**\n:class:`tit.pre.qsi.config.QSIPrepConfig` / ``QSIReconConfig`` (those\ndataclasses carry a required ``subject_id`` and nest resource knobs\nunder ``resources: ResourceConfig`` -- shapes built and consumed\ninternally by :func:`tit.pre.qsi.qsiprep.run_qsiprep` /\n:func:`tit.pre.qsi.qsirecon.run_qsirecon` themselves, per call, once\n``run_pipeline`` already knows which subject it is processing).\n:class:`QSIPrepSettings` / :class:`QSIReconSettings` are the flat,\nsubject-independent settings shape ``run_pipeline`` actually reads off\nthese two fields (via ``qsiprep_cfg.get(\"cpus\")`` etc.) for every\nsubject in *subject_ids*; :mod:`tit.pre.__main__` converts each to a\nplain dict before calling ``run_pipeline``.\n\nSee Also\n--------\ntit.pre.structural.run_pipeline : Consumes these values as keyword\n    arguments (not this dataclass).",
+      "description": "Configuration for one preprocessing-pipeline run.\n\nEvery step is opt-in via its own boolean flag; disabled steps are\nskipped. Mirrors ``run_pipeline``'s keyword arguments exactly (see\n:func:`tit.pre.structural.run_pipeline`).\n\nAttributes\n----------\nsubject_ids : list of str\n    Subject identifiers (without the ``sub-`` prefix). Must be\n    non-empty.\nconvert_dicom : bool\n    Run DICOM-to-NIfTI conversion.\nrun_fastsurfer : bool\n    Run FastSurfer ``--seg_only`` deep segmentation. Requires a BIDS\n    T1w image; the UI offers it checked whenever one exists.\nfastsurfer_threads : int or None\n    Thread count for FastSurfer inference. ``None`` uses\n    the user preference (automatic: the global CPU limit), with\n    ``$TIT_FASTSURFER_THREADS`` taking precedence.\nrun_freesurfer : bool\n    Run optional FreeSurfer in a disposable project-bound container.\nfreesurfer_recon_all : bool\n    Run full recon-all before selected subregions.\nfreesurfer_subregions : list of str\n    Optional thalamus and hippo-amygdala segmentations. Without recon-all,\n    a completed FreeSurfer reconstruction must already exist.\nfreesurfer_threads : int or None\n    Worker CPU limit; None uses the user preference (automatic: the\n    global CPU limit), capped by available resources.\ncreate_m2m : bool\n    Run SimNIBS ``charm`` (also runs ``subject_atlas``).\nrun_tissue_analysis : bool\n    Run tissue-volume and thickness analysis.\nrun_qsiprep : bool\n    Run QSIPrep DWI preprocessing via Docker.\nrun_qsirecon : bool\n    Run QSIRecon reconstruction via Docker (optional: tractography, scalar\n    maps, connectivity; the DTI tensor does not need it).\nqsiprep_config : QSIPrepSettings or None\n    Extra QSIPrep configuration. Serializes to the same flat shape\n    :func:`tit.pre.structural.run_pipeline` reads via\n    ``qsiprep_cfg.get(...)`` -- see :class:`QSIPrepSettings`.\nqsi_recon_config : QSIReconSettings or None\n    Extra QSIRecon configuration. Same shape guarantee as\n    *qsiprep_config* -- see :class:`QSIReconSettings`.\nextract_dti : bool\n    Fit the DTI tensor for SimNIBS anisotropic conductivity from QSIPrep\n    output (DIPY; needs QSIPrep and charm).\nrun_tractography : bool\n    Track the whole brain and build the region connectome (stage ``G7``, a ``tract`` job,\n    needs QSIPrep output and charm).\ntractography_atlas : str\n    Cortical annotation the streamline ends are labelled with.\ntractography_seeds : int\n    Random seeds placed in white matter.\nskip_existing_outputs : bool\n    Skip selected steps when their output already exists.\nreplace_existing_outputs : bool\n    Remove selected existing outputs before rerunning their steps.\nbids_filters : dict or None\n    Which raw image to use when a subject has several (sessions, ``acq-``,\n    ``run-``): ``{\"t1w\": {\"session\": \"01\", \"acquisition\": \"mprage\"}, \"t2w\":\n    {...}, \"dwi\": {...}, \"fmap\": {...}}``, the ``--bids-filter-file`` shape of\n    fMRIPrep and QSIPrep, with pybids entity names; a value is a label, an\n    integer, a list of them, or ``None`` for \"this entity must be absent\".\n    Applies to every subject of the run. ``None`` keeps the default: the plain\n    ``sub-X/anat/sub-X_T1w`` when there is one, else the only candidate\n    (:mod:`tit.bids`).\n\nRaises\n------\nValueError\n    If *subject_ids* is empty, or *bids_filters* names an unknown scan,\n    entity or value.\n\nNotes\n-----\n**Deprecated keys.** ``run_recon`` (FreeSurfer ``recon-all``),\n``parallel_recon``, ``parallel_cores`` and\n``run_subcortical_segmentations`` (thalamic nuclei / hippocampal\nsubfields, MATLAB-runtime binaries) were removed with the old FreeSurfer\ncontainer. The optional worker uses the explicit ``run_freesurfer`` fields;\nit does not reinterpret these legacy flags. :func:`tit.pre.config.migrate_legacy_keys` still reads them\noff an old config JSON: ``run_recon`` maps onto ``run_fastsurfer`` with\na warning, the other three are dropped with a warning. Existing\n``derivatives/freesurfer`` output on disk keeps working -- every atlas\nreader still discovers it.\n\n``qsiprep_config`` / ``qsi_recon_config`` are deliberately **not**\n:class:`tit.pre.qsi.config.QSIPrepConfig` / ``QSIReconConfig`` (those\ndataclasses carry a required ``subject_id`` and nest resource knobs\nunder ``resources: ResourceConfig`` -- shapes built and consumed\ninternally by :func:`tit.pre.qsi.qsiprep.run_qsiprep` /\n:func:`tit.pre.qsi.qsirecon.run_qsirecon` themselves, per call, once\n``run_pipeline`` already knows which subject it is processing).\n:class:`QSIPrepSettings` / :class:`QSIReconSettings` are the flat,\nsubject-independent settings shape ``run_pipeline`` actually reads off\nthese two fields (via ``qsiprep_cfg.get(\"cpus\")`` etc.) for every\nsubject in *subject_ids*; :mod:`tit.pre.__main__` converts each to a\nplain dict before calling ``run_pipeline``.\n\nSee Also\n--------\ntit.pre.structural.run_pipeline : Consumes these values as keyword\n    arguments (not this dataclass).",
       "properties": {
         "subject_ids": {
           "items": {
@@ -2262,6 +2262,21 @@
           "default": false,
           "title": "Extract Dti",
           "type": "boolean"
+        },
+        "run_tractography": {
+          "default": false,
+          "title": "Run Tractography",
+          "type": "boolean"
+        },
+        "tractography_atlas": {
+          "default": "DK40",
+          "title": "Tractography Atlas",
+          "type": "string"
+        },
+        "tractography_seeds": {
+          "default": 200000,
+          "title": "Tractography Seeds",
+          "type": "integer"
         },
         "skip_existing_outputs": {
           "default": false,
@@ -3026,6 +3041,645 @@
       "type": "object",
       "additionalProperties": false
     },
+    "TractConfig": {
+      "description": "One ``tit.tract`` run for one subject.\n\nAttributes:\n    subject_id: Subject (without ``sub-``).\n    stages: Any of :data:`STAGES`; run in that order.\n    skip_existing: A track or network stage whose output exists is skipped (a network only\n        when it was built with this atlas), the Pre-processing page's \"skip\" policy.",
+      "properties": {
+        "subject_id": {
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "stages": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stages",
+          "type": "array"
+        },
+        "track": {
+          "$ref": "#/$defs/TrackConfig"
+        },
+        "network": {
+          "$ref": "#/$defs/NetworkConfig"
+        },
+        "assess": {
+          "$ref": "#/$defs/AssessConfig"
+        },
+        "target": {
+          "$ref": "#/$defs/TargetConfig"
+        },
+        "skip_existing": {
+          "default": false,
+          "title": "Skip Existing",
+          "type": "boolean"
+        },
+        "_type": {
+          "const": "TractConfig"
+        }
+      },
+      "required": [
+        "subject_id",
+        "_type"
+      ],
+      "title": "TractConfig",
+      "type": "object",
+      "additionalProperties": false
+    },
+    "AssessConfig": {
+      "description": "TI fields along streamlines (the ``assess`` stage).\n\nAttributes:\n    simulations: Simulation folder names under ``Simulations/``.\n    selections: Bundles to write; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.\n        Edges, connectomes and per-streamline metrics always cover every streamline.\n    step_mm: Uniform arc-length step the streamlines are resampled to before sampling.\n        The activating function converges once the step is at most a quarter of\n        ``af_scale_mm`` (on ernie, 0.5 vs 0.25 mm moves its median maximum by 1 %).\n    af_scale_mm: Half-width of the triangle the activating function's ``E . t`` is\n        smoothed over before differentiating (a piecewise-constant field has no\n        pointwise derivative at a finite scale otherwise).\n    thresholds: User thresholds (V/m) for the fraction-above summaries; none by default.\n    profile_points: Nodes of the along-tract profiles.\n    min_streamlines: Edges with fewer streamlines are left out of the ``top_edges``\n        ranking in ``summary.json`` (they stay in every raw output).\n    own_network: A file the user loaded for this head model (:mod:`tit.tract.own`), assessed in\n        place of the tractogram: every output goes to ``tract/own_<name>/``, so the simulation's\n        whole-tractogram outputs are not touched. ``selections`` is then ignored.",
+      "properties": {
+        "simulations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Simulations",
+          "type": "array"
+        },
+        "selections": {
+          "items": {
+            "$ref": "#/$defs/Selection"
+          },
+          "title": "Selections",
+          "type": "array"
+        },
+        "step_mm": {
+          "default": 0.5,
+          "title": "Step Mm",
+          "type": "number"
+        },
+        "af_scale_mm": {
+          "default": 2.0,
+          "title": "Af Scale Mm",
+          "type": "number"
+        },
+        "thresholds": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Thresholds",
+          "type": "array"
+        },
+        "profile_points": {
+          "default": 100,
+          "title": "Profile Points",
+          "type": "integer"
+        },
+        "min_streamlines": {
+          "default": 5,
+          "title": "Min Streamlines",
+          "type": "integer"
+        },
+        "own_network": {
+          "default": "",
+          "title": "Own Network",
+          "type": "string"
+        }
+      },
+      "title": "AssessConfig",
+      "type": "object",
+      "additionalProperties": false
+    },
+    "NetworkConfig": {
+      "description": "Endpoint-to-region association (the ``network`` stage).\n\nAttributes:\n    atlas: Cortical annotation name in ``m2m/segmentation`` (``\"DK40\"`` ->\n        ``lh.<sid>_DK40.annot``). Without annotations every region comes from the\n        label volume.\n    label_volume: Volume atlas for subcortical (and, without annotations, cortical)\n        labels; default: charm ``segmentation/labeling.nii.gz``, else FastSurfer\n        ``aparc.DKTatlas+aseg.deep.nii.gz``.\n    surface: m2m surface the annotation labels sit on (``central``, ``white``, ``pial``).\n    radius_mm: An endpoint takes the nearest labelled vertex or voxel within this\n        distance, else it is unassigned (-1).",
+      "properties": {
+        "atlas": {
+          "default": "DK40",
+          "title": "Atlas",
+          "type": "string"
+        },
+        "label_volume": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label Volume"
+        },
+        "surface": {
+          "default": "central",
+          "title": "Surface",
+          "type": "string"
+        },
+        "radius_mm": {
+          "default": 3.0,
+          "title": "Radius Mm",
+          "type": "number"
+        }
+      },
+      "title": "NetworkConfig",
+      "type": "object",
+      "additionalProperties": false
+    },
+    "Selection": {
+      "description": "A named subset of the whole-brain tractogram.\n\nAttributes:\n    name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``.\n    kind: ``\"all\"``; ``\"between\"`` (one end in ``regions[0]``, the other in\n        ``regions[1]``); ``\"edges\"`` (the union of the region pairs in ``pairs``);\n        ``\"from\"`` (either end in any of ``regions``); ``\"through\"``\n        (any point inside ``mask_path``, or inside label ``label`` of it);\n        ``\"to_cortex\"`` (one end in any of ``regions``, the other in a cortical label:\n        ``lh.``/``rh.`` annotation or ``ctx-`` volume names; e.g. thalamocortical);\n        ``\"top_edges\"`` (the ``k`` edges of ``regions[0]`` with most streamlines).\n    regions: Region names as the network stage names them (``\"lh.insula\"`` for a\n        cortical annotation label, the label table name such as ``\"Left-Thalamus-Proper\"``\n        for a volume label).\n    mask_path: NIfTI in m2m T1 space, for ``\"through\"``.\n    label: Integer label inside ``mask_path``; ``None`` means every voxel > 0.\n    k: Edge count for ``\"top_edges\"``.\n    pairs: Region-name pairs ``[[a, b], ...]`` for ``\"edges\"``; order inside a pair does\n        not matter. Names, not edge ids: ids renumber when the network is rebuilt.",
+      "properties": {
+        "name": {
+          "default": "all",
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "default": "all",
+          "enum": [
+            "all",
+            "between",
+            "edges",
+            "from",
+            "through",
+            "to_cortex",
+            "top_edges"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Regions",
+          "type": "array"
+        },
+        "mask_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mask Path"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "k": {
+          "default": 5,
+          "title": "K",
+          "type": "integer"
+        },
+        "pairs": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Pairs",
+          "type": "array"
+        }
+      },
+      "title": "Selection",
+      "type": "object",
+      "additionalProperties": false
+    },
+    "TargetConfig": {
+      "description": "Tract-density ROI and direction-aware ranking (the ``target`` stage).\n\nAttributes:\n    selection: The bundle the mask is made from.\n    min_count: Voxels crossed by at least this many streamlines are in the mask.\n    leadfield_hdf: Leadfield for the ranking (name under ``leadfields/`` or a path);\n        ``None`` skips the ranking.\n    ex_run: ex-search run whose ``final_output.csv`` montages are ranked.\n    montages: Explicit montages ``[e1+, e1-, e2+, e2-]`` to rank.\n    pool: Electrodes whose every two-pair montage is ranked.\n    top_n: Montages read from ``ex_run`` (its top rows by composite index); ``None``: all.\n    current_mA: Channel currents for the ranking.",
+      "properties": {
+        "selection": {
+          "$ref": "#/$defs/Selection"
+        },
+        "min_count": {
+          "default": 1,
+          "title": "Min Count",
+          "type": "integer"
+        },
+        "leadfield_hdf": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Leadfield Hdf"
+        },
+        "ex_run": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ex Run"
+        },
+        "montages": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Montages",
+          "type": "array"
+        },
+        "pool": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Pool",
+          "type": "array"
+        },
+        "top_n": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 20,
+          "title": "Top N"
+        },
+        "current_mA": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Current Ma",
+          "type": "array"
+        }
+      },
+      "title": "TargetConfig",
+      "type": "object",
+      "additionalProperties": false
+    },
+    "TrackConfig": {
+      "description": "Whole-brain tractography (the ``track`` stage).\n\nQSIPrep-preprocessed DWI, single-shell CSD on b0 + one shell, ACT on charm\ntissues, DIPY probabilistic tracking. A subject without QSIPrep output is refused.\n\nAttributes:\n    pmf_threshold: Fibre-ODF values below this fraction are not followed.\n    n_seeds: Random seeds placed in white matter.\n    step_mm: Tracking step.\n    max_angle: Maximum turning angle per step, degrees.\n    min_length_mm, max_length_mm: Streamline length window.\n    sh_order: CSD spherical-harmonic order.\n    shell: CSD shell b-value; ``None`` = the shell closest to b3000 among shells with\n        >= 30 directions (``tracking.pick_shell``).\n    random_seed: Tracking and seeding RNG seed (> 0 is reproducible).\n    n_jobs: Worker threads/processes; ``-1`` = the job CPU budget.\n    flip_test: Run the 8 gradient-axis-flip frame check (coherence with the DTI V1).\n    export_acpc_tck: Also write ``tractogram_acpc.tck`` in QSIPrep ACPC world.\n    overwrite: Replace an existing tractogram.",
+      "properties": {
+        "pmf_threshold": {
+          "default": 0.1,
+          "title": "Pmf Threshold",
+          "type": "number"
+        },
+        "n_seeds": {
+          "default": 200000,
+          "title": "N Seeds",
+          "type": "integer"
+        },
+        "step_mm": {
+          "default": 0.5,
+          "title": "Step Mm",
+          "type": "number"
+        },
+        "max_angle": {
+          "default": 30.0,
+          "title": "Max Angle",
+          "type": "number"
+        },
+        "min_length_mm": {
+          "default": 20.0,
+          "title": "Min Length Mm",
+          "type": "number"
+        },
+        "max_length_mm": {
+          "default": 250.0,
+          "title": "Max Length Mm",
+          "type": "number"
+        },
+        "sh_order": {
+          "default": 8,
+          "title": "Sh Order",
+          "type": "integer"
+        },
+        "shell": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shell"
+        },
+        "random_seed": {
+          "default": 1,
+          "title": "Random Seed",
+          "type": "integer"
+        },
+        "n_jobs": {
+          "default": -1,
+          "title": "N Jobs",
+          "type": "integer"
+        },
+        "flip_test": {
+          "default": true,
+          "title": "Flip Test",
+          "type": "boolean"
+        },
+        "export_acpc_tck": {
+          "default": true,
+          "title": "Export Acpc Tck",
+          "type": "boolean"
+        },
+        "overwrite": {
+          "default": false,
+          "title": "Overwrite",
+          "type": "boolean"
+        }
+      },
+      "title": "TrackConfig",
+      "type": "object",
+      "additionalProperties": false
+    },
+    "TractVisualConfig": {
+      "description": "Tractography renders of one simulation's ``tract/`` outputs.\n\nStreamlines become emissive tubes in a glass brain, coloured by a field metric along\neach fibre. The figure, the web viewer and the connectome figure are on by default; the\nturntable and the propagation animation are opt-in because they render many frames. A figure\nor turntable holds only the model and its tractography; what it shows is in ``network.json``.\n\nAttributes\n----------\nsubject_id, simulation_name : str\n    The simulation whose ``tract/`` directory is read.\ntractogram : str\n    A ``.trx`` file name inside ``Simulations/<sim>/tract/`` or an absolute path; its\n    directory supplies ``edges.json`` and ``connectome_*.npz``. Blank picks ``all.trx``,\n    else the directory's only ``.trx``.\nmetric : Metric\n    What colours the tubes: ``ti_along``, ``ti_max``, ``ti_ratio``, ``align_index``\n    (``ti_along / ti_avg``: field along the fibre over a random direction's, diverging\n    about 1) or ``direction``.\nextra_metrics : list of Metric\n    More colours for this run: each writes its own files, in the same folder and under one\n    ``network.json``. A ``.blend`` holds ``metric``, the first.\nfocus : bool\n    Network-focused figures and videos: the bundle and top edges as full tubes, the rest\n    of the tractogram as faint context, their endpoint regions lit from the subject's own\n    labels. ``False`` draws a subsample of the whole tractogram.\nnetwork_bundle : str\n    A bundle file of the tract directory (``insula_lh`` for ``insula_lh.trx``); blank\n    foregrounds the top edges only.\nnetwork_top_edges, network_min_streamlines : int\n    How many of ``summary.json``'s top edges join the foreground, and the streamline\n    count an edge needs to be one of them.\ncontext_streamlines : int\n    Faint context fibres drawn behind the network (0: none).\nnetwork_from, network_to, network_name : list of str, list of str, str\n    A network by its regions: every streamline whose edge joins a region of\n    ``network_from`` to one of ``network_to`` (either way round), all drawn at one width,\n    none subsampled. Overrides ``network_bundle`` and the top edges.\nselection : Selection or None\n    A named network, kind ``\"edges\"``: the one definition the optimizer's mask and the ranking\n    also use. Its ``<name>.trx`` is read when it exists, else ``all.trx``; ``regions`` holds its\n    seeds. Its render is set up by :func:`tit.blender.network_setup.resolve_network_setup`, and\n    outputs carry its name, so networks of one simulation coexist. Replaces every other network\n    field, and the fields ``overrides`` can set.\nown_network : str\n    A file the user loaded for this head model (:mod:`tit.tract.own`), which the tract job's assess\n    stage has assessed into ``tract/own_<name>/``. Every streamline in it is drawn, labelled or\n    not, and ``network.json`` records the file and what was checked. Replaces every other network\n    field, and the fields ``overrides`` can set.\npreset : str\n    The :mod:`tit.tract.presets` id ``selection`` came from, if any. It adds nothing to what is\n    drawn; a same-side preset's opposite-hemisphere edges left out of ``selection`` are stated\n    in the Plan and ``network.json`` from it, with their count.\noverrides : dict\n    With ``selection`` (or one bundle, ``network_top_edges`` 0), the keys of :data:`tit.blender.network_setup.OVERRIDABLE` replacing the\n    automatic value (``iso_shell_percentile: null`` draws no shell).\nhighlight_regions : list of str\n    Regions lit evenly (e.g. both thalami) in place of the strongest endpoint regions.\nlateral_side : int\n    The side the lateral panel shows: -1 left, 1 right, 0 the side of the strongest field.\niso_shell_percentile : float or None\n    Draw one translucent TI_max isosurface of the brain at this volume-weighted percentile.\nturntable_crossfade : bool\n    The turntable shows direction colours for its first half, crossfades over 2 s, then\n    shows ``metric`` (a scalar metric) for the second half.\nmax_streamlines : int\n    Rendering budget; a larger tractogram is subsampled toward its high-field fibres.\nvmax_v_per_m : float or None\n    Top of the colour window; ``None`` uses the 99.5th percentile of the shown metric.\n    Fix it to compare runs on one scale (``ti_ratio`` always spans 0-1).\nstills, turntable, propagation, web, connectome : bool\n    Which outputs to write. ``stills`` is the one figure per colour, ``<colour>.png``: the\n    panels of :data:`tit.blender.network_setup.PANELS` on one scale.\nexport_blend : bool\n    Also save the rendered scene as ``network.blend`` in the network's folder, whole, so it\n    opens on another machine. It holds the colour just rendered, and the figure's scene when\n    both a figure and a turntable are asked for. It needs one of them to save.\nquality : Quality\n    ``final`` (32 samples per panel; videos 1920x1080 at 16) or ``preview`` (8 samples per\n    panel; videos 960x540 at 6), for checking a choice before a long render.\nwidth, height : int\n    The figure's size in pixels; each panel is a quarter of it.\nturntable_frames, turntable_degrees : int, float\n    Orbit length (24 fps) and sweep.\nfront_speed_mm_per_frame : float\n    Propagation-front speed along the arc.\nroi_center_mm, roi_radius_mm : list of float or None, float\n    A target sphere to draw, in subject mm.\noutput_dir : str or None\n    Resolved to ``visual_exports/sub-<id>/<sim>/networks/<network>`` when ``None``.\nkeep_bundle : bool\n    Keep the render bundle (``bundle_<colour>/``) after a successful render, to re-render it\n    in another Blender. It is deleted otherwise; a failed render always keeps it.\nseed : int\n    Subsampling seed.",
+      "properties": {
+        "subject_id": {
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "simulation_name": {
+          "title": "Simulation Name",
+          "type": "string"
+        },
+        "tractogram": {
+          "default": "",
+          "title": "Tractogram",
+          "type": "string"
+        },
+        "metric": {
+          "$ref": "#/$defs/Metric",
+          "default": "ti_along"
+        },
+        "extra_metrics": {
+          "items": {
+            "$ref": "#/$defs/Metric"
+          },
+          "title": "Extra Metrics",
+          "type": "array"
+        },
+        "max_streamlines": {
+          "default": 15000,
+          "title": "Max Streamlines",
+          "type": "integer"
+        },
+        "vmax_v_per_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vmax V Per M"
+        },
+        "focus": {
+          "default": true,
+          "title": "Focus",
+          "type": "boolean"
+        },
+        "network_bundle": {
+          "default": "",
+          "title": "Network Bundle",
+          "type": "string"
+        },
+        "network_top_edges": {
+          "default": 5,
+          "title": "Network Top Edges",
+          "type": "integer"
+        },
+        "network_min_streamlines": {
+          "default": 10,
+          "title": "Network Min Streamlines",
+          "type": "integer"
+        },
+        "context_streamlines": {
+          "default": 0,
+          "title": "Context Streamlines",
+          "type": "integer"
+        },
+        "network_from": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Network From",
+          "type": "array"
+        },
+        "network_to": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Network To",
+          "type": "array"
+        },
+        "network_name": {
+          "default": "",
+          "title": "Network Name",
+          "type": "string"
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "own_network": {
+          "default": "",
+          "title": "Own Network",
+          "type": "string"
+        },
+        "preset": {
+          "default": "",
+          "title": "Preset",
+          "type": "string"
+        },
+        "overrides": {
+          "additionalProperties": true,
+          "title": "Overrides",
+          "type": "object"
+        },
+        "highlight_regions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Highlight Regions",
+          "type": "array"
+        },
+        "lateral_side": {
+          "default": 0,
+          "title": "Lateral Side",
+          "type": "integer"
+        },
+        "iso_shell_percentile": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iso Shell Percentile"
+        },
+        "turntable_crossfade": {
+          "default": false,
+          "title": "Turntable Crossfade",
+          "type": "boolean"
+        },
+        "stills": {
+          "default": true,
+          "title": "Stills",
+          "type": "boolean"
+        },
+        "turntable": {
+          "default": false,
+          "title": "Turntable",
+          "type": "boolean"
+        },
+        "propagation": {
+          "default": false,
+          "title": "Propagation",
+          "type": "boolean"
+        },
+        "web": {
+          "default": true,
+          "title": "Web",
+          "type": "boolean"
+        },
+        "connectome": {
+          "default": true,
+          "title": "Connectome",
+          "type": "boolean"
+        },
+        "export_blend": {
+          "default": false,
+          "title": "Export Blend",
+          "type": "boolean"
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality",
+          "default": "final"
+        },
+        "width": {
+          "default": 4000,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "default": 4000,
+          "title": "Height",
+          "type": "integer"
+        },
+        "turntable_frames": {
+          "default": 120,
+          "title": "Turntable Frames",
+          "type": "integer"
+        },
+        "turntable_degrees": {
+          "default": 360.0,
+          "title": "Turntable Degrees",
+          "type": "number"
+        },
+        "front_speed_mm_per_frame": {
+          "default": 1.5,
+          "title": "Front Speed Mm Per Frame",
+          "type": "number"
+        },
+        "roi_center_mm": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Roi Center Mm"
+        },
+        "roi_radius_mm": {
+          "default": 10.0,
+          "title": "Roi Radius Mm",
+          "type": "number"
+        },
+        "output_dir": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Dir"
+        },
+        "keep_bundle": {
+          "default": false,
+          "title": "Keep Bundle",
+          "type": "boolean"
+        },
+        "seed": {
+          "default": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "_type": {
+          "const": "TractVisualConfig"
+        }
+      },
+      "required": [
+        "subject_id",
+        "simulation_name",
+        "_type"
+      ],
+      "title": "TractVisualConfig",
+      "type": "object",
+      "additionalProperties": false
+    },
+    "Metric": {
+      "description": "Per-vertex colouring of the streamline tubes.",
+      "enum": [
+        "ti_along",
+        "ti_max",
+        "ti_ratio",
+        "align_index",
+        "direction"
+      ],
+      "title": "Metric",
+      "type": "string"
+    },
+    "Quality": {
+      "description": "How much sampling and video resolution a render spends.",
+      "enum": [
+        "final",
+        "preview"
+      ],
+      "title": "Quality",
+      "type": "string"
+    },
     "VectorConfig": {
       "description": "Configuration for TI/mTI vector arrow export to PLY.\n\nVectors are placed at face barycenters of the central surface mesh\nand exported as coloured PLY arrow geometry.\n\nAll paths are resolved automatically from ``subject_id`` +\n``simulation_name`` via PathManager.  mTI mode is auto-detected\nwhen TDCS meshes 3 and 4 exist.\n\nAttributes\n----------\nsubject_id : str\n    Subject identifier.\nsimulation_name : str\n    Name of the simulation directory.\nexport_ch1_ch2 : bool\n    Export individual channel arrows.\nexport_sum : bool\n    Export E-field sum arrows.\nexport_ti_normal : bool\n    Export ``TI_normal`` arrows: the envelope along the surface normal.\nexport_combined : bool\n    Export all channels merged into one PLY.\ntop_percent : float or None\n    Keep only the top *N* percent of vectors by magnitude.\ncount : int\n    Maximum number of arrows to export.\nall_nodes : bool\n    If ``True``, ignore *count* and export every node.\nseed : int\n    Random seed for reproducible sub-sampling.\nlength_mode : Length\n    ``\"linear\"`` or ``\"visual\"`` arrow-length mapping.\nlength_scale : float\n    Multiplicative length factor.\nvector_scale : float\n    Global arrow size scale.\nvector_width : float\n    Arrow shaft width multiplier.\nvector_length : float\n    Arrow shaft length multiplier.\nanchor : Anchor\n    ``\"tail\"`` or ``\"head\"`` -- which end touches the surface.\ncolor : Color\n    ``\"rgb\"`` (channel colours) or ``\"magscale\"`` (percentile ramp).\nblue_percentile : float\n    Percentile threshold for the blue end of the magscale ramp.\ngreen_percentile : float\n    Percentile threshold for green.\nred_percentile : float\n    Percentile threshold for red.\nverbose : bool\n    Enable verbose logging.\n\nSee Also\n--------\ntit.blender.vector_field_exporter.run_vectors : Entry point that\n    consumes this config.",
       "properties": {
@@ -3242,6 +3896,8 @@
     "SimulationConfig": "tit.sim.config.SimulationConfig",
     "SourceConfig": "tit.source.config.SourceConfig",
     "SubcorticalConfig": "tit.blender.config.SubcorticalConfig",
+    "TractConfig": "tit.tract.config.TractConfig",
+    "TractVisualConfig": "tit.blender.config.TractVisualConfig",
     "VectorConfig": "tit.blender.config.VectorConfig"
   },
   "x-app-defaults": {
@@ -3357,6 +4013,7 @@
     "leadfield": "LeadfieldConfig",
     "analyzer": "AnalyzerConfig",
     "source": "SourceConfig",
+    "tract": "TractConfig",
     "nifti_average": "NiftiAverageConfig",
     "nilearn": "NilearnConfig",
     "stats": "GroupComparisonConfig",
