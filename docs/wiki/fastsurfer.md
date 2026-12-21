@@ -33,7 +33,7 @@ The T1-only subregion pipeline uses the upstream
 [Python subregion tools](https://surfer.nmr.mgh.harvard.edu/fswiki/SubregionSegmentation).
 
 FreeSurfer is refused unless the container has at least 16 GiB of memory available. The worker is a
-`linux/amd64` image (`idossha/ti-toolbox:freesurfer-20260910`, about 30 GB on disk), so on Apple
+`linux/amd64` image (size under [Requirements]({{ site.baseurl }}/installation/dependencies/)), so on Apple
 Silicon `recon-all` runs emulated and is slow.
 
 ## Configure once, use across projects

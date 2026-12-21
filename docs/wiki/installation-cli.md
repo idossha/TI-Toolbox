@@ -42,7 +42,6 @@ WSL2, where it opens your Windows browser. On Linux arm64 the launcher falls bac
 `--project` is optional for the app — without it the app opens its own project page. `--desktop`
 refuses to fall back; `--browser` and `--no-open` use the browser instead and need `--project` (or
 `--interactive`, which asks for the directory); `--no-open` prints the session URL only.
-Python needs version 3.11+; Bash needs curl and Docker Compose.
 
 `loader.py` refreshes its launcher from GitHub on every start, always from the release it belongs
 to (the `v3.1.3` tag for this release, never the development branch), so it needs an internet

@@ -13,7 +13,7 @@ Install [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/
 Mac's architecture, start it, and wait for the engine to be ready. No XQuartz or separate
 X11 server is required.
 
-The Bash launcher needs no Python; Docker Desktop includes Compose. The Python launcher needs Python 3.11+. Use an absolute project path such as
+Use an absolute project path such as
 `/Users/you/datasets/project-copy` in the installation commands or the desktop Overview project field.
 
 ## Apple Silicon and Intel
@@ -25,9 +25,8 @@ architecture.
 
 **Apple Silicon limits:**
 
-- QSIPrep, the first DTI step, is refused on Apple Silicon. Run it on an x86-64 machine and copy
-  `derivatives/qsiprep/sub-<id>/` into your project; see the
-  [diffusion guide]({{ site.baseurl }}/wiki/diffusion-processing/).
+- QSIPrep, the first DTI step, does not run on Apple Silicon: see
+  [Platform]({{ site.baseurl }}/wiki/diffusion-processing/#platform) for the way round it.
 - FastSurfer can optionally use the native Apple GPU; see
   [Enable Apple GPU]({{ site.baseurl }}/wiki/fastsurfer/#enable-apple-gpu).
 
