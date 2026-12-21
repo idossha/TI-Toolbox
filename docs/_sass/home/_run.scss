@@ -55,6 +55,9 @@
 @media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
   // The whole diagram stands in the window the page lands on.
   .run h2 { max-width: none; span { display: inline; } }
+  // Taller than the window below 1920 x 1080, the bay lands at its top, not centred: its heading gets
+  // 2rem under the header, as the other bays' headings have at least, and the bay keeps its height.
+  .layout-home .site-main > .run[data-bay] { padding-block: 2rem 0; }
   .run .words p { max-width: 40em; margin-top: 0.8rem; } // about 90 characters a line
   .run .words { max-width: 56rem; }
   .run .pipeline { margin-top: 1.5rem; }

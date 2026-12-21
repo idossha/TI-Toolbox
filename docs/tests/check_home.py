@@ -30,11 +30,14 @@ faults this prevents:
   tab is left mid-crossing or the window narrows to a phone's;
 * up to 1920 x 1080, where the page is drawn at the reader's own text size, a bay, the opening scene,
   the story's pictures, the search's plot, the diagram or the strip under it has another size than
-  when the maintainer approved the page (``APPROVED``, read from the build of f385c70e);
+  when the maintainer approved the page (``APPROVED``, read from the build of f385c70e and, for the
+  search at 1440 x 800, of the commit that fitted it to the window);
 * in a larger window, where the page is drawn larger, the diagram is not the one of 1920 x 1080 drawn
-  larger: a line misses its boxes; or the opening, the search or the diagram, landed on, is not whole
-  in the window under the header (``FIT_SIZES``, from 1440 x 800 to 4K, with the heights a browser's
-  bars leave of 1920 x 1080 and 2560 x 1440 screens);
+  larger: a line misses its boxes;
+* the opening or the search, landed on, is not whole in the window under the header, or the pipeline,
+  which may go on below the window, does not start there; or the search's or the pipeline's heading
+  stands less than 24 px under the header (the opening's centred words have no heading of a section) (``FIT_SIZES``, from the maintainer's 1288 x 626 Safari window to 4K, with the
+  heights a browser's bars leave of common screens), in Chromium and in WebKit;
 * the story's title stands at another place at one step than at the others, under the header, over
   the picture or the words, or does not come and go with the picture and the words, which reach the
   next section's heading: at the sizes of TITLE_SIZES, from 1280 x 720 to 3840 x 2160 and in low windows;
@@ -224,7 +227,8 @@ class Home:
         if "abort" in context:  # a file that cannot load; ERR_ABORTED is not a fault of the page
             self.page.route(context["abort"], lambda route: route.abort("aborted"))
         if context.get("local_only"):  # an engine without Chromium's host rules (main) asks no other host
-            self.context.route(re.compile(r"^(?!http://127\.0\.0\.1[:/])"), lambda route: route.abort())
+            # (WebKit routes the page's own blob: addresses too: the story's film, the pipeline's films)
+            self.context.route(re.compile(r"^(?!(blob:)?http://127\.0\.0\.1[:/])"), lambda route: route.abort())
         self.asked: list[str] = []
         self.page.on("request", lambda r: self.asked.append(r.url))
         check_pages.watch(self.page, faults)
@@ -1255,7 +1259,9 @@ def check_diagram_larger(home: Home) -> None:
 # in Chromium (2026-12-20): the root's font size; each bay's height; the opening scene's width and height,
 # the story's pictures', the search's plot's; the heights of the diagram, the strip under it, the
 # pipeline's heading and its words. Up to 1920 x 1080 the page is drawn at the reader's own text size
-# (_base.scss), so there it stays as it was.
+# (_base.scss), so there it stays as it was. Where the maintainer then asked that every section fit his
+# window (2026-12-20), the search at 1440 x 800 came to fit it: its bay and plot, 755 and 411 px before,
+# were read again from that commit's build.
 SIZES_READ = """() => { const box = (s) => document.querySelector(s).getBoundingClientRect();
   return [parseFloat(getComputedStyle(document.documentElement).fontSize), ...[...document.querySelectorAll('[data-bay]')].map((e) => e.getBoundingClientRect().height),
     ...['#opening', '.story__pictures', '#search .plot__area'].flatMap((s) => [box(s).width, box(s).height]),
@@ -1269,7 +1275,7 @@ APPROVED = {
     (1920, 1080): [16, 1020, 1020, 1020, 1020, 1020, 1020, 1020, 1045, 251, 663, 784, 800, 600, 778, 460, 516, 325, 50, 116],
     (1728, 1000): [16, 940, 940, 940, 940, 940, 940, 940, 1045, 245, 663, 784, 800, 600, 778, 460, 516, 325, 50, 116],
     (1512, 900): [16, 840, 840, 840, 840, 840, 840, 840, 1045, 237, 665, 784, 803, 602, 781, 460, 516, 325, 50, 116],
-    (1440, 800): [16, 740, 740, 740, 740, 740, 740, 755, 1045, 229, 666, 696, 805, 604, 783, 411, 516, 325, 50, 116],
+    (1440, 800): [16, 740, 740, 740, 740, 740, 740, 740, 1045, 229, 666, 696, 805, 604, 783, 360, 516, 325, 50, 116],
     (960, 950): [16, 890, 890, 890, 890, 890, 890, 890, 1105, 260, 460, 784, 557, 418, 534, 428, 561, 347, 44, 109],
 }
 
@@ -1286,24 +1292,31 @@ def check_approved(home: Home) -> None:
                 home.faults.append(f"at {width}x{height} {name} is {g:.0f} px, {w} px when approved")
 
 
-# Every part of a bay that is drawn, as [what, top, bottom], with the header's bottom and the window's
-# height: the opening, the search and the pipeline, but the strip under the diagram, which goes on below
-# the window where it is lower than about 1180 px (that bay is then taller than it, check_bays).
+# Every part of a bay that is drawn, as [what, top, bottom], with the header's bottom, the window's
+# height and the top of the bay's heading (h2; the opening has none): the opening, the search and the pipeline.
 FIT = """(i) => { const bay = document.querySelectorAll('[data-bay]')[i], out = [];
   for (const e of bay.querySelectorAll('*')) {
     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
-    if (r.width < 1 || r.height < 1 || s.visibility !== 'visible' || e.closest('.run__strip, .rail')) continue;
+    if (r.width < 1 || r.height < 1 || s.visibility !== 'visible' || e.closest('.rail')) continue;
     out.push([e.tagName.toLowerCase() + (e.className && e.className.baseVal === undefined ? '.' + e.className.split(' ')[0] : ''), r.top, r.bottom]);
   }
-  return { bay: bay.dataset.bay, header: document.querySelector('.site-header').getBoundingClientRect().bottom, height: innerHeight, parts: out }; }"""
-# 1440 x 800, then a 1920 x 1080 screen less the browser's bars and whole, a 2560 x 1440 one less its bars
-# (two heights) and 4K: the window of a full-screen browser down to one under a menu bar, tabs and a toolbar.
-FIT_SIZES = ((1440, 800), (1920, 950), (1920, 1080), (2560, 1300), (2560, 1350), (3840, 2160))
+  return { bay: bay.dataset.bay, header: document.querySelector('.site-header').getBoundingClientRect().bottom, height: innerHeight, parts: out,
+    heading: bay.querySelector('h2')?.getBoundingClientRect().top ?? null }; }"""
+# The windows a browser leaves under its bars: the maintainer's Safari on a 4K screen that looks like
+# 1920 x 1080 (1288 x 626, and 705 with fewer bars), laptops (1366 x 768, 1440 x 900, 1512 x 982 less
+# their bars), 1680 x 1050 and 1920 x 1080 screens less theirs and whole, 1440 x 800, a 2560 x 1440
+# screen less its bars (two heights) and 4K.
+# The pipeline is one bay, taller than the window up to 1920 x 1080 (the maintainer's choice, 2026-12-20):
+# it must start under the header and goes on below the window (check_bays scrolls through it).
+TALL = ("One pipeline",)
+FIT_SIZES = ((1288, 626), (1288, 705), (1366, 657), (1440, 760), (1440, 800), (1512, 860), (1680, 950), (1920, 950),
+             (1920, 1080), (2560, 1300), (2560, 1350), (3840, 2160))
 
 
 def check_fit(home: Home) -> None:
-    """The page landed on the opening, the search or the pipeline shows the whole of it in the window,
-    under the header: in a larger window the page grows, and must still fit."""
+    """The page landed on the opening or the search shows the whole of it in the window under the header,
+    and on the pipeline its start, a section's heading (h2) at least 24 px below the header: in a larger window the
+    page grows, and must still fit; in a lower one, down to 1288 x 626, the search follows its height."""
     page = home.page
     page.mouse.move(5, 300)
     for width, height in FIT_SIZES:
@@ -1314,11 +1327,15 @@ def check_fit(home: Home) -> None:
             page.locator(".rail button").nth(i).click()
             page.evaluate(STANDS)
             got = page.evaluate(FIT, i)
-            out = [p for p in got["parts"] if p[1] < got["header"] - 1 or p[2] > got["height"] + 1]
+            tall = got["bay"] in TALL
+            out = [p for p in got["parts"] if p[1] < got["header"] - 1 or (p[2] > got["height"] + 1 and not tall)]
             if out:
                 what, top, bottom = max(out, key=lambda p: max(got["header"] - p[1], p[2] - got["height"]))
                 home.faults.append(f"at {width}x{height}, landed on {got['bay']!r}, its {what} stands from {top:.0f} to {bottom:.0f} px, "
                                    f"outside the window under the header ({got['header']:.0f} to {got['height']} px)")
+            elif got["heading"] is not None and got["heading"] < got["header"] + 24:
+                home.faults.append(f"at {width}x{height}, landed on {got['bay']!r}, its heading stands {got['heading'] - got['header']:.0f} px "
+                                   f"under the header, less than 24")
 
 
 # Each still against its step's frame in both files, both transparent, laid on the dark page and on
@@ -1739,10 +1756,11 @@ def main(site: Path) -> int:
             webkit = p.webkit.launch()
         except Exception as missing:  # a machine with Chromium alone; the workflow installs WebKit too
             why = str(missing).splitlines()[0].split(" at /")[0][:90]
-            print(f"target row, WebKit: not run, {why}\ndiagram's words, WebKit: not run", flush=True)
+            print(f"target row, WebKit: not run, {why}\ndiagram's words, WebKit: not run\neach section fits its window, WebKit: not run", flush=True)
         else:
             run("target row, WebKit", check_row, engine=webkit, width=1288, height=678, local_only=True)
             run("diagram's words, WebKit", check_diagram, engine=webkit, local_only=True)
+            run("each section fits its window, WebKit", check_fit, engine=webkit, local_only=True, reduced_motion="no-preference")
             webkit.close()
         browser.close()
     server.close()
