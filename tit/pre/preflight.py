@@ -803,9 +803,14 @@ def existing_outputs_for_step(
             )
         ]
     if step == STEP_TRACTOGRAPHY:
+        from tit.tract.config import NETWORK, TRACTOGRAM, TrackConfig, stage_files
+
+        # The G7 job (tit.jobs.plans._tractography_config) runs track + network with
+        # TrackConfig's defaults and overwrites in place: exactly these files are lost.
         folder = Path(pm.tractography(subject_id))
-        trx, network = folder / "tractogram.trx", folder / "network.npz"
-        if not trx.exists():
+        names = stage_files(("track", "network"), TrackConfig())
+        written = tuple(folder / n for n in names if (folder / n).exists())
+        if not written:
             return []
         return [
             PreprocessingOutput(
@@ -813,8 +818,10 @@ def existing_outputs_for_step(
                 step,
                 STEP_LABELS[step],
                 folder,
-                tuple(p for p in (trx, network) if p.exists()),
-                missing=() if network.exists() else ("network.npz",),
+                written,
+                missing=tuple(
+                    n for n in (TRACTOGRAM, NETWORK) if not (folder / n).exists()
+                ),
             )
         ]
     raise ValueError(f"Unknown preprocessing step: {step}")

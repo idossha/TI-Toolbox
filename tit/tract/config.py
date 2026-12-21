@@ -89,6 +89,17 @@ class Selection:
             raise ValueError("'edges' needs pairs: [[region_a, region_b], ...]")
 
 
+#: What the ``track`` and ``network`` stages write into ``pm.tractography(sid)``, each
+#: replacing an earlier copy. The writers use these names, and the Tractography step's
+#: Replace list (:mod:`tit.pre.preflight`) is :func:`stage_files` of them.
+TRACTOGRAM = "tractogram.trx"
+TRACK_QC = "qc.json"
+ACPC_TCK = "tractogram_acpc.tck"
+NETWORK = "network.npz"
+CONNECTOME_COUNT = "connectome_count.npz"
+NETWORK_RECORD = "network.json"
+
+
 @dataclass
 class TrackConfig:
     """Whole-brain tractography (the ``track`` stage).
@@ -131,6 +142,16 @@ class TrackConfig:
             _positive(getattr(self, name), name)
         if self.max_length_mm <= self.min_length_mm:
             raise ValueError("max_length_mm must exceed min_length_mm")
+
+
+def stage_files(stages, track: TrackConfig) -> tuple[str, ...]:
+    """The tractography-folder files *stages* write, so replace, when run with *track*."""
+    names: list[str] = []
+    if "track" in stages:
+        names += [TRACTOGRAM, TRACK_QC] + ([ACPC_TCK] if track.export_acpc_tck else [])
+    if "network" in stages:
+        names += [NETWORK, CONNECTOME_COUNT, NETWORK_RECORD]
+    return tuple(names)
 
 
 @dataclass

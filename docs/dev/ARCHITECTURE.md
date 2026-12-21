@@ -1085,7 +1085,9 @@ conversion output only when `sourcedata/sub-<id>/<modality>/` holds files; the p
 (every path Replace permanently deletes, with the user content inside a folder) comes from the
 function the runner deletes with, and each derivative is deleted only after its inputs and
 environment are checked again. Conversion stages into a hidden folder and swaps a modality after its
-new NIfTI exists. Decision: ADR 36.
+new NIfTI exists. Decision: ADR 36. Tractography (G7) deletes nothing first: its `tract` job overwrites
+in place, so its `removes` are the existing files its track and network stages write
+(`tit.tract.config.stage_files`, the names the writers use) and nothing else in the folder.
 
 **One resolver answers "which raw file is this subject's X".** [`tit/bids.py`](../../tit/bids.py), on
 pybids with an adjusted config, serves charm, FastSurfer, FreeSurfer, preflight, the plan

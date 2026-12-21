@@ -600,9 +600,11 @@ def run_track(subject_id: str, cfg) -> dict:
     from tit.cpu import resolve_n_jobs
     from tit.paths import get_path_manager
 
+    from .config import ACPC_TCK, TRACK_QC, TRACTOGRAM
+
     pm = get_path_manager()
     out_dir = pm.ensure(pm.tractography(subject_id))
-    trx_path = os.path.join(out_dir, "tractogram.trx")
+    trx_path = os.path.join(out_dir, TRACTOGRAM)
     if os.path.exists(trx_path) and not cfg.overwrite:
         raise TrackingError(f"{trx_path} exists; set track.overwrite to replace it")
     n_jobs = resolve_n_jobs(cfg.n_jobs)
@@ -615,7 +617,7 @@ def run_track(subject_id: str, cfg) -> dict:
         ref = nib.Nifti1Image(
             np.zeros((1, 1, 1), np.uint8), np.asarray(info["dwi_affine"])
         )
-        save_tractogram(os.path.join(out_dir, "tractogram_acpc.tck"), sl_native, ref)
+        save_tractogram(os.path.join(out_dir, ACPC_TCK), sl_native, ref)
     sl = [apply_affine(chain, s.astype(np.float64)) for s in sl_native]
     del sl_native
     save_tractogram(trx_path, sl, pm.t1(subject_id))
@@ -631,7 +633,7 @@ def run_track(subject_id: str, cfg) -> dict:
     qc["seconds"]["total"] = round(time.time() - t0, 1)
     if qc.get("flip_test"):
         qc.update(flip_verdict(qc["flip_test"], qc["flip_test_score"]))
-    Path(out_dir, "qc.json").write_text(json.dumps(qc, indent=1) + "\n")
+    Path(out_dir, TRACK_QC).write_text(json.dumps(qc, indent=1) + "\n")
     if qc.get("flip_test") and not qc["flip_test_passed"]:
         raise TrackingError(
             f"Gradient frame check failed: flip {qc['flip_test_winner']} beats the "

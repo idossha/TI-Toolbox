@@ -5155,3 +5155,13 @@ The maintainer's tissue analysis on sub-LA (Dataset 000, job `ab19b05398964458`)
 **Alternatives rejected.** Having each pre step register its folder as a `dir` artifact: eight runners to change for what the plan already knows, and a record written before this change would stay empty. Listing only files modified after the job started: a stage that skipped would list nothing beside the folder its button opens.
 
 Verified by `tests/test_job_output_dir.py` (the real job record's spec and status; every stage of an all-flags group; a two-montage simulation; a time-named group analysis), the tissue and every-stage cases red against the previous source.
+
+## 2026-12-20 — Replace for Tractography lists the files its rerun overwrites
+
+After main's Replace dialog (PR #200) met the Tractography step in the merge, G7's list named `tractogram.trx` and `network.npz` while the `tract` job, which deletes nothing, overwrites six files in place (those two and `qc.json`, `tractogram_acpc.tck` with the default `export_acpc_tck`, `connectome_count.npz`, `network.json`) and leaves the rest of the folder (previews, loaded files, targets).
+
+**Decision.** `tit.tract.config` names the files once (`TRACTOGRAM`, `TRACK_QC`, `ACPC_TCK`, `NETWORK`, `CONNECTOME_COUNT`, `NETWORK_RECORD`); `run_track` and `run_network` write through those names, and `stage_files(stages, track)` is what `tit.pre.preflight` lists for G7: the existing ones among the track + network files at `TrackConfig`'s defaults, which is what `tit.jobs.plans._tractography_config` builds. The step counts as existing when any of them exists, incomplete without `tractogram.trx` or `network.npz`, so a folder left without its tractogram still shows what a rerun overwrites.
+
+**Alternatives rejected.** Deleting the folder (or the listed files) before the run, as the `pre` steps do: changes what the job does on disk and would destroy the loaded files and targets that live beside the tractogram. A second hand-typed list in preflight: the drift this replaces.
+
+Verified by `tests/test_tract_replace_list.py` (the writers run with tracking stubbed and their output names read off disk; the plan's own G7 config read back; the plan list over a folder with survivors; the plan-side cases red against the previous preflight).

@@ -290,11 +290,12 @@ def run_network(subject_id: str, cfg) -> dict:
 
     from tit.paths import get_path_manager
 
+    from .config import CONNECTOME_COUNT, NETWORK, NETWORK_RECORD, TRACTOGRAM
     from .io import load_streamlines
 
     pm = get_path_manager()
     tract_dir = pm.tractography(subject_id)
-    streamlines = load_streamlines(os.path.join(tract_dir, "tractogram.trx"))
+    streamlines = load_streamlines(os.path.join(tract_dir, TRACTOGRAM))
     ends = np.stack([np.stack([s[0], s[-1]]) for s in streamlines])
     del streamlines
     volume = cfg.label_volume or default_label_volume(pm, subject_id)
@@ -305,7 +306,7 @@ def run_network(subject_id: str, cfg) -> dict:
     edge_id, pairs = edges_from_labels(labels)
     counts = np.bincount(edge_id[edge_id >= 0], minlength=len(pairs))
     np.savez_compressed(
-        os.path.join(tract_dir, "network.npz"),
+        os.path.join(tract_dir, NETWORK),
         labels=labels,
         edge_id=edge_id,
         pairs=pairs,
@@ -313,7 +314,7 @@ def run_network(subject_id: str, cfg) -> dict:
         counts=counts,
     )
     np.savez_compressed(
-        os.path.join(tract_dir, "connectome_count.npz"),
+        os.path.join(tract_dir, CONNECTOME_COUNT),
         matrix=connectome(pairs, counts, len(names)),
         labels=np.array(names),
         definition="streamlines per edge (unweighted; not a connection strength)",
@@ -339,5 +340,5 @@ def run_network(subject_id: str, cfg) -> dict:
             for e in range(min(20, len(pairs)))
         ],
     }
-    Path(tract_dir, "network.json").write_text(json.dumps(record, indent=1) + "\n")
+    Path(tract_dir, NETWORK_RECORD).write_text(json.dumps(record, indent=1) + "\n")
     return record
