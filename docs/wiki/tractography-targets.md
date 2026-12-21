@@ -12,12 +12,24 @@ A flex-search, ex-search or mEx-search row can target the fibres between chosen 
 
 In an Optimizer row, set **Target** to **Network**.
 
-1. **Choose the network**: a preset, by region or by connection, as in [Choosing a network]({{ site.baseurl }}/wiki/tractography/#choosing-a-network).
+1. **Choose the network**: a preset, by region or by connection (see [Choosing a network](#choosing-a-network)).
 2. **Create the mask.** Set the **Voxel density threshold**, the number of chosen streamlines that must cross a voxel for it to be in the mask, and press **Create mask**.
 
 A network target is in subject space, and flex-search evaluates it on white matter. Ex-search's scores, `TImean_ROI` and the `Composite_Index` built on it, use the field inside the mask, not the fibres' direction. Changing the selection disables **Run** until you create the mask again, and a mask made before its tractogram or network was rebuilt is refused when you run.
 
 To score a finished two-channel ex-search run along the fibres instead, use [Rank on a network]({{ site.baseurl }}/wiki/tractography-analysis/#rank-an-ex-search-run).
+
+## Choosing a network
+
+You choose part of the network, and the 3D pane draws it with its streamline count.
+
+- **Preset**: frontal, posterior and temporal thalamocortical, hippocampal-cortical, cingulate-cortical, precentral-brainstem, insular-cortical, amygdala-cortical, basal ganglia-cortical and interhemispheric cortical. A preset is a set of regions on the subject's own labels, not an anatomical claim.
+- **By region**: **From** regions and, optionally, **To** regions.
+- **By connection**: seed regions, which you can click in the 3D pane, then edges from a table with `n`, the edge's streamlines, and `share`, their fraction of all labelled streamlines. Clicking a line in the 3D pane selects its edge. An edge below **Minimum streamlines per edge** cannot be chosen.
+
+**Same-side thalamocortical presets.** Thalamocortical presets keep same-hemisphere connections by default, decided by the subject's atlas labels. This is a specificity convention, not a claim that crossed fibres are false. The count line, the Plan and `network.json` state what was left out, and **Include opposite-hemisphere connections** adds it back, with `_with_opposite` on the network's name. No other way of choosing is filtered.
+
+A [network render]({{ site.baseurl }}/wiki/tractography-renders/#more-ways-to-choose) starts from the same choices and has two more.
 
 ## What you get
 

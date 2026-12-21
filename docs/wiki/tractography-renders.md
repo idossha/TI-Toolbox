@@ -19,7 +19,7 @@ Open **Extensions ▸ 3D visual exporter ▸ Networks**, choose the subject, sim
 
 ### More ways to choose
 
-Besides a preset, by region and by connection ([Choosing a network]({{ site.baseurl }}/wiki/tractography/#choosing-a-network)), a render can take:
+Besides a preset, by region and by connection ([Choosing a network]({{ site.baseurl }}/wiki/tractography-targets/#choosing-a-network)), a render can take:
 
 - **Strongest here**: the top N connections of this simulation in a metric you name. None is preselected.
 - **Your own file**: a TRX, TCK or TRK made for this head model, in its world coordinates in millimetres. Coordinates are never converted, and a file with no streamlines or under 95 % of its points in the head model's brain is refused. These checks cannot prove the file was made for this subject.
