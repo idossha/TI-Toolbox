@@ -6,6 +6,8 @@ permalink: /wiki/tractography-analysis/
 
 Two ways to read a TI field along a network's streamlines: assess one simulation, or rank the montages of an ex-search run. Every quantity is a field descriptor, not a prediction of activation, and none is marked as preferred.
 
+In a [check on one participant]({{ site.baseurl }}/wiki/tractography-check/), separate code reproduced every along-fibre quantity to rounding error, and the montage ranked first by `ti_along` was +150 % to +219 % above the mean of 200 random montages on `ti_along`. That ranking picked montages specific to their tract, unlike the mean `TI_max` in the tract's mask.
+
 ## What you need
 
 - The subject's [tractography]({{ site.baseurl }}/wiki/tractography/).

@@ -17,7 +17,7 @@ New to temporal interference itself? [How temporal interference works]({{ site.b
 
 ## Find the electrodes
 
-[Flex-search]({{ site.baseurl }}/wiki/flex-search/) moves the electrodes freely over the scalp to reach a target. [Ex-search]({{ site.baseurl }}/wiki/ex-search/) tries every combination of positions on an EEG net. [Electrode mapping]({{ site.baseurl }}/wiki/electrode-mapping/) moves free positions to the nearest sites of a real net. Both searches can aim at the fibres between chosen regions: see [Network targets]({{ site.baseurl }}/wiki/tractography-targets/).
+[Flex-search]({{ site.baseurl }}/wiki/flex-search/) moves the electrodes freely over the scalp to reach a target. [Ex-search]({{ site.baseurl }}/wiki/ex-search/) tries every combination of positions on an EEG net. [Electrode mapping]({{ site.baseurl }}/wiki/electrode-mapping/) moves free positions to the nearest sites of a real net. Both searches can aim at the fibres between chosen regions: see [Network targets]({{ site.baseurl }}/wiki/tractography-targets/). [Network check]({{ site.baseurl }}/wiki/tractography-check/) reports how network targets and the along-fibre quantities fared on one participant.
 
 ## Simulate
 

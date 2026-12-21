@@ -6,7 +6,7 @@ permalink: /wiki/tractography/
 
 Tractography tracks a subject's whole brain from their diffusion data and builds a network: the streamlines between each pair of atlas regions. A pair of regions is an **edge**. The optimizers can then [target a network]({{ site.baseurl }}/wiki/tractography-targets/), and a simulation can be [measured along it]({{ site.baseurl }}/wiki/tractography-analysis/) and [rendered]({{ site.baseurl }}/wiki/tractography-renders/).
 
-So far this has been run end to end on one subject.
+So far this has been run end to end on one subject. A [check of the network tools]({{ site.baseurl }}/wiki/tractography-check/) on one participant used an existing tractogram, so it does not cover the tracking step.
 
 ## What you need
 
