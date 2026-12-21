@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from tit.opt.leadfield_config import LeadfieldConfig
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, iter_real
 
 log = logging.getLogger(__name__)
 
@@ -222,6 +222,7 @@ class LeadfieldGenerator:
         for directory in dirs:
             for f in glob.glob(str(directory / "simnibs_simulation*.mat")):
                 os.remove(f)
+            # junk-ok: module glob skips dot-names; deletes SimNIBS artefacts only
             for f in glob.glob(str(directory / "*_electrodes_*.msh")):
                 os.remove(f)
         shutil.rmtree(m2m_dir / "leadfield", ignore_errors=True)
@@ -351,7 +352,7 @@ class LeadfieldGenerator:
         if not leadfields_dir.is_dir():
             return out
 
-        for item in leadfields_dir.iterdir():
+        for item in iter_real(leadfields_dir):
             if item.suffix != ".hdf5":
                 continue
 

@@ -43,12 +43,13 @@ A Flex job row has a **Target** and four form sections:
 
 ## Choosing the target
 
-The **Target** picker has four modes:
+The **Target** picker has five modes:
 
 - **Cortical**: regions from a FreeSurfer `.annot` atlas, chosen by name; regions from both hemispheres can be combined into one target.
 - **Subcortical**: labels from a volumetric atlas in subject or MNI space, restricted to GM, WM or both.
 - **Spherical**: one or more spheres (X/Y/Z and radius, mm) in subject or MNI coordinates.
 - **NIfTI mask**: a local `.nii` / `.nii.gz`; positive voxels are the target, in subject or MNI space.
+- **Network**: edges of the subject's white-matter network, written to a mask and evaluated on white matter, in subject space. See [Network targets]({{ site.baseurl }}/wiki/tractography-targets/). A finished run can be [ranked on a network]({{ site.baseurl }}/wiki/tractography-analysis/#rank-an-ex-search-run).
 
 A sphere is evaluated on the cortical surface unless **Volumetric evaluation** is checked. For a deep target (amygdala, hippocampus, thalamus) leave it unchecked and the sphere scores the overlying cortex instead of the structure, so check it and pick the tissue for anything off the cortical ribbon.
 
@@ -87,7 +88,7 @@ Under **Threshold mode**:
 Both focality goals compare the ROI to a **Non-ROI**:
 
 - **Everything else** (default): the complement of the ROI.
-- **Specific region**: a second picker with the same four modes.
+- **Specific region**: a second picker with the same modes except **Network**.
 
 A specific region can be a different type from the ROI (for example a sphere ROI against a cortical atlas region); each is built as what it is. Non-ROI spheres keep their own Subject/MNI space and their own surface/volumetric setting. A volumetric non-ROI is evaluated on the **ROI's tissue** when the ROI is also volumetric; against a cortical-surface ROI it uses its own tissue setting.
 

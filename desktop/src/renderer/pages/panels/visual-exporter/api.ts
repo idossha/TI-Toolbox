@@ -1,7 +1,7 @@
 /**
  * Page-scoped API calls for the 3D Visual Exporter panel. Kept local — see `pages/simulator/api.ts`.
  *
- * All four modes are the one `blender` job kind, discriminated by the config's own `_type`
+ * All five modes are the one `blender` job kind, discriminated by the config's own `_type`
  * (`tit/server/routes/validate.py`'s `AMBIGUOUS_KIND_CLASSES["blender"]`, `tit/blender/__main__.py`'s
  * dispatch) — which is why every call below takes the union rather than one config type.
  */
@@ -16,13 +16,18 @@ export type MontageConfig = components["schemas"]["MontageConfig"];
 export type VectorConfig = components["schemas"]["VectorConfig"];
 export type RegionConfig = components["schemas"]["RegionConfig"];
 export type SubcorticalConfig = components["schemas"]["SubcorticalConfig"];
+export type TractVisualConfig = components["schemas"]["TractVisualConfig"];
+export type TractConfig = components["schemas"]["TractConfig"];
+export type MissingInput = components["schemas"]["MissingInput"];
+export type SimulationNetworks = components["schemas"]["SimulationNetworks"];
+export type OwnNetwork = components["schemas"]["TractOwnNetwork"];
 export type Region = components["schemas"]["Region"];
 export type NiftiLabel = components["schemas"]["NiftiLabel"];
 type PipelineConfig = components["schemas"]["PipelineConfig"];
 
-export type BlenderConfig = MontageConfig | VectorConfig | RegionConfig | SubcorticalConfig;
+export type BlenderConfig = MontageConfig | VectorConfig | RegionConfig | SubcorticalConfig | TractVisualConfig;
 
-function asPipelineConfig(config: BlenderConfig): PipelineConfig {
+function asPipelineConfig(config: BlenderConfig | TractConfig): PipelineConfig {
   return config as unknown as PipelineConfig;
 }
 
@@ -46,6 +51,33 @@ export async function getNiftiLabels(subject: string, path?: string): Promise<Ni
   return unwrap(await api.GET(p, { params: { query: { subject, path: path || undefined } } }), p);
 }
 
+/** The streamline files the user has loaded for this head model (`tit/tract/own.py`). */
+export async function getOwnNetworks(subject: string): Promise<OwnNetwork[]> {
+  const path = "/api/tract/own";
+  return unwrap(await api.GET(path, { params: { query: { subject } } }), path).networks;
+}
+
+/** Sends a file to be checked and kept; a file that does not fit is refused in the server's words. */
+export async function loadOwnNetwork(file: File, subject: string): Promise<OwnNetwork> {
+  const response = await fetch(`/api/tract/own?name=${encodeURIComponent(file.name)}&subject=${encodeURIComponent(subject)}`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  });
+  if (!response.ok) {
+    const error = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new Error(typeof error?.detail === "string" ? error.detail : `Could not load this file (${response.status}).`);
+  }
+  return (await response.json()) as OwnNetwork;
+}
+
+/** The simulation's `tract/*.trx` stems and the PNG and MP4 files rendered from them. */
+export async function getSimulationNetworks(subject: string, name: string): Promise<SimulationNetworks> {
+  const path = "/api/catalog/simulations/{name}/networks";
+  return unwrap(await api.GET(path, { params: { path: { name }, query: { subject } } }), path);
+}
+
 export async function validateBlender(config: BlenderConfig): Promise<ValidateResult> {
   return unwrap(
     await api.POST("/api/validate/{kind}", { params: { path: { kind: "blender" } }, body: { config: asPipelineConfig(config) } }),
@@ -61,6 +93,24 @@ export async function planBlender(config: BlenderConfig, subjectIds: string[]): 
 }
 
 /** `overwrite` is the user's "Replace and rerun"; without it the server refuses (409) an existing export. */
-export async function createBlenderJob(config: BlenderConfig, subjectIds: string[], overwrite = false): Promise<JobStatus> {
-  return unwrap(await api.POST("/api/jobs", { body: { kind: "blender", config: asPipelineConfig(config), subject_ids: subjectIds, overwrite } }), "/api/jobs");
+export async function createBlenderJob(config: BlenderConfig, subjectIds: string[], overwrite = false, after: string[] = []): Promise<JobStatus> {
+  return unwrap(await api.POST("/api/jobs", { body: { kind: "blender", config: asPipelineConfig(config), subject_ids: subjectIds, overwrite, after } }), "/api/jobs");
+}
+
+/** What the assess stage needs and does not have (`tit/jobs/preflight.py::_check_tract`), in the server's words. */
+export async function preflightTract(config: TractConfig, subjectId: string): Promise<MissingInput[]> {
+  const body = { kind: "tract" as const, config: asPipelineConfig(config), subject_ids: [subjectId] };
+  return unwrap(await api.POST("/api/jobs/preflight", { body }), "/api/jobs/preflight").missing;
+}
+
+export async function planTract(config: TractConfig, subjectId: string): Promise<PlanResult> {
+  return unwrap(
+    await api.POST("/api/plan/{kind}", { params: { path: { kind: "tract" } }, body: { config: asPipelineConfig(config), subject_ids: [subjectId] } }),
+    "/api/plan/tract",
+  );
+}
+
+/** `overwrite` is the user's "Replace and rerun"; without it the server refuses (409) an existing `tract/` folder. */
+export async function createTractJob(config: TractConfig, subjectId: string, overwrite = false): Promise<JobStatus> {
+  return unwrap(await api.POST("/api/jobs", { body: { kind: "tract", config: asPipelineConfig(config), subject_ids: [subjectId], overwrite } }), "/api/jobs");
 }

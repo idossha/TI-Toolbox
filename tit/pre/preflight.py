@@ -10,7 +10,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from tit import constants as const
 from tit.bids import BidsInputError, select_anat
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, has_real_entries
 
 from .dicom2nifti import (
     MODALITIES,
@@ -43,6 +43,7 @@ STEP_TISSUE = "tissue"
 STEP_QSIPREP = "qsiprep"
 STEP_QSIRECON = "qsirecon"
 STEP_DTI = "dti"
+STEP_TRACTOGRAPHY = "tractography"
 
 STEP_LABELS = {
     STEP_DICOM: "DICOM conversion",
@@ -55,6 +56,7 @@ STEP_LABELS = {
     STEP_QSIPREP: "QSIPrep",
     STEP_QSIRECON: "QSIRecon",
     STEP_DTI: "DTI tensor extraction",
+    STEP_TRACTOGRAPHY: "Tractography",
 }
 
 
@@ -279,6 +281,37 @@ def missing_inputs_for_step(
                     )
                 )
         return problems
+    if step == STEP_TRACTOGRAPHY:
+        problems = []
+        qsiprep_ok, qsiprep_error = validate_qsiprep_output(project_dir, subject_id)
+        if not qsiprep_ok:
+            problems.append(
+                PreprocessingInputProblem(
+                    subject_id=subject_id,
+                    step=step,
+                    label=STEP_LABELS[step],
+                    message=(
+                        f"Tractography tracks QSIPrep output: {qsiprep_error}. "
+                        f"Run QSIPrep for sub-{subject_id} first."
+                    ),
+                    path=Path(pm.qsiprep_subject(subject_id)),
+                )
+            )
+        t1 = Path(pm.m2m(subject_id)) / const.FILE_T1
+        if not t1.is_file():
+            problems.append(
+                PreprocessingInputProblem(
+                    subject_id=subject_id,
+                    step=step,
+                    label=STEP_LABELS[step],
+                    message=(
+                        f"Tractography is constrained by charm's tissues. "
+                        f"Run charm for sub-{subject_id} first."
+                    ),
+                    path=t1,
+                )
+            )
+        return problems
     if step == STEP_DTI:
         problems = []  # the raw-T1w choice was checked above
         qsiprep_ok, qsiprep_error = validate_qsiprep_output(project_dir, subject_id)
@@ -413,6 +446,7 @@ def find_missing_preprocessing_inputs(
     run_qsiprep: bool = False,
     run_qsirecon: bool = False,
     extract_dti: bool = False,
+    run_tractography: bool = False,
     skip_existing_outputs: bool = False,
     qsiprep_config: Mapping[str, Any] | None = None,
     qsi_recon_config: Mapping[str, Any] | None = None,
@@ -447,6 +481,7 @@ def find_missing_preprocessing_inputs(
             run_qsiprep=run_qsiprep,
             run_qsirecon=run_qsirecon,
             extract_dti=extract_dti,
+            run_tractography=run_tractography,
         )
     )
 
@@ -508,7 +543,7 @@ def find_missing_preprocessing_inputs(
                     if atlases
                     else []
                 )
-            if step == STEP_DTI:
+            if step in (STEP_DTI, STEP_TRACTOGRAPHY):
                 # Stages selected in the same run produce these inputs first.
                 produced = [
                     (
@@ -603,8 +638,8 @@ def _single_path_output(
     markers: Sequence[Path] = (),
 ) -> list[PreprocessingOutput]:
     # An empty directory is not a real output (older releases pre-created
-    # empty per-subject derivative dirs in existing projects).
-    if not path.exists() or (path.is_dir() and not any(path.iterdir())):
+    # empty per-subject derivative dirs in existing projects); OS junk files do not count.
+    if not path.exists() or (path.is_dir() and not has_real_entries(path)):
         return []
     missing = tuple(
         str(marker.relative_to(path)) for marker in markers if not marker.is_file()
@@ -767,6 +802,28 @@ def existing_outputs_for_step(
                 missing=() if tensor.stat().st_size else ("tensor data",),
             )
         ]
+    if step == STEP_TRACTOGRAPHY:
+        from tit.tract.config import NETWORK, TRACTOGRAM, TrackConfig, stage_files
+
+        # The G7 job (tit.jobs.plans._tractography_config) runs track + network with
+        # TrackConfig's defaults and overwrites in place: exactly these files are lost.
+        folder = Path(pm.tractography(subject_id))
+        names = stage_files(("track", "network"), TrackConfig())
+        written = tuple(folder / n for n in names if (folder / n).exists())
+        if not written:
+            return []
+        return [
+            PreprocessingOutput(
+                subject_id,
+                step,
+                STEP_LABELS[step],
+                folder,
+                written,
+                missing=tuple(
+                    n for n in (TRACTOGRAM, NETWORK) if not (folder / n).exists()
+                ),
+            )
+        ]
     raise ValueError(f"Unknown preprocessing step: {step}")
 
 
@@ -796,6 +853,7 @@ def selected_preprocessing_steps(
     run_qsiprep: bool = False,
     run_qsirecon: bool = False,
     extract_dti: bool = False,
+    run_tractography: bool = False,
 ) -> list[str]:
     """Return output-producing steps enabled by the current run options."""
     steps: list[str] = []
@@ -820,6 +878,8 @@ def selected_preprocessing_steps(
         steps.append(STEP_QSIRECON)
     if extract_dti:
         steps.append(STEP_DTI)
+    if run_tractography:
+        steps.append(STEP_TRACTOGRAPHY)
     return steps
 
 
@@ -922,6 +982,7 @@ def user_content(project_dir: str, subject_id: str, path: Path) -> list[str]:
     from tit.caps import CapError, has_electrodes, simnibs_caps_dir
 
     try:
+        # junk-ok: SimNIBS's own caps folder inside the image
         charm_caps = {cap.name for cap in simnibs_caps_dir().glob("*.csv")}
     except (CapError, ValueError):  # no SimNIBS (ValueError: find_spec of a stub)
         return found

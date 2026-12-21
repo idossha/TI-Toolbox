@@ -541,7 +541,7 @@ alternative: simplifying it, since grid clustering opens holes in a closed surfa
 the fragmentation of the region borders in the pane's own pixels.
 On the MNI guide, a cortical label volume (Harvard-Oxford cortical, Schaefer, Glasser) is frozen as per-vertex labels on that cortex
 (`guide_build.paint_on_cortex`), each vertex looking only on its own side of the midline. Its ROI stays the label volume, so its manifest `kind` stays
-`subcortical` and `aligned_to` says `gm`. Every sub-cortical atlas, on either guide, keeps its own marching-cubes surface of the NIfTI, drawn with the skin and without the cortex. The Simulator's pane neither fetches nor draws a cortex (`ScenePane.cortex`). Every `/api/guide/*` payload URL carries the manifest's `content_hash` as `v`, because the payloads are cached for a year per URL.
+`subcortical` and `aligned_to` says `gm`. Every sub-cortical atlas, on either guide, keeps its own marching-cubes surface of the NIfTI, drawn with the skin and without the cortex. The Simulator's pane neither fetches nor draws a cortex (`ScenePane.cortex`). Every `/api/guide/*` payload URL carries the manifest's `content_hash` as `v`, because the payloads are cached for a year per URL. Only the Visual exporter's Networks pane offers to hide the cortex: `ScenePart.switchable` puts a switch in **Layers** that sets the part's opacity to 0, which takes it out of every draw and pick pass without moving the camera or uploading again.
 A labels payload carries its surface's first and last vertex in place of all of them (`tvsc.encode_labels`, flags bit1), which the pane still compares; `gii` is written only when asked for.
 A triangle's majority region label controls flat shading and picking; rotating its vertices preserves
 winding and prevents the provoking vertex from assigning a minority label. Triple junctions retain
@@ -622,6 +622,18 @@ mask in the atlas's own space that goes through the mask path above, so an MNI a
 registration and a deep structure in mesh space fails with "does not overlap the gray-matter
 surface". Output folders are `subcortical_<region>_<atlas>`;
 `tests/numerical/test_analyzer_subcortical.py` pins label membership.
+
+**A network target adds lines, not a viewer.** The Optimizer's `network` ROI mode draws the subject's
+grey matter in the network's own atlas (locked in the pane) and the listed edges' streamlines over it
+(`GlScene.setLines`, `SceneLines`). Lines are `LINE_STRIP` with primitive restart, about two device pixels (half-pixel offset draws, since `gl.lineWidth` is a no-op), no
+depth test, because a streamline runs inside the opaque cortex; each is one flat colour, its edge
+row's swatch (`scene/palette.ts`, dimmed when other rows are selected), so decision S1 still holds: no
+colormap and no field. A click within 4 CSS px of a line wins over the surface and reports pick kind
+3 with the line's group, its position in the page's edge list; the pane holds no selection, and the
+page toggles that pair. At most 64 edges are drawn, selected ones first. The value, table and mask
+form are `pages/_shared/roi/NetworkPanel.tsx`, the pane is `pages/_shared/scene/NetworkPane.tsx`.
+Editing seeds, edges, thresholds or name drops the mask and sets `stale`, which is what disables Run
+("Create the mask again").
 
 ### 7.3 Pipeline canvas (removed)
 
@@ -825,6 +837,110 @@ output by `tests/numerical/test_caps_warp_realdata.py`. Excluded alternative: re
 (minutes, and it rebuilds the head model) or a `caps` job kind (a warp is 2.4 s plus a 0.8 s mesh
 read on ernie; a job would add queueing and a lock for no benefit).
 
+**Tract renders are a `blender` job, `_type: TractVisualConfig`.** [`tract_publication.py`](../../tit/blender/tract_publication.py)
+reads a simulation's `tract/` directory (`<bundle_or_all>.trx` with per-vertex `ti_along`/`ti_max`
+in m2m world mm, `edges.json`, `connectome_<metric>.npz`; the reader is
+[`tract_data.py`](../../tit/blender/tract_data.py)), subsamples to `max_streamlines` with odds rising
+with each streamline's `ti_along_max`, and writes into `visual_exports/sub-<id>/<sim>/networks/<datetime>/` a
+self-contained web viewer and a connectome figure (on by default) and, through a
+`bundle_<colour>/manifest.json` bundle rendered by [`tract_scene.py`](../../tit/blender/tract_scene.py)
+in the pinned Blender's own Python, one PNG figure per colour and opt-in turntable and propagation MP4s.
+The bundle's paths are relative to the manifest, so another Blender can re-render it. Colours are
+averaged along each fibre over ±3 mm for display (tractography tangent noise makes per-point
+`ti_along` jitter ~28 % per millimetre) and `network.json` says so; thresholds and edge rankings use
+the tract pipeline's own per-streamline and per-edge statistics; `vmax_v_per_m` fixes the colour
+window so runs compare on one scale. Figures and videos are network-focused by default (`focus`):
+the montage's bundle (`network_bundle`) and its strongest `summary.json` top edges with at least
+`network_min_streamlines` are drawn as whole tubes of one width per streamline (only colour varies
+along a fibre), the endpoint regions they reach most are lit from the subject's own labels (charm
+annotation on the central surface, `labeling.nii.gz` or the FastSurfer aparc+aseg for the rest);
+`network.json` states bundle-level medians, which hold across tractography tools, not a single top
+edge, which does not. `align_index`
+(`ti_along / ti_avg`, a diverging map about 1 on a log2 scale) is a second colour mode and the
+viewer's default when the TRX carries `ti_avg`. Every quantity is named as a field descriptor, and the propagation video's caption says it shows where
+fibres project, not evoked activity. Excluded alternative: STREAM-4D's code and `template.blend`
+(non-commercial licence, incompatible with GPL-3); one curve object per streamline keyframed per
+frame (their design) instead of one polyline mesh whose shader reads the frame.
+
+**A named network is one `Selection`, set up by one pure function.** `TractVisualConfig.selection` is
+`tit.tract.config.Selection(kind="edges")`, the definition the mask sidecar and the ranking also read; no
+other format exists. `regions` holds its seeds. `tit/blender/network_setup.py::resolve_network_setup`
+(selection, streamlines per edge, overrides) decides lit regions, the lateral panel's side, budget, tube
+radius, colour window and shell, one commented rule each, with a reason per automatic value.
+It reads counts only, so `POST /api/plan/blender` (`resolved.network_setup`, from `network.npz`) and the
+render (`manifest.json` `setup`, from the bundle) agree and no field decides what is drawn; a key of
+`TractVisualConfig.overrides` replaces any one value, unknown keys refused. Excluded alternative: a camera
+or threshold search over renders, which would be neither explainable nor testable.
+Applying the setup draws what `network_from` draws, the approved glass-thalamus look. An existing bundle
+(`network_bundle`, `network_top_edges: 0`) is first read as the Selection of the edges it holds; it and
+`network_from`/`network_to` stay for scripts, and no form offers them.
+
+**A network from the user's own file.** `POST /api/tract/own` stores a TRX, TCK or TRK as
+`tractography/own/<name><ext>` beside `<name>.npz` (each streamline's two endpoint regions, from the
+network stage's `assign_endpoints` on the head model's atlas) and `<name>.json` (source filename, counts,
+checks, written last), all in `tit/tract/own.py`. A file is refused unless it holds streamlines with
+finite points and at least `MIN_IN_BRAIN` of them inside the head model's brain tissues in
+`final_tissues.nii.gz`; coordinates are never transformed. An assess job with `own_network` writes
+`tract/own_<name>/`, so it cannot touch the simulation's tractogram outputs, and a render with
+`TractVisualConfig.own_network` draws every streamline, with the same automatic setup and
+`metrics.source` in `network.json` holding the source filename, the checks and the unlabelled count.
+The checks cannot prove the file was made for this subject (`NOT_PROVEN`, shown in the form and stored in
+the sidecar). The Optimizer does not offer it: a mask needs the network's fingerprint and sidecar logic.
+
+**A figure holds the model and its fibres; numbers live in the sidecar.** `run_tract`'s stills are one
+`<colour>.png` of the four panels `network_setup.PANELS`, tiled two to a row by `tract_scene.tile_panels`:
+one orthographic width across all of them (`figure_scale`, the widest view at 94 % of a panel), one
+framing of the head down to the chin, the black background, and no text, colour bar or label objects in
+the scene; `width` and `height` are the figure's, each panel a quarter. Panel PNGs are written to a
+temporary folder and only the whole figure is moved in. Turntables hold no text either. Only the
+propagation video, reachable by config and offered by no form, keeps overlays (`_legend`, `_text`,
+`build_overlay`). Excluded alternatives: separate per-view PNGs (several
+files to crop and align by hand for what is one figure); composing panels in `simnibs_python` with PIL
+(a kept bundle must re-render in another Blender, which has only numpy and `bpy`).
+
+**One folder per run.** `visual_exports/sub-<id>/<sim>/networks/<datetime>/`, named `%Y%m%d_%H%M%S` as an
+ex-search run's folder is, holds for `metric` and each of `extra_metrics` `<colour>.png`,
+`<colour>_turntable.mp4`, an opt-in `network.blend` and `network.json`: the selection, code version,
+per colour the config that renders it again in a new folder (`-m tit.blender network.json <colour>`), the setup and files, and
+`metrics`: what holds for the network (streamlines total, opposite-hemisphere counts with the QC count,
+streamlines per region, median TI_max, ti_along and align_index over the network, montage) and in
+`metrics.images` per file what holds for that render (streamlines drawn and sampling, shell level and
+percentile, `colour_scale` or `colour_key`, panels). A render's bundle (`bundle_<colour>/`) is deleted on
+success, kept on failure or with `keep_bundle`. Blender writes a movie to a temporary folder and it is copied
+in whole, so a killed render leaves nothing there. `export_blend` saves the scene just rendered as
+`network.blend` by `save_as_mainfile`, compressed, after the figure (or the turntable when no figure was
+asked for): every mesh and material is in the file, a camera per panel, nothing external, independent of the
+bundle; `network.json`'s `blend` records its colour and bytes and outlives renders that do not ask for one.
+The Plan's `resolved.planned_outputs` are the files this run writes, `resolved.replaced_outputs` those it
+would replace, `resolved.blend_size_mb` the scene's estimate (`blend_size_mb`, measured in
+[BENCHMARKS.md](BENCHMARKS.md)), and `will_overwrite` is true only for replaced files; an assess plans an overwrite only over its own `<name>.trx`, or `edges.json` when it
+writes no bundle, because the rest of that folder covers every streamline whichever selections ran. Two queued
+jobs conflict (`refuse_outputs_of_active_jobs`) only over the same network and colour, or two asking for
+that network's `network.blend`. `summary.json`'s
+`bundles` keeps other networks' records and now holds `pairs` and `n_selected`, which
+`GET /api/catalog/simulations/{name}/networks` returns as `assessed` beside `has_edges`; its `renders` carry
+`network`, `colour` and `view`, empty for a colour's figure, and `kind` `scene` for a `.blend`; a folder from
+before the one-figure form reads with one view per still, untouched. Excluded alternative: names that carry
+the network in one flat folder, which gave 101 files and a bundle per render on one simulation.
+
+**The Visual exporter's Networks tab submits those jobs.** `NetworkChooser`
+(`pages/_shared/roi/`, also the Optimizer's Network target) offers a preset (`GET /api/tract/presets`,
+`tit/tract/presets.py`), by region, by connection and, with a simulation, the top N in a metric the user
+must name (`GET /api/tract/connections`). Thalamocortical presets (`Preset.same_side`) resolve to
+same-hemisphere pairs by atlas label, not a midline plane, so nothing downstream knows about it;
+`TractVisualConfig.preset` lets the Plan and `network.json` state what was left out, with a QC
+count of kept streamlines more than 5 mm past the plane midway between the hemispheres' mean x and back.
+By-region, by-connection, strongest and other presets are unfiltered. A network this simulation cannot
+draw (no matching `<name>.trx`, no `all.trx`) is assessed first by a `tract` job the render names in
+`after`; there is no other chaining. On this tab the Plan is a one-line `<details>` over the pane
+(`ExtensionRunPanel.planLine`), the setup is in the form beside its overrides, and renders are a third tab
+(`RunPaneTabs.extra`). `SceneCanvas` keeps the legend and sliders behind **Layers** on every page, closed by
+default and over the canvas rather than beside it; `desktop/tests/e2e/network-scene-layout.spec.ts` holds the
+canvas to at least 60 % of the window's height, in px. `quality: preview` spends 8 samples per panel and 960x540 at 6 samples per video frame. Jobs render in the image's Blender (`TIT_BLENDER_BIN`, set
+to `/opt/blender/blender`, 4.4.3 by `verify_runtime.py`), never a host one; the bundles stay
+re-renderable in another Blender. Excluded alternative: a host Blender launched by the desktop app (a
+second render route that exists on one machine and that no job, lock or cancel would govern).
+
 ## 9. DWI preprocessing runs as sibling containers
 
 QSIPrep and QSIRecon run as sibling containers through the Docker socket, not inside the core image.
@@ -969,7 +1085,9 @@ conversion output only when `sourcedata/sub-<id>/<modality>/` holds files; the p
 (every path Replace permanently deletes, with the user content inside a folder) comes from the
 function the runner deletes with, and each derivative is deleted only after its inputs and
 environment are checked again. Conversion stages into a hidden folder and swaps a modality after its
-new NIfTI exists. Decision: ADR 36.
+new NIfTI exists. Decision: ADR 36. Tractography (G7) deletes nothing first: its `tract` job overwrites
+in place, so its `removes` are the existing files its track and network stages write
+(`tit.tract.config.stage_files`, the names the writers use) and nothing else in the folder.
 
 **One resolver answers "which raw file is this subject's X".** [`tit/bids.py`](../../tit/bids.py), on
 pybids with an adjusted config, serves charm, FastSurfer, FreeSurfer, preflight, the plan
@@ -1382,3 +1500,137 @@ Sources: [`tit/reporting/html/`](../../tit/reporting/html/), [`qc_rules.py`](../
 [`pre/charm.py`](../../tit/pre/charm.py).
 Verified by `tests/test_reporting_dti_qc.py`, `tests/test_reporting_runs.py`, `tests/test_pre_charm.py`, `tests/test_plotting_slices.py`,
 `tests/numerical/test_dti_advisories.py` and `desktop/tests/unit/cssRules.test.ts`.
+
+## 15. White-matter networks from tractography (`tit.tract`)
+
+**A job kind and a form control, not a viewer.** `tit.tract` targets, assesses and exports TI on
+tractography-defined white-matter networks. Entry point: `simnibs_python -m tit.tract config.json`
+runs the configured stages in the order track -> network -> assess -> target; each stage is also a
+public function (`run_track`, `run_network`, `run_assess`, `run_target`). The desktop reaches it as
+the `tract` job kind (`TractConfig` in `CONFIG_CLASS_REGISTRY`), and `/api/tract/*`
+(`tit/server/routes/tract.py`) serves the optimizers' `network` target mode. TetraVox display of
+tractograms is outside this repository's scope for now; Blender and the HTML viewer stay the
+inspection routes.
+
+**Tractography is DIPY, one route, written in m2m T1 world.** It needs only QSIPrep-preprocessed
+ACPC DWI and the charm m2m folder: a subject without QSIPrep output is refused before any work,
+with the missing path and the `tit.pre` step that makes it (`run_qsiprep`); the m2m DTI tensor is
+not read. The tracker fits single-shell CSD on b0 + one shell
+(`MultiShellDeconvModel` needs cvxpy, which the image lacks): by default the shell whose b-value is
+closest to 3000 s/mm^2 among shells with at least 30 directions, ties to the shell with more
+directions (`tracking.pick_shell`; b1200/3000 -> b3000, b300/1000/2000/4100 -> b2000), unless
+`TrackConfig.shell` names one; `qc.json` records `shell`, `shell_directions` and `shell_rule`. It constrains tracking with charm's
+WM/GM/CSF labels mapped into the DWI grid through the exact QSIPrep chain
+(`tensor_math.acpc_to_t1_world`) and tracks with DIPY's probabilistic direction getter;
+streamlines are then mapped through the same 4x4 to m2m T1 world, and also written in ACPC world
+as `tractogram_acpc.tck` for comparison with MRtrix3. There is no tensor-only route and no choice
+of direction getter. DIPY tracks in voxel index space, so gradient and peak directions are
+converted with `d_vox = M^-1 d_world`, `M = A[:3, :3] / column norms`. `qc.json` holds an
+8-axis-flip frame check and the run fails when a flipped frame wins: the median `|t . e1|` between
+streamline tangents and the principal eigenvector of a reference tensor where FA > 0.4 (also
+reported for the whole tractogram), on a central 48-voxel block per flip, in ACPC world. The
+reference is fitted in the track stage on the same DWI and brain mask (DIPY `TensorModel` WLS, the
+DTI extractor's `fit_tensor`, on b0 + the shells up to 1500 s/mm^2, or the lowest shell when none
+lies there; `qc.json` `dti_reference` records the shells). ACT also treats the label volume's deep grey nuclei (thalamus, caudate, putamen,
+pallidum, hippocampus, amygdala, accumbens) as grey matter, since charm's tissue map calls the
+pallidum WM, and treats brain-stem, cerebellar-WM and spinal-cord voxels that have no fitted
+fibre orientation (below the DWI brain mask) as a valid end: MRtrix ACT's convention for the
+inferior exit, without which DIPY drops corticospinal streamlines that run out of the mask while
+still tracking. A streamline that ends in CSF is still rejected. `max_angle`, `pmf_threshold`,
+`step_mm` and `n_seeds` are config fields. No home-grown tracking, no MRtrix3/FSL/ANTs.
+
+**Endpoints are matched to the nearest labelled point within a radius.** A KD-tree holds the
+subject's annotation labels on an m2m surface (`segmentation/{lh,rh}.*_<atlas>.annot`, default
+`DK40` on `central`) and the voxel centres of the label volume's grey-matter labels (charm
+`segmentation/labeling.nii.gz`, else FastSurfer `aparc.DKTatlas+aseg.deep.nii.gz`; without an
+annotation every region comes from the volume). An end further than `radius_mm` (default 3) from
+every labelled point is unassigned. This re-implements the method of STREAM-4D (Atalay et al.
+2025, doi:10.1016/j.brs.2025.06.015) without its code, whose non-commercial licence is not
+GPL-compatible; it differs in taking the nearest point (one label per end) rather than the union of
+all vertices within the radius.
+
+**Fields are sampled at the element containing each point.** A SimNIBS carrier field is constant per
+tetrahedron, so the element lookup (`Msh.find_tetrahedron_with_points` on the brain tissues of
+each `high_Frequency/mesh/<sid>_TDCS_<k>_<cond>.msh`) is exact and is the only sampler; SimNIBS's
+`ElementData.interpolate_scattered` is the comparison in `tests/numerical/test_tract_fields.py`,
+not an option. Every streamline is assessed and
+first oriented: `region_a` -> `region_b` (lower region index first) when its ends differ, else from
+the end with the lower x, y, z, so `E_c . t`, the activating function and the profiles have one sign
+convention per edge. Streamlines are resampled to a uniform arc step (`step_mm`, default 0.5)
+before sampling. Per point: `E_c . t`, `ti_along = envelope(fields, t)`, `ti_max =
+envelope_max(fields)`, `ti_avg = envelope_mean(fields)`, `ti_along / ti_max`, its random-direction
+baseline `ti_avg / ti_max` and the alignment index `ti_along / ti_avg` (above 1: more envelope
+along the streamline than along a random direction), `sum |E_c . t|`, `1/2 sum (E_c . t)^2`, and
+the activating function `-d(E_c . t)/ds` with its envelope. The derivative is taken of `E . t`
+smoothed by a triangle of half-width `af_scale_mm` (default 2, recorded in `summary.json`): the
+field is constant per tetrahedron, so a pointwise derivative grows as the step shrinks. Any number
+of pairs goes through `tit.calc`. These are field descriptors, not activation predictions, and no
+metric is designated over another. Threshold fractions are reported only for thresholds the user
+supplies; there is no default threshold.
+
+**Output contract (consumed by the visualisation exporters).** `derivatives/SimNIBS/sub-<id>/tractography/`
+holds `tractogram.trx` (whole brain, m2m T1 world RAS mm), `qc.json`, `network.npz` (`labels` (S, 2),
+`edge_id`, `pairs`, `names`, `counts`), `network.json` and `connectome_count.npz`. Each assessed
+simulation's `Simulations/<sim>/tract/` holds, per selection, `<name>.trx` (resampled streamlines, same
+space) with data_per_vertex `ti_along`, `ti_max`, `ti_avg`, `e1_par`, `e2_par` (`e<2K>_par` for
+mTI; float32, V/m) and data_per_streamline `length_mm`, `ti_along_max`, `ti_along_mean`, `edge_id`
+(int, -1 = unassigned); `edges.json` (every edge: `region_a`, `region_b`, `n_streamlines`,
+`share`, median/IQR/p5/p95 summaries); `connectome_<metric>.npz` (`matrix`, `labels`, `definition`) for `count`,
+`ti_along_mean`, `ti_along_max`; `summary.json` (bundles, and `top_edges` among edges with at least
+`min_streamlines`, default 5, each with its count, its share of the assigned streamlines and the
+IQR of its streamlines' mean `ti_along`, because edge rankings depend on the tractography tool while
+bundle-level values agree across tools); `streamline_metrics.npz` (every per-streamline
+metric, keyed by `tractogram_index`); and `profiles.npz` (per-edge node medians, node 0 at
+`region_a`). Edges, connectomes and per-streamline metrics cover every streamline whatever the
+selections. Edges are unordered region pairs numbered by descending streamline count; counts are
+unweighted and are not a connection strength. Selections: `all`, `between`, `from`, `through` (a
+mask), `to_cortex` (seed regions to any cortical label; thalamocortical) and `top_edges` (the most
+populated edges of a seed).
+
+**Targeting reuses the optimizers unchanged.** The target stage and `POST /api/tract/mask` write a
+tract-density mask (voxels crossed by >= `min_count` streamlines of a selection) on the m2m T1 grid
+as `m2m_<id>/masks/tract-<name>.nii.gz` with a sidecar `tract-<name>.json` (`selection`, counts,
+`fingerprint`), where the ROI pickers already find custom masks; it is used as
+`FlexConfig.SubcorticalROI(atlas_path=mask, label=None, tissues="WM")` or
+`ExConfig.AtlasROI(atlas_path=mask, label=None)`. `fingerprint` is
+`tit.tract.network.network_fingerprint`, over the tractogram and `network.npz`; flex and ex preflight
+refuse a mask whose sidecar names another (a rebuilt network), and a mask with no sidecar is not
+checked. `Selection(kind="edges")` is the union of region-name `pairs`. With a leadfield, the target
+stage also ranks candidate montages (explicit, from an electrode pool, or the top rows of a two-pair
+ex-search run or all of them, `top_n: null`, refused for any other run) by the statistic `assess` reports, the median over
+streamlines of each streamline's arc-mean `ti_along`, loading the leadfield through `ExSearchEngine`;
+the pooled point mean, the same statistics of `ti_max` and `ti_avg`, the alignment index and both
+ranks are reported beside it, and `ranking.ex_run` names the run. It keeps a mask already current for
+that selection rather than rewriting one an optimizer may be reading.
+
+**The `tract` job and route contract (additive to every other kind).** One job per subject.
+`TractConfig` = `{subject_id, stages, track, network, assess, target, skip_existing}`; `stages` is any of
+track, network, assess, target. The Pre-processing page plans track + network as stage `G7` of its one
+run (`run_tractography`), after `G4` and `G2a`; the optimizer's empty state submits the same job
+directly. Locks: `subject:<id>:tract` (write for track, network or target; read for
+assess alone), `subject:<id>:m2m` read, `subject:<id>:sim:<sim>` write per assessed simulation, and,
+for a ranking, `subject:<id>:leadfields` and `subject:<id>:ex:<run>` read. A plan names
+`tractography/` and each `Simulations/<sim>/tract/`; replacing an existing output needs the job's
+`overwrite`. Routes, no client path anywhere, requests name edges by region pairs because edge ids
+renumber on rebuild:
+
+| Route | Answer |
+|---|---|
+| `GET /api/tract/manifest?subject=` | `{available, qsiprep_available, tractogram_available, atlas, n_streamlines, n_edges, frac_both_ends_assigned, qc_passed, fingerprint, regions: [{name, cortical}]}`; 200 with `available: false` before the job ran, 404 for an unknown subject |
+| `GET /api/tract/edges?subject=&seed=..` | `{edges: [{edge_id, region_a, region_b, n, share}]}`, most streamlines first; 404 no network, 422 unknown seed |
+| `GET /api/tract/streamlines?subject=&pair=A\|B..&wait=` | `TVSL1` (`tit/scene/tvsl.py`) of at most 64 edges, each at most 100 uniformly drawn streamlines, about one point per 2 mm; `group` = position in `pair`; 202 + `Retry-After` on a cold cache, 422 on a bad pair |
+| `POST /api/tract/mask` `{subject, name, pairs, min_count=1, min_n=5, overwrite=false}` | 201 `{name, path, fingerprint, stale, pairs, min_count, n_edges, n_streamlines, n_voxels, volume_mm3}`; 409 an existing name without `overwrite`, 422 a bad name, unknown region or pair, an edge below `min_n`, or an empty mask |
+| `GET /api/tract/masks?subject=` | `{masks: [...]}` of the same shape, `stale` when the network was rebuilt |
+| `GET /api/tract/rankings?subject=&ex_run=` | `{rankings: [{name, ex_run, n_streamlines, current_mA, n_points, n_points_in_leadfield_mesh, montages: [...]}]}` |
+| `GET /api/tract/presets?subject=` | `{presets: [{id, label, seeds, same_side, pairs, n_edges, n_streamlines, opposite_pairs, n_opposite, right_thalamus_to_left_cortex, left_thalamus_to_right_cortex, missing, reason}]}`; 404 no network |
+| `GET /api/tract/connections?subject=&simulation=` | `{connections: [{region_a, region_b, n, ti_along_mean, ti_max_mean, ti_avg_mean, align_index}]}`, medians per edge from `edges.json`; 404 not assessed |
+
+The streamlines route is the scene service's cold-cache grammar: one per-subject subsample, built on
+a background thread and stored under `.ti-toolbox/cache/scene/`, keyed by the tractogram and network;
+a request is a slice of it. The subsample is uniform, seeded by edge id, so the pane does not favour
+any field.
+
+Sources: [`tit/tract/`](../../tit/tract/). Verified by `tests/test_tract_geometry.py`,
+`tests/test_tract_routes.py`, `tests/numerical/test_tract_mask.py`,
+`tests/numerical/test_tract_association.py`, `tests/numerical/test_tract_fields.py` and
+`tests/numerical/test_tract_frames.py`.

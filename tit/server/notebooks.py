@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from tit.paths import resolve_leaf_within
+from tit.paths import is_junk, resolve_leaf_within
 
 #: Relative to the project root.
 NOTEBOOK_SUBDIR = Path("code") / "ti-toolbox" / "notebooks"
@@ -196,6 +196,8 @@ def list_notebooks(project_root: str | Path) -> list[NotebookEntry]:
     paths += sorted((directory / EXAMPLES_DIR).glob(f"*{NOTEBOOK_SUFFIX}"))
     entries: list[NotebookEntry] = []
     for path in paths:
+        if is_junk(path.name):
+            continue
         name = (
             path.name if path.parent == directory else f"{path.parent.name}/{path.name}"
         )

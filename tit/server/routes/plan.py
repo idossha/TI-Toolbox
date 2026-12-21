@@ -71,6 +71,10 @@ Per-kind output-dir resolution
     :meth:`PathManager.sim_fsaverage` per ``(subject, simulation)`` pair; it exists when
     that spacing's projection does, and is overwritten with ``fsavg_map.overwrite`` or
     when it lacks a requested field.
+``tract``
+    :meth:`PathManager.tractography` when a stage writes there (track, network, target), and
+    ``Simulations/<sim>/tract/`` per assessed simulation; each replaces only what that stage
+    writes (:func:`_plan_tract`).
 ``stats``
     Project-level (``PlanJob.subject`` is ``""``): :meth:`PathManager.stats_output` with the
     literal ``analysis_type`` ``tit.stats.permutation`` itself uses (``"group_comparison"`` /
@@ -102,7 +106,7 @@ from pydantic import BaseModel
 
 from tit.jobs.spec import JobKind
 from tit.server.schemas import SubjectId
-from tit.paths import PathManager, get_path_manager, is_within
+from tit.paths import PathManager, get_path_manager, has_real_entries, is_within
 from tit.server.app_defaults import with_app_defaults
 from tit.server.routes.validate import ALL_KINDS, KindNotConfigurable, cls_for
 
@@ -413,7 +417,7 @@ def _plan_sim(
             warnings.append(f"{sid}: no montages resolved")
         for montage in montages:
             output_dir = pm.simulation(sid, montage.name)
-            exists = _dir_exists(output_dir) and bool(os.listdir(output_dir))
+            exists = _dir_exists(output_dir) and has_real_entries(output_dir)
             jobs.append(
                 PlanJob(
                     kind=kind,
@@ -764,6 +768,7 @@ def _pre_stage_output_dir(pm: PathManager, sid: str, stage: str) -> str:
         "G4": pm.qsiprep_subject(sid),
         "G5": pm.qsirecon_subject(sid),
         "G6": pm.m2m(sid),
+        "G7": pm.tractography(sid),
     }.get(stage, "")
 
 
@@ -794,6 +799,7 @@ def _plan_pre(
         "G4": preflight.STEP_QSIPREP,
         "G5": preflight.STEP_QSIRECON,
         "G6": preflight.STEP_DTI,
+        "G7": preflight.STEP_TRACTOGRAPHY,
     }
 
     def rel(path) -> str:
@@ -981,6 +987,70 @@ def _plan_source(
     return jobs, None
 
 
+def _plan_tract(kind: str, pm: PathManager, config: Any) -> tuple[list[PlanJob], None]:
+    from tit.tract.config import own_selection_name
+
+    sid = config.subject_id
+    tract_dir = pm.tractography(sid)
+    jobs: list[PlanJob] = []
+    if {"track", "network", "target"} & set(config.stages):
+        written = []
+        if "track" in config.stages:
+            written.append(os.path.join(tract_dir, "tractogram.trx"))
+        if "network" in config.stages:
+            written.append(os.path.join(tract_dir, "network.npz"))
+        if "target" in config.stages:
+            name = config.target.selection.name
+            written.append(os.path.join(tract_dir, f"target_{name}.json"))
+        jobs.append(
+            PlanJob(
+                kind=kind,
+                subject=sid,
+                output_dir=tract_dir,
+                exists=_dir_exists(tract_dir),
+                # Under the Pre-processing page's skip policy an existing output is kept.
+                will_overwrite=not config.skip_existing
+                and any(os.path.isfile(p) for p in written),
+            )
+        )
+    if "assess" in config.stages:
+        for sim in config.assess.simulations:
+            output_dir = os.path.join(pm.simulation(sid, sim), "tract")
+            if config.assess.own_network:
+                # A loaded file's outputs are a folder of their own, replaced together.
+                own = own_selection_name(config.assess.own_network)
+                output_dir = os.path.join(output_dir, own)
+                jobs.append(
+                    PlanJob(
+                        kind=kind,
+                        subject=sid,
+                        output_dir=output_dir,
+                        exists=_dir_exists(output_dir),
+                        will_overwrite=_dir_exists(output_dir),
+                    )
+                )
+                continue
+            # A bundle is replaced, and adding one to the folder replaces nothing: the rest of
+            # the folder covers every streamline whichever selections asked. With no selection
+            # that rest is the job's whole output.
+            written = [f"{s.name}.trx" for s in config.assess.selections] or [
+                "edges.json"
+            ]
+            jobs.append(
+                PlanJob(
+                    kind=kind,
+                    subject=sid,
+                    output_dir=output_dir,
+                    exists=_dir_exists(output_dir),
+                    will_overwrite=any(
+                        os.path.isfile(os.path.join(output_dir, name))
+                        for name in written
+                    ),
+                )
+            )
+    return jobs, None
+
+
 def _plan_nifti_average(
     kind: str, pm: PathManager, config: Any
 ) -> tuple[list[PlanJob], None]:
@@ -1064,6 +1134,7 @@ def _blender_output_dir(pm: PathManager, config: Any) -> str:
     ``VectorConfig``       ``visual_exports/sub-<id>/<sim>/vectors``    (vector_field_exporter.py)
     ``MontageConfig``      ``visual_exports/sub-<id>/montage_publication`` (montage_publication.py)
     ``SubcorticalConfig``  ``visual_exports/sub-<id>/sub-cortical``     (subcortical_exporter.py)
+    ``TractVisualConfig``  ``visual_exports/sub-<id>/<sim>/networks/<datetime>`` (tract_publication.py)
 
     An ``output_dir`` already on the config always wins -- montage and sub-cortical both
     accept one, and a caller that set it means it.
@@ -1091,6 +1162,10 @@ def _blender_output_dir(pm: PathManager, config: Any) -> str:
         return os.path.join(base, sim, "vectors")
     if name == "RegionConfig":
         return os.path.join(base, sim, str(config.format).lower())
+    if name == "TractVisualConfig":
+        from tit.blender.tract_publication import network_output_dir
+
+        return network_output_dir(config, os.path.join(base, sim))
     return ""
 
 
@@ -1103,6 +1178,17 @@ def _plan_blender(
             "This export's output directory cannot be resolved from the configuration yet."
         )
     exists = _dir_exists(output_dir)
+    resolved = None
+    if type(config).__name__ == "TractVisualConfig":
+        from tit.blender.tract_publication import blend_size_mb, planned_outputs
+
+        setup = _network_setup(pm, config)
+        resolved = {"planned_outputs": planned_outputs(config)}
+        if setup:
+            resolved["network_setup"] = setup
+        if config.export_blend:
+            n_drawn = setup["n_drawn"] if setup else config.max_streamlines
+            resolved["blend_size_mb"] = blend_size_mb(n_drawn)
     return [
         PlanJob(
             kind=kind,
@@ -1111,7 +1197,75 @@ def _plan_blender(
             exists=exists,
             will_overwrite=exists,
         )
-    ], None
+    ], resolved
+
+
+def _bundle_selection(pm: PathManager, config: Any) -> Any:
+    """An existing bundle, as the Selection of the edges it holds; ``None`` when it has none."""
+    name = (config.network_bundle or "").strip()
+    if not name or config.network_top_edges:
+        return None
+    from tit.blender import tract_data as td
+    from tit.tract.config import Selection
+
+    tract_dir = os.path.join(
+        pm.simulation(config.subject_id, config.simulation_name.strip()), "tract"
+    )
+    try:
+        ids = td.read_dps(os.path.join(tract_dir, f"{name}.trx"), "edge_id")
+        edges = td.read_edges(os.path.join(tract_dir, "edges.json"))
+    except (OSError, ValueError):
+        return None
+    if ids is None:
+        return None
+    held = sorted({int(e) for e in ids.tolist()} & set(edges))
+    pairs = [[edges[e]["region_a"], edges[e]["region_b"]] for e in held]
+    return Selection(name=name, kind="edges", pairs=pairs) if pairs else None
+
+
+def _network_setup(pm: PathManager, config: Any) -> dict[str, Any] | None:
+    """A selection's automatic setup, from the same counts the render will read."""
+    from tit.blender.network_setup import resolve_network_setup
+    from tit.tract.config import Selection
+
+    own = (config.own_network or "").strip()
+    if own:
+        from tit.blender.tract_publication import network_slug
+        from tit.tract.own import own_counts
+
+        try:
+            pairs, counts, unlabelled = own_counts(pm, config.subject_id, own)
+        except OSError:
+            return None
+        selection = Selection(name=network_slug(config), kind="all", pairs=pairs)
+        setup = resolve_network_setup(
+            selection, counts, config.overrides, n_unlabelled=unlabelled
+        )
+        setup["opposite_removed"] = None
+        return setup
+    selection = config.selection or _bundle_selection(pm, config)
+    path = os.path.join(pm.tractography(config.subject_id), "network.npz")
+    if selection is None or not os.path.isfile(path):
+        return None
+    import numpy as np
+
+    from tit.tract.presets import PRESETS, opposite_removed, resolve_preset
+
+    with np.load(path, allow_pickle=False) as data:
+        names = [str(n) for n in data["names"]]
+        pairs, values = data["pairs"], data["counts"]
+    counts = {
+        (names[a], names[b]): int(n)
+        for (a, b), n in zip(pairs.tolist(), values.tolist())
+    }
+    setup = resolve_network_setup(selection, counts, config.overrides)
+    setup["opposite_removed"] = None
+    preset = next((p for p in PRESETS if p.id == config.preset), None)
+    if preset:
+        setup["opposite_removed"] = opposite_removed(
+            resolve_preset(preset, names, pairs, values), selection.pairs
+        )
+    return setup
 
 
 def _require_outputs_inside_project(pm: PathManager, jobs: list[PlanJob]) -> None:
@@ -1221,6 +1375,8 @@ def plan_jobs(
         jobs, resolved = _plan_analyzer(kind, pm, config, subject_ids, warnings)
     elif kind == "source":
         jobs, resolved = _plan_source(kind, pm, config, subject_ids, warnings)
+    elif kind == "tract":
+        jobs, resolved = _plan_tract(kind, pm, config)
     elif kind == "stats":
         jobs, resolved = _plan_stats(kind, pm, config)
     elif kind == "blender":

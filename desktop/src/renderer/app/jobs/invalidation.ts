@@ -45,6 +45,8 @@ const SIMULATIONS: readonly QueryKey[] = [
   ["results-simulation-figures"],
   ["results-file-text"],
   ["export-montage"],
+  ["simulation-networks"],
+  ["tract-connections"],
   ["viewer-tree"],
   ["viewer-candidates"],
   ["viewer-resolution"],
@@ -52,6 +54,7 @@ const SIMULATIONS: readonly QueryKey[] = [
 
 const SEARCH_RESULTS: readonly QueryKey[] = [
   ["plan"],
+  ["ex-run-montages"],
   ["results-flex-runs"],
   ["results-ex-runs"],
   ["results-file-text"],
@@ -120,7 +123,10 @@ export const BY_KIND: Readonly<Record<string, readonly QueryKey[]>> = {
   nifti_average: GROUP_OUTPUTS,
   nilearn: GROUP_OUTPUTS,
   source: GROUP_OUTPUTS,
-  blender: GROUP_OUTPUTS,
+  // A rebuilt network changes what a target can name; a ranking is a result of an ex run; an
+  // assess writes a simulation's network outputs, and track or network what the next assess needs.
+  tract: [["tract-manifest"], ["tract-manifests"], ["tract-edges"], ["tract-masks"], ["tract-rankings"], ["tract-streamlines"], ["simulation-networks"], ["tract-preflight"], ["tract-presets"], ["tract-connections"]],
+  blender: [...GROUP_OUTPUTS, ["simulation-networks"]],
   tools: [],
 };
 

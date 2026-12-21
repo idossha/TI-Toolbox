@@ -441,6 +441,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog/simulations/{name}/networks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One simulation's white-matter network outputs and the renders made of them */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                };
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The simulation's tract/*.trx stems and its rendered PNG and MP4 files */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SimulationNetworks"];
+                    };
+                };
+                /** @description unknown subject or simulation */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog/simulations/{name}": {
         parameters: {
             query?: never;
@@ -4102,6 +4149,510 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tract/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a subject has a network to target, and its regions */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The manifest; `available` false when the job has not run. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TractManifest"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description The project has no such subject. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tract/edges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every edge touching any seed region, most streamlines first */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                    seed: string[];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The edges. `edge_id` is transient; it renumbers when the network is rebuilt. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TractEdges"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description No such subject, or no network yet. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A seed the network does not name. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tract/streamlines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A bounded subsample of the given edges' streamlines as TVSL1 binary
+         * @description At most 64 edges, each at most 100 streamlines drawn uniformly, about one point per 2 mm. `group` of a streamline is the position of its edge in the `pair` list. A cold cache answers 202 and the client polls.
+         */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                    /** @description `region_a|region_b`, repeated. */
+                    pair: string[];
+                    wait?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description TVSL1 bytes (`tit/scene/tvsl.py`). */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description Cold cache; poll after Retry-After. */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description No such subject, or no network yet. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An unknown region or pair, or more than 64 pairs. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tract/mask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write the tract-density mask of the given region pairs
+         * @description Writes `m2m_<id>/masks/tract-<name>.nii.gz` and its `.json` sidecar (selection, counts, fingerprint). Region-name pairs, never edge ids or client paths.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TractMaskRequest"];
+                };
+            };
+            responses: {
+                /** @description The mask. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TractMask"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description No such subject, or no network yet. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A mask of this name exists and `overwrite` is false. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad name, unknown region or pair, an edge below `min_n`, or an empty mask. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tract/masks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** This subject's masks made from its network */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The masks; `stale` when the network was rebuilt since. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TractMasks"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description The project has no such subject. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tract/rankings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Montage rankings of an ex-search run on this subject's networks */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                    ex_run: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Every ranking made from this run; every statistic side by side. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TractRankings"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description The project has no such subject. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tract/own": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The streamline files the user has loaded for this head model */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Every file loaded for this subject, by name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TractOwnNetworks"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Load a streamline file made for this head model, after checking that it fits */
+        post: {
+            parameters: {
+                query: {
+                    subject: string;
+                    /** @description The file's own name */
+                    name: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Checked and kept under the subject */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TractOwnNetwork"];
+                    };
+                };
+                /** @description No such subject */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The file exceeds the size limit */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description It cannot be read, or does not fit this head model */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tract/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The named region sets on this subject's network, and why any cannot be chosen */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Every preset; `reason` says why one cannot be chosen on this network. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TractPresets"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description No such subject, or it has no network yet. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tract/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every edge of an assessed simulation with its medians along the fibres */
+        get: {
+            parameters: {
+                query: {
+                    subject: string;
+                    simulation: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One row per edge. No metric is designated over another. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TractConnections"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description No such subject or simulation, or it is not assessed yet. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scene/target-preview": {
         parameters: {
             query?: never;
@@ -6174,6 +6725,39 @@ export interface components {
             path: string;
             kind: string;
         };
+        SimulationNetworks: {
+            /** @description Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess stage has run. */
+            networks: string[];
+            /** @description The networks recorded as made from region pairs, for telling a network already assessed from one that only shares its name. */
+            assessed: {
+                name: string;
+                pairs: string[][];
+                n_streamlines: number;
+            }[];
+            /** @description Whether the assess stage has written this simulation's edges.json. */
+            has_edges: boolean;
+            /** @description The files the user loaded that this simulation has assessed (tract/own_<name>/). */
+            own_assessed: string[];
+            /** @description PNG, MP4 and .blend files in visual_exports/sub-<id>/<sim>/networks/<datetime>/ (older folders by name), newest first. */
+            renders: {
+                path: string;
+                name: string;
+                /**
+                 * @description scene: the network.blend
+                 * @enum {string}
+                 */
+                kind: "image" | "video" | "scene";
+                modified_at: string;
+                /** @description the folder under networks/: a datetime, or an older folder's name */
+                network: string;
+                /** @description what to call it: what the network is and when, or an older folder's name */
+                label: string;
+                /** @description what the fibres are coloured by; empty for a scene */
+                colour: string;
+                /** @description turntable, propagation or sequence; empty for a colour's figure or a scene; a still's view in a folder rendered before the one-figure form */
+                view: string;
+            }[];
+        };
         /** @description v0 Simulation plus montages, fields, spaces, reports, niftis, meshes */
         SimulationDetail: components["schemas"]["Simulation"] & {
             montages: string[];
@@ -6520,7 +7104,7 @@ export interface components {
             totals: components["schemas"]["OverviewTotals"];
         };
         /** @enum {string} */
-        PipelineKind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_pareto" | "ex" | "mex" | "leadfield" | "analyzer" | "stats" | "source" | "blender" | "nifti_average" | "nilearn";
+        PipelineKind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_pareto" | "ex" | "mex" | "leadfield" | "analyzer" | "stats" | "source" | "tract" | "blender" | "nifti_average" | "nilearn";
         ValidateError: {
             path: string;
             message: string;
@@ -6598,6 +7182,14 @@ export interface components {
             }[];
         };
         PlanResolved: {
+            /** @description blender, a named network only: tit.blender.network_setup.resolve_network_setup's values, reasons, overridden, n_streamlines, n_drawn, and opposite_removed for a same-side preset. */
+            network_setup?: {
+                [key: string]: unknown;
+            };
+            /** @description blender, a tract render - the files this run writes. */
+            planned_outputs?: string[];
+            /** @description blender, a tract render with export_blend - about how large network.blend will be. */
+            blend_size_mb?: number;
             montages?: {
                 [key: string]: unknown;
             }[];
@@ -6614,7 +7206,7 @@ export interface components {
             resolved?: components["schemas"]["PlanResolved"] | null;
         };
         /** @enum {string} */
-        JobKind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_pareto" | "ex" | "mex" | "leadfield" | "analyzer" | "stats" | "source" | "blender" | "nifti_average" | "nilearn" | "project_init" | "tools";
+        JobKind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_pareto" | "ex" | "mex" | "leadfield" | "analyzer" | "stats" | "source" | "tract" | "blender" | "nifti_average" | "nilearn" | "project_init" | "tools";
         /** @enum {string} */
         JobState: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "skipped" | "lost";
         JobProgress: {
@@ -6716,7 +7308,7 @@ export interface components {
              * @description Every kind that runs one independent job per subject. The whole group is created queued and runs one job at a time: the scheduler runs one job per product (Preprocess, Simulator, Optimizer, Analyzer) whatever was submitted. A `parallel_subjects` field sent by an older client is ignored. `pre` expands into the per-subject G1-G6 stage DAG (tit.jobs.plans.plan_preprocessing) -- the charm and DTI reports are written by their own stage jobs, never a job of their own; the others expand into one job per (subject, config) entry (tit.jobs.plans.plan_per_subject). Cohort kinds (a grouped `analyzer` run, `stats`) are one job over the whole selection and are submitted through POST /api/jobs instead.
              * @enum {string}
              */
-            kind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_pareto" | "ex" | "mex";
+            kind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_pareto" | "ex" | "mex" | "tract";
             config: components["schemas"]["PipelineConfig"];
             subject_ids: string[];
             /** @description Optional per-subject configs, for a workflow whose config depends on the subject (an ROI resolved against that subject's own atlas, a subject-specific leadfield path) or that runs several jobs for one subject (the Simulator's one job per (subject, montage)). Entries are matched to subject_ids by subject_id; a subject with no entry uses `config`. Whatever is sent, the server forces each generated config's subject_id to its own subject, so a config can never carry another subject's id. */
@@ -8350,6 +8942,13 @@ export interface components {
          *     extract_dti : bool
          *         Fit the DTI tensor for SimNIBS anisotropic conductivity from QSIPrep
          *         output (DIPY; needs QSIPrep and charm).
+         *     run_tractography : bool
+         *         Track the whole brain and build the region connectome (stage ``G7``, a ``tract`` job,
+         *         needs QSIPrep output and charm).
+         *     tractography_atlas : str
+         *         Cortical annotation the streamline ends are labelled with.
+         *     tractography_seeds : int
+         *         Random seeds placed in white matter.
          *     skip_existing_outputs : bool
          *         Skip selected steps when their output already exists.
          *     replace_existing_outputs : bool
@@ -8477,6 +9076,21 @@ export interface components {
              * @default false
              */
             extract_dti: boolean;
+            /**
+             * Run Tractography
+             * @default false
+             */
+            run_tractography: boolean;
+            /**
+             * Tractography Atlas
+             * @default DK40
+             */
+            tractography_atlas: string;
+            /**
+             * Tractography Seeds
+             * @default 200000
+             */
+            tractography_seeds: number;
             /**
              * Skip Existing Outputs
              * @default false
@@ -9535,6 +10149,280 @@ export interface components {
             _type: "SubcorticalConfig";
         };
         /**
+         * TractVisualConfig
+         * @description Tractography renders of one simulation's ``tract/`` outputs.
+         *
+         *     Streamlines become emissive tubes in a glass brain, coloured by a field metric along
+         *     each fibre. The figure, the web viewer and the connectome figure are on by default; the
+         *     turntable and the propagation animation are opt-in because they render many frames. A figure
+         *     or turntable holds only the model and its tractography; what it shows is in ``network.json``.
+         *
+         *     Attributes
+         *     ----------
+         *     subject_id, simulation_name : str
+         *         The simulation whose ``tract/`` directory is read.
+         *     tractogram : str
+         *         A ``.trx`` file name inside ``Simulations/<sim>/tract/`` or an absolute path; its
+         *         directory supplies ``edges.json`` and ``connectome_*.npz``. Blank picks ``all.trx``,
+         *         else the directory's only ``.trx``.
+         *     metric : Metric
+         *         What colours the tubes: ``ti_along``, ``ti_max``, ``ti_ratio``, ``align_index``
+         *         (``ti_along / ti_avg``: field along the fibre over a random direction's, diverging
+         *         about 1) or ``direction``.
+         *     extra_metrics : list of Metric
+         *         More colours for this run: each writes its own files, in the same folder and under one
+         *         ``network.json``. A ``.blend`` holds ``metric``, the first.
+         *     focus : bool
+         *         Network-focused figures and videos: the bundle and top edges as full tubes, the rest
+         *         of the tractogram as faint context, their endpoint regions lit from the subject's own
+         *         labels. ``False`` draws a subsample of the whole tractogram.
+         *     network_bundle : str
+         *         A bundle file of the tract directory (``insula_lh`` for ``insula_lh.trx``); blank
+         *         foregrounds the top edges only.
+         *     network_top_edges, network_min_streamlines : int
+         *         How many of ``summary.json``'s top edges join the foreground, and the streamline
+         *         count an edge needs to be one of them.
+         *     context_streamlines : int
+         *         Faint context fibres drawn behind the network (0: none).
+         *     network_from, network_to, network_name : list of str, list of str, str
+         *         A network by its regions: every streamline whose edge joins a region of
+         *         ``network_from`` to one of ``network_to`` (either way round), all drawn at one width,
+         *         none subsampled. Overrides ``network_bundle`` and the top edges.
+         *     selection : Selection or None
+         *         A named network, kind ``"edges"``: the one definition the optimizer's mask and the ranking
+         *         also use. Its ``<name>.trx`` is read when it exists, else ``all.trx``; ``regions`` holds its
+         *         seeds. Its render is set up by :func:`tit.blender.network_setup.resolve_network_setup`, and
+         *         outputs carry its name, so networks of one simulation coexist. Replaces every other network
+         *         field, and the fields ``overrides`` can set.
+         *     own_network : str
+         *         A file the user loaded for this head model (:mod:`tit.tract.own`), which the tract job's assess
+         *         stage has assessed into ``tract/own_<name>/``. Every streamline in it is drawn, labelled or
+         *         not, and ``network.json`` records the file and what was checked. Replaces every other network
+         *         field, and the fields ``overrides`` can set.
+         *     preset : str
+         *         The :mod:`tit.tract.presets` id ``selection`` came from, if any. It adds nothing to what is
+         *         drawn; a same-side preset's opposite-hemisphere edges left out of ``selection`` are stated
+         *         in the Plan and ``network.json`` from it, with their count.
+         *     overrides : dict
+         *         With ``selection`` (or one bundle, ``network_top_edges`` 0), the keys of :data:`tit.blender.network_setup.OVERRIDABLE` replacing the
+         *         automatic value (``iso_shell_percentile: null`` draws no shell).
+         *     highlight_regions : list of str
+         *         Regions lit evenly (e.g. both thalami) in place of the strongest endpoint regions.
+         *     lateral_side : int
+         *         The side the lateral panel shows: -1 left, 1 right, 0 the side of the strongest field.
+         *     iso_shell_percentile : float or None
+         *         Draw one translucent TI_max isosurface of the brain at this volume-weighted percentile.
+         *     turntable_crossfade : bool
+         *         The turntable shows direction colours for its first half, crossfades over 2 s, then
+         *         shows ``metric`` (a scalar metric) for the second half.
+         *     max_streamlines : int
+         *         Rendering budget; a larger tractogram is subsampled toward its high-field fibres.
+         *     vmax_v_per_m : float or None
+         *         Top of the colour window; ``None`` uses the 99.5th percentile of the shown metric.
+         *         Fix it to compare runs on one scale (``ti_ratio`` always spans 0-1).
+         *     stills, turntable, propagation, web, connectome : bool
+         *         Which outputs to write. ``stills`` is the one figure per colour, ``<colour>.png``: the
+         *         panels of :data:`tit.blender.network_setup.PANELS` on one scale.
+         *     export_blend : bool
+         *         Also save the rendered scene as ``network.blend`` in the network's folder, whole, so it
+         *         opens on another machine. It holds the colour just rendered, and the figure's scene when
+         *         both a figure and a turntable are asked for. It needs one of them to save.
+         *     quality : Quality
+         *         ``final`` (32 samples per panel; videos 1920x1080 at 16) or ``preview`` (8 samples per
+         *         panel; videos 960x540 at 6), for checking a choice before a long render.
+         *     width, height : int
+         *         The figure's size in pixels; each panel is a quarter of it.
+         *     turntable_frames, turntable_degrees : int, float
+         *         Orbit length (24 fps) and sweep.
+         *     front_speed_mm_per_frame : float
+         *         Propagation-front speed along the arc.
+         *     roi_center_mm, roi_radius_mm : list of float or None, float
+         *         A target sphere to draw, in subject mm.
+         *     output_dir : str or None
+         *         Resolved to ``visual_exports/sub-<id>/<sim>/networks/<network>`` when ``None``.
+         *     keep_bundle : bool
+         *         Keep the render bundle (``bundle_<colour>/``) after a successful render, to re-render it
+         *         in another Blender. It is deleted otherwise; a failed render always keeps it.
+         *     seed : int
+         *         Subsampling seed.
+         */
+        TractVisualConfig: {
+            /** Subject Id */
+            subject_id: string;
+            /** Simulation Name */
+            simulation_name: string;
+            /**
+             * Tractogram
+             * @default
+             */
+            tractogram: string;
+            /** @default ti_along */
+            metric: components["schemas"]["Metric"];
+            /** Extra Metrics */
+            extra_metrics?: components["schemas"]["Metric"][];
+            /**
+             * Max Streamlines
+             * @default 15000
+             */
+            max_streamlines: number;
+            /**
+             * Vmax V Per M
+             * @default null
+             */
+            vmax_v_per_m: number | null;
+            /**
+             * Focus
+             * @default true
+             */
+            focus: boolean;
+            /**
+             * Network Bundle
+             * @default
+             */
+            network_bundle: string;
+            /**
+             * Network Top Edges
+             * @default 5
+             */
+            network_top_edges: number;
+            /**
+             * Network Min Streamlines
+             * @default 10
+             */
+            network_min_streamlines: number;
+            /**
+             * Context Streamlines
+             * @default 0
+             */
+            context_streamlines: number;
+            /** Network From */
+            network_from?: string[];
+            /** Network To */
+            network_to?: string[];
+            /**
+             * Network Name
+             * @default
+             */
+            network_name: string;
+            /** @default null */
+            selection: components["schemas"]["Selection"] | null;
+            /**
+             * Own Network
+             * @default
+             */
+            own_network: string;
+            /**
+             * Preset
+             * @default
+             */
+            preset: string;
+            /** Overrides */
+            overrides?: {
+                [key: string]: unknown;
+            };
+            /** Highlight Regions */
+            highlight_regions?: string[];
+            /**
+             * Lateral Side
+             * @default 0
+             */
+            lateral_side: number;
+            /**
+             * Iso Shell Percentile
+             * @default null
+             */
+            iso_shell_percentile: number | null;
+            /**
+             * Turntable Crossfade
+             * @default false
+             */
+            turntable_crossfade: boolean;
+            /**
+             * Stills
+             * @default true
+             */
+            stills: boolean;
+            /**
+             * Turntable
+             * @default false
+             */
+            turntable: boolean;
+            /**
+             * Propagation
+             * @default false
+             */
+            propagation: boolean;
+            /**
+             * Web
+             * @default true
+             */
+            web: boolean;
+            /**
+             * Connectome
+             * @default true
+             */
+            connectome: boolean;
+            /**
+             * Export Blend
+             * @default false
+             */
+            export_blend: boolean;
+            /** @default final */
+            quality: components["schemas"]["Quality"];
+            /**
+             * Width
+             * @default 4000
+             */
+            width: number;
+            /**
+             * Height
+             * @default 4000
+             */
+            height: number;
+            /**
+             * Turntable Frames
+             * @default 120
+             */
+            turntable_frames: number;
+            /**
+             * Turntable Degrees
+             * @default 360
+             */
+            turntable_degrees: number;
+            /**
+             * Front Speed Mm Per Frame
+             * @default 1.5
+             */
+            front_speed_mm_per_frame: number;
+            /**
+             * Roi Center Mm
+             * @default null
+             */
+            roi_center_mm: number[] | null;
+            /**
+             * Roi Radius Mm
+             * @default 10
+             */
+            roi_radius_mm: number;
+            /**
+             * Output Dir
+             * @default null
+             */
+            output_dir: string | null;
+            /**
+             * Keep Bundle
+             * @default false
+             */
+            keep_bundle: boolean;
+            /**
+             * Seed
+             * @default 0
+             */
+            seed: number;
+            /** @constant */
+            _type: "TractVisualConfig";
+        };
+        /**
          * NiftiAverageConfig
          * @description Configuration for one group NIfTI averaging run.
          *
@@ -9684,8 +10572,176 @@ export interface components {
              */
             glass_brain_cmap: string;
         };
+        /**
+         * TractConfig
+         * @description One ``tit.tract`` run for one subject.
+         *
+         *     Attributes:
+         *         subject_id: Subject (without ``sub-``).
+         *         stages: Any of :data:`STAGES`; run in that order.
+         *         skip_existing: A track or network stage whose output exists is skipped (a network only
+         *             when it was built with this atlas), the Pre-processing page's "skip" policy.
+         */
+        TractConfig: {
+            /** Subject Id */
+            subject_id: string;
+            /** Stages */
+            stages?: string[];
+            track?: components["schemas"]["TrackConfig"];
+            network?: components["schemas"]["NetworkConfig"];
+            assess?: components["schemas"]["AssessConfig"];
+            target?: components["schemas"]["TargetConfig"];
+            /**
+             * Skip Existing
+             * @default false
+             */
+            skip_existing: boolean;
+            /** @constant */
+            _type: "TractConfig";
+        };
+        TractRegion: {
+            name: string;
+            cortical: boolean;
+        };
+        TractManifest: {
+            available: boolean;
+            qsiprep_available: boolean;
+            tractogram_available: boolean;
+            atlas?: string | null;
+            n_streamlines?: number | null;
+            n_edges?: number | null;
+            frac_both_ends_assigned?: number | null;
+            qc_passed?: boolean | null;
+            fingerprint?: string | null;
+            regions?: components["schemas"]["TractRegion"][];
+        };
+        TractEdge: {
+            edge_id: number;
+            region_a: string;
+            region_b: string;
+            n: number;
+            share: number;
+        };
+        TractEdges: {
+            edges: components["schemas"]["TractEdge"][];
+        };
+        TractMaskRequest: {
+            subject: string;
+            name: string;
+            pairs: string[][];
+            /** @default 1 */
+            min_count: number;
+            /** @default 5 */
+            min_n: number;
+            /** @default false */
+            overwrite: boolean;
+        };
+        TractMask: {
+            name: string;
+            path: string;
+            fingerprint: string;
+            stale: boolean;
+            pairs: string[][];
+            min_count: number;
+            n_edges: number;
+            n_streamlines: number;
+            n_voxels: number;
+            volume_mm3: number;
+        };
+        TractMasks: {
+            masks: components["schemas"]["TractMask"][];
+        };
+        TractRankingMontage: {
+            montage: string[];
+            median_sl_mean_ti_along: number;
+            pooled_mean_ti_along: number;
+            median_sl_mean_ti_max: number;
+            pooled_mean_ti_max: number;
+            median_sl_mean_ti_avg: number;
+            pooled_mean_ti_avg: number;
+            align_index: number;
+            rank_by_ti_along: number;
+            rank_by_ti_max: number;
+        };
+        TractPreset: {
+            id: string;
+            label: string;
+            /** @description The regions it is chosen by, which a render lights. */
+            seeds: string[];
+            /** @description Its opposite-hemisphere edges are left out of `pairs` by default (thalamocortical sets). */
+            same_side: boolean;
+            /** @description This network's edges joining the two sets, by region name. */
+            pairs: string[][];
+            n_edges: number;
+            n_streamlines: number;
+            /** @description The opposite-hemisphere edges left out of `pairs`, to add back on request. */
+            opposite_pairs: string[][];
+            n_opposite: number;
+            right_thalamus_to_left_cortex: number;
+            left_thalamus_to_right_cortex: number;
+            /** @description Labels of the set this network does not name. */
+            missing: string[];
+            /** @description Why it cannot be chosen; absent or null when it can. */
+            reason?: string | null;
+        };
+        TractOwnChecks: {
+            coordinates: string;
+            n_streamlines: number;
+            n_points: number;
+            fraction_points_in_brain: number;
+            fraction_points_in_head: number;
+            minimum_fraction_in_brain: number;
+            checked_against: string;
+            not_proven: string;
+        };
+        TractOwnNetwork: {
+            name: string;
+            source_filename: string;
+            file: string;
+            sha256: string;
+            checks: components["schemas"]["TractOwnChecks"];
+            atlas: string;
+            n_streamlines: number;
+            n_both_ends_labelled: number;
+            n_unlabelled: number;
+            unlabelled_means: string;
+        };
+        TractOwnNetworks: {
+            networks: components["schemas"]["TractOwnNetwork"][];
+        };
+        TractPresets: {
+            presets: components["schemas"]["TractPreset"][];
+        };
+        TractConnection: {
+            region_a: string;
+            region_b: string;
+            n: number;
+            /** @description Median over its streamlines of the arc-length mean, V/m */
+            ti_along_mean: number;
+            /** @description Median over its streamlines of the arc-length mean, V/m */
+            ti_max_mean: number;
+            /** @description Median over its streamlines of the arc-length mean, V/m */
+            ti_avg_mean: number;
+            /** @description Median over its streamlines of mean ti_along / mean ti_avg */
+            align_index: number;
+        };
+        TractConnections: {
+            connections: components["schemas"]["TractConnection"][];
+        };
+        TractRanking: {
+            name: string;
+            ex_run: string;
+            n_streamlines: number;
+            current_mA: number[];
+            n_points: number;
+            n_points_in_leadfield_mesh: number;
+            montages: components["schemas"]["TractRankingMontage"][];
+        };
+        TractRankings: {
+            rankings: components["schemas"]["TractRanking"][];
+        };
         /** @description Union of every config dataclass a job/validate/plan "config" body can carry. The real discriminant is the `kind`/path parameter alongside it, not a field on the object itself; this union exists so generated TS types cover every shape before dev/build_contract.py replaces each placeholder member with its generated schema. */
-        PipelineConfig: components["schemas"]["SimulationConfig"] | components["schemas"]["Montage"] | components["schemas"]["FlexConfig"] | components["schemas"]["ExConfig"] | components["schemas"]["MExConfig"] | components["schemas"]["AnalyzerConfig"] | components["schemas"]["PreprocessConfig"] | components["schemas"]["QSIPrepConfig"] | components["schemas"]["QSIReconConfig"] | components["schemas"]["GroupComparisonConfig"] | components["schemas"]["CorrelationConfig"] | components["schemas"]["SourceConfig"] | components["schemas"]["LeadfieldConfig"] | components["schemas"]["MontageConfig"] | components["schemas"]["VectorConfig"] | components["schemas"]["RegionConfig"] | components["schemas"]["SubcorticalConfig"] | components["schemas"]["NiftiAverageConfig"] | components["schemas"]["NilearnConfig"];
+        PipelineConfig: components["schemas"]["SimulationConfig"] | components["schemas"]["Montage"] | components["schemas"]["FlexConfig"] | components["schemas"]["ExConfig"] | components["schemas"]["MExConfig"] | components["schemas"]["AnalyzerConfig"] | components["schemas"]["PreprocessConfig"] | components["schemas"]["QSIPrepConfig"] | components["schemas"]["QSIReconConfig"] | components["schemas"]["GroupComparisonConfig"] | components["schemas"]["CorrelationConfig"] | components["schemas"]["SourceConfig"] | components["schemas"]["TractConfig"] | components["schemas"]["LeadfieldConfig"] | components["schemas"]["MontageConfig"] | components["schemas"]["VectorConfig"] | components["schemas"]["RegionConfig"] | components["schemas"]["SubcorticalConfig"] | components["schemas"]["TractVisualConfig"] | components["schemas"]["NiftiAverageConfig"] | components["schemas"]["NilearnConfig"];
         /** ActivityDay */
         ActivityDay: {
             /** Date */
@@ -10809,6 +11865,72 @@ export interface components {
          */
         Format: "stl" | "ply";
         /**
+         * Metric
+         * @description Per-vertex colouring of the streamline tubes.
+         * @enum {string}
+         */
+        Metric: "ti_along" | "ti_max" | "ti_ratio" | "align_index" | "direction";
+        /**
+         * Quality
+         * @description How much sampling and video resolution a render spends.
+         * @enum {string}
+         */
+        Quality: "final" | "preview";
+        /**
+         * Selection
+         * @description A named subset of the whole-brain tractogram.
+         *
+         *     Attributes:
+         *         name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``.
+         *         kind: ``"all"``; ``"between"`` (one end in ``regions[0]``, the other in
+         *             ``regions[1]``); ``"edges"`` (the union of the region pairs in ``pairs``);
+         *             ``"from"`` (either end in any of ``regions``); ``"through"``
+         *             (any point inside ``mask_path``, or inside label ``label`` of it);
+         *             ``"to_cortex"`` (one end in any of ``regions``, the other in a cortical label:
+         *             ``lh.``/``rh.`` annotation or ``ctx-`` volume names; e.g. thalamocortical);
+         *             ``"top_edges"`` (the ``k`` edges of ``regions[0]`` with most streamlines).
+         *         regions: Region names as the network stage names them (``"lh.insula"`` for a
+         *             cortical annotation label, the label table name such as ``"Left-Thalamus-Proper"``
+         *             for a volume label).
+         *         mask_path: NIfTI in m2m T1 space, for ``"through"``.
+         *         label: Integer label inside ``mask_path``; ``None`` means every voxel > 0.
+         *         k: Edge count for ``"top_edges"``.
+         *         pairs: Region-name pairs ``[[a, b], ...]`` for ``"edges"``; order inside a pair does
+         *             not matter. Names, not edge ids: ids renumber when the network is rebuilt.
+         */
+        Selection: {
+            /**
+             * Name
+             * @default all
+             */
+            name: string;
+            /**
+             * Kind
+             * @default all
+             * @enum {string}
+             */
+            kind: "all" | "between" | "edges" | "from" | "through" | "to_cortex" | "top_edges";
+            /** Regions */
+            regions?: string[];
+            /**
+             * Mask Path
+             * @default null
+             */
+            mask_path: string | null;
+            /**
+             * Label
+             * @default null
+             */
+            label: number | null;
+            /**
+             * K
+             * @default 5
+             */
+            k: number;
+            /** Pairs */
+            pairs?: string[][];
+        };
+        /**
          * NiftiAverageSpace
          * @description Which per-subject NIfTI space the group average is computed in.
          * @enum {string}
@@ -10847,6 +11969,231 @@ export interface components {
             subject_id: string;
             /** Simulation Name */
             simulation_name: string;
+        };
+        /**
+         * AssessConfig
+         * @description TI fields along streamlines (the ``assess`` stage).
+         *
+         *     Attributes:
+         *         simulations: Simulation folder names under ``Simulations/``.
+         *         selections: Bundles to write; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.
+         *             Edges, connectomes and per-streamline metrics always cover every streamline.
+         *         step_mm: Uniform arc-length step the streamlines are resampled to before sampling.
+         *             The activating function converges once the step is at most a quarter of
+         *             ``af_scale_mm`` (on ernie, 0.5 vs 0.25 mm moves its median maximum by 1 %).
+         *         af_scale_mm: Half-width of the triangle the activating function's ``E . t`` is
+         *             smoothed over before differentiating (a piecewise-constant field has no
+         *             pointwise derivative at a finite scale otherwise).
+         *         thresholds: User thresholds (V/m) for the fraction-above summaries; none by default.
+         *         profile_points: Nodes of the along-tract profiles.
+         *         min_streamlines: Edges with fewer streamlines are left out of the ``top_edges``
+         *             ranking in ``summary.json`` (they stay in every raw output).
+         *         own_network: A file the user loaded for this head model (:mod:`tit.tract.own`), assessed in
+         *             place of the tractogram: every output goes to ``tract/own_<name>/``, so the simulation's
+         *             whole-tractogram outputs are not touched. ``selections`` is then ignored.
+         */
+        AssessConfig: {
+            /** Simulations */
+            simulations?: string[];
+            /** Selections */
+            selections?: components["schemas"]["Selection"][];
+            /**
+             * Step Mm
+             * @default 0.5
+             */
+            step_mm: number;
+            /**
+             * Af Scale Mm
+             * @default 2
+             */
+            af_scale_mm: number;
+            /** Thresholds */
+            thresholds?: number[];
+            /**
+             * Profile Points
+             * @default 100
+             */
+            profile_points: number;
+            /**
+             * Min Streamlines
+             * @default 5
+             */
+            min_streamlines: number;
+            /**
+             * Own Network
+             * @default
+             */
+            own_network: string;
+        };
+        /**
+         * NetworkConfig
+         * @description Endpoint-to-region association (the ``network`` stage).
+         *
+         *     Attributes:
+         *         atlas: Cortical annotation name in ``m2m/segmentation`` (``"DK40"`` ->
+         *             ``lh.<sid>_DK40.annot``). Without annotations every region comes from the
+         *             label volume.
+         *         label_volume: Volume atlas for subcortical (and, without annotations, cortical)
+         *             labels; default: charm ``segmentation/labeling.nii.gz``, else FastSurfer
+         *             ``aparc.DKTatlas+aseg.deep.nii.gz``.
+         *         surface: m2m surface the annotation labels sit on (``central``, ``white``, ``pial``).
+         *         radius_mm: An endpoint takes the nearest labelled vertex or voxel within this
+         *             distance, else it is unassigned (-1).
+         */
+        NetworkConfig: {
+            /**
+             * Atlas
+             * @default DK40
+             */
+            atlas: string;
+            /**
+             * Label Volume
+             * @default null
+             */
+            label_volume: string | null;
+            /**
+             * Surface
+             * @default central
+             */
+            surface: string;
+            /**
+             * Radius Mm
+             * @default 3
+             */
+            radius_mm: number;
+        };
+        /**
+         * TargetConfig
+         * @description Tract-density ROI and direction-aware ranking (the ``target`` stage).
+         *
+         *     Attributes:
+         *         selection: The bundle the mask is made from.
+         *         min_count: Voxels crossed by at least this many streamlines are in the mask.
+         *         leadfield_hdf: Leadfield for the ranking (name under ``leadfields/`` or a path);
+         *             ``None`` skips the ranking.
+         *         ex_run: ex-search run whose ``final_output.csv`` montages are ranked.
+         *         montages: Explicit montages ``[e1+, e1-, e2+, e2-]`` to rank.
+         *         pool: Electrodes whose every two-pair montage is ranked.
+         *         top_n: Montages read from ``ex_run`` (its top rows by composite index); ``None``: all.
+         *         current_mA: Channel currents for the ranking.
+         */
+        TargetConfig: {
+            selection?: components["schemas"]["Selection"];
+            /**
+             * Min Count
+             * @default 1
+             */
+            min_count: number;
+            /**
+             * Leadfield Hdf
+             * @default null
+             */
+            leadfield_hdf: string | null;
+            /**
+             * Ex Run
+             * @default null
+             */
+            ex_run: string | null;
+            /** Montages */
+            montages?: string[][];
+            /** Pool */
+            pool?: string[];
+            /**
+             * Top N
+             * @default 20
+             */
+            top_n: number | null;
+            /** Current Ma */
+            current_mA?: number[];
+        };
+        /**
+         * TrackConfig
+         * @description Whole-brain tractography (the ``track`` stage).
+         *
+         *     QSIPrep-preprocessed DWI, single-shell CSD on b0 + one shell, ACT on charm
+         *     tissues, DIPY probabilistic tracking. A subject without QSIPrep output is refused.
+         *
+         *     Attributes:
+         *         pmf_threshold: Fibre-ODF values below this fraction are not followed.
+         *         n_seeds: Random seeds placed in white matter.
+         *         step_mm: Tracking step.
+         *         max_angle: Maximum turning angle per step, degrees.
+         *         min_length_mm, max_length_mm: Streamline length window.
+         *         sh_order: CSD spherical-harmonic order.
+         *         shell: CSD shell b-value; ``None`` = the shell closest to b3000 among shells with
+         *             >= 30 directions (``tracking.pick_shell``).
+         *         random_seed: Tracking and seeding RNG seed (> 0 is reproducible).
+         *         n_jobs: Worker threads/processes; ``-1`` = the job CPU budget.
+         *         flip_test: Run the 8 gradient-axis-flip frame check (coherence with the DTI V1).
+         *         export_acpc_tck: Also write ``tractogram_acpc.tck`` in QSIPrep ACPC world.
+         *         overwrite: Replace an existing tractogram.
+         */
+        TrackConfig: {
+            /**
+             * Pmf Threshold
+             * @default 0.1
+             */
+            pmf_threshold: number;
+            /**
+             * N Seeds
+             * @default 200000
+             */
+            n_seeds: number;
+            /**
+             * Step Mm
+             * @default 0.5
+             */
+            step_mm: number;
+            /**
+             * Max Angle
+             * @default 30
+             */
+            max_angle: number;
+            /**
+             * Min Length Mm
+             * @default 20
+             */
+            min_length_mm: number;
+            /**
+             * Max Length Mm
+             * @default 250
+             */
+            max_length_mm: number;
+            /**
+             * Sh Order
+             * @default 8
+             */
+            sh_order: number;
+            /**
+             * Shell
+             * @default null
+             */
+            shell: number | null;
+            /**
+             * Random Seed
+             * @default 1
+             */
+            random_seed: number;
+            /**
+             * N Jobs
+             * @default -1
+             */
+            n_jobs: number;
+            /**
+             * Flip Test
+             * @default true
+             */
+            flip_test: boolean;
+            /**
+             * Export Acpc Tck
+             * @default true
+             */
+            export_acpc_tck: boolean;
+            /**
+             * Overwrite
+             * @default false
+             */
+            overwrite: boolean;
         };
     };
     responses: {

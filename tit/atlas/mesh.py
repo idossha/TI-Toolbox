@@ -24,7 +24,7 @@ class MeshAtlasManager:
         """
         discovered: list[str] = []
         if os.path.isdir(self.seg_dir):
-            for fname in os.listdir(self.seg_dir):
+            for fname in os.listdir(self.seg_dir):  # junk-ok: reads lh.*.annot only
                 if fname.startswith("lh.") and fname.endswith(".annot"):
                     stem = fname[3:-6]
                     atlas_name = stem.split("_", 1)[-1] if "_" in stem else stem
@@ -46,6 +46,7 @@ class MeshAtlasManager:
 
             regions: list[str] = []
             for hemi in ("lh", "rh"):
+                # junk-ok: the pattern starts with lh./rh.
                 matches = glob.glob(
                     os.path.join(self.seg_dir, f"{hemi}.*{atlas_name}.annot")
                 )
@@ -69,6 +70,7 @@ class MeshAtlasManager:
         """
         if not os.path.isdir(self.seg_dir):
             return None
+        # junk-ok: the pattern starts with lh./rh.
         matches = glob.glob(
             os.path.join(self.seg_dir, f"{hemisphere}.*{atlas_name}.annot")
         )
@@ -84,6 +86,7 @@ class MeshAtlasManager:
         if not os.path.isdir(self.seg_dir):
             return atlas_map
         pattern = f"{hemisphere}.*.annot"
+        # junk-ok: the pattern starts with lh./rh.
         for atlas_file in sorted(glob.glob(os.path.join(self.seg_dir, pattern))):
             fname = os.path.basename(atlas_file)
             parts = fname.split(".")

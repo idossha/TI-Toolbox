@@ -1,0 +1,36 @@
+{
+  "id": "tract/assess-own",
+  "page": "tract",
+  "title": "Assess a file the user loaded before its render",
+  "jobs": [
+    {
+      "config": {
+        "_type": "TractConfig",
+        "assess": {
+          "own_network": "mine",
+          "selections": [],
+          "simulations": [
+            "M1"
+          ]
+        },
+        "stages": [
+          "assess"
+        ],
+        "subject_id": "001"
+      },
+      "kind": "tract",
+      "subject_ids": [
+        "001"
+      ]
+    }
+  ],
+  "desktop": {
+    "accepts": true,
+    "reason": null
+  },
+  "expect": {
+    "stages": [
+      "assess"
+    ]
+  }
+}

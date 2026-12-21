@@ -68,12 +68,14 @@ wiki:
       children:
         - { title: FastSurfer and FreeSurfer, url: /wiki/fastsurfer/ }
         - { title: QSIPrep and QSIRecon, url: /wiki/diffusion-processing/ }
+        - { title: Tractography, url: /wiki/tractography/ }
     - { title: Tissue analyzer, url: /wiki/tissue-analyzer/ }
     - { title: EEG caps, url: /wiki/eeg-caps/ }
     - { title: Brain atlases, url: /wiki/atlases/ }
     - group: Find the electrodes
     - { title: Flex-search, url: /wiki/flex-search/ }
     - { title: Ex-search, url: /wiki/ex-search/ }
+    - { title: Network targets, url: /wiki/tractography-targets/ }
     - { title: Electrode mapping, url: /wiki/electrode-mapping/ }
     - group: Simulate
     - { title: Simulator, url: /wiki/simulator/ }
@@ -86,13 +88,17 @@ wiki:
       children:
         - { title: Reading the results, url: /wiki/analyzer-results/ }
         - { title: Field definitions, url: /wiki/field-definitions/ }
+        - { title: Network analysis, url: /wiki/tractography-analysis/ }
     - { title: Permutation testing, url: /wiki/cluster-permutation-testing/ }
     - { title: Group averaging, url: /wiki/nifti-group-averaging/ }
     - group: Look and share
     - { title: Viewer, url: /wiki/visualizers/ }
     - { title: Results, url: /wiki/results/ }
     - { title: Reports, url: /wiki/reports/ }
-    - { title: 3D visual exporter, url: /wiki/blender/ }
+    - title: 3D visual exporter
+      url: /wiki/blender/
+      children:
+        - { title: Network renders, url: /wiki/tractography-renders/ }
     - { title: Nilearn visuals, url: /wiki/nilearn-visuals/ }
     - group: Around the app
     - { title: Jobs, url: /wiki/jobs/ }

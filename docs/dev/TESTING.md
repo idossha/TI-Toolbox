@@ -296,12 +296,46 @@ is not a test's. Keep functional assertions and native
 visibility/focus certification separate. Do not rerun solely to replace unresolved shared-host
 process attribution with a more convenient result.
 
-### Cortex scenes
+### Network targets
 
-`desktop/tests/e2e/real/atlas-borders.spec.ts` (`TIT_E2E_ATLAS_SUBJECT`) counts islands and tooth pixels of the region
-colours in the Optimizer pane's drawing buffer on the MNI template's cortex, at a fixed camera; it needs a build with the
-scene hooks (`npm run pree2e`). `tests/numerical/test_guide_cortex_registration.py` reads the packaged cortices against
-charm's tissues.
+`tests/test_tract_routes.py` pins `/api/tract/*`, the job kind and `TVSL1` on a tractogram written
+byte by byte; `tests/numerical/test_tract_mask.py` pins the mask against the known coordinates with
+real DIPY (image leg). `desktop/tests/e2e/scene-lines.spec.ts` is the analytic pane check: two
+synthetic streamlines' midpoint pixels equal their swatches and picks return each group. The mock flow
+is `desktop/tests/e2e/network-target.spec.ts`. `desktop/tests/e2e/real/network-target.spec.ts` runs the
+whole path on the subject `TIT_E2E_TARGET_SUBJECT` names, one with m2m, QSIPrep output, tractography and a
+Cutini leadfield (rebuild the network, mask, one flex and one ex job, rank), and skips when it is unset; the smoke row `tract_track` uses sub-101, which has no QSIPrep output, so it only
+proves the refusal at submission. `desktop/tests/e2e/real/network-chain.spec.ts` runs the chain end to end through the app on
+a disposable subject (`TIT_E2E_CHAIN_SUBJECT`: QSIPrep output, m2m, leadfield, no tractography):
+tractography from the Pre-processing row, a posterior preset's mask in both same-side states, an
+ex-search, All-montage ranking, one simulation, then the Networks tab's automatic assess and render of
+two networks. It writes `chain-results.json` beside its screenshots; comparing the tractogram and mask
+with a reference is the operator's step. `desktop/tests/e2e/real/network-figures.spec.ts`
+(`TIT_E2E_FIGURES_SUBJECT`, `TIT_E2E_FIGURES_SIMULATION`, `TIT_E2E_PROJECT_HOST`) renders a thalamocortical
+preset with its `.blend`, a network chosen by connection and a bilateral preset, each one run in both colours and one new
+dated folder, renders one colour again and checks the first folder is untouched, and writes each job's peak memory and time to `figures-results.json`; no text in the pixels is
+judged by eye from its copies. `desktop/tests/e2e/real/network-own-file.spec.ts` (`TIT_E2E_OWN_FILES`, from
+`dev/export_own_network_fixture.py`) loads the TCK and TRX of a network's own streamlines through the file
+picker, renders them on the same overrides as that network's newest dated folder and compares the figures in pixels, and has a
+shifted and an empty file refused with nothing queued. `desktop/tests/e2e/real/atlas-borders.spec.ts`
+(`TIT_E2E_ATLAS_SUBJECT`, `TIT_E2E_ATLAS_SIMULATION`) counts islands and tooth pixels of the region colours
+in the Networks pane's drawing buffer, and in the MNI template's, at a fixed camera; it needs a build with the scene hooks
+(`npm run pree2e`), and the old clustered head-mesh surface fails it (123 islands, 3.19 %, against 53 and
+1.74 %). `tests/numerical/test_tract_own_real.py` pins the fit check on sub-CHN's real tractogram, shifted
+and flipped. `tests/test_network_setup.py` pins each automatic-setup rule, preset
+resolution and the same-side counts, the file names, the panels and their one scale, and `network.json`'s
+medians against `streamline_stats`; `tests/test_blender_process_boundary.py` (`TIT_TEST_BLENDER_BIN`, in the
+image) renders a small bundle in the real Blender, opens `network.blend` with the bundle gone, checks its
+objects, materials, cameras and that it names no external file, and compares a render from it with the
+figure's top-left panel; `desktop/tests/unit/network-target.test.ts` and
+`visual-exporter-network-run.test.tsx` pin the picker's pure functions and Run's assess-then-render;
+`tests/test_network_presets_realdata.py` (`TIT_DATASET_000`) checks the presets on sub-CHN's real labels.
+
+The MRtrix3 reference for a cross-tool comparison is reference data in Dataset 000, not in git:
+`derivatives/ti-toolbox/tract_validation/` holds the no-ACT run (`mrtrix_ref/`), the two ACT runs on a 5TT from
+charm (`v1_compare/mrtrix_act/`) and the comparison's scripts, with a `README.md` and `SHA256SUMS`. No test
+reads it automatically; TetraVox's real-data tract checks read it through their own variables. MRtrix is not in the
+image, and the README has the install line. The comparison's result and its limits are in DECISIONS.
 
 ### Documentation screenshots
 
@@ -416,6 +450,18 @@ without source/UI mounts. A later source fix invalidates claims based only on an
 - `tests/test_blender_process_boundary.py` enables real Blender through `TIT_TEST_BLENDER_BIN`.
   Report its skip when the executable is unavailable. Validate export and reopen separately from
   scientific-environment imports.
+- Tract visuals: `tests/test_tract_viz.py` (host) pins the streamline array layer, the Blender
+  bundle's coordinate passthrough, the web payload round trip and its 12 MB budget;
+  `tests/numerical/test_tract_viz_real.py` reads a TRX written by the standard-library writer in
+  `dev/tract_synthetic.py` back through trx-python and checks the endpoint patches against brute
+  force. Renders are judged by eye: `python3 dev/tract_synthetic.py <m2m> <out>` makes a tractogram
+  in a real brain, a `TractVisualConfig` job with `tractogram` pointing at it renders, and
+  `blender --background --python tit/blender/tract_scene.py -- <out>/bundle_<colour>/manifest.json
+  stills,turntable` re-renders the bundle in another Blender. The Networks tab's request and
+  gates are pinned by `desktop/tests/unit/visual-exporter-*.test.ts` and
+  `desktop/tests/e2e/visual-exporter.spec.ts`; `desktop/tests/e2e/real/visual-exporter-networks.spec.ts`
+  renders a low-resolution figure and a short turntable through the app when `TIT_E2E_NETWORKS_SUBJECT`
+  and `TIT_E2E_NETWORKS_SIMULATION` name a simulation with `tract/` outputs, and skips otherwise.
 - An isolated `tests/test_scene_guide.py` pass diagnoses order-dependent state leakage; it never
   waives a failed full suite. Scope mock changes so subsequent tests restore real module state.
 - `docs-shots.spec.ts` rewrites tracked screenshots. Use it only when that output is intended;
@@ -426,6 +472,12 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   directory; it does not replace these desktop, numerical and artifact acceptance layers.
 
 ## Gotchas
+
+- Directory scans in `tit/` go through `tit.paths.iter_real`, `is_junk` or `has_real_entries`, so
+  `.DS_Store`, `._*` AppleDouble files, `Thumbs.db` and the like are never listed or counted.
+  `tests/test_no_raw_dir_scans.py` fails on a raw `iterdir`/`listdir`/`scandir`/`glob` scan;
+  `# junk-ok: <reason>` on the line is the escape. `agent-plugin/mcp/server.py` keeps a copy of
+  `is_junk` that `tests/test_agent_plugin_inspect_project.py` pins.
 
 - A script that works on the host can fail in the container, or the reverse: the image runs SimNIBS
   Python with NumPy 2.3.5 on a case-sensitive filesystem. Verify in the container.

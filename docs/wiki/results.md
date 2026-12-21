@@ -19,11 +19,13 @@ Nothing here is a database: the tree is the BIDS derivatives tree, read at the m
 ```
 derivatives/SimNIBS/sub-<ID>/
 ├── m2m_<ID>/                      # head model
+├── tractography/                  # tractogram, network, network rankings
 ├── Simulations/<name>/
 │   ├── TI/ (or mTI/)              # the envelope fields, and montage_imgs/
 │   ├── high_Frequency/            # the per-channel carrier fields
 │   ├── documentation/             # the config the run was launched with
-│   └── Analyses/{Mesh,Voxel}/     # per-analysis outputs
+│   ├── Analyses/{Mesh,Voxel}/     # per-analysis outputs
+│   └── tract/                     # the fields along a network's streamlines
 ├── flex-search/<run>/             # flex_meta.json, optimised positions, mappings,
 │                                  #   candidate_history/ (evaluated candidates)
 ├── ex-search/<run>/               # final_output.csv and per-montage outputs
@@ -42,6 +44,9 @@ scored; **Use in Simulator** turns one into an editable Simulator draft (see
 declared ROI and non-ROI, whereas ex-search's recorded whole-gray-matter mean includes the target,
 so the two are not the same region definition. Final simulated fields can differ from the
 optimizer's estimates.
+
+A two-channel ex-search run also has **Rank on a network**, which scores its montages along a
+white-matter network: see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/#rank-an-ex-search-run).
 
 See [Reports]({{ site.baseurl }}/wiki/reports/) for what a report contains and
 [Analyzer]({{ site.baseurl }}/wiki/analyzer/) for the analysis outputs themselves.

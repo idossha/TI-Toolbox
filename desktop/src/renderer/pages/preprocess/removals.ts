@@ -15,6 +15,7 @@ export const PRE_STAGE_HEADING: Record<string, string> = {
   G4: "qsiprep",
   G5: "qsirecon",
   G6: "dti",
+  G7: "tractography",
 };
 
 /** The dialog's step names: the words of the page's own step checkboxes. */
@@ -27,6 +28,7 @@ export const PRE_STAGE_STEP: Record<string, string> = {
   G4: "QSIPrep",
   G5: "QSIRecon",
   G6: "Extract DTI tensor",
+  G7: "Tractography",
 };
 
 export function preRemovals(result: PlanResult): { removes: OutputRemoval[]; keeps: string[] } {

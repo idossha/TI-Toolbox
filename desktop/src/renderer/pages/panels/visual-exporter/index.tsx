@@ -39,20 +39,37 @@ import "../panels.css";
 import { PlanSummary } from "../PlanSummary";
 import { ExtensionRunPanel, useExtensionJobs } from "../ExtensionRunPanel";
 import { ExistingOutputsDialog, isExistingOutputsConflict } from "../../_shared/run/ExistingOutputsDialog";
+import { emptyRoi, type NetworkRoiValue, type RoiValue } from "../../_shared/roi/types";
+import { NetworkChooser, autoNetworkName, networkSelection, pairTotals, presetTotals, getTractEdges, getTractConnections, getTractPresets, type TractConnection, type TractPreset } from "../../_shared/roi";
+import { AssessNetworks } from "./AssessNetworks";
+import { OwnNetworkPicker } from "./OwnNetworkPicker";
+import { NetworkAdvanced, type NetworkSetupRecord } from "./NetworkSetup";
+import { isPicture, NetworkRenders } from "./NetworkRenders";
 import { ExportPreview } from "./ExportPreview";
 import { readExportMontage } from "./previewModel";
 import { getTextFile } from "../../results/api";
-import { createBlenderJob, getAtlasRegions, getNiftiLabels, getSimulationsFor, planBlender, validateBlender, type BlenderConfig } from "./api";
+import { createBlenderJob, createTractJob, getAtlasRegions, getNiftiLabels, getSimulationNetworks, getSimulationsFor, planBlender, validateBlender, type BlenderConfig } from "./api";
 import {
+  assessState,
   buildMontageConfig,
+  buildNetworkAssessConfig,
+  buildNetworkConfig,
+  buildOwnAssessConfig,
+  bundleName,
+  CHOOSE_A_COLOUR,
+  toggleColour,
   buildRegionConfigs,
   buildSubcorticalConfig,
   buildVectorConfig,
+  networkPlanLine,
+  CHOOSE_A_FILE,
+  CHOOSE_A_NETWORK,
   NO_RECORDED_NET,
   outputHint,
   PERCENTILE_ORDER,
   parseLabels,
   type Mode,
+  type NetworksForm,
 } from "./config";
 
 const MODE_OPTIONS: { value: Mode; label: string }[] = [
@@ -60,7 +77,14 @@ const MODE_OPTIONS: { value: Mode; label: string }[] = [
   { value: "vectors", label: "Field vectors" },
   { value: "montage", label: "Montage visualizer" },
   { value: "subcortical", label: "Sub-cortical" },
+  { value: "networks", label: "Networks" },
 ];
+
+const NETWORK_QUALITY_OPTIONS = [
+  { value: "preview", label: "Fast preview" },
+  { value: "final", label: "Final" },
+];
+const FRESH_NETWORK: NetworkRoiValue = { ...(emptyRoi("network") as NetworkRoiValue), how: "preset" };
 
 /** The two atlases the Qt combo offered (`const.ATLAS_DK40`, `const.ATLAS_A2009S`). */
 const ATLAS_OPTIONS = [
@@ -128,6 +152,17 @@ function VisualExporterPanel() {
   const [cleanComponents, setCleanComponents] = usePageSession("cleanComponents", false);
   const [subcortField, setSubcortField] = usePageSession("subcortField", "TI_max");
 
+  // Networks
+  const [networkValue, setNetworkValue] = usePageSession<NetworkRoiValue>("networkValue", FRESH_NETWORK);
+  const [networkOwnFile, setNetworkOwnFile] = usePageSession("networkOwnFile", false);
+  const [ownNetwork, setOwnNetwork] = usePageSession("ownNetwork", "");
+  const [networkOverrides, setNetworkOverrides] = usePageSession<Record<string, unknown>>("networkOverrides", {});
+  const [networkColours, setNetworkColours] = usePageSession<NetworksForm["colours"]>("networkColours", ["direction"]);
+  const [networkStills, setNetworkStills] = usePageSession("networkStills", true);
+  const [networkTurntable, setNetworkTurntable] = usePageSession("networkTurntable", false);
+  const [networkExportBlend, setNetworkExportBlend] = usePageSession("networkExportBlend", false);
+  const [networkQuality, setNetworkQuality] = usePageSession<NetworksForm["quality"]>("networkQuality", "preview");
+
   const [submitting, setSubmitting] = useState(false);
   /** The jobs a 409 left unqueued, awaiting the existing-outputs decision. */
   const [refused, setRefused] = useState<BlenderConfig[] | null>(null);
@@ -142,6 +177,35 @@ function VisualExporterPanel() {
     queryFn: () => getAtlasRegions(subjectId, atlas),
     enabled: mode === "regions" && !!subjectId,
   });
+  const networksQuery = useQuery({
+    queryKey: ["simulation-networks", subjectId, simulationName],
+    queryFn: () => getSimulationNetworks(subjectId, simulationName),
+    enabled: mode === "networks" && !!subjectId && !!simulationName,
+  });
+  const onNetworkChange = (value: RoiValue) => setNetworkValue(value as NetworkRoiValue);
+  // A chosen network is what this tab renders, unless the user's own file was asked for.
+  const chooserActive = mode === "networks" && !networkOwnFile;
+  const ownActive = mode === "networks" && networkOwnFile;
+  const ownNeedsAssess = ownActive && !!ownNetwork && !!networksQuery.data && !networksQuery.data.own_assessed.includes(ownNetwork);
+  const selection = useMemo(() => {
+    if (!chooserActive || networkValue.pairs.length === 0) return null;
+    const chosen = networkSelection(networkValue);
+    return { ...chosen, name: bundleName(autoNetworkName(networkValue), chosen.pairs, networksQuery.data) };
+  }, [chooserActive, networkValue, networksQuery.data]);
+  // The count an assessed bundle must hold to be this network, from the same answer the picker shows.
+  const countQuery = useQuery({
+    queryKey: ["ve-network-count", subjectId, simulationName, networkValue.how, networkValue.preset, networkValue.includeOpposite, networkValue.pairs],
+    enabled: chooserActive && networkValue.pairs.length > 0,
+    queryFn: async (): Promise<number> => {
+      if (networkValue.how === "preset") {
+        const found = (await getTractPresets(subjectId)).find((p: TractPreset) => p.id === networkValue.preset);
+        return found ? presetTotals(found, !!networkValue.includeOpposite).streamlines : 0;
+      }
+      const rows = networkValue.how === "strongest" ? await getTractConnections(subjectId, simulationName) : await getTractEdges(subjectId, networkValue.seeds);
+      return pairTotals(rows as (TractConnection | { region_a: string; region_b: string; n: number })[], networkValue.pairs).streamlines;
+    },
+  });
+  const assessing = selection && networksQuery.data && countQuery.data !== undefined ? assessState(selection, countQuery.data, networksQuery.data) : null;
   const simulationPath = simulationsQuery.data?.find((simulation) => simulation.name === simulationName)?.path;
   // The simulation's own record: the preview draws its montage from it, and Run refuses a
   // montage export of a simulation that recorded no net (montage_publication refuses it too).
@@ -196,6 +260,16 @@ function VisualExporterPanel() {
   // VectorConfig refuses a ramp whose thresholds do not rise; say so before the server does.
   if (mode === "vectors" && color === "magscale" && !((bluePct ?? 50) <= (greenPct ?? 80) && (greenPct ?? 80) <= (redPct ?? 95)))
     clientErrors.push(PERCENTILE_ORDER);
+  if (mode === "networks" && clientErrors.length === 0) {
+    if (networksQuery.isPending) clientErrors.push("Reading this simulation's network outputs…");
+    else if (networksQuery.error) clientErrors.push(networksQuery.error.message);
+    else if (ownActive && !ownNetwork) clientErrors.push(CHOOSE_A_FILE);
+    else if (chooserActive && !selection) clientErrors.push(CHOOSE_A_NETWORK);
+    else if (chooserActive && countQuery.error) clientErrors.push(countQuery.error.message);
+    else if (chooserActive && assessing === null) clientErrors.push("Reading this network's streamline count…");
+    else if (networkColours.length === 0) clientErrors.push(CHOOSE_A_COLOUR);
+    else if (!networkStills && !networkTurntable) clientErrors.push("Choose a figure, a turntable or both.");
+  }
   let subcorticalLabels: number[] = [];
   if (mode === "subcortical") {
     if (labelsBrowsable) {
@@ -251,6 +325,22 @@ function VisualExporterPanel() {
         ];
       case "subcortical":
         return [buildSubcorticalConfig({ subjectId, simulationName, niftiPath, labels: labelsKey ? labelsKey.split(",").map(Number) : [], cleanComponents, fieldName: subcortField })];
+      case "networks":
+        return [
+          buildNetworkConfig({
+            subjectId,
+            simulationName,
+            selection,
+            preset: networkValue.how === "preset" ? networkValue.preset : undefined,
+            overrides: networkOverrides,
+            ownNetwork: ownActive ? ownNetwork : undefined,
+            colours: networkColours,
+            stills: networkStills,
+            turntable: networkTurntable,
+            exportBlend: networkExportBlend,
+            quality: networkQuality,
+          }),
+        ];
     }
   }, [
     clientErrors.length,
@@ -280,6 +370,17 @@ function VisualExporterPanel() {
     labelsKey,
     cleanComponents,
     subcortField,
+    selection,
+    networkValue.how,
+    networkValue.preset,
+    networkOverrides,
+    ownActive,
+    ownNetwork,
+    networkColours,
+    networkStills,
+    networkTurntable,
+    networkExportBlend,
+    networkQuality,
   ]);
 
   // The plan and the validation speak for the first config; the regions mode submits two jobs
@@ -298,10 +399,19 @@ function VisualExporterPanel() {
   });
   const serverErrors = validateQuery.data?.errors.map((e) => `${e.path ? `${e.path}: ` : ""}${e.message}`) ?? [];
   const loading = head !== null && (validateQuery.isPending || planQuery.isFetching);
+  const networkSetup = planQuery.data?.resolved?.network_setup as NetworkSetupRecord | undefined;
+  const plannedFiles = (planQuery.data?.resolved?.planned_outputs as string[] | undefined) ?? [];
+  const blendMb = planQuery.data?.resolved?.blend_size_mb as number | undefined;
+  const networkRenders = networksQuery.data?.renders ?? [];
 
   function handleRunClick() {
     if (configs.length === 0) {
       notify.error(clientErrors[0] ?? "Complete the configuration before running.");
+      return;
+    }
+    // The plan answers first, so the question comes before the assess job is queued.
+    if (assessing === "replace") {
+      setRefused(configs);
       return;
     }
     void run();
@@ -311,8 +421,20 @@ function VisualExporterPanel() {
     setSubmitting(true);
     let queued = 0;
     try {
+      // A network not assessed yet is assessed first, by a job the render waits for.
+      const after: string[] = [];
+      if (selection && assessing && assessing !== "ready") {
+        const assess = await createTractJob(buildNetworkAssessConfig(subjectId, simulationName, selection), subjectId, overwrite);
+        jobs.trackJob(assess);
+        after.push(assess.id);
+      }
+      if (ownNeedsAssess) {
+        const assess = await createTractJob(buildOwnAssessConfig(subjectId, simulationName, ownNetwork), subjectId, overwrite);
+        jobs.trackJob(assess);
+        after.push(assess.id);
+      }
       for (const config of batch) {
-        jobs.trackJob(await createBlenderJob(config, [subjectId], overwrite));
+        jobs.trackJob(await createBlenderJob(config, [subjectId], overwrite, after));
         queued += 1;
       }
       const n = batch.length;
@@ -335,14 +457,43 @@ function VisualExporterPanel() {
       paneController={scenePane}
       rightPane={
         <ExtensionRunPanel
-          kind="blender"
+          kind={mode === "networks" ? ["blender", "tract"] : "blender"}
           subjects={subjectId ? [subjectId] : []}
           {...jobs}
           paneControls={<PaneHeaderControls controller={scenePane} />}
+          planLine={
+            mode === "networks"
+              ? networkPlanLine({
+                  jobs: 1 + ((selection && assessing && assessing !== "ready") || ownNeedsAssess ? 1 : 0),
+                  memGb: planQuery.data?.cost.mem_gb,
+                  network: ownActive ? ownNetwork : undefined,
+                  streamlines: ownActive ? undefined : countQuery.data,
+                  blendMb,
+                })
+              : undefined
+          }
+          extraTab={mode === "networks" ? { label: `Renders ${networkRenders.filter(isPicture).length}`, content: <NetworkRenders renders={networkRenders} /> } : undefined}
+          sceneFocusKey={mode === "networks" && chooserActive ? `${networkValue.how}|${networkValue.preset}|${networkValue.pairs.length}|${networkValue.includeOpposite}` : undefined}
           plan={<>
             <PlanSummary plan={planQuery.data} loading={loading}
               error={planQuery.error ? "Could not compute the plan." : undefined}
               serverErrors={serverErrors} idleMessage="Choose a subject and export type to see the plan." />
+            {selection && assessing && assessing !== "ready" && (
+              <p className="field-help" data-testid="ve-assess-first">
+                {assessing === "replace" ? `Replaces this simulation's ${selection.name}.trx, which holds other edges. ` : ""}
+                A tract job assesses this network first (about 3 min: fields along every streamline), and the render waits for it.
+              </p>
+            )}
+            {ownNeedsAssess && (
+              <p className="field-help" data-testid="ve-assess-first">
+                A tract job assesses this file first (fields along every streamline), and the render waits for it.
+              </p>
+            )}
+            {plannedFiles.length > 0 && (
+              <p className="field-help" data-testid="ve-planned-files">
+                Writes: {plannedFiles.map((file) => (file === "network.blend" && blendMb !== undefined ? `${file} (about ${blendMb} MB, the ${networkColours[0] === "direction" ? "fibre direction" : "TI_max"} scene)` : file)).join(", ")}
+              </p>
+            )}
             {configs.length > 1 && <p className="field-help">Cortical exports queue STL and PLY jobs; both logs stay available here.</p>}
           </>}
           scene={<ExportPreview
@@ -354,6 +505,8 @@ function VisualExporterPanel() {
             labels={subcorticalLabels} niftiPath={niftiPath}
             onLabelsChange={(labels) => { setLabelIds(labels.map(String)); setLabelsText(labels.join(",")); }}
             fieldName={mode === "subcortical" ? subcortField : regionField}
+            networkValue={chooserActive ? networkValue : null}
+            onNetworkChange={onNetworkChange}
           />}
         />
       }
@@ -383,7 +536,7 @@ function VisualExporterPanel() {
               <CardHeader
                 title="Selection"
                 actions={
-                  <HelpIcon title="Visual exporter" label="About this page" text="Export STL/PLY cortical regions, vector clouds, and montage visualizations for 3D rendering." />
+                  <HelpIcon title="Visual exporter" label="About this page" text="Export STL/PLY cortical regions, vector clouds, montage visualizations and white-matter network renders." />
                 }
               />
               <CardBody>
@@ -399,6 +552,8 @@ function VisualExporterPanel() {
                         setLabelIds([]);
                         setLabelsText("");
                         setNiftiPath("");
+                        setOwnNetwork("");
+                        setNetworkValue(FRESH_NETWORK);
                       }}
                       options={subjectOptions}
                       placeholder="Subject"
@@ -605,6 +760,51 @@ function VisualExporterPanel() {
                 </CardBody>
               </Card>
             )}
+            {mode === "networks" && (
+              <Card>
+                <CardHeader title="Networks" />
+                <CardBody>
+                  {!simulationName ? (
+                    <p className="field-help">Choose a simulation to render its networks.</p>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                          <NetworkChooser
+                            value={networkValue}
+                            onChange={onNetworkChange}
+                            subject={subjectId}
+                            simulation={simulationName}
+                            defaultHow="preset"
+                            strongestEmpty={<AssessNetworks subjectId={subjectId} simulationName={simulationName} onQueued={(job) => { jobs.trackJob(job); jobs.setPinnedJobId(job.id); }} />}
+                            extra={{
+                              label: "Your own file",
+                              active: networkOwnFile,
+                              onSelect: () => setNetworkOwnFile(!networkOwnFile),
+                              content: <OwnNetworkPicker subject={subjectId} value={ownNetwork} onChange={setOwnNetwork} />,
+                            }}
+                          />
+                          <Field label="Colour by" help="Tick both for one folder with both figures, from one run.">
+                            <div className="network-colours" data-testid="ve-network-colours">
+                              <Checkbox checked={networkColours.includes("ti_max")} onCheckedChange={(on) => setNetworkColours(toggleColour(networkColours, "ti_max", on))} label="TI_max" />
+                              <Checkbox checked={networkColours.includes("direction")} onCheckedChange={(on) => setNetworkColours(toggleColour(networkColours, "direction", on))} label="Fibre direction (RGB)" />
+                            </div>
+                          </Field>
+                          <Checkbox checked={networkStills} onCheckedChange={setNetworkStills} label="Figure: lateral, top, front and back" />
+                          <Checkbox checked={networkTurntable} onCheckedChange={setNetworkTurntable} label="Turntable video" />
+                          <Checkbox checked={networkExportBlend} onCheckedChange={setNetworkExportBlend} label="Export .blend" />
+                          <NetworkAdvanced subject={subjectId} overrides={networkOverrides} onChange={setNetworkOverrides} setup={networkSetup} />
+                      <Field label="Quality" htmlFor="ve-network-quality" help="Fast preview samples and sizes less, to check a choice before a long render.">
+                        <Select
+                          id="ve-network-quality"
+                          value={networkQuality}
+                          onValueChange={(v) => setNetworkQuality(v === "final" ? "final" : "preview")}
+                          options={NETWORK_QUALITY_OPTIONS}
+                        />
+                      </Field>
+                    </div>
+                  )}
+                </CardBody>
+              </Card>
+            )}
           </div>
 
 
@@ -631,7 +831,7 @@ function VisualExporterPanel() {
 const page: PageDef = {
   id: "panel-visual-exporter",
   title: "3D visual exporter",
-  purpose: "Export STL/PLY cortical regions, vector clouds, and montage visualizations for 3D rendering.",
+  purpose: "Export STL/PLY cortical regions, vector clouds, montage visualizations and white-matter network renders.",
   navGroup: "panels",
   order: 130,
   icon: Boxes,

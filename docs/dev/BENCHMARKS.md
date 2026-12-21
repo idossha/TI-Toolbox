@@ -294,6 +294,42 @@ Reproduce: `docker run --rm --platform linux/amd64 --entrypoint bash -e PYTHONPA
 -v <checkout>/tit:/ti-toolbox/tit:ro -v <project>:/mnt/proj -v <cfg>:/cfg:ro
 idossha/ti-toolbox:v3.1.2 -c 'simnibs_python -m tit.sim /cfg/sim.json'` with a config naming
 that montage, once per checkout.
+
+## A network's figure and scene — 2026-11-05
+
+Dataset 000/sub-CHN, the amd64 dev container under emulation on the Apple M2 host, `idossha/ti-toolbox:v3.1.3` with the
+checkout mounted, each job submitted from the Networks tab at Fast preview (four panels of 800x800 at 8 samples). Peak is the
+job's `rss_peak` and time its `started_at` to `finished_at`, from `status.json`; repeat with
+`desktop/tests/e2e/real/network-figures.spec.ts`, which writes them to `figures-results.json`.
+
+| Network | Streamlines drawn | Colour | Peak | Time | `network.blend` |
+|---|---:|---|---:|---:|---:|
+| `2_regions_to_4_regions_v3` | 552 | TI_max / direction | 3.55 GB | 71 s | |
+| `posterior_thalamocortical` | 1,407 | TI_max with scene / direction | 3.69 / 3.72 GB | 96 s | 10.84 MB |
+| `interhemispheric_cortical` | 3,716 | TI_max / direction | 4.47 / 5.00 GB | 244 s | |
+| `basal_ganglia_cortical_v3` | 8,000 of 19,035 | TI_max with scene | 4.89 GB | 272 s | 18.67 MB |
+| `posterior_tc` | 1,598 | direction | 4.28 GB | 108 s | |
+| `posterior_tc`, its turntable alone (96 frames, 960x540 at 6 samples) | 1,598 | direction | 5.30 GB | 50 min | |
+
+One run in both colours, 2026-11-06, `d8203f4d`, the same procedure, four 800x800 panels per figure, on the host while it was in other use:
+
+| Network | Streamlines drawn | Colours | Peak | Time | `network.blend` |
+|---|---:|---|---:|---:|---:|
+| chosen by connection | 552 | TI_max and direction | 4.07 GB | 169 s | |
+| the same, one colour | 552 | TI_max | 3.54 GB | 109 s | |
+| `posterior_thalamocortical` | 1,407 | TI_max and direction | 4.61 GB | 245 s | 10.84 MB |
+| `interhemispheric_cortical` | 3,716 | TI_max and direction | 4.43 GB | 709 s | |
+| `basal_ganglia_cortical` | 8,000 of 19,035 | TI_max and direction | 4.97 GB | 724 s | 18.67 MB |
+
+A colour renders one after the other and the first's scene is released, so the peak grows by about 0.5 GB and stays under the 6 GB claim. Of
+the one pair measured in one sitting, a second colour costs 55 % of the time of the first, since the tractogram, setup and shell are read once. The times
+are not comparable across sittings: the 709 and 724 s ran while the host was busy. A turntable in both colours and Final quality were not measured.
+
+Before this form, with two 960x640 stills, the same 1,407 and 8,000 peaked at 3.93 and 4.13 GB, so the 6 GB claim of a network's
+render (`TRACT_RENDER_MEM_GB`) still holds at preview. Final quality (four 2000x2000 panels at 32 samples) was not measured, then or
+now. `blend_size_mb`'s 9 MB plus 1.2 kB per streamline is a line through the two scenes above, for the Plan's "about"; a network's
+fibre length and its shell move it. The assess job the render may wait for peaks near 6 GB by itself (5.9 to 6.15 GB).
+
 ## Whole-cortex scenes, cold and warm — 2026-11-07
 
 Dataset 000, this Mac, `idossha/ti-toolbox:v3.1.3` with the checkout mounted, emulated amd64. Before is commit 63e408ec, after the commit of the same date's decision. Build times are `build_surfaces` and `build_labels` called in one process with `simnibs` imported. Pane times are Playwright against a real server, from the click to the frame with the subject's cortex; a fresh profile refetches, a second launch revalidates by ETag. Transfer through the Docker port dominates and varies with the machine, so ranges are all the runs.

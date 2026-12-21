@@ -470,7 +470,7 @@ def clear_previous_outputs(montage_dir: str) -> None:
     hf_dir = os.path.join(montage_dir, "high_Frequency")
     if not os.path.isdir(hf_dir) or os.path.islink(hf_dir):
         return
-    for entry in os.listdir(hf_dir):
+    for entry in os.listdir(hf_dir):  # junk-ok: clears the folder, junk included
         path = os.path.join(hf_dir, entry)
         if entry.startswith(_SESSION_RECORD_PREFIX) and os.path.isfile(path):
             continue

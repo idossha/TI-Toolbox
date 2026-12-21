@@ -693,7 +693,8 @@ def tractogram(m2m: Path, work: Path) -> tuple[Path, dict]:
     in white matter with FA > 0.25, in 0.5 mm steps, turning at most 35 degrees a step, and stops
     where FA falls below 0.2. Streamlines shorter than ``TRACT_MIN_MM`` are dropped and
     ``TRACT_KEEP`` of the rest kept at random, so that the picture stays readable. This is a picture
-    of how a tractogram looks in Tetravox, made for the site: the toolbox itself does not track.
+    of how a tractogram looks, made for the site from the tensors; the Tractography step
+    (tit.tract) tracks differently (CSD, probabilistic, anatomically constrained).
     Needs DIPY (not in SimNIBS's Python; any Python with dipy and nibabel can build this group).
     """
     out = work / "tracts-dti.tck"

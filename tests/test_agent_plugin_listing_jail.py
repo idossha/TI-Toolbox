@@ -276,6 +276,9 @@ def test_a_folder_lists_its_own_entry_and_not_one_linking_out(srv, pm, name):
     _make(folder / kept, case.is_dir)
     target = _outside(pm) / linked
     _make(target, case.is_dir)
+    if name == "simulations":  # an empty folder is not a simulation, jailed or not
+        _make(folder / kept / "TI", True)
+        _make(target / "TI", True)
     os.symlink(target, folder / linked)
 
     out = _inspect(srv, pm.project_dir)
