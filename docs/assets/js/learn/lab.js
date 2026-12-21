@@ -42,6 +42,18 @@ export function tiMax(e1, e2) {
 }
 
 /**
+ * The largest |E(t)| over one carrier cycle where the beat's phase is `phase` (0: the carriers in phase): the
+ * half long axis of the ellipse E1 cos w + E2 cos(w + phase) = p cos w + q sin w that the summed field runs
+ * round. It is at least the envelope along every direction (|E.n| <= |E|), and its largest value over a beat
+ * is hf_peak, |E1 + E2| in phase or |E1 - E2| in antiphase.
+ */
+export function largestPerCycle(e1, e2, phase) {
+  const [p, q] = [add(e1, scl(e2, Math.cos(phase))), scl(e2, -Math.sin(phase))];
+  const [pp, qq, pq] = [dot(p, p), dot(q, q), dot(p, q)];
+  return Math.sqrt((pp + qq) / 2 + Math.hypot((pp - qq) / 2, pq));
+}
+
+/**
  * The direction of TI_max, n*, in degrees, by Grossman 2017's two cases: along the weaker field where it
  * is reached there, else at right angles to the shorter of E1 - E2 and E1 + E2, along which both fields
  * have half of TI_max. Where E1 and E2 are at right angles its mirror image is an n* too.
@@ -84,7 +96,8 @@ export function inPlane(a, b) {
 
 /**
  * Draws the lab into `root`. Its parts are found by data-lab: "vectors" (the svg of the fields, required),
- * "trace", "readout", "angle", "legend", "trace-legend" and "time-label" (each optional). `state` is
+ * "trace", "readout", "angle", "caption" (the trace in words), "legend", "trace-legend" and "time-label"
+ * (each optional). `state` is
  * { e1, e2, th, unit }, `options.drag` lets the reader move E1, E2 and n, `options.quiet` draws only
  * the fields, their sum and TI_max (the lesson). Returns { set(state), time(t), mode(m), play, ... }.
  */
@@ -100,6 +113,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
   const S = () => R0 / st.unit;
   const P = (v) => [C + v[0] * S(), C - v[1] * S()];
   const f3 = (x) => x.toFixed(3);
+  const f2d = (x) => x.toFixed(2);
   const el = (tag, attrs, parent) => {
     const e = document.createElementNS(NS, tag);
     for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -144,6 +158,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     return el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: color, 'stroke-width': w, 'stroke-dasharray': dash, ...extra }, parent);
   };
 
+  const N = 900; // moments drawn across the trace's window
   let cur = null; // what the static and the moving layers share
   function compute() {
     const { e1, e2, th } = st;
@@ -156,7 +171,16 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     // E1 ⟂ E2: the beat is as large along the mirror image of n* in E1, so n* is not one direction.
     const twoBest = Math.abs(dot(e1, e2)) <= 1e-9 * len(e1) * len(e2);
     const dsum = len(s) > 1e-9 ? scl(s, 1 / len(s)) : [1, 0];
-    cur = { u, ustar, best, ang, twoBest, dsum, ti: { tm: tiMax(e1, e2), tn: eam(dot(e1, u), dot(e2, u)), peak: Math.max(len(s), len(d)) }, co: { peak: len(s) } };
+    // The envelope along a direction runs between ||a| - |b|| and |a| + |b|; its swing is E_AM.
+    const swing = (w) => {
+      const [a, b] = [Math.abs(dot(e1, w)), Math.abs(dot(e2, w))];
+      return { pk: a + b, tro: Math.abs(a - b) };
+    };
+    // The largest |E(t)| in each carrier cycle, at N + 1 moments of the window, where the beat's phase then is.
+    const mag = Array.from({ length: N + 1 }, (_, i) => largestPerCycle(e1, e2, 2 * Math.PI * (i / N) * BEATS));
+    const parallel = Math.abs(e1[0] * e2[1] - e1[1] * e2[0]) <= 1e-9 * len(e1) * len(e2);
+    cur = { u, ustar, best, ang, twoBest, dsum, parallel, mag, along: { best: swing(ustar), n: swing(u) },
+      ti: { tm: tiMax(e1, e2), tn: eam(dot(e1, u), dot(e2, u)), peak: Math.max(len(s), len(d)), low: Math.min(...mag) }, co: { peak: len(s) } };
   }
 
   // ---------- static layers ----------
@@ -165,7 +189,9 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
   const MID = 118;
   let [L, Rt] = [44, 430];
   const Y = (x) => MID - ((x / st.unit) * 95) / 1.1;
-  const X = (tt) => L + tt * (Rt - L);
+  const GUTTER = 92; // CSS px right of the time, in TI, for the swings' brackets and their names
+  const end = () => (mode === 'ti' ? Rt - GUTTER * tu : Rt);
+  const X = (tt) => L + tt * (end() - L);
   const f2 = () => (mode === 'ti' ? F1 + 1 : F1);
   const setup = (svgEl) => {
     svgEl.replaceChildren();
@@ -200,6 +226,12 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
           lobeH.push(P(scl(w, Math.abs(a) + Math.abs(b))));
         }
         line(g, lobeH, col.hf, 1.3, '5 4', 0.8);
+        // The two lines the ellipse closes onto: along E1 + E2 with the carriers in phase, E1 - E2 in antiphase.
+        const d = sub(e1, e2);
+        for (const [v, name, dy] of [[s, 'E₁+E₂', -6], [d, 'E₁−E₂', 14]]) {
+          line(g, [P(scl(v, -1)), P(v)], col.ink2, 1, '', 0.5);
+          if (len(v) > 0.08 * st.unit) text(g, P(v)[0] + 4, P(v)[1] + dy, name, col.ink2, { class: 'lab__text lab__text--small' });
+        }
         el('path', { d: 'M' + lobeA.map((p) => p.join(',')).join('L') + 'Z', fill: col.max, 'fill-opacity': 0.12, stroke: col.max, 'stroke-width': 2, 'data-trace': 'lobe' }, g);
       }
       axisLine(g, cur.ustar, col.max, 1.2, '6 4', { 'data-trace': 'best' });
@@ -243,11 +275,11 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     const { e1, e2 } = st;
     const g = gTrStatic;
     g.replaceChildren();
+    const R = end();
     for (const v of [-1, -0.5, 0, 0.5, 1]) {
-      el('line', { x1: L, y1: Y(v * st.unit), x2: Rt, y2: Y(v * st.unit), stroke: col.rule, 'stroke-width': v === 0 ? 1.2 : 0.8 }, g);
+      el('line', { x1: L, y1: Y(v * st.unit), x2: R, y2: Y(v * st.unit), stroke: col.rule, 'stroke-width': v === 0 ? 1.2 : 0.8 }, g);
       text(g, L - 6, Y(v * st.unit) + 3, `${+(v * st.unit).toFixed(3)}`, col.ink2, { 'text-anchor': 'end', class: 'lab__text lab__text--small', 'stroke-width': 0 });
     }
-    const N = 900;
     const series = (dir) => {
       const [a, b] = [dot(e1, dir), dot(e2, dir)];
       const [car, up, lo] = [[], [], []];
@@ -259,51 +291,51 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
         up.push([x, Y(env)]);
         lo.push([x, Y(-env)]);
       }
-      return { car, up, lo, pk: Math.abs(a) + Math.abs(b), tro: Math.abs(Math.abs(a) - Math.abs(b)) };
-    };
-    // The largest |E(t)| in each carrier cycle: the half long axis of the ellipse E1 cos w + E2 cos(w + phase)
-    // that the summed field runs round (the vector picture's), where the beat's phase now is. Its top is
-    // hf_peak, |E1 + E2| in phase or |E1 - E2| in antiphase: along neither n* nor n in general, so it can stand
-    // above both envelopes.
-    const magnitude = () => {
-      const out = [];
-      for (let i = 0; i <= N; i++) {
-        const phase = 2 * Math.PI * (f2() - F1) * (i / N) * BEATS;
-        const [p, q] = [add(e1, scl(e2, Math.cos(phase))), scl(e2, -Math.sin(phase))];
-        const [pp, qq, pq] = [dot(p, p), dot(q, q), dot(p, q)];
-        out.push([X(i / N), Y(Math.sqrt((pp + qq) / 2 + Math.hypot((pp - qq) / 2, pq)))]);
-      }
-      return out;
+      return { car, up, lo };
     };
     const legend = part('trace-legend');
     if (mode === 'ti') {
       const [sm, sn] = [series(cur.ustar), series(cur.u)];
       line(g, sm.car, col.ink2, 0.7, '', 0.7);
-      line(g, magnitude(), col.ink, 1.4, '', 0.55).dataset.trace = 'magnitude';
-      line(g, sm.up, col.max, 2.2);
-      line(g, sm.lo, col.max, 2.2, '', 0.45);
-      line(g, sn.up, col.n, 2);
-      line(g, sn.lo, col.n, 2, '', 0.45);
-      line(g, [[L, Y(cur.ti.peak)], [Rt, Y(cur.ti.peak)]], col.hf, 1.2, '5 4').dataset.trace = 'hf-peak';
-      text(g, Rt - 2, Y(cur.ti.peak) - 4, 'hf_peak = max |E(t)|', col.hf, { 'text-anchor': 'end', class: 'lab__text lab__text--small' });
-      const bx = (x, s, c) => el('line', { x1: x, y1: Y(s.pk), x2: x, y2: Y(s.tro), stroke: c, 'stroke-width': 3 }, g);
-      bx(X(0.012), sm, col.max);
-      bx(X(0.03), sn, col.n);
-      if (legend) legend.innerHTML = '<span style="--c: var(--color-text-muted)">E·n* (carrier)</span><span style="--c: var(--wave-envelope)">envelope along n*, swing TI<sub>max</sub></span><span style="--c: var(--color-primary)">envelope along n, swing TI<sub>normal</sub></span><span style="--c: var(--color-text)">|E(t)|, largest per cycle</span><span class="key key--hf">hf<sub>peak</sub> = max |E(t)|</span>';
+      line(g, sm.up, col.max, 2.2).dataset.trace = 'envelope-best';
+      line(g, sm.lo, col.max, 1, '', 0.3); // only so far that the carrier along n* reads as between ± its envelope
+      line(g, sn.up, col.n, 2).dataset.trace = 'envelope-n';
+      // Over the envelopes: where |E(t)| runs along one (the long axis of the ellipse along n* or n), and at its
+      // top on the hf_peak line, it must still be seen.
+      line(g, cur.mag.map((m, i) => [X(i / N), Y(m)]), col.ink, 1.3, '', 0.85).dataset.trace = 'magnitude';
+      line(g, [[L, Y(cur.ti.peak)], [R, Y(cur.ti.peak)]], col.hf, 1.2, '5 4').dataset.trace = 'hf-peak';
+      text(g, R - 2, Y(cur.ti.peak) - 4, 'hf_peak = max |E(t)|', col.hf, { 'text-anchor': 'end', class: 'lab__text lab__text--small' });
+      // Right of the time: each envelope's swing as a bracket from its trough to its top, named with its
+      // value, since the swing (the bracket's length), not the top, is TI_max or TI_normal.
+      const swings = [[cur.along.best, col.max, 'TI_max', cur.ti.tm, 'swing-max'], [cur.along.n, col.n, 'TI_normal', cur.ti.tn, 'swing-normal']];
+      const mids = swings.map(([w]) => (Y(w.pk) + Y(w.tro)) / 2);
+      const gap = 28 * tu; // a label's two lines
+      if (Math.abs(mids[0] - mids[1]) < gap) { // spread round their middle, the higher above
+        const [m, up] = [(mids[0] + mids[1]) / 2, mids[0] <= mids[1] ? -1 : 1];
+        [mids[0], mids[1]] = [m + (up * gap) / 2, m - (up * gap) / 2];
+      }
+      swings.forEach(([w, c, name, value, key], k) => {
+        const x = R + (10 + 9 * k) * tu;
+        line(g, [[x - 4 * tu, Y(w.pk)], [x, Y(w.pk)], [x, Y(w.tro)], [x - 4 * tu, Y(w.tro)]], c, 2).dataset.trace = key;
+        const lx = R + 32 * tu;
+        text(g, lx, mids[k] - 2 * tu, name, c, { class: 'lab__text lab__text--small' });
+        text(g, lx, mids[k] + 11 * tu, f2d(value), c, { class: 'lab__text lab__text--small' });
+      });
+      if (legend) legend.innerHTML = '<span style="--c: var(--color-text-muted)">E·n* (carrier)</span><span style="--c: var(--wave-envelope)">envelope along n*</span><span style="--c: var(--color-primary)">envelope along n</span><span style="--c: var(--color-text)">|E(t)|, largest per cycle</span>';
     } else {
       const [sm, sn] = [series(cur.dsum), series(cur.u)];
       line(g, sm.car, col.hf, 1.1);
       line(g, sn.car, col.n, 1, '', 0.8);
-      line(g, [[L, Y(cur.co.peak)], [Rt, Y(cur.co.peak)]], col.hf, 1.2, '5 4');
-      text(g, Rt - 2, Y(cur.co.peak) - 4, 'hf_peak = |E₁+E₂|', col.hf, { 'text-anchor': 'end', class: 'lab__text lab__text--small' });
+      line(g, [[L, Y(cur.co.peak)], [R, Y(cur.co.peak)]], col.hf, 1.2, '5 4');
+      text(g, R - 2, Y(cur.co.peak) - 4, 'hf_peak = |E₁+E₂|', col.hf, { 'text-anchor': 'end', class: 'lab__text lab__text--small' });
       if (legend) legend.innerHTML = '<span style="--c: var(--color-text-muted)">field along E₁+E₂ (no envelope)</span><span style="--c: var(--color-primary)">field along n</span>';
     }
     const vx = Math.max(10, 11 * tu); // the rotated word's tops stay inside the trace's left edge
     text(g, vx, MID, 'V/m', col.ink2, { transform: `rotate(-90 ${vx} ${MID})`, 'text-anchor': 'middle', class: 'lab__text lab__text--small', 'stroke-width': 0 });
-    const caption = text(g, (L + Rt) / 2, 252, mode === 'ti' ? 'time: two beats (the carriers drawn far slower than kHz)' : 'time: the same window; f₁ = f₂, a constant amplitude', col.ink2, { 'text-anchor': 'middle', class: 'lab__text lab__text--small', 'stroke-width': 0 });
-    if (caption.getBBox().width > Rt + 6) { // a narrow trace (a phone) keeps the caption's first words
+    const caption = text(g, (L + R) / 2, 252, mode === 'ti' ? 'time: two beats (the carriers drawn far slower than kHz)' : 'time: the same window; f₁ = f₂, a constant amplitude', col.ink2, { 'text-anchor': 'middle', class: 'lab__text lab__text--small', 'stroke-width': 0 });
+    if (caption.getBBox().width > R + 6) { // a narrow trace (a phone) keeps the caption's first words
       caption.textContent = mode === 'ti' ? 'time: two beats' : 'time: the same window';
-      caption.setAttribute('x', (L + Rt) / 2);
+      caption.setAttribute('x', (L + R) / 2);
       keepIn(caption);
     }
   }
@@ -315,7 +347,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     const x = ti ? cur.ti : cur.co;
     const rows = [
       ['normal', 'TI<sub>normal</sub>', 'E<sub>AM</sub> along n', ti ? cur.ti.tn : null, '--color-primary'],
-      ['max', 'TI<sub>max</sub>', 'E<sub>AM</sub> along n*, the largest', ti ? cur.ti.tm : null, '--wave-envelope'],
+      ['max', 'TI<sub>max</sub>', 'E<sub>AM</sub> along n*, the direction of largest modulation', ti ? cur.ti.tm : null, '--wave-envelope'],
       ['peak', 'hf<sub>peak</sub>', ti ? 'max(|E<sub>1</sub>+E<sub>2</sub>|, |E<sub>1</sub>−E<sub>2</sub>|)' : '|E<sub>1</sub>+E<sub>2</sub>|', x.peak, '--color-text-muted'],
     ]; // not |E1| + |E2|: no field reaches it unless E1 and E2 are parallel
     const mx = Math.max(...rows.map((r) => r[3] || 0), 1e-6);
@@ -323,8 +355,31 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       `<span class="lab__name"><span>${lab}</span><small>${what}</small></span><span class="lab__meter"><i style="--c: var(${c}); width: ${(((val || 0) / mx) * 100).toFixed(1)}%"></i></span><span class="lab__value" data-says="${key}">${val === null ? '<span class="lab__none">undefined</span>' : f3(val) + '\u00a0V/m'}</span>`).join('');
     const angle = part('angle');
     if (angle) angle.innerHTML = ti
-      ? `Angle between n* and n: <b data-says="toBest">${cur.ang.toFixed(1)}°</b>${cur.twoBest ? ' (E<sub>1</sub> ⟂ E<sub>2</sub>: n* is either of two directions, the one drawn)' : ''}. TI<sub>normal</sub> / TI<sub>max</sub> = <b>${(cur.ti.tm > 0 ? cur.ti.tn / cur.ti.tm : 0).toFixed(2)}</b>`
+      ? `Angle between n* and n: <b data-says="toBest">${cur.ang.toFixed(1)}°</b>${cur.twoBest ? ' (E<sub>1</sub> ⟂ E<sub>2</sub>: n* is one of two directions)' : ''}. TI<sub>normal</sub> / TI<sub>max</sub> = <b>${(cur.ti.tm > 0 ? cur.ti.tn / cur.ti.tm : 0).toFixed(2)}</b>`
       : `Carrier-only: one field, E₁ + E₂, at one frequency. hf<sub>peak</sub> with a beat ${f3(cur.ti.peak)}, without ${f3(cur.co.peak)}\u00a0V/m.`;
+    const caption = part('caption');
+    if (caption) caption.innerHTML = ti ? tiCaption() : `E(t) swings along E₁+E₂ between ±<span data-says="caption-peak">${f2d(cur.co.peak)}</span>\u00a0V/m, the same in every cycle: nothing beats, so there is no envelope to swing and no TI<sub>max</sub> or TI<sub>normal</sub>.`;
+  }
+
+  // The trace in words, from the numbers the readouts show (to two decimals).
+  function tiCaption() {
+    const [m, n] = [cur.along.best, cur.along.n];
+    const b = (key, x) => `<span data-says="caption-${key}">${f2d(x)}</span>`;
+    const first = `Along n* the envelope swings from ${f2d(m.tro)} to ${f2d(m.pk)}\u00a0V/m: TI<sub>max</sub> = ${b('max', cur.ti.tm)}.`;
+    const second = cur.ang < 0.05
+      ? ` n lies along n*: TI<sub>normal</sub> = ${b('normal', cur.ti.tn)}.`
+      : n.pk > m.pk + 0.005
+        ? ` Along n it peaks higher, at ${f2d(n.pk)}, but swings less, from ${f2d(n.tro)} to ${f2d(n.pk)}: TI<sub>normal</sub> = ${b('normal', cur.ti.tn)}.`
+        : ` Along n it swings from ${f2d(n.tro)} to ${f2d(n.pk)}: TI<sub>normal</sub> = ${b('normal', cur.ti.tn)}.`;
+    const range = `<span data-says="caption-low">${f2d(cur.ti.low)}</span>–${b('peak', cur.ti.peak)}\u00a0V/m`;
+    const third = cur.parallel
+      ? ` E₁ and E₂ are parallel, so E(t) keeps one line and its size beats: |E(t)| within ${range}.`
+      : cur.ti.low >= 0.8 * cur.ti.peak
+        ? ` |E(t)| stays within ${range}: over a beat E(t) mostly turns, from E₁+E₂ to E₁−E₂.`
+        : ` |E(t)| varies within ${range} as E(t) turns, over a beat, from E₁+E₂ to E₁−E₂.`;
+    // Equal fields: at the top of the beat E(t) lies along n*, so the swing there is the whole field.
+    const top = !cur.parallel && cur.ti.tm >= cur.ti.peak - 5e-4 ? ' TI<sub>max</sub> equals hf<sub>peak</sub> here: at the top of the beat E(t) points along n*.' : '';
+    return first + second + third + top;
   }
 
   // ---------- the moving layer, each frame ----------
@@ -377,6 +432,15 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     dirty = true;
     schedule();
   };
+  function redraw() {
+    readColors();
+    compute();
+    drawVecStatic();
+    if (tr) drawTraceStatic();
+    readout();
+    dirty = false;
+    onChange(api);
+  }
   function draw(now) {
     frame = 0;
     if (playing) {
@@ -386,15 +450,7 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       if (spinN) [st.th, dirty] = [(st.th + dt * speed * 4) % 360, true];
       if (spinE) [st.e1, st.e2, dirty] = [turnBy(st.e1, dt * speed * 3), turnBy(st.e2, -dt * speed * 2), true];
     } else last = null;
-    if (dirty) {
-      readColors();
-      compute();
-      drawVecStatic();
-      if (tr) drawTraceStatic();
-      readout();
-      dirty = false;
-      onChange(api);
-    }
+    if (dirty) redraw();
     drawDyn();
     if (playing) schedule();
     root.dispatchEvent(new CustomEvent('lab:frame', { detail: t }));
@@ -499,15 +555,16 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       tr.setAttribute('viewBox', `0 0 ${Rt + 10} 260`);
       tr.style.setProperty('--u', u.toFixed(4));
     }
-    invalidate();
+    // At once, before the frame is painted: a new size drawn with the old one's marks would put them out of place.
+    redraw();
+    drawDyn();
   };
   if (drag) {
     const watch = new ResizeObserver(fit);
     for (const e of [svg, tr]) if (e) watch.observe(e);
   }
-  const redraw = () => invalidate();
-  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', redraw);
-  new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', invalidate);
+  new MutationObserver(invalidate).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   const api = {
     get state() { return st; },

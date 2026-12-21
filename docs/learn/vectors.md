@@ -32,7 +32,7 @@ Two fields of a TI montage at one point, as vectors you can move.
     <button type="button" data-preset="miss" aria-pressed="false">n misses n*</button>
     <button type="button" data-preset="head" aria-pressed="false">Example head, left thalamus</button>
   </div>
-  {% include learn/still.html name="vectors" w="2304" h="1136" alt="Two field vectors E1 and E2 from one origin, the beat along every direction as a lobe, its largest along n*, a direction n, and beside them the field along n* and along n over two beats with its envelopes, the largest |E(t)| in each carrier cycle reaching the dashed hf peak line, and the readouts TI normal, TI max and hf peak." %}
+  {% include learn/still.html name="vectors" w="2304" h="1136" alt="Two field vectors E1 and E2 from one origin, the beat along every direction as a lobe, its largest along n*, a direction n, the lines along E1 + E2 and E1 - E2, and beside them the field along n* and along n over two beats with its envelopes, brackets measuring their swings TI max and TI normal, the largest |E(t)| in each carrier cycle reaching the dashed hf peak line, a sentence saying what the trace shows, and the readouts TI normal, TI max and hf peak." %}
   <div class="lab__grid">
     <div class="lab__pane">
       <svg class="lab__vectors" data-lab="vectors" viewBox="0 0 440 440" tabindex="0" role="img" aria-label="E1, E2 and the direction n. Drag a tip, or press 1, 2 or n and then the arrow keys."></svg>
@@ -42,6 +42,7 @@ Two fields of a TI montage at one point, as vectors you can move.
     <div class="lab__pane">
       <svg class="lab__trace" data-lab="trace" viewBox="0 0 440 260" role="img" aria-label="The field along n* and along n over two beats, and the largest |E(t)| in each carrier cycle, whose top is hf peak"></svg>
       <p class="lab__legend" data-lab="trace-legend"></p>
+      <p class="lab__caption" data-lab="caption"></p>
       <div class="lab__readout" data-lab="readout" aria-live="off"></div>
       <p class="lab__angle" data-lab="angle"></p>
     </div>
@@ -50,7 +51,7 @@ Two fields of a TI montage at one point, as vectors you can move.
 
 The two fields of a TI montage at one point, drawn as vectors from one origin in the plane they span. Drag the tips of E<sub>1</sub> and E<sub>2</sub>, or the direction n, and watch the summed field over two beats, the beat along n and TI<sub>max</sub>. The quantities are defined in the [field definitions]({{ '/wiki/field-definitions/' | relative_url }}); the lesson [Does field direction matter?]({{ '/learn/' | relative_url }}#direction) shows one state of this picture.
 
-The plane of E<sub>1</sub> and E<sub>2</sub> holds every quantity drawn: TI<sub>max</sub> and hf<sub>peak</sub> are reached in it. hf<sub>peak</sub> is the largest magnitude of the summed field, \|E(t)\|, reached along E<sub>1</sub>&nbsp;+&nbsp;E<sub>2</sub> or E<sub>1</sub>&nbsp;−&nbsp;E<sub>2</sub>. The direction n* gives the largest swing of the envelope, not its highest peak, so the dashed hf<sub>peak</sub> line can stand above both envelopes of the trace; the light curve \|E(t)\| reaches it. The carriers are drawn at 30 cycles per beat, far fewer than the kHz carriers have. The example head's fields are those of the lesson, 1&nbsp;mA in each pair, laid into their own plane.
+The plane of E<sub>1</sub> and E<sub>2</sub> holds every quantity drawn: TI<sub>max</sub> and hf<sub>peak</sub> are reached in it. hf<sub>peak</sub> is the largest magnitude of the summed field, \|E(t)\|, reached along E<sub>1</sub>&nbsp;+&nbsp;E<sub>2</sub> or E<sub>1</sub>&nbsp;−&nbsp;E<sub>2</sub>. The direction n* gives the largest swing of the envelope, not its highest peak, so the dashed hf<sub>peak</sub> line can stand above both envelopes of the trace; the light curve \|E(t)\| reaches it. The brackets right of the trace measure each envelope's swing, from its trough to its top: their length is TI<sub>max</sub> or TI<sub>normal</sub>. Over each beat the summed field turns, from along E<sub>1</sub>&nbsp;+&nbsp;E<sub>2</sub> (carriers in phase) to along E<sub>1</sub>&nbsp;−&nbsp;E<sub>2</sub> (in antiphase), the two faint lines of the vector picture; where they are about equal in length, \|E(t)\| barely changes and the beat is mostly a turn. The sentence under the trace says what it shows, from the numbers read out. The carriers are drawn at 30 cycles per beat, far fewer than the kHz carriers have. The example head's fields are those of the lesson, 1&nbsp;mA in each pair, laid into their own plane.
 
 ## Equations {#equations}
 

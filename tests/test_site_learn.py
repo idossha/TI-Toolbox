@@ -242,6 +242,42 @@ class TestBeatLesson:
                 assert (a, b) == pytest.approx((E[0][0] @ n, E[1][0] @ n), abs=1e-9)
             assert abs(a) + abs(b) - abs(abs(a) - abs(b)) == pytest.approx(want[0], abs=1e-9)
 
+    @pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's code")
+    def test_the_traces_largest_magnitude(self, learn):
+        """The Field vectors trace's grey curve (lab.js largestPerCycle), run by node over two beats at the
+        trace's 901 moments for 2000 random pairs, every example and the maintainer's state of 2026-12-20
+        (E1 = (0.50, 0), E2 = (-0.15, 0.48): equal lengths 107 degrees apart, TI_max = hf_peak): at every
+        moment it is the largest |E(t)| of that carrier cycle (a 720-step brute force over the cycle), it is
+        on or above the envelope along n* and along n (|E.n| <= |E|), it never passes hf_peak, and its top
+        is hf_peak (tit.calc)."""
+        rng = np.random.default_rng(4)
+        pairs = [(rng.normal(size=2) * rng.uniform(0.05, 1), rng.normal(size=2) * rng.uniform(0.05, 1)) for _ in range(2000)]
+        pairs += [(np.array(e1, float), np.array(e2, float)) for e1, e2, _ in learn.LAB_PRESETS.values()]
+        pairs += [(np.array([0.50, 0.0]), np.array([-0.15, 0.48]))]
+        code = (
+            "const lab = await import('file://' + process.argv[1]); const pairs = JSON.parse(process.argv[2]);"
+            "console.log(JSON.stringify(pairs.map(([e1, e2]) => Array.from({ length: 901 }, (_, i) =>"
+            " lab.largestPerCycle(e1, e2, 2 * Math.PI * (i / 900) * lab.BEATS)))));"
+        )
+        run = subprocess.run(["node", "--input-type=module", "-e", code, str(ROOT / "docs/assets/js/learn/lab.js"),
+                              json.dumps([[p.tolist(), q.tolist()] for p, q in pairs])], capture_output=True, text=True, check=True)
+        phase = 2 * np.pi * np.arange(901) / 900 * 2  # two beats, as the trace draws them
+        w = np.linspace(0, 2 * np.pi, 720, endpoint=False)
+        for (p, q), grey in zip(pairs, json.loads(run.stdout)):
+            grey = np.array(grey)
+            E = [np.array([[*p, 0.0]]), np.array([[*q, 0.0]])]
+            hf = hf_peak(E)[0]
+            _, best = envelope_max(E, return_direction=True)
+            n = rng.normal(size=2)
+            n /= np.linalg.norm(n)
+            for d in (best[0][:2], n):
+                a, b = p @ d, q @ d
+                env = np.sqrt(np.maximum(0, a * a + b * b + 2 * a * b * np.cos(phase)))
+                assert np.all(grey >= env - 1e-9)
+            assert np.all(grey <= hf + 1e-9) and grey.max() == pytest.approx(hf, abs=1e-9)  # phases 0 and pi are on the grid
+            cycle = np.linalg.norm(p[None, None, :] * np.cos(w)[None, :, None] + q[None, None, :] * np.cos(w[None, :, None] + phase[::50, None, None]), axis=2)
+            assert np.all(cycle.max(1) <= grey[::50] + 1e-12) and np.all(cycle.max(1) >= grey[::50] * np.cos(np.pi / 720) - 1e-12)
+
 
 @pytest.mark.unit
 class TestEquations:

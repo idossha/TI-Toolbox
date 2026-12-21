@@ -104,6 +104,9 @@
 .lab__meter { display: block; height: 8px; margin: 0; padding: 0; border: 0; border-radius: 4px; background: var(--color-surface-2); }
 .lab__value { min-width: 9ch; font: 600 0.875rem var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; color: var(--color-text); }
 .lab__none { font-weight: 400; color: var(--color-text-muted); }
+// The trace in words (lab.js). Three lines kept for it, so that the trace keeps its height while a drag changes
+// the numbers and with them where the words wrap; the padding holds the last line's subscripts.
+.lab__caption { box-sizing: border-box; min-height: calc(3 * 1.45em + 0.25em); margin: 0; padding-bottom: 0.25em; font-size: var(--small); line-height: 1.45; color: var(--color-text); sub { line-height: 0; } }
 .lab__angle { margin: 0; font-size: var(--small); color: var(--color-text-muted); b { color: var(--color-text); font-variant-numeric: tabular-nums; } }
 .lab__sources { padding-left: 1.1rem; font-size: var(--size-text); li + li { margin-top: 0.4rem; } }
 
@@ -116,6 +119,7 @@
 // Below about 1160 px both rows of controls take a second line (3.75 rem more), so the picture gives it up.
 @media (min-width: 901px) and (max-width: 1179px) {
   .lab { --side: #{"clamp(20rem, 100svh - var(--header-height) - 25.15rem, 40rem)"}; }
+  .lab__trace { min-height: 8rem; } // the words under it take a line or two more in the narrower column
 }
 @media (max-width: 900px) {
   .lab { padding: 1rem 0.8rem; }

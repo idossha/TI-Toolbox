@@ -28,12 +28,14 @@ prevents:
   along E1 - E2);
 * the Field vectors page reads out other numbers for an example than the toolbox gives (TI_normal, TI_max,
   hf_peak with and without a beat and the angle between n and n*), or |E1| + |E2| beside them, a drag or the keys move a
-  field without the numbers following, its summed field and its time trace are not at one moment, it plays
+  field without the numbers following, the sentence under its trace says other numbers than its readouts,
+  its summed field and its time trace are not at one moment, it plays
   with reduced motion or not without, it draws while nobody touches it, or without JavaScript it shows a
   dead control instead of its still;
 * on the Field vectors trace the dashed hf_peak line stands where no curve drawn reaches, or a curve
   rises above it: for every example, with a beat and without, a curve must touch it (with a beat the
-  largest |E(t)| of each carrier cycle, whose top is hf_peak; without, the field along E1 + E2);
+  largest |E(t)| of each carrier cycle, whose top is hf_peak; without, the field along E1 + E2); with a
+  beat that curve dips under an envelope, or is drawn under them and so hidden where it runs along one;
 * the Field vectors lab does not fit the window on arrival, under the header, at the laptop and desktop
   sizes of FIT_SIZES (the maintainer's 1223 x 756 among them), in either theme or mode, with any example,
   playing or paused or with its hint open; a part of it leaves it or scrolls; a text is under 12 px, a
@@ -489,10 +491,18 @@ def check_lab(visit: Visit, expected: dict) -> None:
             visit.faults.append(f"{name}: reads |E1| + |E2| ({says('sum')!r}) beside the field quantities")
         if want.get("toBest") is not None and abs(number("toBest") - want["toBest"]) > 0.15:
             visit.faults.append(f"{name}: reads n* {says('toBest')} from n, the toolbox gives {want['toBest']}°")
+        # The sentence under the trace says the readouts' numbers, to two decimals, and |E(t)| runs up to hf_peak.
+        for key, what in (("tiMax", "max"), ("hfPeak", "peak"), ("tiNormal", "normal")):
+            if key in want and says(f"caption-{what}") != f"{want[key]:.2f}":
+                visit.faults.append(f"{name}: the sentence under the trace says {what} {says(f'caption-{what}')!r}, the readout {want[key]:.3f} V/m")
+        if not 0 <= float(says("caption-low") or "nan") <= number("peak"):
+            visit.faults.append(f"{name}: the sentence has |E(t)| from {says('caption-low')!r} up to hf_peak {says('peak')!r}")
         page.locator('#vectors [data-mode="co"]').click()
         settle(page)
         if says("peak") != f"{want['hfPeakCarrierOnly']:.3f}\u00a0V/m" or says("max") != "undefined" or says("normal") != "undefined":
             visit.faults.append(f"{name}, carrier-only: reads {page.evaluate(READOUT)}, expected hf_peak {want['hfPeakCarrierOnly']:.3f} V/m and no envelope")
+        if says("caption-peak") != f"{want['hfPeakCarrierOnly']:.2f}" or says("caption-max") or says("caption-normal"):
+            visit.faults.append(f"{name}, carrier-only: the sentence under the trace says {page.evaluate(READOUT)}, expected only hf_peak {want['hfPeakCarrierOnly']:.2f}")
         page.locator('#vectors [data-mode="ti"]').click()
 
     # The keys: E2 of the first example, ten steps of 0.01 V/m to the right.
@@ -529,7 +539,7 @@ def check_lab(visit: Visit, expected: dict) -> None:
     # One moment: a beat in, the carriers are back in phase and the sum is E1 + E2; half a beat in, E1 - E2.
     page.locator('#vectors [data-preset="study"]').click()
     trace = page.locator("#vectors [data-lab=trace]")
-    left, right = trace.evaluate("(e) => [+e.querySelector('line').getAttribute('x1'), e.viewBox.baseVal.width - 10]")  # the time axis: from its grid's left end to 10 short of the box's edge
+    left, right = trace.evaluate("(e) => [+e.querySelector('line').getAttribute('x1'), +e.querySelector('line').getAttribute('x2')]")  # the time axis: its grid's ends
     for value, (x, y) in ((500, (0.58, 0.34)), (250, (0.26, -0.18))):
         slide(page, "#lab-time", value)
         settle(page)
@@ -542,7 +552,8 @@ def check_lab(visit: Visit, expected: dict) -> None:
 
 
 # On the trace: the dashed line's height and the top of every other curve drawn, in the trace's units, and
-# px per unit. A curve is a path; the grid, the moment and the bars are lines.
+# px per unit. A curve is a path, as is a swing's bracket (never above its envelope's top); the grid and the
+# moment are lines.
 HF_LINE = """() => { const tr = document.querySelector('#vectors [data-lab=trace]');
   const paths = [...tr.querySelectorAll('path[d]')], dashed = paths.filter((e) => e.getAttribute('stroke-dasharray') === '5 4');
   const ys = (e) => e.getAttribute('d').slice(1).split('L').map((q) => +q.split(',')[1]);
@@ -550,14 +561,48 @@ HF_LINE = """() => { const tr = document.querySelector('#vectors [data-lab=trace
     px: tr.clientHeight / tr.viewBox.baseVal.height }; }"""
 
 
+# With a beat: the grey curve's and each envelope's height at each of their common moments (the same x), in
+# px, how far the grey curve stands below either at worst (more than 0: below), and whether it is drawn after
+# both, so that where it runs along one, and at its top on the hf_peak line, it is still seen.
+GREY = """() => { const tr = document.querySelector('#vectors [data-lab=trace]'), px = tr.clientHeight / tr.viewBox.baseVal.height;
+  const ys = (k) => tr.querySelector(`[data-trace=${k}]`).getAttribute('d').slice(1).split('L').map((q) => +q.split(',')[1]);
+  const grey = ys('magnitude'), below = Math.max(...['envelope-best', 'envelope-n'].flatMap((k) => ys(k).map((y, i) => grey[i] - y)));
+  const order = [...tr.querySelectorAll('[data-trace]')].map((e) => e.dataset.trace);
+  return { below: below * px, n: grey.length, over: order.indexOf('magnitude') > Math.max(order.indexOf('envelope-best'), order.indexOf('envelope-n')) }; }"""
+
+
 def check_hf_line(visit: Visit) -> None:
     """The dashed hf_peak line of the trace is the top of a curve drawn there, within half a pixel:
-    hf_peak is the largest |E(t)|, which the envelopes along n* and n need not reach."""
+    hf_peak is the largest |E(t)|, which the envelopes along n* and n need not reach. With a beat the grey
+    curve, the largest |E(t)| of each carrier cycle, stands on or above both envelopes at every moment
+    (|E.n| <= |E|) and is drawn over them; also in the maintainer's state of 2026-12-20, E1 = (0.5, 0) and
+    E2 = (-0.15, 0.48), equal and 107 degrees apart, where it runs along the envelope along n* half of each
+    beat and meets hf_peak = TI_max there."""
     page = visit.page
     page.wait_for_selector("#vectors.is-live")
-    for name in LAB_PRESETS:
-        page.locator(f'#vectors [data-preset="{name}"]').click()
-        page.wait_for_function("(n) => document.querySelector(`#vectors [data-preset=${n}]`).getAttribute('aria-pressed') === 'true'", arg=name)
+    svg = page.locator("#vectors [data-lab=vectors]")
+
+    def drag(k: str, to: tuple[float, float]) -> None:
+        box = svg.bounding_box()
+        at = lambda x, y: (box["x"] + (LAB_MIDDLE + x * LAB_RING) / 440 * box["width"], box["y"] + (LAB_MIDDLE - y * LAB_RING) / 440 * box["height"])  # noqa: E731
+        start = lab_point(page.locator(f'#vectors [data-trace="{k}"]').evaluate(TIP), 1)
+        page.mouse.move(*at(*start))
+        page.mouse.down()
+        for i in range(1, 11):
+            page.mouse.move(*at(start[0] + (to[0] - start[0]) * i / 10, start[1] + (to[1] - start[1]) * i / 10))
+        page.mouse.up()
+
+    def his_state() -> None:
+        page.locator('#vectors [data-preset="study"]').click()
+        drag("e2", (-0.15, 0.48))
+        drag("e1", (0.5, 0.0))  # |E1| + |E2| at most the outer ring: E1 stops at 0.497
+
+    for name in (*LAB_PRESETS, "his"):
+        if name == "his":
+            his_state()
+        else:
+            page.locator(f'#vectors [data-preset="{name}"]').click()
+            page.wait_for_function("(n) => document.querySelector(`#vectors [data-preset=${n}]`).getAttribute('aria-pressed') === 'true'", arg=name)
         for mode in ("ti", "co"):
             page.locator(f'#vectors [data-mode="{mode}"]').click()
             settle(page)
@@ -569,6 +614,12 @@ def check_hf_line(visit: Visit) -> None:
             if abs(off) > 0.5:  # px: a curve's points are written to a tenth of a unit
                 visit.faults.append(f"{name}, {mode}: the highest curve of the trace stands {off:+.1f} px from the dashed hf_peak line"
                                     f" ({'below' if off > 0 else 'above'} it): no curve drawn reaches hf_peak")
+            if mode == "ti":
+                grey = page.evaluate(GREY)
+                if grey["below"] > 0.2 or grey["n"] < 900:  # px: the points are written to a tenth of a unit
+                    visit.faults.append(f"{name}: the largest |E(t)| per cycle is drawn {grey['below']:.1f} px under an envelope ({grey['n']} moments)")
+                if not grey["over"]:
+                    visit.faults.append(f"{name}: the largest |E(t)| per cycle is drawn under the envelopes, hidden where it runs along one")
         page.locator('#vectors [data-mode="ti"]').click()
 
 
