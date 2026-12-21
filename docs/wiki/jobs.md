@@ -4,7 +4,7 @@ title: Jobs
 permalink: /wiki/jobs/
 ---
 
-Everything in TI-Toolbox v3 is a **job**: pre-processing, a simulation, a search, an
+Everything in TI-Toolbox is a **job**: pre-processing, a simulation, a search, an
 analysis, a group statistic, a Blender export. A page never runs work in its own process,
 and its process is owned by the server. The Jobs page centralizes status and cancellation; run pages also show their submitted jobs in a live Terminal pane.
 

@@ -10,19 +10,14 @@ It is non-parametric and controls the family-wise error rate at the cluster leve
 
 ## Before you start
 
-- **Turn the panel on.** Enable **Cluster permutation** in **Settings ▸ Extensions** and reload
-  the app; a panel toggle takes effect only after a reload. It then appears under **Extensions**
-  in the navigation rail.
+- **Turn the panel on.** Enable **Cluster permutation** as an [optional tool]({{ site.baseurl }}/wiki/extension/).
 - **MNI-space NIfTIs are written when needed.** In the default **Space**, **MNI volume**, every
-  subject's simulation is read as its MNI-space field NIfTI. A simulation writes one only when
-  **Simulator ▸ Job settings ▸ Output files ▸ Also in MNI space** is ticked; otherwise the job
-  writes it from the simulation's field mesh the first time it is needed, says so in its output,
-  and keeps it ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)). A simulation that cannot provide it
-  (its channel meshes are gone) is refused before the job starts, naming what is missing.
+  subject's simulation is read as its MNI-space field NIfTI. The job writes a missing one from the
+  simulation's field mesh ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)).
 - **mTI simulations work too.** They are read from the simulation's `mTI/niftis/` folder
   (`grey_<sim>_mTI_MNI_MNI_mTI_max.nii.gz`); a **NIfTI file pattern** typed in the TI spelling
   (`_TI_`) is read as `_mTI_`.
-- The **fsaverage surface** space needs each simulation's fsaverage projection instead; see
+- The **fsaverage surface** space needs each simulation's [fsaverage projection]({{ site.baseurl }}/wiki/simulator/#fsaverage-mapping) instead; its output is under
   [fsaverage surface output](#fsaverage-surface-output).
 
 ## Import and export participant rows

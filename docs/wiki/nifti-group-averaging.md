@@ -6,7 +6,7 @@ permalink: /wiki/nifti-group-averaging/
 
 Group averaging averages the simulated field of every subject in a group, and subtracts one group from another, as NIfTI volumes. Use it to see what a stimulation does on average across subjects, or how two groups or two montages differ.
 
-It is an optional tool: turn on **NIfTI group averaging** in **Settings ▸ Extensions**, and it appears under **Extensions** in the navigation rail.
+Turn on **NIfTI group averaging** as an [optional tool]({{ site.baseurl }}/wiki/extension/) first.
 
 ## Run an analysis {#workflow-example}
 

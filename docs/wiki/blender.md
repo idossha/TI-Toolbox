@@ -6,7 +6,7 @@ permalink: /wiki/blender/
 
 The 3D visual exporter writes a simulation's cortical surfaces, field vectors, electrodes, scalp and sub-cortical structures as 3D files for Blender, CAD software and other 3D tools, and renders its white-matter networks. Use it to make figures and animations for papers and talks; run it from the app, or call its Python functions for batch jobs.
 
-Enable **3D visual exporter** in **Settings ▸ Extensions** to add it to the navigation rail.
+Turn on **3D visual exporter** as an [optional tool]({{ site.baseurl }}/wiki/extension/) first.
 
 ## Preview and export
 

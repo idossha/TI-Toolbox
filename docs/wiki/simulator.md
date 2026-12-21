@@ -80,7 +80,7 @@ Open a job's settings with the row's settings button, or double-click the row. A
 - **Electrodes**: **Shape** (Ellipse or Rectangle), **Dimensions** (width × height, mm) and **Gel thickness** (the saline layer between skin and the 2 mm rubber). Defaults: ellipse, 8 × 8 mm, 1 mm gel. The **?** beside **Electrodes** explains each, with a diagram and links to the SimNIBS electrode reference and Saturnino et al. 2015.
 - **Conductivity**: the **Model** and, for the anisotropic models, its bounds (see [Conductivity and Anisotropy](#conductivity-and-anisotropy)). **Edit values…** overrides the per-tissue conductivities.
 - **Output fields**: see [Output Fields](#output-fields) and [Carrier-only control](#carrier-only-control).
-- **Output files**: **Write NIfTI volumes (one per field)** (off by default) also saves every output field as a 3-D NIfTI (see [A simulation's folder]({{ site.baseurl }}/wiki/results/#simulation-folder)); **Also in MNI space**, its sub-option, writes their MNI-space copies and the T1 in MNI space; ticking it ticks **Write NIfTI volumes** too (MNI output is itself a NIfTI), and unticking **Write NIfTI volumes** unticks it. Without them the field mesh is the output: a voxel analysis or a group tool ([cluster permutation testing]({{ site.baseurl }}/wiki/cluster-permutation-testing/), [NIfTI group averaging]({{ site.baseurl }}/wiki/nifti-group-averaging/), [Nilearn visuals]({{ site.baseurl }}/wiki/nilearn-visuals/)) writes the NIfTI it reads when it first needs it (see [Fields computed on demand](#fields-computed-on-demand)). **Map fields to fsaverage** (off by default in the app; `map_to_fsavg` defaults to `True` in Python) projects the fields to fsaverage5 after simulation, for TI and mTI alike. The result is `fsaverage/sub-<id>_sim-<sim>_space-fsaverage5_fields.msh` in the simulation folder, a surface mesh you can open in the Viewer or Gmsh (see [Extensions]({{ site.baseurl }}/wiki/extension/)).
+- **Output files**: **Write NIfTI volumes (one per field)** (off by default) also saves every output field as a 3-D NIfTI (see [A simulation's folder]({{ site.baseurl }}/wiki/results/#simulation-folder)); **Also in MNI space**, its sub-option, writes their MNI-space copies and the T1 in MNI space; ticking it ticks **Write NIfTI volumes** too (MNI output is itself a NIfTI), and unticking **Write NIfTI volumes** unticks it. Without them the field mesh is the output: a voxel analysis or a group tool ([cluster permutation testing]({{ site.baseurl }}/wiki/cluster-permutation-testing/), [NIfTI group averaging]({{ site.baseurl }}/wiki/nifti-group-averaging/), [Nilearn visuals]({{ site.baseurl }}/wiki/nilearn-visuals/)) writes the NIfTI it reads when it first needs it (see [Fields computed on demand](#fields-computed-on-demand)). **Map fields to fsaverage** (off by default) projects the fields to the fsaverage surface: see [Map fields to fsaverage](#fsaverage-mapping).
 
 ### Your defaults for new jobs
 
@@ -128,6 +128,45 @@ hf_peak and hf_rms were not saved for L_Insula; computing them from the channel 
 ```
 
 The next step finds it saved. A simulation that wrote NIfTIs (**Write NIfTI volumes**) gets the new field's NIfTIs too, in the spaces it wrote, so its NIfTIs stay one per mesh field; one that did not gets only the NIfTIs a voxel step reads. Everything is written to a hidden staging folder and moved into place, the field mesh last, so a job stopped midway leaves nothing half-written. Two exceptions, which refuse the job before it runs and say why: `hf_power_density` needs the conductivity of the original solve, which is not kept, so tick it before the run; and a carrier-only control has no `TI_max` or `TI_avg`. A simulation whose `high_Frequency/mesh/` channel meshes were deleted can no longer produce anything it did not save; NIfTIs it did save are still analysed.
+
+### Map fields to fsaverage {#fsaverage-mapping}
+
+With **Map fields to fsaverage** ticked in a job's settings (off by default in the app; `map_to_fsavg` defaults to `True` in Python), the fields are projected to fsaverage5 after the simulation, for TI and mTI alike. To map outputs that already
+exist, without rerunning the simulation, use the Python API from a notebook or terminal:
+
+```python
+from tit import get_path_manager
+from tit.source.config import FsavgMapConfig
+from tit.source.fsaverage import project_fields_to_fsaverage
+
+get_path_manager()  # auto-detects the project inside the container (/mnt/<name>)
+results = project_fields_to_fsaverage(
+    [("101", "L_Insula")],
+    FsavgMapConfig(fields=("TI_max", "TI_normal"), fsaverage_spacing=5),
+)
+```
+
+For a terminal run, save that code as a script and run `simnibs_python map_fields.py`. An explicit
+path must exist: `get_path_manager("/mnt/<name>")` raises for a directory that does not.
+
+Each projection is written beside its simulation as
+`Simulations/<sim>/fsaverage/sub-<id>_sim-<sim>_space-fsaverage<N>_fields.msh`: the fsaverage
+central surfaces (left hemisphere, then right) with each field as a node field, the layout
+SimNIBS uses for its own `fsavg_overlays`. Open it in the Viewer (an MNI-space scene lists it
+under the simulation's meshes) or in Gmsh, which picks up the `.msh.opt` view file beside it. A
+`.json` sidecar with the same name records the subject, simulation, fields and whether the run
+was a carrier-only control. To read the values in a script, run it with `simnibs_python`;
+`render_fsaverage_map` paints any such per-vertex array on the inflated cortex (lateral and medial
+views of both hemispheres), its second argument being the fsaverage spacing `N`:
+
+```python
+from simnibs.mesh_tools import mesh_io
+from tit.plotting.nilearn import render_fsaverage_map
+
+mesh = mesh_io.read_msh(path)
+ti_max = mesh.field["TI_max"].value  # one value per fsaverage vertex, lh then rh
+render_fsaverage_map(ti_max, 5, cmap="inferno", out_path="ti_max.pdf")
+```
 
 ## Carrier-only control (ΔF = 0) {#carrier-only-control}
 

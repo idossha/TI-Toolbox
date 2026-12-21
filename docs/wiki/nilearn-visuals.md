@@ -10,8 +10,8 @@ Nilearn visuals averages the chosen simulations in MNI space and draws the resul
 
 ### Basic group visualization {#basic-group-visualization}
 
-1. **Check the inputs**: every simulation is read as its MNI-space NIfTI, written by the job when the simulation did not (see [File Format Requirements](#file-format-requirements))
-2. **Open tool**: enable **Nilearn visuals** in **Settings ▸ Extensions** (a reload applies the change), then select it under **Extensions** in the sidebar
+1. **Check the inputs**: every simulation is read as its MNI-space NIfTI, written by the job when the simulation did not (see [Good to know](#file-format-requirements))
+2. **Open tool**: enable **Nilearn visuals** as an [optional tool]({{ site.baseurl }}/wiki/extension/), then select it under **Extensions** in the sidebar
 3. **Configure Subjects**: use **Add pair** and choose a subject and a simulation for each row
 4. **Set Parameters**:
    - **Sub-directory name**: `hippocampus_stimulation`
@@ -32,8 +32,6 @@ hippocampus_stimulation/
 ```
 
 ## The panel {#user-interface}
-
-Turn the extension on in **Settings ▸ Extensions ▸ Nilearn visuals** (a reload applies the change), then open **Extensions ▸ Nilearn visuals** in the sidebar.
 
 ### Subjects and simulations {#subject-simulation-selection}
 
@@ -74,7 +72,7 @@ The extension generates two high-resolution PDFs:
 
 ## Good to know {#file-format-requirements}
 
-- **MNI-space NIfTIs are written when needed**: every simulation is read as its MNI-space field NIfTI. A simulation writes it when **Simulator ▸ Job settings ▸ Output files ▸ Also in MNI space** is ticked; otherwise the job writes it from the field mesh the first time, says so in its output and keeps it ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)). A simulation that cannot provide it is refused before the job starts, naming what is missing
+- **MNI-space NIfTIs are written when needed**: every simulation is read as its MNI-space field NIfTI. The job writes a missing one from the field mesh ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand))
 - **TI runs** read `TI/niftis/grey_{simulation_name}_TI_MNI_MNI_TI_max.nii.gz` from the simulation folder
 - **mTI runs**, recognised by an `mTI/mesh/` folder, read `mTI/niftis/grey_{simulation_name}_mTI_MNI_MNI_mTI_max.nii.gz`
 - **Mixing**: TI and mTI runs can be averaged together

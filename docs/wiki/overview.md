@@ -20,7 +20,7 @@ The first page of the app. You open a project here, and then see at a glance wha
 
 ## Add example data
 
-**Add example data** opens **Help ▸ Example data**, where each part of the public example heads has its own **Download** button. A new project also offers them once. See [Example data]({{ site.baseurl }}/wiki/example-data/).
+**Add example data** opens the list of public example heads you can download: see [Example data]({{ site.baseurl }}/wiki/example-data/).
 
 ## Project information
 

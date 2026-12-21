@@ -85,8 +85,6 @@ df = pd.concat(map(pd.read_csv, sorted(glob.glob("derivatives/ti-toolbox/tissue_
 
 They appear on the **Results** page as **Tissue analysis** in the subject's **Head model** group: a table of each tissue's volume, median thickness with its interquartile range, and mean ± SD, the figure, the files (summary table, JSON record, thickness map), and **Open in viewer** for the thickness map. The job's **Artifacts** tab lists them.
 
-A folder written by an earlier version holds one `<tissue>_analysis/` folder per tissue (a text report and PNG/PDF figures). A new run leaves those files in place, and the Results page shows their figures until the folder holds a `tissue_analysis.json`. Running the step again with **Replace** deletes the whole folder, old files included, and writes the four files above.
-
 ## Data Requirements
 
 ### Input NIfTI Files
