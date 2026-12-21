@@ -19,7 +19,7 @@ The outputs are in `Simulations/<sim>/tract/`:
 
 | File | Contents |
 |---|---|
-| `all.trx` | Streamlines with the fields along them, about 0.4 GB at 200,000 seeds |
+| `all.trx` | Streamlines with the fields along them, about 0.5 GB at 200,000 seeds |
 | `edges.json` | Each edge's regions, streamline count and summary statistics |
 | `connectome_<metric>.npz` | One region-by-region matrix per metric |
 | `summary.json`, `streamline_metrics.npz`, `profiles.npz` | Whole-run summary, per-streamline values, per-edge profiles along the tract |
