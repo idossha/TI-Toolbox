@@ -2,13 +2,13 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "scipy", "h5py", "numba", "matplotlib", "pillow", "fonttools", "brotli"]
 # ///
-"""Draw the figures of the network check page (``docs/wiki/tractography-check.md``) from the check's
-CSVs, one per figure, each holding exactly the numbers it draws::
+"""Draw the check figures of the network targets page (``docs/wiki/tractography-targets.md``) from the
+check's CSVs, one per figure, each holding exactly the numbers it draws::
 
     uv run dev/build_tract_check_figures.py CSV_DIR [docs/assets/imgs/tract-check]
 
 ``CSV_DIR`` is the ``figures/`` folder of the check's public package. Writes
-``{recompute,align-null,angle,random,specificity,fem}-{light,dark}.webp`` in the style of
+``{recompute,random,specificity,fem}-{light,dark}.webp`` in the style of
 ``build_min_distance_figure.py`` (the site's colours and fonts; run it on a Mac). No anatomy is drawn.
 """
 
@@ -112,40 +112,6 @@ def recompute(folder, shade, theme, face):
     return c.fig
 
 
-def align_null(folder, shade, theme, face):
-    c = Canvas(theme, face, (5.6, 3.5), "align_index with real and with random directions", "Per streamline, 110,049 streamlines, one field")
-    ax = c.axes((0.12, 0.17, 0.85, 0.56), "align_index per streamline (no unit)", "fraction of streamlines")
-    names = {"streamline tangents": "fibre directions", "tangents shuffled across points": "directions shuffled across points",
-             "random unit tangents": "random directions"}  # fmt: skip
-    data = histograms(folder, "A3_align_index_null", "tangents")
-    for key, color, style in zip(names, colours(shade, theme), ("-", "--", ":")):
-        edges, n = data[key]
-        ax.stairs(n / n.sum(), edges, color=color, lw=1.7, ls=style, label=names[key])
-    ax.axvline(1, color=theme["line"], lw=0.8, ls=(0, (2, 2)))
-    ax.set_xlim(0, 2)
-    c.ticks(ax)
-    leg = c.fig.legend(*ax.get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(0.0, 0.84), ncol=3, frameon=False,
-                       prop=face["ui"], labelcolor=theme["text"], columnspacing=1.2)
-    for text in leg.get_texts():
-        text.set_fontsize(9)
-    return c.fig
-
-
-def angle(folder, shade, theme, face):
-    r = rows(folder, "A3_avg_over_max_by_angle")
-    c = Canvas(theme, face, (5.6, 3.5), "ti_avg / ti_max against the channels' crossing angle", "Points where the two channels' amplitudes are within 5 %")
-    ax = c.axes((0.12, 0.17, 0.85, 0.62), "crossing angle of the two channel fields (degrees, folded to 0–90)", "ti_avg / ti_max (no unit)")
-    a = np.radians(np.linspace(0, 90, 181))
-    ax.plot(np.degrees(a), (2 - np.cos(a / 2) - np.sin(a / 2)) / (2 * np.cos(a / 2)), color=theme["line"], lw=1.4, label="derived, equal amplitudes")
-    mid = [(float(x["angle_lo_deg"]) + float(x["angle_hi_deg"])) / 2 for x in r]
-    ax.plot(mid, [float(x["median_ratio"]) for x in r], "o", color=theme["skip"], ms=5, label="median of the points in each 10° bin")
-    ax.set_xlim(0, 90)
-    ax.set_xticks(range(0, 91, 15))
-    c.ticks(ax)
-    c.legend(ax, loc="upper center")
-    return c.fig
-
-
 def random(folder, shade, theme, face):
     """Per tract, one panel per optimisation: the 200 random montages on the score it maximised and a line
     at its optimum; flex-search's optimum, which maximised mean TI_max too, is the second line there."""
@@ -191,7 +157,7 @@ def random(folder, shade, theme, face):
 
 
 def specificity(folder, shade, theme, face):
-    """Every optimum scored on every tract, as % over the random median; a tract's own optima ringed."""
+    """Every optimum scored on every tract, as % over the random mean; a tract's own optima ringed."""
     r = rows(folder, "B_specificity")
     targets = list(dict.fromkeys(x["target"] for x in r))
     optima = list(dict.fromkeys(x["optimum"] for x in r))
@@ -248,7 +214,7 @@ def fem(folder, shade, theme, face):
     return c.fig
 
 
-FIGURES = {"recompute": recompute, "align-null": align_null, "angle": angle, "random": random, "specificity": specificity, "fem": fem}
+FIGURES = {"recompute": recompute, "random": random, "specificity": specificity, "fem": fem}
 
 
 def main(folder: str, out: str = str(ROOT / "docs/assets/imgs/tract-check")) -> None:

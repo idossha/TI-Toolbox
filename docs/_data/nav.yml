@@ -76,7 +76,6 @@ wiki:
     - { title: Flex-search, url: /wiki/flex-search/ }
     - { title: Ex-search, url: /wiki/ex-search/ }
     - { title: Network targets, url: /wiki/tractography-targets/ }
-    - { title: Network check, url: /wiki/tractography-check/ }
     - { title: Electrode mapping, url: /wiki/electrode-mapping/ }
     - group: Simulate
     - { title: Simulator, url: /wiki/simulator/ }
