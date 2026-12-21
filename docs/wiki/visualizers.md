@@ -53,7 +53,8 @@ instead of copying it, so keep the data next to it if you move or archive it.
 - Opening a scene while TetraVox is already running asks before replacing its current view, so
   save any changes in TetraVox first.
 - A browser session cannot start TetraVox; it offers a **Download prepared scene for TetraVox**
-  link instead.
+  link instead. Open that file in TetraVox on a machine where its dataset paths exist: a scene file
+  does not copy the volumes or meshes to your computer.
 
 Scene files live under `code/ti-toolbox/viewer/` in your project.
 

@@ -13,7 +13,7 @@ Open them in **Results ▸ sub-… ▸ Reports**, or from the job in **Jobs**. T
 - **Head model (charm) report**: SimNIBS's own report, copied from `m2m_<id>/charm_report.html` when
   charm finishes. Check the segmentation and the T1/T2 registration in its viewer.
 - **DTI QC report**: written by the DTI tensor step: a verdict, the one published-range gate, advisories
-  such as missing distortion correction, FA on the T1, principal direction coloured on world axes (red left–right,
+  such as missing distortion correction, the registration, FA on the T1, principal direction coloured on world axes (red left–right,
   green front–back, blue up–down), tensor statistics and the checks' numbers. The checks themselves are under
   [QC gate]({{ site.baseurl }}/wiki/diffusion-processing/#qc-gate).
 - **Simulation report**: written after every simulated montage: the grey-matter envelope (99.9th

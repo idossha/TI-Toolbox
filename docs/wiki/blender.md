@@ -164,7 +164,7 @@ The others are `VectorConfig` with `run_vectors`, `MontageConfig` with `run_mont
 - **Memory**: a montage job reserves 16 GiB, because a whole net's electrodes take more than 12 GiB in Blender; the other modes reserve 2 GiB.
 - **Large vector clouds**: start with a smaller **Sample count** (or `top_percent` from the Python API) before raising it.
 - **Labels**: FreeSurfer's lookup table lists the ids of a FreeSurfer segmentation.
-- **Logs**: the job's **Terminal** shows the export's output; see [Where are the logs]({{ site.baseurl }}/wiki/troubleshooting/#where-are-the-logs) for the saved log files.
+- **Logs**: the job's **Terminal** shows the export's output; see [Logging]({{ site.baseurl }}/wiki/logging/#where-are-the-logs) for the saved log files.
 
 ## Blender tutorial: visualizing PLY files {#blender-tutorial-visualizing-ply-files}
 

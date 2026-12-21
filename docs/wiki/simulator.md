@@ -173,14 +173,7 @@ The anisotropic models account for fiber orientation, giving more realistic mode
 
 ### DTI data preparation {#dti-data-preparation}
 
-The TI-Toolbox provides integrated DTI processing: QSIPrep preprocesses the diffusion data and the DTI step fits the tensor with DIPY and writes it in the format SimNIBS reads. For anisotropic simulation, the following file must exist in the m2m directory:
-
-```
-derivatives/SimNIBS/sub-{id}/m2m_{id}/
-└── DTI_coregT1_tensor.nii.gz    # 4D tensor (X, Y, Z, 6)
-```
-
-For complete DTI processing instructions, see the [Diffusion Processing]({{ site.baseurl }}/wiki/diffusion-processing/) documentation; for the underlying theory, see the [SimNIBS dwi2cond documentation](https://simnibs.github.io/simnibs/build/html/documentation/command_line/dwi2cond.html).
+The anisotropic models read `DTI_coregT1_tensor.nii.gz` in the subject's head model folder. [QSIPrep and QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/) shows how to make it from a diffusion scan.
 
 {% include figure.html src="/assets/imgs/simulator/dti_CC.png" alt="The brain cut in the midline with conductivity eigenvectors drawn as short lines, and a close-up of the corpus callosum" caption="Corpus callosum: the eigenvectors that scale conductivity follow its fibres across the midline." %}
 

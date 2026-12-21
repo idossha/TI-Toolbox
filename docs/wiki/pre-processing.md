@@ -142,27 +142,24 @@ atlas annotations. Head models are stored in `derivatives/SimNIBS/sub-<id>/m2m_<
 MNI/template and volume-atlas targets depend on the head model's transforms and registration
 quality. If CHARM reports cropped anatomy or poor registration, inspect the input coverage before
 using those targets. CHARM supplies whole-thalamus, whole-hippocampus and whole-amygdala labels;
-the surfer guide explains the separate reconstruction and finer subregion options.
+finer subregions come from [FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/#freesurfer-reconstruction-and-subregions).
 
 ## Pre-processing settings
 
 Open **Settings ▸ Pre-processing** for user-wide defaults. Changes apply to new jobs across
 projects, not work already running. Edits to the thread, memory, FreeSurfer and CHARM controls are
 a draft until you press **Save pre-processing preferences**. Automatic thread allocation follows
-the CPU limit set under **Settings ▸ Project ▸ Execution** (70 % of the effective CPUs by default,
-and at least one). Each control shows the available capacity; container limits and the job
+the [CPU limit]({{ site.baseurl }}/wiki/jobs/#how-many-cpus-jobs-may-use). Each control shows the available capacity; container limits and the job
 scheduler still constrain execution.
 
 {% include figure.html src="/assets/imgs/v3/settings-preprocessing.png" alt="Settings, Pre-processing tab: FastSurfer, FreeSurfer, SimNIBS CHARM and QSIPrep sections with thread controls" caption="**Settings ▸ Pre-processing**. Each tool has its own thread controls; leave them on Auto to follow the CPU limit." class="figure--wide" %}
 
 - **FastSurfer / FreeSurfer:** thread controls, Apple GPU enablement and FreeSurfer operations.
-  TI-Toolbox supplies the FreeSurfer license automatically; no personal license setup is required.
   See the [surfer guide]({{ site.baseurl }}/wiki/fastsurfer/) for setup and permissions.
 - **QSIPrep / QSIRecon:** CPU threads, OpenMP threads and memory limits. **Configure QSIPrep**
   and **Configure QSIRecon** open the same saved processing choices as the run page; saving either
-  dialog remembers them across projects. The QSIPrep defaults (native resolution, automatic
-  unringing, mandatory distortion correction, no MNI normalization) suit most data; see the
-  [diffusion guide]({{ site.baseurl }}/wiki/diffusion-processing/) for what each choice does.
+  dialog remembers them across projects. The [diffusion guide]({{ site.baseurl }}/wiki/diffusion-processing/#stage-1-qsiprep) gives the defaults and
+  what each choice does.
 - **SimNIBS CHARM:** threads and an Advanced section for anatomical denoising, final segmentation
   resolution and scalp triangle size. Default values follow the installed settings. Scalp triangle
   size controls the scalp surface, not every volume element. Resolution changes affect the head

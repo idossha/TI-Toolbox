@@ -31,7 +31,7 @@ A leadfield is the field of one electrode placed at every position of the net, s
 
 ### Leadfield and simulation
 
-The Simulator's values for the same montage differ from the leadfield's by a few percent per channel, because the two fix different boundary conditions. A leadfield prescribes the current at the electrodes, so the injected current is exact by construction. A simulation fixes the electrodes' voltages and then scales its field to the requested current, using an estimate of the current through the electrode-scalp interface. An error in that estimate scales a channel's whole field by one factor and leaves its shape alone. The size of the difference on one participant is under [Leadfield against a full simulation]({{ site.baseurl }}/wiki/tractography-targets/#leadfield-against-a-full-simulation).
+The Simulator's values for the same montage differ from the leadfield's by a few percent per channel. The two fix different boundary conditions. A leadfield prescribes the current at the electrodes, so the injected current is exact by construction. A simulation fixes the electrodes' voltages and then scales its field to the requested current, using an estimate of the current through the electrode-scalp interface. An error in that estimate scales a channel's whole field by one factor and leaves its shape alone. The size of the difference on one participant is under [Leadfield against a full simulation]({{ site.baseurl }}/wiki/tractography-targets/#leadfield-against-a-full-simulation).
 
 ## In the application
 

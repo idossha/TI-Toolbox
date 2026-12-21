@@ -10,20 +10,8 @@ Each entry was reproduced, or confirmed by the person who reported it, before a 
 
 ## Where are the logs
 
-- **Per-run logs:** `<project>/derivatives/ti-toolbox/logs/sub-<id>/`.
-- **Job consoles:** `<project>/code/ti-toolbox/jobs/<job id>/stdout.log`. In the app, select the job
-  in **Jobs** and open **Raw log**, which shows all of it; its folder button opens the job's results
-  folder, or the job's own folder (**Open job folder**) when it has none. Finished job records older
-  than 30 days, or beyond the newest 200, are deleted when the server starts.
-- **Desktop app log (`main.log`):** macOS `~/Library/Logs/TI-Toolbox/main.log`; Windows
-  `%APPDATA%\ti-toolbox-desktop\logs\main.log`; Linux `~/.config/ti-toolbox-desktop/logs/main.log`.
-- **Container:** for launcher or container problems, run these commands from the selected checkout
-  so the container name is resolved from the project instead of guessed:
-
-  ```bash
-  python3 loader.py --project /path/to/project --status
-  python3 loader.py --project /path/to/project --logs
-  ```
+[Logging]({{ site.baseurl }}/wiki/logging/#where-are-the-logs) says where each run, each job and the desktop app write their logs. For
+container problems, the [command-line launcher]({{ site.baseurl }}/installation/bash-cli/#stop-or-check-a-session)'s `--status` and `--logs` show the session.
 
 ## Desktop application
 
@@ -35,17 +23,11 @@ quitting, use **Switch project** in Overview.
 
 ### Native TetraVox is not installed or does not open
 
-Open **Settings ▸ Viewer** and use **Retry setup**, then retry opening the scene. TI-Toolbox
-installs its own copy of the latest compatible TetraVox from the official GitHub release and
-launches only that copy; a TetraVox you installed yourself is not used. Updates go through
-TI-Toolbox too: **Settings ▸ Viewer** offers **Update to X**, and TetraVox's own update window
-hands the update to TI-Toolbox to install. A checksum mismatch means nothing was installed; retry the
+Open **Settings ▸ Viewer** and use **Retry setup**, then retry opening the scene. A checksum mismatch means nothing was installed; retry the
 verified download instead of unpacking an archive into the runtime directory yourself. Platforms
-without an official package (for example Linux on arm64) report that TI-Toolbox has none.
-
-Browser-only sessions cannot start native applications. Download the prepared scene and open it
-manually in TetraVox on a machine where its dataset paths exist. A remote server's scene file does
-not copy the underlying volumes or meshes to your computer.
+without an official package (for example Linux on arm64) report that TI-Toolbox has none. How the
+managed copy is installed and updated, and what a browser session does instead, is on
+[Viewer]({{ site.baseurl }}/wiki/visualizers/#setup).
 
 ## Docker
 
@@ -123,9 +105,9 @@ Follow the [installation guide]({{ site.baseurl }}/installation/) for the matchi
 
 **Cause:** Docker Desktop's VM memory limit (not the machine's RAM) is too low; CHARM needs well over 8 GB.
 
-**Fix:** **Docker Desktop ▸ Settings ▸ Resources ▸ Memory**: at least 20 GB, 32 GB recommended; close other heavy apps; then quit and reopen TI-Toolbox so it plans jobs with the new limit. Validate with `ernie`, downloaded from **Help ▸ Example data**. Then re-run the head-model (m2m) step.
+**Fix:** **Docker Desktop ▸ Settings ▸ Resources ▸ Memory**: set it to the value under [Requirements]({{ site.baseurl }}/installation/dependencies/); close other heavy apps; then quit and reopen TI-Toolbox so it plans jobs with the new limit. Validate with `ernie`, downloaded from **Help ▸ Example data**. Then re-run the head-model (m2m) step.
 
-**How jobs use the memory:** a job that reserves more memory than the container has (a montage export reserves 16 GB) does not wait forever: it runs alone, once no other job is running, and may still run out of memory. Its log says so before it starts: `needs about 16 GB of memory, more than the 7.8 GB this container has: it will run alone, once no other job is running, and may still run out of memory (give Docker more memory to avoid that)`. FreeSurfer refuses to start below 16 GiB of container memory (`FreeSurfer requires at least 16 GiB of available container memory.`).
+**Related messages:** a job that needs more memory than the container has runs alone (see [Jobs]({{ site.baseurl }}/wiki/jobs/#how-many-cpus-jobs-may-use)), and its log says `needs about 16 GB of memory, more than the 7.8 GB this container has: it will run alone, once no other job is running, and may still run out of memory (give Docker more memory to avoid that)`. FreeSurfer refuses to start with `FreeSurfer requires at least 16 GiB of available container memory.`
 
 **Source:** [#119](https://github.com/idossha/TI-Toolbox/discussions/119), [#121](https://github.com/idossha/TI-Toolbox/discussions/121), [Dependencies]({{ site.baseurl }}/installation/dependencies/).
 
@@ -134,10 +116,6 @@ Follow the [installation guide]({{ site.baseurl }}/installation/) for the matchi
 **Check progress:** open [Jobs]({{ site.baseurl }}/wiki/jobs/) to inspect the stage and live log. CHARM and FastSurfer can run for a long time, especially under emulation on Apple Silicon; a quiet interval alone does not establish that a job is stuck.
 
 **Source:** [#93](https://github.com/idossha/TI-Toolbox/discussions/93).
-
-## GUI display (X11, v2 only)
-
-v3 needs no X11, XQuartz or VcXsrv; for display problems with the v2 GUI, see [Legacy v2 users]({{ site.baseurl }}/wiki/legacy-v2/).
 
 ## Your data
 
@@ -155,7 +133,7 @@ v3 needs no X11, XQuartz or VcXsrv; for display problems with the v2 GUI, see [L
 
 ### `recon-all` fails with `ERROR! FOV=282.000 > 256`
 
-**Applies to:** optional FreeSurfer reconstruction, including resumed legacy projects.
+**Applies to:** optional FreeSurfer reconstruction, including resumed projects.
 
 **Cause:** FreeSurfer's 256 mm field-of-view limit — typical for templates such as MNI152 or large-FOV clinical scans.
 
@@ -193,7 +171,7 @@ trades focality between the sites; an mTI montage is the alternative.
 
 **Cause:** QSIPrep's anatomical workflow runs `mri_synthseg`, whose TensorFlow build requires AVX instructions; emulation does not provide them, so the node fails and the run stops.
 
-**Fix:** run QSIPrep on an x86-64 Linux or Windows machine and copy `derivatives/qsiprep/sub-<id>/` into the project; the DTI step then runs on the Mac. The toolbox refuses to start QSIPrep on an arm64 Docker host with this explanation instead of failing mid-run.
+**Fix:** run QSIPrep on an x86-64 machine and bring its output back: see [Platform]({{ site.baseurl }}/wiki/diffusion-processing/#platform). The toolbox refuses to start QSIPrep on an arm64 Docker host instead of failing mid-run.
 
 ### QSIRecon `dsi_studio_gqi` — `Cannot set the undefined 'plot_reports' attribute`
 
@@ -203,13 +181,9 @@ trades focality between the sites; an mTI montage is the alternative.
 
 **Source:** [#81](https://github.com/idossha/TI-Toolbox/discussions/81).
 
-### SimNIBS 4.6 quirks the image handles for you
-
-The `atlas2subject(split_labels=True)` label misalignment is patched into the image at build time (`resources/atlas2subject/`); if you install SimNIBS 4.6 outside the container you get it unpatched. SimNIBS 4.6's own `np.nan_to_num(..., copy=None)` needs NumPy 2: the image ships NumPy 2.3.5 and runs it unmodified. In a SimNIBS environment whose NumPy was pulled below 2 (for example by `pip install bpy`), every MNI-space NIfTI warp fails with `ValueError: NoneType copy mode not allowed`.
-
 ### Ex-search needs a leadfield
 
-Exhaustive search requires a pre-computed leadfield for the *same EEG net* as the montage (`derivatives/SimNIBS/sub-<id>/leadfields/`). Run that step first.
+Generate the leadfield of the *same EEG net* as the montage first: see [Leadfield and EEG net]({{ site.baseurl }}/wiki/ex-search/#prerequisites-leadfield-and-eeg-net).
 
 ### `TI_normal` cannot be analysed in voxel space
 

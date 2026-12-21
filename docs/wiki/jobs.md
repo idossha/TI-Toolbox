@@ -62,9 +62,6 @@ right under the button whether it was shown or why not.
 On macOS the first notification asks for permission; if none appear, allow TI-Toolbox in
 **System Settings ▸ Notifications**. A browser session has no notifications.
 
-Developers running a checkout: see [Desktop Application]({{ site.baseurl }}/wiki/desktop-app/#development)
-for notifications from an unsigned development Electron.
-
 ## Server restart
 
 A server restart interrupts work and never resumes or resubmits it: queued and running jobs are
