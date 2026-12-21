@@ -1064,6 +1064,9 @@ function preStageExists(tag, subject) {
       return !!s.has_m2m;
     case "G2b":
       return !!s.has_fastsurfer;
+    case "G7":
+      // ernie is the subject with a network (`/api/jobs/preflight` below).
+      return subject === "ernie";
     default:
       return false;
   }
@@ -1072,7 +1075,8 @@ function preStageExists(tag, subject) {
 /**
  * What a pre-processing Replace deletes and keeps for one existing stage output (`PlanJob.removes`/
  * `keeps`, project-relative). ernie's T1w has a DICOM source and its T2w does not, so conversion
- * lists one of each; ernie's head model holds user ROIs and a DTI tensor charm did not write.
+ * lists one of each; ernie's head model holds user ROIs and a DTI tensor charm did not write, and
+ * ernie's tractography lists the files a rerun overwrites.
  */
 function preRemovesKeeps(tag, subject) {
   const anat = (scan) => `sub-${subject}/anat/sub-${subject}_${scan}.nii.gz`;
@@ -1082,6 +1086,11 @@ function preRemovesKeeps(tag, subject) {
     return { removes: [{ path: `derivatives/SimNIBS/sub-${subject}/m2m_${subject}`, contains }], keeps: [] };
   }
   if (tag === "G2b") return { removes: [{ path: `derivatives/fastsurfer/sub-${subject}`, contains: [] }], keeps: [] };
+  if (tag === "G7") {
+    // The files track + network overwrite (tit.tract.config.stage_files), never the folder.
+    const names = ["tractogram.trx", "qc.json", "tractogram_acpc.tck", "network.npz", "connectome_count.npz", "network.json"];
+    return { removes: names.map((name) => ({ path: `derivatives/SimNIBS/sub-${subject}/tractography/${name}`, contains: [] })), keeps: [] };
+  }
   return { removes: [], keeps: [] };
 }
 
