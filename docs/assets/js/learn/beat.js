@@ -1,11 +1,12 @@
 // Lesson 3: the opening's cut, a point on it to move, and both pairs' fields at that point: 2,000 Hz,
 // the slider's frequency, their sum with its envelope, and the sum's spectrum before and after
-// rectification. Every wave is the field along one direction, that in which the envelope swings most:
-// so the sum peaks at a + b, and TI_max is that peak less the trough, |a - b|. HF_peak, the highest
-// peak along any direction, can be higher than the peak shown. Over the window the first field has 400
-// cycles, too narrow to see. It is drawn with 48 and the second with as many more as it truly has, so
-// the two drift apart and meet again as they do.
-import { LOW, alongBeat, envelope, volts } from '../home/field.js';
+// rectification. Every wave is the field along n*, the direction in which the envelope swings most:
+// a = E1·n* and b = E2·n*, signed, with n* turned so that a > 0, and both currents in phase at t = 0. So
+// the envelope runs between ||a| - |b|| and |a| + |b|, and its swing, 2 min(|a|, |b|), is TI_max, the
+// map's value at the point. hf_peak, the largest |E(t)| in any direction, can be higher than the peak
+// shown. Over the window the first field has 400 cycles, too narrow to see. It is drawn with 48 and the
+// second with as many more as it truly has, so the two drift apart and meet again as they do.
+import { LOW, alongBeat, envelope } from '../home/field.js';
 import { cutSlice, loadCut } from './cut.js';
 import { playOnce } from './play.js';
 import { lines } from './spectrum.js';
@@ -28,6 +29,9 @@ const TONE = 330; // Hz, the lower of the two tones played on request
 const LOUD = 0.05;
 const EASE = 0.03; // s, the time constant of every change in loudness or pitch: no click
 const LASTS = 30; // s that the tones sound at most: nothing sounds for ever
+// Three decimals: two would show fields of 0.0849 and 0.0856 V/m as 0.08 and 0.09.
+const volts = (v) => `${v.toFixed(3)}\u00a0V/m`;
+const signed = (v) => `${v < 0 ? '\u2212' : ''}${Math.abs(v).toFixed(3)}\u00a0V/m`;
 
 export async function start(root) {
   const cut = await loadCut(root.dataset.file);
@@ -72,38 +76,46 @@ export async function start(root) {
 
   let here = strongest;
   let frequency = FIRST;
-  const fields = () => alongBeat(aa[here], bb[here], ab[here]);
+  /** [a, b]: both fields along n*, b negative where E1 and E2 point more than 90 degrees apart. */
+  const fields = () => {
+    const [a, b] = alongBeat(aa[here], bb[here], ab[here]);
+    return [a, ab[here] < 0 ? -b : b];
+  };
   /** Both fields as parts of the stronger one. */
-  const parts = () => fields().map((v, _, both) => v / Math.max(...both));
+  const parts = () => fields().map((v, _, both) => Math.abs(v) / Math.max(...both.map(Math.abs)));
   function draw() {
     const beats = (frequency - FIRST) * WINDOW;
     const [a, b] = fields();
-    const peak = a + b;
+    const d = Math.round(frequency - FIRST);
+    // With a beat the envelope runs from the trough to the peak; at one frequency, in phase, it stays at |a + b|.
+    const [peak, trough] = d === 0 ? [Math.abs(a + b), Math.abs(a + b)] : [Math.abs(a) + Math.abs(b), Math.abs(Math.abs(a) - Math.abs(b))];
     const [p, q] = [tone(a / FULL, DRAWN), tone(b / FULL, DRAWN + beats)];
     const size = (t) => Math.hypot(a + b * Math.cos(2 * Math.PI * beats * t), b * Math.sin(2 * Math.PI * beats * t)) / FULL;
     trace('first').setAttribute('d', line(p));
     trace('second').setAttribute('d', line(q));
     trace('sum').setAttribute('d', line((t) => p(t) + q(t)));
     trace('envelope').setAttribute('d', line(size) + line((t) => -size(t)));
-    const d = Math.round(frequency - FIRST);
     root.style.setProperty('--high', String(peak / FULL));
-    root.style.setProperty('--low', String(Math.abs(a - b) / FULL));
+    root.style.setProperty('--low', String(trough / FULL));
     root.classList.toggle('is-flat', d === 0);
     const { sum, rectified } = lines(FIRST, frequency - FIRST, a / LEVEL, b / LEVEL);
     spectrum('spectrum-sum', sum);
     spectrum('spectrum-rectified', rectified);
     const hertz = `${(FIRST + d).toLocaleString('en')}\u00a0Hz`;
     says('second').textContent = hertz;
-    says('blue').textContent = volts(a);
-    says('yellow').textContent = volts(b);
+    says('blue').textContent = `${signed(a)} along n*`;
+    says('yellow').textContent = `${signed(b)} along n*`;
     says('peak').textContent = volts(peak);
     says('swing').textContent = volts(values[here]);
     slider.setAttribute('aria-valuetext', hertz);
     const named = head.places[data.labels[here]];
     const place = named ? (/^(left|right) /.test(named) ? 'the ' + named : named) : 'the brain';
+    const [e1, e2] = [Math.sqrt(aa[here]), Math.sqrt(bb[here])];
+    const apart = (Math.acos(Math.max(-1, Math.min(1, ab[here] / (e1 * e2)))) * 180) / Math.PI;
+    const fieldsAre = `The two fields are ${e1.toFixed(3)} and ${volts(e2)} long, ${Math.round(apart)}\u00b0 apart.`;
     now.textContent = d === 0
-      ? `In ${place}, with both fields at 2,000\u00a0Hz, the amplitude of the sum is constant at ${volts(peak)}: there is no beat.`
-      : `In ${place}, the amplitude of the sum is modulated at ${d}\u00a0Hz, between ${Math.abs(a - b).toFixed(2)} and ${volts(peak)}.`;
+      ? `In ${place}, with both fields at 2,000\u00a0Hz and in phase, the amplitude of the sum along n* is constant at ${volts(peak)}: there is no beat. ${fieldsAre}`
+      : `In ${place}, the amplitude of the sum along n* is modulated at ${d}\u00a0Hz, between ${trough.toFixed(3)} and ${volts(peak)}. ${fieldsAre}`;
     const point = root.querySelector('.beat__point');
     [point.style.left, point.style.top] = slice.percent(cut.at(here)).map((v) => v + '%');
     if (!sound) return;

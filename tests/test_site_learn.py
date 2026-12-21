@@ -173,6 +173,77 @@ class TestFieldVectors:
 
 
 @pytest.mark.unit
+class TestBeatLesson:
+    """The beat lesson at its three named points (learn-expected.json "beat", which check_learn.py holds the
+    page to): read again from opening-thalamus.bin, the map's own field, and scored by tit.calc. The traces
+    are the fields along n*: their envelope swings by TI_max, the map's value at the point."""
+
+    def test_the_three_points(self, learn, expected):
+        head, s = learn.read_bin(DEMO / "opening-thalamus.bin")
+        f = head["field"]
+        inside = s["inside"].astype(bool).ravel()
+        columns = s["inside"].shape[1]
+        blue, yellow = (s[k].reshape(3, -1).T * f["unit"] for k in ("blue", "yellow"))
+        beat = envelope_max([blue[inside], yellow[inside]])
+        phase = np.linspace(0, 2 * np.pi, 20001)
+        assert set(expected["beat"]) == {"blue", "strongest", "yellow"}
+        for go, want in expected["beat"].items():
+            x, y = want["mm"]
+            i = round((f["y"] - y) / f["step"]) * columns + round((x - f["x"]) / f["step"])
+            assert inside[i], go
+            e1, e2 = blue[i], yellow[i]
+            ti, best = envelope_max([e1[None], e2[None]], return_direction=True)
+            n = best[0] * np.sign(e1 @ best[0])  # turned so that the blue field along n* is positive
+            a, b = e1 @ n, e2 @ n
+            assert want["tiMax"] == pytest.approx(ti[0], abs=2e-6), go
+            assert want["blue"] == pytest.approx(np.linalg.norm(e1), abs=2e-6), go
+            assert want["yellow"] == pytest.approx(np.linalg.norm(e2), abs=2e-6), go
+            assert want["angle"] == pytest.approx(np.degrees(np.arctan2(np.linalg.norm(np.cross(e1, e2)), e1 @ e2)), abs=0.01), go
+            assert (want["a"], want["b"]) == pytest.approx((a, b), abs=2e-6), go
+            assert want["hfPeak"] == pytest.approx(hf_peak([e1[None], e2[None]])[0], abs=2e-6), go
+            # The envelope of a cos(w t) + b cos((w + dw) t), over a beat: its top, its bottom, its swing.
+            size = np.abs(a + b * np.exp(1j * phase))
+            assert want["peak"] == pytest.approx(size.max(), abs=2e-6), go
+            assert want["trough"] == pytest.approx(size.min(), abs=2e-6), go
+            assert size.max() - size.min() == pytest.approx(envelope([e1[None], e2[None]], n[None])[0], abs=2e-6), go
+            assert want["peak"] - want["trough"] == pytest.approx(want["tiMax"], abs=4e-6), go
+        assert expected["beat"]["strongest"]["tiMax"] == pytest.approx(beat.max(), abs=2e-6)
+        assert expected["beat"]["strongest"]["place"] == "right thalamus"
+        assert f"{beat.max():.2f}" == f"{head['top']:.2f}"  # the map's color scale tops at the strongest beat
+        near_blue, near_yellow = expected["beat"]["blue"], expected["beat"]["yellow"]
+        assert near_blue["blue"] > 3 * near_blue["yellow"] and near_yellow["yellow"] > 3 * near_yellow["blue"]
+
+    @pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's code")
+    def test_the_pages_maths(self):
+        """The lab's TI_max and n* (lab.js) and the lessons' TI_max and fields along n* (home/field.js
+        envelope, alongBeat with the sign beat.js gives it), run by node on 2000 random pairs of fields and on
+        right angles, against tit.calc to 1e-9."""
+        rng = np.random.default_rng(3)
+        pairs = [(rng.normal(size=2) * rng.uniform(0.05, 1), rng.normal(size=2) * rng.uniform(0.05, 1)) for _ in range(2000)]
+        pairs += [(np.array([0.3, 0.0]), np.array([0.0, 0.2])), (np.array([0.3, 0.1]), np.array([-0.1, 0.3]))]
+        code = (
+            "const [lab, field] = await Promise.all(process.argv.slice(1, 3).map((f) => import('file://' + f)));"
+            "const pairs = JSON.parse(process.argv[3]);"
+            "console.log(JSON.stringify(pairs.map(([e1, e2]) => { const w = lab.nvec(lab.bestDir(e1, e2));"
+            " const [aa, bb, ab] = [lab.dot(e1, e1), lab.dot(e2, e2), lab.dot(e1, e2)]; const [a, b] = field.alongBeat(aa, bb, ab);"
+            " return [lab.tiMax(e1, e2), lab.eam(lab.dot(e1, w), lab.dot(e2, w)), field.envelope(aa, bb, ab), a, ab < 0 ? -b : b]; })));"
+        )
+        files = [str(ROOT / "docs/assets/js/learn/lab.js"), str(ROOT / "docs/assets/js/home/field.js")]
+        run = subprocess.run(["node", "--input-type=module", "-e", code, *files, json.dumps([[p.tolist(), q.tolist()] for p, q in pairs])],
+                             capture_output=True, text=True, check=True)
+        for (p, q), (ti, at_best, env, a, b) in zip(pairs, json.loads(run.stdout)):
+            E = [np.array([[*p, 0.0]]), np.array([[*q, 0.0]])]
+            want, best = envelope_max(E, return_direction=True)
+            assert ti == pytest.approx(want[0], abs=1e-9)
+            assert at_best == pytest.approx(want[0], abs=1e-9)  # n* is a direction of TI_max
+            assert env == pytest.approx(want[0], abs=1e-9)
+            n = best[0] * np.sign(E[0][0] @ best[0])
+            if abs(p @ q) > 1e-12:  # at right angles there are two n*, with fields equal in size along both
+                assert (a, b) == pytest.approx((E[0][0] @ n, E[1][0] @ n), abs=1e-9)
+            assert abs(a) + abs(b) - abs(abs(a) - abs(b)) == pytest.approx(want[0], abs=1e-9)
+
+
+@pytest.mark.unit
 class TestEquations:
     """The equations the Field vectors page shows, on random fields, against tit.calc: the forms the page
     writes agree with each other, with the time domain and with the toolbox (verify_equations.py of the
@@ -297,7 +368,7 @@ def test_lesson_shows_the_default_in_the_reported_range():
 @pytest.mark.unit
 @pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's code")
 @pytest.mark.parametrize("d", [0, 1, 10, 40])
-@pytest.mark.parametrize("b", [1, 0.6, 0.15])
+@pytest.mark.parametrize("b", [1, 0.6, 0.15, -0.6])  # negative: the fields point more than 90 degrees apart along n*
 def test_the_beats_spectra(d, b):
     """The lines the beat lesson draws are those of a Fourier transform of the two fields' sum, equal or not, plain
     and rectified; where it draws none below 1,990 Hz there is no power, the constant part aside."""

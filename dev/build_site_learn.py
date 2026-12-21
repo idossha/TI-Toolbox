@@ -387,6 +387,79 @@ def slow_facts() -> dict:
     }
 
 
+def beat_facts() -> dict:
+    """The beat lesson at its three named points of the opening's cut, found as docs/assets/js/learn/beat.js
+    finds them: the strongest beat, and beside each pair the point where its field most outweighs the
+    other's (along n*), from three starts toward the middle and 6 mm into the brain, halved where the atlas
+    names no place. At each: both fields' lengths (V/m, 1 mA) and the angle between them (0 to 180 degrees,
+    both currents in phase), the fields along n*, a = E1.n* > 0 and b = E2.n*, the envelope's peak
+    |a| + |b| and trough ||a| - |b||, TI_max (Grossman 2017's two cases) and hf_peak. The squared lengths and
+    the dot product are rounded to float32 first, as the page holds them.
+    """
+    head, s = read_bin(DEMO / "opening-thalamus.bin")
+    f, inside = head["field"], s["inside"].astype(bool).ravel()
+    rows, columns = s["inside"].shape
+    blue, yellow = (s[k].reshape(3, -1).T * f["unit"] for k in ("blue", "yellow"))
+    aa, bb, ab = ((u * v).sum(1).astype(np.float32).astype(float) for u, v in ((blue, blue), (yellow, yellow), (blue, yellow)))
+    beat = np.where(inside, envelope(aa, bb, ab), 0)
+    strongest = int(beat.argmax())
+    origin, axes = np.array(head["origin"]), np.array(head["axes"])
+    at = lambda i: np.array([f["x"] + i % columns * f["step"], f["y"] - i // columns * f["step"]])  # noqa: E731
+    middle = np.mean([at(i) for i in np.flatnonzero(inside)], 0)
+    named = lambda i: head["places"].get(str(int(s["labels"].ravel()[i])))  # noqa: E731
+
+    def index(x: float, y: float) -> int:
+        c, r = (int(np.floor(v / f["step"] + 0.5)) for v in (x - f["x"], f["y"] - y))
+        return r * columns + c if 0 <= c < columns and 0 <= r < rows and inside[r * columns + c] else -1
+
+    def along(i: int) -> tuple[float, float]:
+        """|E1.n*| and |E2.n*|: the weaker has half of TI_max, the stronger |E1.E2| / |weaker| where n* is
+        along the weaker field, else half of TI_max too."""
+        low, d, half = min(aa[i], bb[i]), abs(ab[i]), beat[i] / 2
+        strong = d / np.sqrt(low) if 0 < low <= d else half
+        return (half, strong) if aa[i] < bb[i] else (strong, half)
+
+    def beside(pair: str) -> int:
+        p, q = (axes @ (np.array(head["electrodes"][n][:3]) - origin) for n in head["pairs"][pair])
+        best = (0.0, strongest)
+        for x, y in (((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), p[:2], q[:2]):
+            long = float(np.hypot(*(middle - (x, y))))
+            dx, dy = (middle - (x, y)) / long
+            i, k = index(x, y), 0
+            while k < long and i < 0:
+                x, y, k = x + dx, y + dy, k + 1
+                i = index(x, y)
+            deeper = index(x + 6 * dx, y + 6 * dy)
+            i = deeper if deeper >= 0 else i
+            if i < 0:
+                continue
+            a, b = along(i)
+            outweighs = (a / b if pair == "blue" else b / a) * (1 if named(i) else 0.5)
+            if outweighs > best[0]:
+                best = (outweighs, i)
+        return best[1]
+
+    out = {}
+    for go, i in (("blue", beside("blue")), ("strongest", strongest), ("yellow", beside("yellow"))):
+        a, b = along(i)
+        b = -b if ab[i] < 0 else b
+        e1, e2 = np.sqrt(aa[i]), np.sqrt(bb[i])
+        out[go] = {
+            "mm": at(i).round(2).tolist(),
+            "place": named(i),
+            "blue": round(float(e1), 8),
+            "yellow": round(float(e2), 8),
+            "angle": round(float(np.degrees(np.arccos(np.clip(ab[i] / (e1 * e2), -1, 1)))), 2),
+            "a": round(float(a), 8),
+            "b": round(float(b), 8),
+            "peak": round(float(abs(a) + abs(b)), 8),
+            "trough": round(float(abs(abs(a) - abs(b))), 8),
+            "tiMax": round(float(beat[i]), 8),
+            "hfPeak": round(float(np.sqrt(aa[i] + bb[i] + 2 * abs(ab[i]))), 8),
+        }
+    return out
+
+
 def lab_numbers(e1, e2, n_degrees: float | None) -> dict:
     """What the Field vectors page reads out for two fields in their plane and a direction n: TI_normal
     (the beat along n, 2 min(|a|, |b|)), TI_max by Grossman 2017's two cases (largest field first, the
@@ -479,6 +552,7 @@ def write_expected(out: Path, heads: dict) -> None:
     field = s["thalamusSlice"].astype(float) * search["unit"]
     expected = {
         "slow": slow_facts(),
+        "beat": beat_facts(),
         "vectors": vector_facts(),
         "levelSlice": {"turns": turns, **level_slice_counts(field, in_thalamus)},
         "heads": heads,

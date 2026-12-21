@@ -19,13 +19,15 @@ prevents:
   the mark and the picture disagree;
 * a control moves the sentence but not the picture, or the picture but not the sentence;
 * at a point of the beat's slice the two fields, the sum's peak and TI_max do not fit one another, or a
-  bracket does not meet the wave it measures; or a point cannot be chosen by hand or with the keys;
+  bracket does not meet the wave it measures; or a point cannot be chosen by hand or with the keys; at
+  the three named points the page reads out other fields along n*, peak, TI_max, lengths or angle than the
+  data (learn-expected.json "beat", which tests/test_site_learn.py ties to tit.calc);
 * the beat's peak does not move toward the pair that gets less current;
 * the direction lesson draws the two fields at its point with other lengths, another angle or another
   TI_max than the data, or its sum's ellipse does not open and close in a beat (a line along E1 + E2, then
   along E1 - E2);
 * the Field vectors page reads out other numbers for an example than the toolbox gives (TI_normal, TI_max,
-  hf_peak with and without a beat, |E1| + |E2| and the angle between n and n*), a drag or the keys move a
+  hf_peak with and without a beat and the angle between n and n*), or |E1| + |E2| beside them, a drag or the keys move a
   field without the numbers following, its summed field and its time trace are not at one moment, it plays
   with reduced motion or not without, it draws while nobody touches it, or without JavaScript it shows a
   dead control instead of its still;
@@ -480,9 +482,11 @@ def check_lab(visit: Visit, expected: dict) -> None:
         page.locator(f'#vectors [data-preset="{name}"]').click()
         page.wait_for_function("(n) => document.querySelector(`#vectors [data-preset=${n}]`).getAttribute('aria-pressed') === 'true'", arg=name)
         settle(page)
-        for key, what in (("tiMax", "max"), ("hfPeak", "peak"), ("sum", "sum"), ("tiNormal", "normal")):
+        for key, what in (("tiMax", "max"), ("hfPeak", "peak"), ("tiNormal", "normal")):
             if key in want and says(what) != f"{want[key]:.3f}\u00a0V/m":
                 visit.faults.append(f"{name}: reads {what} {says(what)!r}, the toolbox gives {want[key]:.3f} V/m")
+        if says("sum"):  # no field reaches |E1| + |E2| unless E1 and E2 are parallel: not a field quantity
+            visit.faults.append(f"{name}: reads |E1| + |E2| ({says('sum')!r}) beside the field quantities")
         if want.get("toBest") is not None and abs(number("toBest") - want["toBest"]) > 0.15:
             visit.faults.append(f"{name}: reads n* {says('toBest')} from n, the toolbox gives {want['toBest']}°")
         page.locator('#vectors [data-mode="co"]').click()
@@ -500,7 +504,8 @@ def check_lab(visit: Visit, expected: dict) -> None:
         page.keyboard.press("ArrowRight")
     settle(page)
     e1, e2 = (0.42, 0.08), (0.26, 0.26)
-    if abs(number("max") - ti_max(e1, e2)) > 0.0015 or abs(number("sum") - math.hypot(*e1) - math.hypot(*e2)) > 0.0015:
+    hf = max(math.hypot(e1[0] + e2[0], e1[1] + e2[1]), math.hypot(e1[0] - e2[0], e1[1] - e2[1]))
+    if abs(number("max") - ti_max(e1, e2)) > 0.0015 or abs(number("peak") - hf) > 0.0015:
         visit.faults.append(f"the keys: E2 at {e2} reads {page.evaluate(READOUT)}, expected TI_max {ti_max(e1, e2):.3f}")
     if page.locator('#vectors [data-preset][aria-pressed="true"]').count():
         visit.faults.append("the keys moved a field, and an example still stands chosen")
@@ -518,7 +523,7 @@ def check_lab(visit: Visit, expected: dict) -> None:
     page.mouse.up()
     settle(page)
     want = ti_max((0.0, 0.3), (0.3, 0.0))
-    if abs(number("max") - want) > 0.004 or abs(number("sum") - 0.6) > 0.004 or number("normal") > 0.004:
+    if abs(number("max") - want) > 0.004 or abs(number("peak") - math.hypot(0.3, 0.3)) > 0.004 or number("normal") > 0.004:
         visit.faults.append(f"a drag of E1 to the front reads {page.evaluate(READOUT)}, expected TI_max {want:.3f}, TI_normal 0 along n")
 
     # One moment: a beat in, the carriers are back in phase and the sum is E1 + E2; half a beat in, E1 - E2.
@@ -880,8 +885,9 @@ def check_sizes(visit: Visit, where: str, blue: float, yellow: float, swing: flo
         visit.faults.append(f"{where}: the brackets {px['ti']} and {px['peak']} px do not have the sizes {swing} and {peak} V/m")
 
 
-def check_point(visit: Visit) -> None:
-    """Near a pair that pair's field is the larger one and the swing is small; between them it is large.
+def check_point(visit: Visit, expected: dict) -> None:
+    """Near a pair that pair's field is the larger one and the swing is small; between them it is large. At
+    the three named points the page reads out the data's fields along n*, peak, TI_max, lengths and angle.
     Any point of the slice can be read, by hand or with the arrow keys."""
     page = visit.page
     visit.near("beat")
@@ -892,6 +898,14 @@ def check_point(visit: Visit) -> None:
         page.locator(f"#beat [data-go={go}]").click()
         blue, yellow, swing, peak = (number(n) for n in ("blue", "yellow", "swing", "peak"))
         seen[go] = (blue, yellow, swing)
+        want = expected["beat"][go]
+        v3 = lambda v: ("\u2212" if v < 0 else "") + f"{abs(v):.3f} V/m"  # noqa: E731  (Visit.text makes the no-break space a space)
+        due = {"blue": v3(want["a"]) + " along n*", "yellow": v3(want["b"]) + " along n*", "peak": v3(want["peak"]), "swing": v3(want["tiMax"])}
+        for name, text in due.items():
+            visit.expect(f"beat, {go}, {name}", visit.text(f"#beat [data-says={name}]"), text)
+        said = f"between {want['trough']:.3f} and {v3(want['peak'])}. The two fields are {want['blue']:.3f} and {v3(want['yellow'])} long, {math.floor(want['angle'] + 0.5)}\u00b0 apart."
+        if not visit.text("#beat [data-now]").endswith(said):
+            visit.faults.append(f"beat, {go}: says {visit.text('#beat [data-now]')!r}, expected it to end {said!r}")
         check_sizes(visit, f"beat, {go}", blue, yellow, swing, peak)
     (b1, y1, s1), (_, _, s2), (b3, y3, s3) = seen.values()
     if not (b1 > 1.5 * y1 and y3 > 1.5 * b3 and s2 > max(s1, s3)):
@@ -1302,7 +1316,7 @@ def main(site: Path) -> int:
         run("fast", check_fast)
         run("heads", lambda v: check_heads(v, expected))
         run("the two searches", check_ways, **moving)
-        run("a point of the beat", check_point)
+        run("a point of the beat", lambda v: check_point(v, expected))
         run("pictures", lambda v: check_pictures(v, expected))
         run("controls", check_controls)
         run("physics", check_physics)

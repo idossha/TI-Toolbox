@@ -41,6 +41,7 @@ for (const button of root.querySelectorAll('[data-mode]')) {
   button.addEventListener('click', () => {
     lab.setMode(button.dataset.mode);
     pressed('[data-mode]', button);
+    root.classList.toggle('is-carrier-only', button.dataset.mode === 'co');
   });
 }
 

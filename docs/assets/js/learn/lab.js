@@ -41,24 +41,19 @@ export function tiMax(e1, e2) {
   return (2 * cross) / Math.min(len(sub(e1, e2)), len(add(e1, e2)));
 }
 
-/** The direction of TI_max, degrees: a scan over the half circle, then a golden-section polish. */
+/**
+ * The direction of TI_max, n*, in degrees, by Grossman 2017's two cases: along the weaker field where it
+ * is reached there, else at right angles to the shorter of E1 - E2 and E1 + E2, along which both fields
+ * have half of TI_max. Where E1 and E2 are at right angles its mirror image is an n* too.
+ */
 export function bestDir(e1, e2) {
-  const f = (th) => {
-    const w = nvec(th);
-    return eam(dot(e1, w), dot(e2, w));
-  };
-  let [bt, bv] = [0, -1];
-  for (let i = 0; i < 360; i++) {
-    const v = f(i / 2);
-    if (v > bv) [bv, bt] = [v, i / 2];
+  let w = len(e1) <= len(e2) ? e1 : e2;
+  if (len(w) > Math.sqrt(Math.abs(dot(e1, e2)))) {
+    const [d, s] = [sub(e1, e2), add(e1, e2)];
+    const m = len(d) <= len(s) ? d : s;
+    w = [-m[1], m[0]];
   }
-  let [lo, hi] = [bt - 0.5, bt + 0.5];
-  for (let k = 0; k < 30; k++) {
-    const [m1, m2] = [hi - (hi - lo) * 0.618, lo + (hi - lo) * 0.618];
-    if (f(m1) < f(m2)) lo = m1;
-    else hi = m2;
-  }
-  return (lo + hi) / 2;
+  return (Math.atan2(w[1], w[0]) * 180) / Math.PI;
 }
 
 /**
@@ -158,8 +153,10 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
     const s = add(e1, e2);
     const d = sub(e1, e2);
     const ang = (Math.acos(Math.min(1, Math.abs(dot(ustar, u)))) * 180) / Math.PI;
+    // E1 ⟂ E2: the beat is as large along the mirror image of n* in E1, so n* is not one direction.
+    const twoBest = Math.abs(dot(e1, e2)) <= 1e-9 * len(e1) * len(e2);
     const dsum = len(s) > 1e-9 ? scl(s, 1 / len(s)) : [1, 0];
-    cur = { u, ustar, best, ang, dsum, ti: { tm: tiMax(e1, e2), tn: eam(dot(e1, u), dot(e2, u)), peak: Math.max(len(s), len(d)) }, co: { peak: len(s) } };
+    cur = { u, ustar, best, ang, twoBest, dsum, ti: { tm: tiMax(e1, e2), tn: eam(dot(e1, u), dot(e2, u)), peak: Math.max(len(s), len(d)) }, co: { peak: len(s) } };
   }
 
   // ---------- static layers ----------
@@ -320,14 +317,13 @@ export function createLab(root, state, { drag = true, quiet = false, sides = fal
       ['normal', 'TI<sub>normal</sub>', 'E<sub>AM</sub> along n', ti ? cur.ti.tn : null, '--color-primary'],
       ['max', 'TI<sub>max</sub>', 'E<sub>AM</sub> along n*, the largest', ti ? cur.ti.tm : null, '--wave-envelope'],
       ['peak', 'hf<sub>peak</sub>', ti ? 'max(|E<sub>1</sub>+E<sub>2</sub>|, |E<sub>1</sub>−E<sub>2</sub>|)' : '|E<sub>1</sub>+E<sub>2</sub>|', x.peak, '--color-text-muted'],
-      ['sum', '|E<sub>1</sub>|+|E<sub>2</sub>|', 'the two lengths', len(st.e1) + len(st.e2), '--color-border-strong'],
-    ];
+    ]; // not |E1| + |E2|: no field reaches it unless E1 and E2 are parallel
     const mx = Math.max(...rows.map((r) => r[3] || 0), 1e-6);
     box.innerHTML = rows.map(([key, lab, what, val, c]) =>
       `<span class="lab__name"><span>${lab}</span><small>${what}</small></span><span class="lab__meter"><i style="--c: var(${c}); width: ${(((val || 0) / mx) * 100).toFixed(1)}%"></i></span><span class="lab__value" data-says="${key}">${val === null ? '<span class="lab__none">undefined</span>' : f3(val) + '\u00a0V/m'}</span>`).join('');
     const angle = part('angle');
     if (angle) angle.innerHTML = ti
-      ? `Angle between n* and n: <b data-says="toBest">${cur.ang.toFixed(1)}°</b>. TI<sub>normal</sub> / TI<sub>max</sub> = <b>${(cur.ti.tm > 0 ? cur.ti.tn / cur.ti.tm : 0).toFixed(2)}</b>`
+      ? `Angle between n* and n: <b data-says="toBest">${cur.ang.toFixed(1)}°</b>${cur.twoBest ? ' (E<sub>1</sub> ⟂ E<sub>2</sub>: n* is either of two directions, the one drawn)' : ''}. TI<sub>normal</sub> / TI<sub>max</sub> = <b>${(cur.ti.tm > 0 ? cur.ti.tn / cur.ti.tm : 0).toFixed(2)}</b>`
       : `Carrier-only: one field, E₁ + E₂, at one frequency. hf<sub>peak</sub> with a beat ${f3(cur.ti.peak)}, without ${f3(cur.co.peak)}\u00a0V/m.`;
   }
 

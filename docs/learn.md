@@ -93,12 +93,12 @@ description: What temporal interference is, in short lessons with fields compute
 <section class="lesson lesson--wide" data-bay="A slow beat" id="beat" data-lesson="beat" data-file="{{ cut }}" aria-labelledby="beat-title">
   <div class="lesson__words">
     <h2 id="beat-title">Two fast fields make a slow beat</h2>
-    <p>Each electrode pair delivers a sinusoidal current at its own carrier frequency. The two fields drift in and out of phase, so the amplitude of their sum is modulated at the difference frequency: the beat. Close to one pair, its field is much stronger than the other, and the modulation is shallow. The toolbox maps the largest modulation at every point, TI<sub>max</sub> (<a href="{{ '/wiki/field-definitions/' | relative_url }}">definitions</a>).</p>
-    <p>The sum contains no slow component, only the two carriers, as its power spectrum shows. A linear system, such as a passive membrane, cannot add a frequency, so a neuron must be nonlinear to respond to the beat. Rectification, for example, creates a component at the difference frequency ({{ doi }}10.1016/j.cels.2020.10.004">Mirzakhalili 2020</a>). By which mechanism neurons do so, and which ones, is still debated.</p>
+    <p>Each electrode pair delivers a sinusoidal current at its own carrier frequency. The two fields drift in and out of phase, so the amplitude of their sum is modulated at the difference frequency: the beat. Close to one pair, its field is much stronger than the other, and the modulation is shallow. The toolbox maps the largest modulation at every point, TI<sub>max</sub> (<a href="{{ '/wiki/field-definitions/' | relative_url }}">definitions</a>). At the marked point the traces show both fields along n*, the direction in which their beat is largest, so the swing drawn is TI<sub>max</sub>, the value on the map.</p>
+    <p>The sum contains no slow component, only the two carriers, as its spectrum shows. A linear system, such as a passive membrane, cannot add a frequency, so a neuron must be nonlinear to respond to the beat. Rectification, for example, creates a component at the difference frequency ({{ doi }}10.1016/j.cels.2020.10.004">Mirzakhalili 2020</a>). By which mechanism neurons do so, and which ones, is still debated.</p>
   </div>
   <figure class="lesson__picture">
     <div class="lesson__stage lesson__stage--beat">
-      {% include learn/still.html name="beat" w="2384" h="744" alt="A cut through the example head with a point marked in the right thalamus. Beside it the two pairs' fields at that point, 2,000 and 2,010 hertz, over 0.2 seconds, and their sum, whose amplitude rises and falls twice, with its peak and its peak-to-trough modulation marked. Two power spectra: the sum has power only at 2,000 and 2,010 hertz; after rectification it also has power at 10 hertz and its multiples." %}
+      {% include learn/still.html name="beat" w="2384" h="744" alt="A cut through the example head with a point marked in the right thalamus. Beside it the two pairs' fields at that point along n*, the direction of the largest beat, at 2,000 and 2,010 hertz over 0.2 seconds, and their sum, whose amplitude rises and falls twice, with its peak and its peak-to-trough modulation marked. Two spectra: the sum has components only at 2,000 and 2,010 hertz; after rectification it also has one at 10 hertz and its multiples." %}
       <div class="beat__map">
         <div class="slice">
           <canvas tabindex="0" role="img" aria-label="The cut from above, with the beat in color. Drag the point over the brain, or move it with the arrow keys."></canvas>
@@ -111,7 +111,7 @@ description: What temporal interference is, in short lessons with fields compute
       <div class="lesson__trace traces">
         <figure><figcaption><span class="pair pair--a">Blue pair, 2,000&nbsp;Hz</span> <span data-says="blue"></span></figcaption><svg class="trace trace--half" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--a" data-trace="first"/></svg></figure>
         <figure><figcaption><span class="pair pair--b">Yellow pair, <span data-says="second">2,010&nbsp;Hz</span></span> <span data-says="yellow"></span></figcaption><svg class="trace trace--half" viewBox="0 -100 1000 200" preserveAspectRatio="none" aria-hidden="true"><path class="wave wave--b" data-trace="second"/></svg></figure>
-        <figure><figcaption><span>Sum of both fields at this point</span></figcaption>
+        <figure><figcaption><span>Sum of both fields along n* at this point</span></figcaption>
           <div class="traces__plot" aria-hidden="true">
             <svg class="trace trace--whole" viewBox="0 -100 1000 200" preserveAspectRatio="none"><path class="wave" data-trace="sum"/><path class="wave wave--envelope" data-trace="envelope"/></svg>
             <span class="traces__line traces__zero"></span>
@@ -130,7 +130,7 @@ description: What temporal interference is, in short lessons with fields compute
       {%- assign db = "0 dB:20,−20:60,−40:100" | split: "," %}
       {%- assign hz = "0:0,40:23.5,2000:64.75,2040 Hz:88.25" | split: "," %}
       <div class="spectra">
-        <figure class="lesson__trace spectrum"><figcaption>Power spectrum of the sum, dB re 0.1&nbsp;V/m</figcaption>
+        <figure class="lesson__trace spectrum"><figcaption>Spectrum of the sum, dB re 0.1&nbsp;V/m</figcaption>
           <div class="spectrum__plot" aria-hidden="true">
             <svg viewBox="0 0 1000 100" preserveAspectRatio="none" data-trace="spectrum-sum"></svg>
             {%- for tick in db %}{% assign t = tick | split: ":" %}<span class="spectrum__db" style="top: {{ t[1] }}%">{{ t[0] }}</span>{% endfor %}

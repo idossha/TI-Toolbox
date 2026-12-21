@@ -32,11 +32,11 @@ Two fields of a TI montage at one point, as vectors you can move.
     <button type="button" data-preset="miss" aria-pressed="false">n misses n*</button>
     <button type="button" data-preset="head" aria-pressed="false">Example head, left thalamus</button>
   </div>
-  {% include learn/still.html name="vectors" w="2304" h="1136" alt="Two field vectors E1 and E2 from one origin, the beat along every direction as a lobe, its largest along n*, a direction n, and beside them the field along n* and along n over two beats with its envelopes, the largest |E(t)| in each carrier cycle reaching the dashed hf peak line, and the readouts TI normal, TI max, hf peak and the sum of the two lengths." %}
+  {% include learn/still.html name="vectors" w="2304" h="1136" alt="Two field vectors E1 and E2 from one origin, the beat along every direction as a lobe, its largest along n*, a direction n, and beside them the field along n* and along n over two beats with its envelopes, the largest |E(t)| in each carrier cycle reaching the dashed hf peak line, and the readouts TI normal, TI max and hf peak." %}
   <div class="lab__grid">
     <div class="lab__pane">
       <svg class="lab__vectors" data-lab="vectors" viewBox="0 0 440 440" tabindex="0" role="img" aria-label="E1, E2 and the direction n. Drag a tip, or press 1, 2 or n and then the arrow keys."></svg>
-      <p class="lab__legend"><span class="key key--a">E<sub>1</sub></span> <span class="key key--b">E<sub>2</sub></span> <span class="key key--most">E<sub>AM</sub>(n) lobe, largest along n*</span> <span class="key key--hf">|a| + |b|</span> <span class="key key--n">n</span> <span class="key key--sum">E(t)</span></p>
+      <p class="lab__legend"><span class="key key--a">E<sub>1</sub></span> <span class="key key--b">E<sub>2</sub></span> <span class="key key--most" data-only="ti">E<sub>AM</sub>(n) lobe, largest along n*</span> <span class="key key--hf" data-only="ti">|a| + |b|</span> <span class="key key--n">n</span> <span class="key key--sum">E(t)</span></p>
       <details class="lab__hint"><summary>Moving the vectors</summary><p>Drag near the tip of E<sub>1</sub>, E<sub>2</sub> or the n handle; Shift snaps to 15°. Keyboard: focus the picture, press 1, 2 or n, then the arrow keys. |E<sub>1</sub>|&nbsp;+&nbsp;|E<sub>2</sub>| goes up to the outer ring's value (1&nbsp;V/m; 0.15&nbsp;V/m for the example head), the range of the picture: nothing drawn is longer than that sum. Each field keeps at least a twentieth of it, so that its direction stays defined.</p></details>
     </div>
     <div class="lab__pane">
@@ -71,7 +71,7 @@ $$
 \end{cases}
 $$
 
-The peak of the summed carrier field over time, `hf_peak`, is the largest $$\lvert a \rvert + \lvert b \rvert$$ over all directions. The four numbers the lab reads out are ordered:
+Along $$\hat{\mathbf{n}}$$ the summed carrier field peaks at $$\lvert a \rvert + \lvert b \rvert$$ over a beat, the dashed curve of the vector picture. The peak of the summed carrier field over time, `hf_peak`, is the largest $$\lvert a \rvert + \lvert b \rvert$$ over all directions, reached along $$\mathbf{E}_1 + \mathbf{E}_2$$ or $$\mathbf{E}_1 - \mathbf{E}_2$$. The three numbers the lab reads out are ordered, and none reaches $$\lVert \mathbf{E}_1 \rVert + \lVert \mathbf{E}_2 \rVert$$ unless the two fields are parallel:
 
 $$
 \mathrm{TI}_{\mathrm{normal}} \le \mathrm{TI}_{\max} \le \mathrm{hf}_{\mathrm{peak}} \le \lVert \mathbf{E}_1 \rVert + \lVert \mathbf{E}_2 \rVert
