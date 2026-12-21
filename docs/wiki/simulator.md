@@ -60,7 +60,7 @@ The row starts with the run's own currents (its optimised current split when the
 
 A placement you clicked onto the subject's scalp or typed in, saved per subject: pick the **Free-hand set**. **New placement** opens the [placement editor]({{ site.baseurl }}/wiki/electrode-placement/).
 
-A free-hand placement belongs to the head model it was placed on: its coordinates are that subject's millimetres, and on another head they would land somewhere else on the scalp without any error. So a row only offers its own subject's placements, changing a row's subject clears its placement (a duplicated row too), and a plan step or an agent request that would run one placement on more than one subject is refused with *a free-hand placement belongs to one subject*. The same holds for a flex result's optimised (XYZ) positions. To simulate a similar placement on another subject, place it on that subject's head.
+A placement belongs to the subject it was placed on: a row offers only its own subject's placements, and changing a row's subject clears its placement (see [Good to know]({{ site.baseurl }}/wiki/electrode-placement/#good-to-know)).
 
 ### Ex-search results and evaluated candidates
 
@@ -70,12 +70,7 @@ To simulate an [ex-search]({{ site.baseurl }}/wiki/ex-search/) result, open the 
 
 Pre-processing places every EEG net in the image on the head model, so no manual registration step is needed; the same nets serve montages, flex-search electrode mapping and leadfield generation. A row lists the nets in the subject's `m2m_<id>/eeg_positions/`.
 
-| Shipped by | Nets                                                                                                                                                    |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TI-Toolbox | `GSN-HydroCel-128`, `GSN-HydroCel-185`, `GSN-HydroCel-256`, `BioSemi-64-10-10`, `BioSemi-128-A1`, `BioSemi-256-A1`                                      |
-| SimNIBS    | `EEG10-10_UI_Jurak_2007`, `EEG10-10_Cutini_2011`, `EEG10-10_Neuroelectrics`, `EEG10-20_Okamoto_2004`, `EEG10-20_extended_SPM12`, `easycap_BC_TMS64_X21` |
-
-To add a net to a head model that already exists, such as your own MNI cap, use the [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/) panel instead of re-running pre-processing.
+The caps the image ships are listed under [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/#caps-the-image-ships), the panel that also adds a net, such as your own MNI cap, to a head model that already exists.
 
 
 ## Job settings
@@ -89,7 +84,7 @@ Open a job's settings with the row's settings button, or double-click the row. A
 
 ### Your defaults for new jobs
 
-**Settings ▸ Simulator** holds the settings a new job starts with: the same controls as **Job settings**, with the same rules (carrier-only keeps only the carrier fields; **Also in MNI space** ticks **Write NIfTI volumes**). Changes apply at once (there is nothing to save) and are kept on this computer across restarts. A job without settings of its own follows them; a job you changed in its **Job settings** keeps its own values, as do jobs already queued or run. **Restore factory defaults** returns to the app's defaults listed above (ellipse, 8 × 8 mm, 1 mm gel, isotropic, `TI_max`, `hf_peak` and `hf_rms`, no NIfTIs, no fsaverage mapping). Agents that leave a field out get the app's defaults, not these; scripts get the config class's own defaults (see [Scripting]({{ site.baseurl }}/wiki/notebooks/#example-workflow)).
+**Settings ▸ Simulator** holds the settings a new job starts with: the same controls as **Job settings**, with the same rules (carrier-only keeps only the carrier fields; **Also in MNI space** ticks **Write NIfTI volumes**). Changes apply at once (there is nothing to save) and are kept on this computer across restarts. A job without settings of its own follows them; a job you changed in its **Job settings** keeps its own values, as do jobs already queued or run. **Restore factory defaults** returns to the app's defaults listed above. Agents that leave a field out get the app's defaults, not these; scripts get the config class's own defaults (see [Scripting]({{ site.baseurl }}/wiki/notebooks/#example-workflow)).
 
 
 ## TI and mTI {#simulation-modes}

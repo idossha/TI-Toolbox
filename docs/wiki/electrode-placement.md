@@ -23,4 +23,4 @@ Placement happens on the [Simulator]({{ site.baseurl }}/wiki/simulator/): you cl
 
 ## Good to know
 
-A placement belongs to the subject it was placed on: it is saved with that subject, offered only in that subject's job rows, and never run on another subject's head (see [Free-hand]({{ site.baseurl }}/wiki/simulator/#3-free-hand)).
+A placement belongs to the head model it was placed on: its coordinates are that subject's millimetres, and on another head they would land somewhere else on the scalp without any error. So it is saved with that subject, a job row offers only its own subject's placements, and a plan step or an agent request that would run one placement on more than one subject is refused with *a free-hand placement belongs to one subject*. The same holds for a flex result's optimised (XYZ) positions. To simulate a similar placement on another subject, place it on that subject's head.

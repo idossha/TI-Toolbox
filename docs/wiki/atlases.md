@@ -162,6 +162,17 @@ The finest of the cortical parcellations here, splitting cortex into gyral (`G_`
 
 </section>
 
+## Targets in the 3D pane {#targets-in-the-3d-pane}
+
+The Optimizer's Scene pane draws a target on one of these heads, and says which:
+
+- **A cortical target in subject space**: the subject's own head, or the packaged reference head when the subject's head model has no copy of the atlas.
+- **A subcortical target in subject space**: the reference head, because no head model carries a copy of a volumetric atlas.
+- **A target in MNI space**: MNI152.
+- **A volume only the subject has**, such as a mask under its head model's `masks/` folder: no surface exists for it on any head, so the pane shows the subject's own scalp without a brain and says so.
+
+Cortex is drawn from the head's central surfaces (the midlayer between white matter and pial), and subcortical regions from their label volumes.
+
 ## Licence, attribution and citation
 
 Atlases are other people's data. If you publish work that used one, cite it; if you redistribute
