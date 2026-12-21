@@ -24,4 +24,4 @@ A network target is in subject space, and flex-search evaluates it on white matt
 
 ## What you get
 
-`m2m_<id>/masks/tract-<name>.nii.gz`, with a `.json` beside it recording the selection. The search then writes its usual outputs: see [Flex Search]({{ site.baseurl }}/wiki/flex-search/) and [Ex Search]({{ site.baseurl }}/wiki/ex-search/).
+`m2m_<id>/masks/tract-<name>.nii.gz`, with a `.json` beside it recording the selection. The search then writes its usual outputs: see [Flex-search]({{ site.baseurl }}/wiki/flex-search/) and [Ex-search]({{ site.baseurl }}/wiki/ex-search/).

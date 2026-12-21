@@ -32,11 +32,11 @@ The table shows each quantity's median over streamlines of each streamline's mea
 
 ## The quantities
 
-`t` is the streamline's unit tangent at a point, and `E1`, `E2` are the two channels' fields.
+Here $$t$$ is the streamline's unit tangent at a point, and $$E_1$$, $$E_2$$ are the two channels' fields. `ti_max` and `ti_avg` are the `TI_max` and `TI_avg` of [Field definitions]({{ site.baseurl }}/wiki/field-definitions/#quantities-of-interest), sampled along the streamlines.
 
 | Name | Definition | Units |
 |---|---|---|
-| `ti_along` | The TI envelope of the channel fields along `t`. For two channels, `2 min(\|E1·t\|, \|E2·t\|)` | V/m |
+| `ti_along` | The TI envelope of the channel fields along $$t$$. For two channels, $$2\min(\lvert E_1 \cdot t \rvert, \lvert E_2 \cdot t \rvert)$$ | V/m |
 | `ti_max` | The envelope's maximum over all directions | V/m |
 | `ti_avg` | The envelope averaged over all directions | V/m |
 | `align_index` | `ti_along / ti_avg`, per streamline as the ratio of their arc-length means. Above 1, more envelope along the streamline than along a random direction | none |
