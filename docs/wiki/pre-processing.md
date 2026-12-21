@@ -25,7 +25,7 @@ CHARM creates the head model required for simulations. Reconstruction, segmentat
 - **SimNIBS charm** builds the head model, then `subject_atlas` writes the subject's atlas. The [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/) runs on that head model.
 - **FastSurfer segmentation**, or the optional **FreeSurfer** reconstruction, gives finer regions. FastSurfer reads the converted T1 and runs beside charm. See [FastSurfer and FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/).
 - **QSIPrep** preprocesses a diffusion scan in its own container. **Extract DTI tensor** fits the conductivity tensor from its output with DIPY, and also needs the CHARM head model. **QSIRecon** is optional, for tractography, scalar maps and connectivity. See [QSIPrep and QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/).
-- **Tractography** tracks the whole brain from QSIPrep's output, with charm's tissues constraining where a streamline may go, and builds the network between atlas regions that the optimizers can target. It needs QSIPrep output and the charm head model; QSIRecon is not needed. See [Tractography]({{ site.baseurl }}/wiki/tractography/).
+- **Tractography** tracks the whole brain from QSIPrep's output and builds the network between atlas regions that the optimizers can target. See [Tractography]({{ site.baseurl }}/wiki/tractography/).
 
 <div class="figures figures--thumbs">
 {% include figure.html src="/assets/imgs/v3/preprocess-workflow/nifti.webp" alt="Sagittal slice of the converted T1-weighted NIfTI" caption="The converted T1 NIfTI." %}

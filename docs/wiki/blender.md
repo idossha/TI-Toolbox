@@ -135,9 +135,9 @@ Exports combine in Blender or a web viewer, such as this model of a GSN-HydroCel
 
 ### Networks {#networks}
 
-Renders a simulation's white-matter network as a PNG figure, with an optional MP4 turntable and Blender scene, colored by fibre direction or by `TI_max` along the fibres. It needs the subject's [tractography]({{ site.baseurl }}/wiki/tractography/). Choosing a network, the options and the files written are on [Network renders]({{ site.baseurl }}/wiki/tractography-renders/).
+Renders a simulation's white-matter network, colored by fibre direction or by `TI_max` along the fibres: see [Network renders]({{ site.baseurl }}/wiki/tractography-renders/).
 
-**Assess connections**, in the same mode, samples the simulation's fields along every streamline: see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/).
+**Assess connections**, in the same mode, samples the simulation's fields along every streamline: see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation).
 
 ## Python API
 
@@ -156,7 +156,7 @@ config = RegionConfig(
 run_regions(config)
 ```
 
-The others are `VectorConfig` with `run_vectors`, `MontageConfig` with `run_montage`, and `SubcorticalConfig` with `run_subcortical`. A network render's `network.json` renders it again with `simnibs_python -m tit.blender network.json ti_max`.
+The others are `VectorConfig` with `run_vectors`, `MontageConfig` with `run_montage`, and `SubcorticalConfig` with `run_subcortical`.
 
 ## Good to know {#tips-and-troubleshooting}
 

@@ -6,7 +6,7 @@ permalink: /wiki/diffusion-processing/
 
 Diffusion-weighted imaging (DWI) gives the tensor file SimNIBS needs for anisotropic conductivity, `DTI_coregT1_tensor.nii.gz`. You need it only if you want to simulate with an anisotropic conductivity model; the default model is isotropic.
 
-[QSIPrep](https://qsiprep.readthedocs.io/) preprocesses the DWI; TI-Toolbox then fits the tensor itself with [DIPY](https://dipy.org/) and maps it into the head model with QSIPrep's own transforms. [QSIRecon](https://qsirecon.readthedocs.io/) is an optional extra for tractography, scalar maps and connectivity; the tensor does not need it. The toolbox's own [Tractography]({{ site.baseurl }}/wiki/tractography/) step, which builds the white-matter network the optimizers can target, reads QSIPrep's output and the head model and does not need QSIRecon either.
+[QSIPrep](https://qsiprep.readthedocs.io/) preprocesses the DWI; TI-Toolbox then fits the tensor itself with [DIPY](https://dipy.org/) and maps it into the head model with QSIPrep's own transforms. [QSIRecon](https://qsirecon.readthedocs.io/) is an optional extra for tractography, scalar maps and connectivity; the tensor does not need it. The toolbox's own [Tractography]({{ site.baseurl }}/wiki/tractography/) step does not need it either.
 
 ## Run it {#usage}
 
@@ -166,7 +166,7 @@ QSIRecon offers [over 20 reconstruction workflows](https://qsirecon.readthedocs.
 
 ## Good to know
 
-QSIPrep output can also feed whole-brain tractography and white-matter networks: see [Tractography]({{ site.baseurl }}/wiki/tractography/). [SimNIBS dwi2cond](https://simnibs.github.io/simnibs/build/html/documentation/command_line/dwi2cond.html) is SimNIBS's own FSL-based route to the same tensor file.
+[SimNIBS dwi2cond](https://simnibs.github.io/simnibs/build/html/documentation/command_line/dwi2cond.html) is SimNIBS's own FSL-based route to the same tensor file.
 
 ## References
 

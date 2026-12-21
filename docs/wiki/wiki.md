@@ -13,11 +13,11 @@ New to temporal interference itself? [How temporal interference works]({{ site.b
 ## Prepare a head
 {: .next-screen}
 
-[Pre-processing]({{ site.baseurl }}/wiki/pre-processing/) turns a subject's MRI into a SimNIBS head model, with optional [FastSurfer or FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/) segmentation and [QSIPrep and QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/) conductivity tensors from diffusion scans. [Tractography]({{ site.baseurl }}/wiki/tractography/) builds the subject's white-matter network from QSIPrep's output and the head model, without QSIRecon; so far it has been run end to end on one subject. The [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/) measures CSF, bone and skin, [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/) fits an electrode net to the head, and [Brain atlases]({{ site.baseurl }}/wiki/atlases/) lists the regions you can target.
+[Pre-processing]({{ site.baseurl }}/wiki/pre-processing/) turns a subject's MRI into a SimNIBS head model, with optional [FastSurfer or FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/) segmentation and [QSIPrep and QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/) conductivity tensors from diffusion scans. [Tractography]({{ site.baseurl }}/wiki/tractography/) builds the subject's white-matter network from their diffusion data. The [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/) measures CSF, bone and skin, [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/) fits an electrode net to the head, and [Brain atlases]({{ site.baseurl }}/wiki/atlases/) lists the regions you can target.
 
 ## Find the electrodes
 
-[Flex-search]({{ site.baseurl }}/wiki/flex-search/) moves the electrodes freely over the scalp to reach a target. [Ex-search]({{ site.baseurl }}/wiki/ex-search/) tries every combination of positions on an EEG net. [Electrode mapping]({{ site.baseurl }}/wiki/electrode-mapping/) moves free positions to the nearest sites of a real net. Both searches can aim at the fibres between chosen regions: see [Network targets]({{ site.baseurl }}/wiki/tractography-targets/). [Network check]({{ site.baseurl }}/wiki/tractography-check/) reports how network targets and the along-fibre quantities fared on one participant.
+[Flex-search]({{ site.baseurl }}/wiki/flex-search/) moves the electrodes freely over the scalp to reach a target. [Ex-search]({{ site.baseurl }}/wiki/ex-search/) tries every combination of positions on an EEG net. [Electrode mapping]({{ site.baseurl }}/wiki/electrode-mapping/) moves free positions to the nearest sites of a real net. Both searches can aim at the fibres between chosen regions: see [Network targets]({{ site.baseurl }}/wiki/tractography-targets/).
 
 ## Simulate
 
