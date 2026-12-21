@@ -19,7 +19,7 @@
   > div { display: contents; }
   > div > p { grid-row: 1; }
   .copy { grid-row: 2; min-width: 0; }
-  p { max-width: 62ch; margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--color-text-muted); }
+  p { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--color-text-muted); }
   p b { font-weight: 600; color: var(--color-text); }
 }
 .run__shot {
@@ -42,6 +42,7 @@
 
 @media (max-width: 760px) {
   .run__step { grid-template-columns: minmax(0, 1fr); > div > p, .run__shot, .run__box, .copy { grid-row: auto; } }
+  .run__step p { max-width: 62ch; } // one column: about 90 characters a line (two columns are narrower than that)
   .run__shot { margin-bottom: 1rem; }
 }
 @media (max-width: 560px) {

@@ -28,6 +28,13 @@ faults this prevents:
   refuses to play it, where its decoder stops a second time or where its WebGL context is lost; gives
   way where the tab was only hidden or a seek was slow; keeps a frozen frame where a seek never ends; or leaves a video playing or another step's picture after the
   tab is left mid-crossing or the window narrows to a phone's;
+* up to 1920 x 1080, where the page is drawn at the reader's own text size, a bay, the opening scene,
+  the story's pictures, the search's plot, the diagram or the strip under it has another size than
+  when the maintainer approved the page (``APPROVED``, read from the build of f385c70e);
+* in a larger window, where the page is drawn larger, the diagram is not the one of 1920 x 1080 drawn
+  larger: a line misses its boxes; or the opening, the search or the diagram, landed on, is not whole
+  in the window under the header (``FIT_SIZES``, from 1440 x 800 to 4K, with the heights a browser's
+  bars leave of 1920 x 1080 and 2560 x 1440 screens);
 * the story's title stands at another place at one step than at the others, under the header, over
   the picture or the words, or does not come and go with the picture and the words, which reach the
   next section's heading: at the sizes of TITLE_SIZES, from 1280 x 720 to 3840 x 2160 and in low windows;
@@ -1201,6 +1208,119 @@ def check_diagram(home: Home) -> None:
             home.faults.extend(f"/{route} at {width} px: {f}" for f in page.evaluate(DIAGRAM_WORDS))
 
 
+# The diagram as it is drawn: the y of each line's points that _data/pipeline.yml gives as a number (the
+# others are at a name's edge, which moves with its text and its marks' small gaps in px) and each step's
+# box, in px from the chart's top left, with the chart's width and the root's font size.
+DIAGRAM_DRAWN = """() => {
+  const chart = document.querySelector('.pipeline__chart'), c = chart.getBoundingClientRect();
+  const spec = JSON.parse(chart.closest('[data-pipeline]').querySelector('script[type="application/json"]').textContent).lines;
+  const lines = Object.fromEntries([...chart.querySelectorAll('svg g[data-line]')].map((g) => [g.dataset.line,
+    g.points.map((p, i) => (typeof spec[g.dataset.line][i][1] === 'number' ? p[1] : null))]));
+  const parts = Object.fromEntries([...chart.querySelectorAll('.pipeline__step')].map((e) => { const r = e.getBoundingClientRect();
+    return [e.dataset.part, [r.left - c.left, r.top - c.top, r.right - c.left, r.bottom - c.top]]; }));
+  return { width: chart.clientWidth, rem: parseFloat(getComputedStyle(document.documentElement).fontSize), lines, parts };
+}"""
+# Windows where the page is drawn larger than at 1920 x 1080 (_base.scss): a 2560 x 1440 screen less the
+# browser's bars, 2560 x 1440 itself, 4K.
+DIAGRAM_LARGER = ((2560, 1300), (2560, 1440), (3840, 2160))
+
+
+def check_diagram_larger(home: Home) -> None:
+    """In a window where the page is drawn larger, the diagram is the one of 1920 x 1080, larger: each
+    step's box at the same share of the diagram's width across and of the root's font size down, and
+    each line's turns at the same share of the root's font size down. A turn placed in px while the
+    boxes grow with the root misses them."""
+    page = home.page
+    page.set_viewport_size({"width": 1920, "height": 1080})
+    settle(page)
+    at = page.evaluate(DIAGRAM_DRAWN)
+    for width, height in DIAGRAM_LARGER:
+        page.set_viewport_size({"width": width, "height": height})
+        settle(page)
+        big = page.evaluate(DIAGRAM_DRAWN)
+        kx, ky = big["width"] / at["width"], big["rem"] / at["rem"]
+        if ky <= 1:
+            home.faults.append(f"at {width}x{height} the page is not drawn larger (root {big['rem']} px)")
+        off = [(0, abs(y - y0 * ky), f"line {key}")
+               for key, ys in at["lines"].items() for y0, y in zip(ys, big["lines"].get(key, [])) if y0 is not None]
+        off += [(max(abs(b[0] - a[0] * kx), abs(b[2] - a[2] * kx)), max(abs(b[1] - a[1] * ky), abs(b[3] - a[3] * ky)), f"box {k}")
+                for k, a in at["parts"].items() for b in [big["parts"].get(k, a)]]
+        worst = max(off, key=lambda o: max(o[:2]))
+        if max(worst[:2]) > 1.5:  # px: a box's edge is rounded to a device pixel
+            home.faults.append(f"at {width}x{height} the diagram's {worst[2]} stands {worst[0]:.0f} px across and {worst[1]:.0f} px down "
+                               f"from where the diagram of 1920 x 1080 drawn {ky:.2f} times would have it")
+
+
+# The home page as the maintainer approved it at f385c70e, read with SIZES_READ from that commit's build
+# in Chromium (2026-12-20): the root's font size; each bay's height; the opening scene's width and height,
+# the story's pictures', the search's plot's; the heights of the diagram, the strip under it, the
+# pipeline's heading and its words. Up to 1920 x 1080 the page is drawn at the reader's own text size
+# (_base.scss), so there it stays as it was.
+SIZES_READ = """() => { const box = (s) => document.querySelector(s).getBoundingClientRect();
+  return [parseFloat(getComputedStyle(document.documentElement).fontSize), ...[...document.querySelectorAll('[data-bay]')].map((e) => e.getBoundingClientRect().height),
+    ...['#opening', '.story__pictures', '#search .plot__area'].flatMap((s) => [box(s).width, box(s).height]),
+    ...['#pipeline .pipeline', '#pipeline .run__strip', '#pipeline h2', '#pipeline .words'].map((s) => box(s).height)]; }"""
+SIZES_NAMES = ["the root's font size", *[f"bay {i}" for i in range(9)], "the opening's width", "the opening's height",
+               "the story's pictures' width", "their height", "the plot's width", "its height", "the diagram's height",
+               "the strip under it", "the pipeline's heading", "its words"]
+APPROVED = {
+    (1920, 900): [16, 840, 840, 840, 840, 840, 840, 840, 1045, 237, 663, 784, 800, 600, 778, 460, 516, 325, 50, 116],
+    (1920, 950): [16, 890, 890, 890, 890, 890, 890, 890, 1045, 241, 663, 784, 800, 600, 778, 460, 516, 325, 50, 116],
+    (1920, 1080): [16, 1020, 1020, 1020, 1020, 1020, 1020, 1020, 1045, 251, 663, 784, 800, 600, 778, 460, 516, 325, 50, 116],
+    (1728, 1000): [16, 940, 940, 940, 940, 940, 940, 940, 1045, 245, 663, 784, 800, 600, 778, 460, 516, 325, 50, 116],
+    (1512, 900): [16, 840, 840, 840, 840, 840, 840, 840, 1045, 237, 665, 784, 803, 602, 781, 460, 516, 325, 50, 116],
+    (1440, 800): [16, 740, 740, 740, 740, 740, 740, 755, 1045, 229, 666, 696, 805, 604, 783, 411, 516, 325, 50, 116],
+    (960, 950): [16, 890, 890, 890, 890, 890, 890, 890, 1105, 260, 460, 784, 557, 418, 534, 428, 561, 347, 44, 109],
+}
+
+
+def check_approved(home: Home) -> None:
+    """Up to 1920 x 1080 the home page has the sizes it had when the maintainer approved it, within 3 px."""
+    page = home.page
+    for (width, height), want in APPROVED.items():
+        page.set_viewport_size({"width": width, "height": height})
+        settle(page)
+        got = page.evaluate(SIZES_READ)
+        for name, g, w in zip(SIZES_NAMES, got, want):
+            if abs(g - w) > 3:
+                home.faults.append(f"at {width}x{height} {name} is {g:.0f} px, {w} px when approved")
+
+
+# Every part of a bay that is drawn, as [what, top, bottom], with the header's bottom and the window's
+# height: the opening, the search and the pipeline, but the strip under the diagram, which goes on below
+# the window where it is lower than about 1180 px (that bay is then taller than it, check_bays).
+FIT = """(i) => { const bay = document.querySelectorAll('[data-bay]')[i], out = [];
+  for (const e of bay.querySelectorAll('*')) {
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    if (r.width < 1 || r.height < 1 || s.visibility !== 'visible' || e.closest('.run__strip, .rail')) continue;
+    out.push([e.tagName.toLowerCase() + (e.className && e.className.baseVal === undefined ? '.' + e.className.split(' ')[0] : ''), r.top, r.bottom]);
+  }
+  return { bay: bay.dataset.bay, header: document.querySelector('.site-header').getBoundingClientRect().bottom, height: innerHeight, parts: out }; }"""
+# 1440 x 800, then a 1920 x 1080 screen less the browser's bars and whole, a 2560 x 1440 one less its bars
+# (two heights) and 4K: the window of a full-screen browser down to one under a menu bar, tabs and a toolbar.
+FIT_SIZES = ((1440, 800), (1920, 950), (1920, 1080), (2560, 1300), (2560, 1350), (3840, 2160))
+
+
+def check_fit(home: Home) -> None:
+    """The page landed on the opening, the search or the pipeline shows the whole of it in the window,
+    under the header: in a larger window the page grows, and must still fit."""
+    page = home.page
+    page.mouse.move(5, 300)
+    for width, height in FIT_SIZES:
+        page.set_viewport_size({"width": width, "height": height})
+        settle(page)
+        # The story's steps are check_title's; the last bay is not a window high.
+        for i in page.evaluate("[...document.querySelectorAll('[data-bay]')].flatMap((e, i) => (e.matches('section:not(.bay--last)') ? [i] : []))"):
+            page.locator(".rail button").nth(i).click()
+            page.evaluate(STANDS)
+            got = page.evaluate(FIT, i)
+            out = [p for p in got["parts"] if p[1] < got["header"] - 1 or p[2] > got["height"] + 1]
+            if out:
+                what, top, bottom = max(out, key=lambda p: max(got["header"] - p[1], p[2] - got["height"]))
+                home.faults.append(f"at {width}x{height}, landed on {got['bay']!r}, its {what} stands from {top:.0f} to {bottom:.0f} px, "
+                                   f"outside the window under the header ({got['header']:.0f} to {got['height']} px)")
+
+
 # Each still against its step's frame in both files, both transparent, laid on the dark page and on
 # white: the mean difference, of 255, over what the frame draws on, the still scaled to the film's size.
 # And the backward file against the forward one: the same frames, but for a dissolve from step 3 to the
@@ -1450,8 +1570,9 @@ TITLE = """() => { const box = (e) => { const r = e.getBoundingClientRect(); ret
     words: steps.map((li) => [box(li.querySelector('h3'))[1], box(li.querySelector('p'))[3]]),
     shown: steps.map((li) => +getComputedStyle(li).opacity), next: box(next),
     above: box(story.previousElementSibling), bays: [...document.querySelectorAll('[data-bay]')].map((e) => story.contains(e)) }; }"""
-# The owner's window, laptops, desktops, an ultrawide and 4K at 100 % (drawn 1.75 times, _base.scss), then low windows.
-TITLE_SIZES = ((1288, 678), (1280, 720), (1440, 900), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160), (1440, 640), (1280, 560))
+# The owner's window, laptops, desktops (1920 x 1080 and 2560 x 1440 whole and less a browser's bars), an ultrawide
+# and 4K at 100 % (drawn 1.75 times, _base.scss), then low windows.
+TITLE_SIZES = ((1288, 678), (1280, 720), (1440, 900), (1920, 950), (1920, 1080), (2560, 1300), (2560, 1350), (2560, 1440), (3440, 1440), (3840, 2160), (1440, 640), (1280, 560))
 BAY_SIZES = ((1288, 678), (1440, 900), (1920, 1080), (3840, 2160), (1440, 640))
 
 
@@ -1611,6 +1732,9 @@ def main(site: Path) -> int:
         run("no WebGL2", lambda h: check_missing(h, "WebGL2", expected), script=NO_WEBGL2)
         run("target row", check_row, width=1288, height=678)
         run("diagram's words", check_diagram)
+        run("diagram, drawn larger", check_diagram_larger, reduced_motion="no-preference")
+        run("sizes as approved, up to 1920 x 1080", check_approved, reduced_motion="no-preference")
+        run("each section fits its window", check_fit, reduced_motion="no-preference")
         try:
             webkit = p.webkit.launch()
         except Exception as missing:  # a machine with Chromium alone; the workflow installs WebKit too

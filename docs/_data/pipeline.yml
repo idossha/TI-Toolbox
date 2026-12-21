@@ -14,14 +14,14 @@
 #             few words what a form is for. `in_also` and `out_also`: what goes in or comes out that
 #             the diagram does not draw.
 #   align     end: the name and forms stand at the right of their place, not in its middle
-#   at        left and width in percent of the diagram, then top (and a box's height) in px
+#   at        left and width in percent of the diagram, then top (and a box's height) in px of a 16 px root (rem / 16)
 #   pictures  [in, out] for a step, one for data and forms: a name from `pictures` below. The films of
 #             the two searches show real runs, and their steps' texts those runs' numbers
 #             (dev/build_site_films.py). A table's `rows` are [metric, name, unit, digits after the
 #             point] of _data/pipeline_results.csv, which is the demo study's voxel analysis of both
 #             thalami as the Analyzer wrote it.
 #   lines     one per pair of data and step that the lists name. A point is [x, y]: x in percent, y in
-#             px, or an edge of a part, <id>.l .r .t .b (left, right, top, bottom) .cx .cy (middle).
+#             px of a 16 px root, or an edge of a part, <id>.l .r .t .b (left, right, top, bottom) .cx .cy (middle).
 #             An item travels on the line of its form if it has one ("head.tensors>simulate"), else
 #             on the line of its data.
 #   quiet     lines drawn only while they are lit, besides those of a route: the diagram at rest shows

@@ -51,10 +51,13 @@ for (const root of document.querySelectorAll('[data-pipeline]')) {
     return found;
   }
 
-  // Lines are drawn in px from the data's points, again whenever the chart changes size.
+  // Lines are drawn in px from the data's points, again whenever the chart changes size. A y in the
+  // data is in px of a 16 px root, as the boxes' places are (rem / 16, _includes/pipeline.html): in a
+  // large window, where the root grows (_base.scss), it grows with them.
   const groups = new Map();
+  let rem = 16;
   function edge(ref, axis) {
-    if (typeof ref === 'number') return axis === 'x' ? (ref / 100) * chart.clientWidth : ref;
+    if (typeof ref === 'number') return axis === 'x' ? (ref / 100) * chart.clientWidth : (ref * rem) / 16;
     const cut = ref.lastIndexOf('.');
     const id = ref.slice(0, cut), side = ref.slice(cut + 1);
     const part = chart.querySelector(`[data-part="${id}"]`);
@@ -65,6 +68,7 @@ for (const root of document.querySelectorAll('[data-pipeline]')) {
       t: r.top - c.top - gap, b: r.bottom - c.top + gap, cy: (r.top + r.bottom) / 2 - c.top }[side];
   }
   function draw() {
+    rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     for (const [key, spec] of Object.entries(lines)) {
       let g = groups.get(key);
       if (!g) {
