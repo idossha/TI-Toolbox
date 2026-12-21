@@ -62,15 +62,9 @@ as in step 1; the matching image downloads the next time you start the app.
 
 ## Other ways to launch
 
-<details markdown="1">
-<summary>Use a terminal or a browser instead of the app</summary>
-
-The [command-line launcher]({{ site.baseurl }}/installation/bash-cli/) starts the desktop app from a terminal, or your browser with `--browser`. That
-page lists the two files to download, what the launcher needs, existing sessions and how to stop a container.
-</details>
-
 <a id="internal-colleague-testing"></a>
 
+- **From a terminal, or in a browser:** see the [command-line launcher]({{ site.baseurl }}/installation/bash-cli/).
 - **A remote or cluster machine:** see [HPC and remote machines]({{ site.baseurl }}/installation/hpc-apptainer/).
   A host with Docker uses the SSH browser route; Apptainer is not validated for v3.
 - **From source:** follow the [developer setup]({{ site.baseurl }}/wiki/development/#source-setup).
