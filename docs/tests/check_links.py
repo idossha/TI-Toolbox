@@ -63,7 +63,7 @@ _NAME_ATTR = re.compile(r"<a\b[^>]*?(?<![\w-])name\s*=\s*[\"']([^\"']+)[\"']", r
 _HEADING_ID = re.compile(
     r"<h[1-6]\b[^>]*?(?<![\w-])id\s*=\s*[\"']([^\"']+)[\"']", re.IGNORECASE
 )
-_SCRIPT_BODY = re.compile(r"(<script\b[^>]*>).*?(</script>)", re.IGNORECASE | re.S)
+_SCRIPT_BODY = re.compile(r"(<script\b[^>]*>).*?(</script\s*>)", re.IGNORECASE | re.S)
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
 
 
