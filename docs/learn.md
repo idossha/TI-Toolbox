@@ -330,6 +330,7 @@ description: What temporal interference is, in short lessons with fields compute
   </div>
   <ul class="further__list">
     <li><a href="{{ '/learn/vectors/' | relative_url }}">Field vectors</a> <span>Move the two pairs' fields by hand and watch their sum, the beat along any direction and TI<sub>max</sub>.</span></li>
+    <li><a href="{{ '/learn/montage/' | relative_url }}">Montage explorer</a> <span>Place the electrodes on a head, set their currents and see TI<sub>max</sub> and each pair's field.</span></li>
     <li id="concepts"><a href="{{ '/learn/terms/' | relative_url }}">Terminology</a> <span>The terms of TI as the literature defines them, each with its sources.</span></li>
     <li id="references"><a href="{{ '/learn/references/' | relative_url }}">Key references</a> <span>Starting points in each area TI draws on, from the first TI papers to dose and safety.</span></li>
   </ul>

@@ -468,7 +468,7 @@ html.js .lesson:not(.is-live) .lesson__live { display: grid; visibility: hidden;
 // The last part of /learn/: where the lessons lead.
 .further__list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.5rem clamp(2rem, 4vw, 4rem);
   margin: 2rem 0 0;
   padding: 0;

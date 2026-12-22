@@ -18,7 +18,7 @@ export function montages(n) {
 }
 
 /** The field of every pair of electrodes at `points`, three numbers each, and its squared length. */
-function pairs(fields, electrodes, unit) {
+export function pairs(fields, electrodes, unit) {
   const size = fields.length / electrodes;
   const field = new Float32Array(electrodes * electrodes * size);
   const square = new Float32Array((electrodes * electrodes * size) / 3);

@@ -1,0 +1,261 @@
+// The Montage explorer (assets/js/explorer/): the cap, the slices and the numbers in the lab's frame (_lab.scss),
+// whose buttons, bars, sliders and values these are. As the lab, it fills the window under the page's heading.
+
+// It takes the whole window below the site's header: the head as much of it as there is, the controls only what they need.
+.explorer { display: grid; gap: 0.6rem 0.75rem; height: #{"max(32.5rem, 100dvh - var(--header-height) - 1rem)"}; padding: 0; border: 0; background: none; }
+.page:has(> .page__inner > .explorer) { max-width: none; padding: 0.5rem 0.75rem; overflow-x: clip; } // Safari counts a select's long option as width
+.page__inner > .explorer { margin: 0; }
+.page__inner:has(> .explorer) { position: relative; > .page__title { position: absolute; z-index: 1; margin: 0; font-size: 1.1rem; line-height: 2rem; } }
+body:has(.explorer) .site-footer { display: none; }
+
+.explorer__montage, .explorer__side { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; }
+.explorer__panel[inert] > *, .explorer__views[inert] { opacity: 0.5; }
+
+// Beside the page's heading the two buttons; under it, in the round cap's free corner, what the next pick sets.
+.explorer__montage { position: relative; }
+.explorer__bar { justify-content: end; min-height: 2rem; [data-status] { position: absolute; top: 2.4rem; left: 0; max-width: 5rem; margin: 0; &:has(button) { z-index: 1; max-width: none; background: var(--color-bg); } } }
+.explorer__buttons { display: flex; gap: 0.4rem; }
+
+.cap { flex: none; width: 100%; aspect-ratio: 1; touch-action: manipulation; user-select: none; }
+.cap__head { fill: none; stroke: var(--color-border-strong); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.cap__site {
+  cursor: pointer;
+  circle { fill: var(--color-bg); stroke: var(--color-border-strong); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+  text { font: 500 calc(var(--r) * 0.82px) var(--font-ui); text-anchor: middle; fill: var(--color-text); }
+  &:hover circle { fill: var(--color-surface-2); }
+  &:focus { outline: none; }
+  &:focus-visible circle { stroke: var(--color-primary); stroke-width: 3px; }
+}
+// The positive electrode is filled with its pair's colour, the negative one ringed with it.
+.slot:is([data-slot="0"], [data-slot="1"]), .cap__site:is([data-pole="0"], [data-pole="1"]) { --pair: var(--pair-a); --pair-line: var(--pair-a); }
+.slot:is([data-slot="2"], [data-slot="3"]), .cap__site:is([data-pole="2"], [data-pole="3"]) { --pair: var(--pair-b); --pair-line: var(--pair-b-line); }
+.cap__site[data-pole] {
+  circle { stroke: var(--pair-line); stroke-width: 3px; }
+  text { font-weight: 700; }
+  &:focus-visible circle { stroke: var(--color-primary); }
+}
+.cap__site:is([data-pole="0"], [data-pole="2"]) { circle { fill: var(--pair); } text { fill: var(--stage); } }
+
+.explorer__pairs {
+  display: grid;
+  grid-template-columns: 5.2rem 5.2rem minmax(3rem, 1fr) max-content;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+  .lab__time { min-width: 0; }
+  .lab__value { min-width: 7ch; }
+}
+.lab button.slot {
+  display: flex; align-items: center; justify-content: space-between; column-gap: 0.2rem; padding-inline: 0.35rem;
+  b { font-weight: 600; }
+  span { display: flex; align-items: center; gap: 0.2rem; color: var(--color-text-muted); &::before { content: ""; box-sizing: border-box; width: 0.6rem; height: 0.6rem; border: 2px solid var(--pair-line); border-radius: 50%; } }
+  &:is([data-slot="0"], [data-slot="2"]) span::before { background: var(--pair); }
+}
+
+.explorer__picture { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; }
+.explorer__views { gap: 0.5rem; select { flex: 1 1 5rem; width: 0; max-width: 12rem; &[hidden] { display: none; } } button { padding-inline: 0.6rem; } .lab__time { flex: 1 1 4rem; min-width: 4rem; } .lab__clock { flex: none; min-width: 5ch; text-align: right; } }
+.explorer__stage { position: relative; flex: 1 1 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; border-radius: var(--radius); overflow: hidden; background: var(--stage); }
+.explorer__view {
+  position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--stage); color: var(--stage-text);
+  canvas { display: block; width: 100%; height: 100%; &:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; } }
+  > p { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8rem; margin: 0; background: var(--stage); &[hidden] { display: none; } }
+}
+
+// What viewer.js puts over the picture: in a slice its four letters and the crosshair, in 3D the axes and the buttons.
+.explorer__marks {
+  position: absolute; inset: 0; display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); overflow: hidden; pointer-events: none;
+  > div { position: relative; overflow: hidden; container: pane / size; }
+  &.is-single { grid-template: minmax(0, 1fr) / minmax(0, 1fr); > :not(:last-child) { display: none; } }
+  > div > b {
+    position: absolute; font: 600 0.75rem/1 var(--font-ui);
+    &:nth-of-type(1) { top: 0.3rem; left: 50%; transform: translateX(-50%); }
+    &:nth-of-type(2) { bottom: 0.3rem; left: 50%; transform: translateX(-50%); }
+    &:nth-of-type(3) { left: 0.6rem; top: 50%; transform: translateY(-50%); }
+    &:nth-of-type(4) { right: 0.6rem; top: 50%; transform: translateY(-50%); }
+  }
+  i { position: absolute; background: currentColor; opacity: 0.45; &:nth-of-type(1) { left: 0; right: 0; top: 50%; height: 1px; } &:nth-of-type(2) { top: 0; bottom: 0; left: 50%; width: 1px; } }
+}
+.explorer__axes {
+  position: absolute; left: 1.1rem; bottom: 1.1rem; width: 2.75rem; height: 2.75rem;
+  svg { position: absolute; inset: 0; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1px; path { vector-effect: non-scaling-stroke; opacity: 0.6; } }
+  @container pane (max-height: 10rem) { & { display: none; } } // it would lie on the head
+  b { position: absolute; width: 1rem; margin: -0.5rem; border-radius: 50%; background: var(--stage); font: 600 0.75rem/1rem var(--font-ui); text-align: center; }
+}
+.explorer__turn {
+  position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; border-radius: var(--radius); background: #{"color-mix(in srgb, currentColor 10%, transparent)"};
+}
+.explorer .explorer__turn button {
+  display: grid; place-items: center; flex: none; width: 1.75rem; min-height: 1.5rem; padding: 0; border: 0; background: none; color: inherit; font-weight: 600; pointer-events: auto;
+  &:hover { background: #{"color-mix(in srgb, currentColor 18%, transparent)"}; }
+  &:active { background: #{"color-mix(in srgb, currentColor 32%, transparent)"}; }
+  &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+  // Too low a pane for the row keeps only the way back; the large 3D view has them all.
+  @container pane (max-height: 12rem) { &:not([data-side=""]) { display: none; } }
+  svg { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+}
+// The plot of all montages (cloud.js) takes the 3D head's place in the 2x2, so that the slices keep theirs, and stands beside
+// the head in 3D. It wears the dark ground of the pictures in both themes.
+.explorer__cloud {
+  --color-text: var(--stage-text); --color-text-muted: #aab3c0; --color-border-strong: #7d8794; --color-bg: var(--stage);
+  color-scheme: dark; position: absolute; inset: 50% 0 0 50%; margin: 0; padding: 0.5rem 0.75rem 0.4rem 2.6rem; background: var(--stage); color: var(--stage-text); font-size: 0.75rem;
+  &[hidden] { display: none; }
+  .plot__area { min-height: 0; canvas { cursor: default; } }
+  .plot__tick { font-size: 0.7rem; &[data-x] { top: calc(100% + 0.3rem); } &[data-y] { right: calc(100% + 0.3rem); } &[data-y="1"]::after { left: calc(100% + 0.3rem); } }
+  .plot__y { top: 2.4rem; left: 3rem; z-index: 1; pointer-events: none; }
+  container-type: inline-size;
+  @container (max-width: 20rem) { .is-whole { visibility: hidden; } }
+  figcaption { margin: 1.35rem 0 0; font-size: inherit; line-height: 1.3; }
+  .search__ring[hidden], .plot__empty { display: none; }
+  &[data-state="words"] { canvas, .plot__tick { visibility: hidden; } .plot__empty { display: grid; inset: 0; align-content: center; gap: 0.6rem; font-size: 0.875rem; } }
+  &[data-state="waiting"] :is(canvas, .plot__tick, .search__ring) { opacity: 0.35; }
+}
+.explorer__best {
+  display: flex; align-items: center; gap: 0.3rem; margin: 0 -0.4rem 0.3rem -2.2rem;
+  label { display: flex; align-items: center; gap: 0.4rem; margin-left: 0.2rem; white-space: nowrap; }
+  output { flex: 1; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+}
+.explorer .explorer__cloud :is(button, select) {
+  --color-bg: #{"color-mix(in srgb, currentColor 10%, transparent)"};
+  flex: none; min-height: 1.6rem; border-color: transparent; color: inherit; font-size: 0.75rem;
+  &:hover:enabled { --color-bg: #{"color-mix(in srgb, currentColor 20%, transparent)"}; }
+  &:is(button) { padding-inline: 0.5rem; background: var(--color-bg); }
+  &:disabled { opacity: 0.5; cursor: default; }
+  &:focus-visible { outline-color: currentColor; }
+  svg { display: block; width: 0.9rem; height: 0.9rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+}
+.explorer .explorer__best { @container (max-width: 17rem) {
+  gap: 0.2rem;
+  label { gap: 0.2rem; margin: 0; font-size: 0.7rem; }
+  :is(select, button):is(select, button) { padding-left: 0.3rem; font-size: 0.7rem; }
+  :is(select, button):is(select) { padding-right: 1.25rem; }
+  :is(select, button):is(button) { padding-right: 0.3rem; }
+} }
+.explorer__stage:has(.explorer__cloud:not([hidden])) {
+  .explorer__marks:not(.is-single) > :last-child { visibility: hidden; }
+  &:has(.is-single) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); .explorer__cloud { position: relative; inset: auto; } }
+}
+.explorer__side { .lab__segment button { flex: 1; } }
+.explorer__readout {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem 0.5rem;
+  margin: 0;
+  font-size: 0.875rem;
+  sub { line-height: 0; }
+  dt { flex: none; color: var(--color-text-muted); }
+  dd { margin: 0; text-align: left; white-space: nowrap; }
+  .is-line { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; dd { line-height: 1.35; text-align: right; white-space: normal; } }
+}
+[aria-busy="true"] .explorer__readout { opacity: 0.5; }
+// The scale and on it the handle that hides weaker fields: a range input whose thumb is the scale's lower number, its
+// right edge at the value. The colors come in over the scale's low end, as in the picture (viewer.js, RISE).
+.explorer .scale { gap: 0.4rem; margin: 0; }
+.explorer__scale {
+  --thumb: 2.7rem;
+  position: relative; flex: 1; height: 1.6rem;
+  &::before, .scale__bar { content: ""; position: absolute; inset: calc(50% - 4px) 0 auto var(--thumb); height: 8px; border-radius: 2px; }
+  &::before { border: 1px solid var(--color-border-strong); }
+  .scale__bar {
+    width: auto; min-width: 0; outline: 0; background-color: var(--stage); clip-path: inset(0 0 0 calc(var(--at, 0) * 100%));
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 7%); mask-image: linear-gradient(to right, transparent, #000 7%);
+  }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; appearance: none; cursor: ew-resize; }
+  input:focus-visible { outline: none; }
+  input::-webkit-slider-runnable-track { height: 1.6rem; background: none; }
+  input::-moz-range-track { background: none; }
+  input::-webkit-slider-thumb { width: var(--thumb); height: 1.6rem; appearance: none; background: none; }
+  input::-moz-range-thumb { width: var(--thumb); height: 1.6rem; border: 0; background: none; }
+  output {
+    position: absolute; top: 0; bottom: 0; left: calc(var(--at, 0) * (100% - var(--thumb))); width: var(--thumb); display: grid; place-items: center;
+    border: 1px solid var(--color-border-strong); border-radius: var(--radius); background: var(--color-bg); color: var(--color-text); font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+  input:hover + output { border-color: var(--color-primary); }
+  input:focus-visible + output { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+}
+// Drawn here, because Safari gives its own select neither this height nor a chevron like the others'.
+// The class of _lab.scss's selects needs their label around them, which these name in aria-label instead.
+.explorer select {
+  min-height: 2rem; border: 1px solid var(--color-border); border-radius: var(--radius); color: var(--color-text); font: 500 var(--small) var(--font-ui);
+  min-width: 0; padding: 0 1.6rem 0 0.5rem; appearance: none; text-overflow: ellipsis;
+  background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 0.85rem center / 0.3rem 0.3rem no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) right 0.55rem center / 0.3rem 0.3rem no-repeat, var(--color-bg);
+}
+.explorer__atlas {
+  display: grid; gap: 0.4rem;
+  &[hidden] { display: none; }
+  select { width: 100%; }
+  grid-template-columns: minmax(0, 1fr) auto;
+  > :first-child, .explorer__readout { grid-column: 1 / -1; }
+  .explorer__readout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-compare]:not([hidden]) { padding-inline: 0.5rem; &[aria-expanded="true"] { border-color: var(--color-primary); background: var(--color-primary-soft); } }
+  &:not(.is-on) > :not(:first-child) { display: none; }
+}
+.explorer__opacity { flex: 1 1 14rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; font-size: var(--small); color: var(--color-text-muted); label { display: grid; } .lab__time { width: 100%; min-width: 0; } }
+
+.explorer__intro {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  text-align: center;
+  p { max-width: 24rem; }
+  .btn { min-width: 9rem; min-height: 46px; border-color: transparent; background: var(--color-primary); color: var(--color-on-primary); font-size: 1rem; &:hover { background: var(--color-primary-dark); } }
+}
+
+// Low windows: a column on either side of the head, the picture's controls over the readouts.
+@media (min-width: 900px) {
+  .explorer { --cap: #{"clamp(19rem, 27vw, 23rem)"}; grid-template: auto minmax(0, 1fr) / var(--cap) minmax(0, 1fr) 14.5rem; }
+  .explorer__panel, .explorer__picture { display: contents; }
+  .explorer__montage { grid-area: 1 / 1 / 3 / 2; }
+  .explorer__stage { grid-area: 1 / 2 / 3 / 3; }
+  .explorer__views { grid-area: 1 / 3; align-content: start; .lab__segment:nth-of-type(2), .explorer__opacity { flex: 1 0 100%; } }
+  .explorer__side { grid-area: 2 / 3; gap: 0.5rem; }
+}
+// High ones: all of the controls in one column, the picture's above it.
+@media (min-width: 1180px) and (min-height: 820px) {
+  .explorer { --cap: #{"clamp(18rem, 100dvh - 32rem, 25rem)"}; grid-template: minmax(0, 1fr) / var(--cap) minmax(0, 1fr); }
+  .explorer__panel, .explorer__picture { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; }
+  .explorer__montage { flex: none; }
+  .explorer__atlas {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    &.is-on > :first-child { grid-column: 1; }
+    [data-regions] { grid-column: 2 / -1; }
+    .explorer__readout { grid-area: 2 / 1 / 3 / 3; }
+    [data-compare] { grid-area: 2 / 3; align-self: center; }
+  }
+  .explorer__views { .lab__segment:nth-of-type(2) { flex: none; } .explorer__opacity { flex: 1 1 14rem; label { display: flex; align-items: center; gap: 0.4rem; } } }
+}
+// Upright tablets: the picture above, the cap and the readouts below it, still in one window.
+@media (min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1) {
+  .explorer { grid-template: minmax(0, 1fr) auto / #{"minmax(0, 24rem)"} minmax(0, 1fr); }
+  .explorer__panel { display: contents; }
+  .explorer__picture { grid-area: 1 / 1 / 2 / 3; display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; }
+  .explorer__montage { grid-area: 2 / 1; }
+  .explorer__views { > :first-child { margin-left: 9.5rem; } // the heading's place
+    .lab__segment:nth-of-type(2) { flex: none; } .explorer__opacity { flex: 1 1 100%; label { display: flex; align-items: center; gap: 0.4rem; } } }
+  .explorer__side { grid-area: 2 / 2; }
+}
+// Phones scroll: the picture and the cap come first, on one screen, then the picture's controls and the readouts.
+@media (max-width: 899px) and (max-height: 899px), (max-width: 699px) {
+  .explorer { grid-template-columns: minmax(0, 1fr); height: auto; }
+  body:has(.explorer) .site-footer { display: block; }
+  .explorer__panel, .explorer__picture { display: contents; }
+  .explorer__stage { order: -1; margin-top: 2.4rem; }
+  .explorer__view { height: #{"clamp(14rem, 100svh - 100vw - 11rem, 100vw)"}; }
+  .explorer__bar { position: absolute; inset: 0 0 auto; align-items: start; pointer-events: none; button { pointer-events: auto; } [data-status] { position: static; margin-right: auto; } }
+  .explorer__views { gap: 0.6rem 0.75rem; }
+  .explorer__side { order: 1; }
+  // Under the picture: a quarter of it is too small for the plot.
+  .explorer__stage:has(.explorer__cloud:not([hidden])):has(.explorer__marks) { grid-template: auto / minmax(0, 1fr); .explorer__cloud { position: relative; inset: auto; height: 16rem; } .explorer__marks:not(.is-single) > :last-child { visibility: visible; } }
+}
+@media (max-width: 899px) and (max-height: 699px) and (min-width: 600px) {
+  .explorer { grid-template: auto 1fr / repeat(2, minmax(0, 1fr)); }
+  .explorer__views { align-content: start; }
+  .explorer__view { height: #{"calc(100svh - 3.4rem)"}; }
+}
+@media (pointer: coarse) {
+  .lab .lab__segment button { min-height: 2.25rem; }
+  .explorer .explorer__turn button { width: 2.25rem; min-height: 2.1rem; }
+}

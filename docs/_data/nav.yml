@@ -38,6 +38,7 @@ learn:
   items:
     - { title: Fundamentals, url: /learn/ }
     - { title: Field vectors, url: /learn/vectors/ }
+    - { title: Montage explorer, url: /learn/montage/ }
     - { title: Terminology, url: /learn/terms/ }
     - { title: Key references, url: /learn/references/ }
 

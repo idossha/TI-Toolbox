@@ -47,7 +47,31 @@
 }
 .lab__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
 .lab__bar + .lab__bar { margin-top: 0.5rem; }
-.lab__segment { display: inline-flex; button { border-radius: 0; } button:first-child { border-radius: var(--radius) 0 0 var(--radius); } button + button { margin-left: -1px; border-radius: 0 var(--radius) var(--radius) 0; } }
+// Joined buttons of which one is on: a rounded track with the choice as a whole rounded shape in it, as the home
+// page's `.choices` (home/_scene.scss) draws them.
+.lab .lab__segment {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--color-surface-2);
+  button {
+    flex: 1 0 auto;
+    min-height: calc(2rem - 4px);
+    margin: 0;
+    padding-block: 0;
+    border-radius: 6px;
+    border-color: transparent;
+    background: none;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    &:hover { background: var(--color-hover); color: var(--color-text); }
+    &:active { background: var(--color-primary-soft); }
+    &[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-bg); color: var(--color-heading); }
+    &:focus-visible { outline-offset: 1px; }
+  }
+  sub { line-height: 0; vertical-align: -0.15em; }
+}
 .lab__presets { gap: 0.4rem; }
 .lab__label { margin-right: 0.3rem; font-size: var(--small); color: var(--color-text-muted); }
 .lab .lab__play { min-width: 5rem; font-weight: 600; }
