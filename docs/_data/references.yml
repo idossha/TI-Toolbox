@@ -25,7 +25,6 @@
     - { key: wang2024, by: Wang 2024, title: "Quasistatic approximation in neuromodulation", in: Journal of Neural Engineering, doi: 10.1088/1741-2552/ad625e }
 - title: Tissue conductivity
   items:
-    - { key: gabriel1996a, by: Gabriel 1996a, title: "The dielectric properties of biological tissues: I. Literature survey", in: Physics in Medicine and Biology, doi: 10.1088/0031-9155/41/11/001 }
     - { key: gabriel1996b, by: Gabriel 1996b, title: "The dielectric properties of biological tissues: II. Measurements in the frequency range 10 Hz to 20 GHz", in: Physics in Medicine and Biology, doi: 10.1088/0031-9155/41/11/002 }
     - { key: gabriel2009, by: Gabriel 2009, title: "Electrical conductivity of tissue at frequencies below 1 MHz", in: Physics in Medicine and Biology, doi: 10.1088/0031-9155/54/16/002 }
     - { key: mccann2019, by: McCann 2019, title: "Variation in reported human head tissue electrical conductivity values", in: Brain Topography, doi: 10.1007/s10548-019-00710-2 }
@@ -52,7 +51,6 @@
     - { key: wang2022, by: Wang 2022, title: "Responses of model cortical neurons to temporal interference stimulation and related transcranial alternating current stimulation modalities", in: Journal of Neural Engineering, doi: 10.1088/1741-2552/acab30 }
 - title: Noninvasive brain stimulation
   items:
-    - { key: merton1980, by: Merton 1980, title: "Stimulation of the cerebral cortex in the intact human subject", in: Nature, doi: 10.1038/285227a0 }
     - { key: liu2018, by: Liu 2018, title: "Immediate neurophysiological effects of transcranial electrical stimulation", in: Nature Communications, doi: 10.1038/s41467-018-07233-7 }
     - { key: voroslakos2018, by: Vöröslakos 2018, title: "Direct effects of transcranial electric stimulation on brain circuits in rats and humans", in: Nature Communications, doi: 10.1038/s41467-018-02928-3 }
     - { key: krause2019, by: Krause 2019, title: "Transcranial alternating current stimulation entrains single-neuron activity in the primate brain", in: PNAS, doi: 10.1073/pnas.1815958116 }
