@@ -44,6 +44,9 @@ _EDDY_GPU_CONFIG_CONTAINER_PATH = "/tmp/eddy_params_gpu.json"
 _EDDY_CUDA_SHIM = b'#!/bin/sh\nexec eddy_cuda11.0 "$@"\n'
 _EDDY_CUDA_SHIM_CONTAINER_PATH = "/usr/local/bin/eddy_cuda10.2"
 
+#: The template QSIPrep before 26.2 normalized to by default, and QSIRecon's atlases use.
+_MNI_SPACE = "MNI152NLin2009cAsym"
+
 #: The scratch directories under ``derivatives/`` the QSIPrep and QSIRecon containers
 #: get as ``-w``. Rebuildable: ``tit.storage`` counts them as cache, not "Other".
 QSIPREP_WORK_DIR = ".qsiprep_work"
@@ -68,8 +71,24 @@ def qsiprep_has_26_1_cli(image_tag: str) -> bool:
     it should finish on it, so an older tag keeps the flags it understands. A tag that
     names no version (``latest``, ``unstable``) is taken to be current.
     """
+    return _qsiprep_at_least(image_tag, (26, 1))
+
+
+def qsiprep_has_output_spaces(image_tag: str) -> bool:
+    """Whether a QSIPrep image takes ``--output-spaces``, which 26.2 put in place of
+    ``--output-resolution`` and ``--skip-anat-based-spatial-normalization``."""
+    return _qsiprep_at_least(image_tag, (26, 2))
+
+
+def _qsiprep_at_least(image_tag: str, minimum: tuple[int, int]) -> bool:
     version = re.match(r"(\d+)\.(\d+)", image_tag)
-    return version is None or (int(version[1]), int(version[2])) >= (26, 1)
+    return version is None or (int(version[1]), int(version[2])) >= minimum
+
+
+def _acpc_space(resolution_mm: float) -> str:
+    """``1.7`` -> ``acpc:res-1p7mm``: digits only, ``p`` for the point, as 26.2 reads sizes."""
+    size = f"{resolution_mm:.6f}".rstrip("0").rstrip(".")
+    return f"acpc:res-{size.replace('.', 'p')}mm"
 
 
 @dataclass
@@ -363,7 +382,18 @@ class DockerCommandBuilder:
         )
 
         cmd.extend(["--participant-label", config.subject_id])
-        cmd.extend(["--output-resolution", str(config.output_resolution)])
+        # SyN SDC places its fieldmap prior through the anat->MNI transform, so it
+        # needs the normalization; otherwise only QSIRecon atlases do.
+        normalize = config.mni_normalization or config.use_syn_sdc
+        if qsiprep_has_output_spaces(config.image_tag):
+            # A standard space is normalized to only when it is listed.
+            cmd.extend(["--output-spaces", _acpc_space(config.output_resolution)])
+            if normalize:
+                cmd.append(_MNI_SPACE)
+        else:
+            cmd.extend(["--output-resolution", str(config.output_resolution)])
+            if not normalize:
+                cmd.append("--skip-anat-based-spatial-normalization")
         cmd.extend(["-w", self.paths.work_dir])
         cmd.extend(["--nthreads", str(effective_cpus)])
         cmd.extend(["--omp-nthreads", str(effective_omp)])
@@ -402,10 +432,6 @@ class DockerCommandBuilder:
                 )
             else:
                 cmd.extend(["--use-syn-sdc", "warn"])
-        # SyN SDC places its fieldmap prior through the anat->MNI transform, so it
-        # needs the normalization; otherwise only QSIRecon atlases do.
-        if not (config.mni_normalization or config.use_syn_sdc):
-            cmd.append("--skip-anat-based-spatial-normalization")
 
         return cmd
 

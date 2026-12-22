@@ -9154,7 +9154,7 @@ export interface components {
             resources?: components["schemas"]["ResourceConfig"];
             /**
              * Image Tag
-             * @default 26.1.1
+             * @default 26.2.0
              */
             image_tag: string;
             /**
@@ -11498,7 +11498,7 @@ export interface components {
             omp_threads?: number;
             /**
              * Image Tag
-             * @default 26.1.1
+             * @default 26.2.0
              */
             image_tag: string;
             /**
