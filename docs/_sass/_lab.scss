@@ -108,7 +108,6 @@
 // the numbers and with them where the words wrap; the padding holds the last line's subscripts.
 .lab__caption { box-sizing: border-box; max-width: 39em; /* under 90 characters a line */ min-height: calc(3 * 1.45em + 0.25em); margin: 0; padding-bottom: 0.25em; font-size: var(--small); line-height: 1.45; color: var(--color-text); sub { line-height: 0; } }
 .lab__angle { margin: 0; font-size: var(--small); color: var(--color-text-muted); b { color: var(--color-text); font-variant-numeric: tabular-nums; } }
-.lab__sources { padding-left: 1.1rem; font-size: var(--size-text); li + li { margin-top: 0.4rem; } }
 
 // Without a script the still stands for the lab; with one, the lab replaces it. Beside each other, the still
 // lies over the lab's place, which the hidden lab keeps, so that nothing moves when it goes live.

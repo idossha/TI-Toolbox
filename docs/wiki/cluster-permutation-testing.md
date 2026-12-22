@@ -111,17 +111,4 @@ Both analyses follow the Maris & Oostenveld (2007) framework and differ only in 
 
 ## References
 
-### General methodology {#general-methodology}
-
-- **Maris, E., & Oostenveld, R.** (2007). Nonparametric statistical testing of EEG-and MEG-data. _Journal of Neuroscience Methods_, 164(1), 177-190.
-- **Nichols, T. E., & Holmes, A. P.** (2002). Nonparametric permutation tests for functional neuroimaging: a primer with examples. _Human Brain Mapping_, 15(1), 1-25.
-- **Winkler, A. M., et al.** (2014). Permutation inference for the general linear model. _NeuroImage_, 92, 381-397.
-
-### Group comparison (classification) {#group-comparison-classification}
-
-- **Bullmore, E. T., et al.** (1999). Global, voxel, and cluster tests, by theory and permutation, for a difference between two groups of structural MR images of the brain. _IEEE Transactions on Medical Imaging_, 18(1), 32-42.
-
-### Correlation analysis (ACES) {#correlation-analysis-aces}
-
-- **Baetens, K., Van Hoornweder, S., Berger, T. A., & Wischnewski, M.** (2024). ACES: Automated Correlation of Electric field strength and Stimulation effects for non-invasive brain stimulation. _Brain Stimulation_, 17(2), 473-475. doi:10.1016/j.brs.2024.04.003
-- **Huang, Y., Liu, A. A., Lafon, B., Friedman, D., Dayan, M., Wang, X., Bikson, M., Doyle, W. K., Devinsky, O., & Parra, L. C.** (2017). Measurements and models of electric fields in the in vivo human brain during transcranial electric stimulation. _eLife_, 6, e18834. doi:10.7554/eLife.18834
+{% include ref-list.html keys="bullmore1999,nichols2002,maris2007,winkler2014,huang2017,baetens2024" %}

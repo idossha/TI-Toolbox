@@ -383,9 +383,18 @@ class TestConceptsAndReferences:
                 assert c["refs"], c["term"]
                 assert set(c["refs"]) <= keys, c["term"]
 
+    def test_every_list_on_a_page_names_references(self, data):
+        keys = {r["key"] for r in data[1]}
+        lists = {
+            p.name: re.findall(r'include ref-list\.html keys="([^"]*)"', p.read_text())
+            for p in (ROOT / "docs").glob("[lw]*/*.md")
+        }
+        used = [k for found in lists.values() for one in found for k in one.split(",")]
+        assert used and set(used) <= keys, set(used) - keys
+
     def test_every_reference_has_one_address(self, data):
         for r in data[1]:
-            assert ("doi" in r) != ("url" in r), r["key"]
+            assert ("doi" in r) + ("url" in r) == (not r.get("unlinked")), r["key"]
 
     def test_no_reference_stands_twice(self, data):
         for what in ("key", "by", "doi", "url"):

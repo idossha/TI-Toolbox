@@ -118,7 +118,7 @@ Both are defined for two channels (one beating pair) only and are not computed f
 
 $$a b = \hat{\mathbf{n}}^\top \mathbf{M} \hat{\mathbf{n}}$$ with the symmetric $$\mathbf{M} = \tfrac{1}{2}(\mathbf{E}_1 \mathbf{E}_2^\top + \mathbf{E}_2 \mathbf{E}_1^\top)$$, whose nonzero eigenvalues are $$\tfrac{1}{2}(\mathbf{E}_1 \cdot \mathbf{E}_2 \pm \lVert \mathbf{E}_1 \rVert \lVert \mathbf{E}_2 \rVert)$$. The largest $$\lvert a b \rvert$$ over unit $$\hat{\mathbf{n}}$$ is the larger magnitude of the two, $$\tfrac{1}{2}(\lVert \mathbf{E}_1 \rVert \lVert \mathbf{E}_2 \rVert + \lvert \mathbf{E}_1 \cdot \mathbf{E}_2 \rvert)$$, which gives the closed form above.
 
-**Reference:** Luff, C. et al. (2024). The neuron mixer and its impact on human brain dynamics. _Cell Reports_ 43:114274. doi:10.1016/j.celrep.2024.114274.
+{% include ref-list.html keys="luff2024" %}
 
 </details>
 

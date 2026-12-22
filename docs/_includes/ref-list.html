@@ -1,0 +1,7 @@
+{%- comment -%} The one form of a reference list outside /learn/references/: keys="a,b", keys of _data/references.yml, in this order. {%- endcomment -%}
+{%- assign ref_keys = include.keys | split: "," -%}
+<ul class="ref-list">
+{%- for key in ref_keys %}{% for field in site.data.references %}{% for r in field.items %}{% if r.key == key %}
+  <li>{% if r.unlinked %}{{ r.by }}{% else %}<a href="{% if r.doi %}https://doi.org/{{ r.doi }}{% else %}{{ r.url }}{% endif %}">{{ r.by }}</a>{% endif %} {{ r.title }}. <cite>{{ r.in }}</cite></li>
+{%- endif %}{% endfor %}{% endfor %}{% endfor %}
+</ul>

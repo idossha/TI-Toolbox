@@ -13,7 +13,7 @@ A simulated field depends on how well each tissue conducts. This page sets the S
 The database holds two sources of conductivity, and they do not agree with each other:
 
 - **Low-frequency table**: the mean and the range of a literature review, for frequencies up to 1 MHz.
-- **Gabriel model**: one curve per tissue from 10 Hz to 100 GHz, fitted to measurements ([Gabriel 1996](https://doi.org/10.1088/0031-9155/41/11/003)).
+- **Gabriel model**: one curve per tissue from 10 Hz to 100 GHz, fitted to measurements ([Gabriel 1996c](https://doi.org/10.1088/0031-9155/41/11/003)).
 
 What the figure shows:
 
@@ -60,13 +60,9 @@ In the [Simulator]({{ site.baseurl }}/wiki/simulator/#conductivity-and-anisotrop
 
 ## Sources {#sources}
 
-- SimNIBS: the default values of SimNIBS 4.6, the version in the TI-Toolbox image.
-- IT'IS: the two tables served by the [database website](https://itis.swiss/virtual-population/tissue-properties/database/dielectric-properties), dated 4 June 2024 ([V4.2](https://doi.org/10.13099/VIP21000-04-2)). The entries are Scalp, Skull (Cancellous), Skull (Cortical) and Eye (Vitreous Humor) for scalp, spongy bone, compact bone and eye. To cite the database, use its current reference: Baumgartner C, Hasgall PA, Di Gennaro F, Neufeld E, Lloyd B, Gosselin MC, Payne D, Klingenböck A, Kuster N. IT'IS Database for thermal and electromagnetic parameters of biological tissues, Version 5.0, 2025. [doi:10.13099/VIP21000-05-0](https://doi.org/10.13099/VIP21000-05-0)
-- McCann H, Pisano G, Beltrachini L. Variation in reported human head tissue electrical conductivity values. Brain Topography 32, 825–858 (2019). [doi:10.1007/s10548-019-00710-2](https://doi.org/10.1007/s10548-019-00710-2)
-- Gabriel S, Lau RW, Gabriel C. The dielectric properties of biological tissues: III. Parametric models for the dielectric spectrum of tissues. Physics in Medicine and Biology 41, 2271–2293 (1996). [doi:10.1088/0031-9155/41/11/003](https://doi.org/10.1088/0031-9155/41/11/003)
-- Gabriel C, Peyman A, Grant EH. Electrical conductivity of tissue at frequencies below 1 MHz. Physics in Medicine and Biology 54, 4863–4878 (2009). [doi:10.1088/0031-9155/54/16/002](https://doi.org/10.1088/0031-9155/54/16/002)
-- Saturnino GB, Thielscher A, Madsen KH, Knösche TR, Weise K. A principled approach to conductivity uncertainty analysis in electric field calculations. NeuroImage 188, 821–834 (2019). [doi:10.1016/j.neuroimage.2018.12.053](https://doi.org/10.1016/j.neuroimage.2018.12.053)
-- Gabriel C. Compilation of the dielectric properties of body tissues at RF and microwave frequencies. Report N.AL/OE-TR-1996-0037, Brooks Air Force Base, Texas, 1996.
+The SimNIBS values are the defaults of SimNIBS 4.6, the version in the TI-Toolbox image. The IT'IS values are the two tables served by the [database website](https://itis.swiss/virtual-population/tissue-properties/database/dielectric-properties), dated 4 June 2024 ([V4.2](https://doi.org/10.13099/VIP21000-04-2)), from the entries Scalp, Skull (Cancellous), Skull (Cortical) and Eye (Vitreous Humor) for scalp, spongy bone, compact bone and eye. To cite the database, use its current reference, IT'IS 2025 below.
+
+{% include ref-list.html keys="gabriel1996c,gabriel1996d,gabriel2009,mccann2019,saturnino2019,itis2025" %}
 
 ## Why this page exists {#why-this-page-exists}
 
