@@ -193,8 +193,9 @@ html:not(.js) .theme-toggle { display: none; }
   }
 }
 
-// Where the links leave the least room (to 1099 px), the field drops its magnifier for the word "Search".
-@media (min-width: 1021px) and (max-width: 1099px) { .site-search { margin-right: 2px; padding: 0 8px; svg { display: none; } } }
+// Where the links leave the least room (to 1099 px), they stand closer, and the field drops its magnifier,
+// so that the word "Search" is whole in a wide system font too.
+@media (min-width: 1021px) and (max-width: 1099px) { .site-nav__link { padding-inline: 8px; } .site-search { margin-right: 2px; padding: 0 8px; svg { display: none; } } }
 
 .nav-toggle { display: none; margin-left: auto; }
 
