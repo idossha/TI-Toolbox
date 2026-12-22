@@ -8,7 +8,7 @@
       "description": "The SimNIBS example head: a real adult T1 and T2, and the charm head model built from them.",
       "source": "SimNIBS example dataset",
       "source_url": "https://github.com/simnibs/example-dataset",
-      "licence": "GPL-3.0 (SimNIBS example dataset; redistribution vetted in tit/scene/guide/PROVENANCE.md)",
+      "licence": "CC BY-NC 4.0 (SimNIBS example dataset, non-commercial use; see tit/scene/guide/PROVENANCE.md)",
       "subject": "ernie",
       "parts": [
         {
@@ -58,7 +58,7 @@
       "description": "The MNI152 standard-space template head: its T1, and the charm head model built from it \u2014 a standard-space head for group-level or atlas-driven work.",
       "source": "SimNIBS example dataset",
       "source_url": "https://github.com/simnibs/example-dataset",
-      "licence": "GPL-3.0 (SimNIBS example dataset; redistribution vetted in tit/scene/guide/PROVENANCE.md)",
+      "licence": "CC BY-NC 4.0 (SimNIBS example dataset, non-commercial use; see tit/scene/guide/PROVENANCE.md)",
       "subject": "MNI152",
       "parts": [
         {

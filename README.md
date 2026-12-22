@@ -40,7 +40,8 @@ under "Cite this repository" in the sidebar.
 
 ## Licence
 
-TI-Toolbox is GPL-3.0 ([LICENSE](LICENSE)).
+TI-Toolbox's code is GPL-3.0 ([LICENSE](LICENSE)). Data that comes with it keeps its own licence, listed in [NOTICE](NOTICE);
+the example heads and everything derived from them are for non-commercial use (CC BY-NC 4.0).
 
 ## AI coding agents
 

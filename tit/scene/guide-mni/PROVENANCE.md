@@ -16,7 +16,7 @@ it and never emits a coordinate from it.
 | Upstream | <https://github.com/simnibs/example-dataset> (releases) |
 | Fetched with | `simnibs_python -m tit.examples --project <scratch> mni152/headmodel` (`tit/examples/catalog.json`, store `idossha/ti-toolbox-example-data` release `v1`, sha256-pinned) |
 | Generated | 2026-09-17; rebuilt 2026-11-07 in `idossha/ti-toolbox:v3.1.3` (SimNIBS 4.6) with this checkout mounted at `/ti-toolbox` |
-| Licence | GPL-3.0-or-later — the same vetting as `tit/scene/guide/PROVENANCE.md`; TI-Toolbox is GPL-3.0, so redistributing GPL-3.0 derived assets is permitted |
+| Licence | CC BY-NC 4.0, © SimNIBS developers 2024: non-commercial use, with credit; not covered by TI-Toolbox's GPL-3.0. See `tit/scene/guide/PROVENANCE.md` and the repository's `NOTICE` |
 
 `surfaces/skin.*` is a display surface extracted from that head model's mesh. `surfaces/gm.tvsc` is the
 cortex: that head model's whole `lh`/`rh.central.gii`, 513 364 triangles. The mesh itself, the `m2m_`

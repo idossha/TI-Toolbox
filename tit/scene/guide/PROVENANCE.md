@@ -20,35 +20,30 @@ The same release archive (`v4.1/simnibs4_examples.zip`, sha256-pinned) is the so
 byte-for-byte and one `m2m_<id>.tar.gz` per head model, each asset named by its own sha256 — which
 `tit.examples` fetches into a user's project on request (catalogue in
 `tit/examples/catalog.json`; that repository's `scripts/` stages and publishes); every asset
-carries the GPL-3.0 licence of the dataset it is derived from.
+carries the CC BY-NC 4.0 licence of the dataset it is derived from.
 
 ## Licence, and whether redistribution is permitted
 
-**Yes, it is permitted.** The SimNIBS example dataset is published in the
-`simnibs/example-dataset` repository under the **GNU GPL v3** (`GPL-3.0-or-later`) (the repository's
-own `LICENSE` file is GPL-3.0; GitHub reports the repository licence as
-GPL-3.0). TI-Toolbox is itself GPL-3.0, so shipping GPL-3.0 derived assets
-inside it is licence-compatible: the combined work stays GPL-3.0, and the
-attribution below is the credit the licence requires.
+**Yes, for non-commercial use, with credit.** The dataset is © SimNIBS developers 2024 under
+**CC BY-NC 4.0** (`CC-BY-NC-4.0`, <https://creativecommons.org/licenses/by-nc/4.0/>): the v4.1 release notes and the
+`readme.txt` inside the zip say so ("You can share and adapt the dataset if you do not use it for any
+commercial purposes"). The upstream repository also carries a GPL-3.0 `LICENSE`, which an earlier
+version of this file followed. The terms that come with the data are the stricter ones, and they
+are the ones followed here (decided 2026-12-22).
 
-Two neighbouring SimNIBS datasets are **not** covered by that and are
-deliberately not used here, because their terms are non-commercial and would
-restrict what a TI-Toolbox installation may be used for:
+The files in this directory are therefore CC BY-NC 4.0 and not covered by TI-Toolbox's GPL-3.0,
+which covers the software. What was changed: the surfaces were extracted, simplified and labelled by
+`tit/scene/guide_build.py`.
 
-* **Ernie Extended** (MRI+CT extracephalic head model) — CC BY-NC 4.0;
-* the **non-human primate** head models — CC BY-NC 4.0.
-
-If SimNIBS ever re-licenses the plain example dataset in a way that forbids
-redistribution, the substitution is a one-line change to the generator's
-`--project/--subject` arguments: the `/api/guide/*` contract, the manifest
-shape and the desktop pane name no subject at all, so another redistributable
-reference anatomy (an MNI152-derived head, say) drops in without any API
-change.
+A reference anatomy without the non-commercial term is a one-line change to the generator's
+`--project/--subject` arguments: the `/api/guide/*` contract, the manifest shape and the desktop pane
+name no subject at all, so another head drops in without any API change.
 
 ## Attribution
 
 > Head model derived from the SimNIBS example dataset (subject "ernie"),
-> <https://github.com/simnibs/example-dataset>, GPL-3.0. SimNIBS:
+> <https://github.com/simnibs/example-dataset>, © SimNIBS developers 2024,
+> CC BY-NC 4.0; surfaces extracted, simplified and labelled. SimNIBS:
 > Thielscher, A., Antunes, A., Saturnino, G. B. (2015), *Field modeling for
 > transcranial magnetic stimulation: a useful tool to understand the physiological
 > effects of TMS?*, IEEE EMBC 2015.

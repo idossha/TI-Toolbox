@@ -14,6 +14,35 @@ Redistributing TI-Toolbox (source, wheel or Docker image) redistributes these
 files; keep this NOTICE with them.
 
 
+Example heads: non-commercial use only
+--------------------------------------
+TI-Toolbox's code is GPL-3.0. The files below are not code and are not covered
+by it: they are data derived from the SimNIBS example dataset, shipped beside
+the code, and are for NON-COMMERCIAL USE ONLY. For commercial use, leave them
+out or replace them; the code does not depend on this particular anatomy.
+
+Files:      tit/scene/guide/      (from the head model "ernie")
+            tit/scene/guide-mni/  (from the head model "MNI152"; its atlas
+                                  labels keep the licences listed below)
+            docs/assets/demo/, docs/assets/atlas/ernie_*  (website; see
+                                  docs/assets/demo/NOTICE)
+            and the downloads of `tit.examples` (tit/examples/catalog.json),
+            which are not part of this repository
+Copyright:  SimNIBS developers (2024)
+Licence:    Creative Commons Attribution-NonCommercial 4.0 International
+            (CC BY-NC 4.0) https://creativecommons.org/licenses/by-nc/4.0/
+            as stated in the release notes of v4.1 and in the readme.txt of its
+            zip. The upstream repository also holds a GPL-3.0 LICENSE; the
+            terms that come with the data are followed here.
+Source:     https://github.com/simnibs/example-dataset (release v4.1)
+Changes:    surfaces extracted, simplified and labelled; fields simulated with
+            SimNIBS and TI-Toolbox; see each folder's PROVENANCE.md or NOTICE
+Citation:   Thielscher A., Antunes A., Saturnino G. B. Field modeling for
+            transcranial magnetic stimulation: a useful tool to understand the
+            physiological effects of TMS? IEEE EMBC 2015.
+            https://doi.org/10.1109/EMBC.2015.7318340
+
+
 1. CIT168 subcortical atlas
 ---------------------------
 File:       CIT168_labeling_lateralized_MNI152NLin2009cAsym.nii.gz (+ _LUT.txt)

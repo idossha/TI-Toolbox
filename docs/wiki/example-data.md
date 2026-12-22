@@ -4,7 +4,7 @@ title: Example data
 permalink: /wiki/example-data/
 ---
 
-Two public heads you can download into any open project, to learn the app and try every page before you use your own data. They come from the [SimNIBS example dataset](https://github.com/simnibs/example-dataset) (GPL-3.0).
+Two public heads you can download into any open project, to learn the app and try every page before you use your own data. They come from the [SimNIBS example dataset](https://github.com/simnibs/example-dataset), which is free for non-commercial use ([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)).
 
 ## Get it {#where-to-get-it}
 
