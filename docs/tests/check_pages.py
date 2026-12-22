@@ -254,6 +254,15 @@ class Server:
                 self._bytes[tag] = self._bytes.get(tag, 0) + sent
 
 
+def parts(args: list[str]) -> dict[str, str] | None:
+    """``--only`` and ``--skip`` of check_home.py and check_learn.py, patterns of their checks' names, so that
+    parts of one can run beside each other; None if the words are others."""
+    known = {"--only": "only", "--skip": "skip"}
+    if len(args) % 2 or not set(args[::2]) <= set(known):
+        return None
+    return {known[k]: v for k, v in zip(args[::2], args[1::2])}
+
+
 def serve(site: Path, base: str = BASE, slow: dict | None = None) -> Server:
     """Serve a built site as GitHub Pages does; ``slow={}`` turns the delays off."""
     return Server(site, base, slow)

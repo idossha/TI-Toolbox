@@ -1682,16 +1682,20 @@ def check_missing(home: Home, without: str, expected: dict) -> None:
         scores(home, "the best montage written in index.md", want["best"], want)
 
 
-def main(site: Path) -> int:
+def main(site: Path, only: str = "", skip: str = "") -> int:
     from playwright.sync_api import sync_playwright
 
     expected = json.loads((DEMO / "expected.json").read_text())
     faults: list[str] = []
+    ran: list[str] = []
     server = check_pages.serve(site, slow={})
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", *SOFTWARE])
 
         def run(name: str, steps, engine=None, **context) -> None:
+            if not re.search(only, name) or (skip and re.search(skip, name)):
+                return
+            ran.append(name)
             mine: list[str] = []
             home = Home(engine or browser, server, mine, **context)
             try:
@@ -1766,13 +1770,17 @@ def main(site: Path) -> int:
     server.close()
     for f in faults:
         print("FAULT", f)
-    print(f"Home page: {len(faults)} faults.")
+    if not ran:
+        faults.append("no check has such a name")
+        print("FAULT", faults[-1])
+    print(f"Home page: {len(faults)} faults in {len(ran)} checks.")
     return 1 if faults else 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or not (Path(sys.argv[1]) / "index.html").is_file():
-        print("usage: check_home.py <built site>")
+    parts = check_pages.parts(sys.argv[2:]) if len(sys.argv) > 1 else None
+    if parts is None or not (Path(sys.argv[1]) / "index.html").is_file():
+        print("usage: check_home.py <built site> [--only PATTERN] [--skip PATTERN]")
         sys.exit(2)
     try:
         import playwright  # noqa: F401
@@ -1780,4 +1788,4 @@ if __name__ == "__main__":
     except ImportError as missing:
         print(f"cannot check: {missing.name} is missing (pip install -r docs/tests/requirements.txt)")
         sys.exit(2)
-    sys.exit(main(Path(sys.argv[1])))
+    sys.exit(main(Path(sys.argv[1]), **parts))

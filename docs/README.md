@@ -85,6 +85,7 @@ python docs/tests/check_private.py /tmp/site
 python docs/tests/check_pages.py /tmp/site       # every page in a browser; --only wiki/simulator/ for one
 python docs/tests/check_home.py /tmp/site        # the home page's live scenes, by their numbers and pixels
 python docs/tests/check_learn.py /tmp/site       # the same for the lessons of /learn/ and /learn/vectors/
+python docs/tests/check_home.py /tmp/site --skip '^bays'   # a part by its checks' names; --only takes one too
 ```
 
 Each script's docstring names the faults it prevents. Exit status 0 is clean, 1 a fault, 2 could

@@ -141,16 +141,32 @@ jobs:
         run: python docs/tests/check_pages.py ./_site
 
       # The home page's live scenes against docs/assets/demo/expected.json, in software rendering;
-      # 2.5 to 4 minutes on four processors, its WebKit legs included. Ten means a scene never settles.
+      # its WebKit legs included. Its bays, at five window sizes on two pages, take 50 seconds a visit there,
+      # 9 minutes in a row, so the two pages run beside each other. Ten means a scene never settles.
+      - name: Check the bays of the home page and of the lessons
+        timeout-minutes: 10
+        run: |
+          python docs/tests/check_home.py ./_site --only '^bays, ' & home=$!
+          python docs/tests/check_home.py ./_site --only '^bays of the lessons' & lessons=$!
+          wait $home && home=0 || home=1
+          wait $lessons && lessons=0 || lessons=1
+          exit $((home + lessons))
+
       - name: Check the home page's live scenes
         timeout-minutes: 10
-        run: python docs/tests/check_home.py ./_site
+        run: python docs/tests/check_home.py ./_site --skip '^bays'
 
       # The same for the page that teaches temporal interference, against docs/assets/demo/learn-expected.json;
-      # 4.5 to 5 minutes on four processors. Twelve means a lesson never settles.
+      # the Field vectors lab at every window size and example, its longest check, runs beside the others.
+      # Twelve means a lesson never settles.
       - name: Check the live lessons of the learning page
         timeout-minutes: 12
-        run: python docs/tests/check_learn.py ./_site
+        run: |
+          python docs/tests/check_learn.py ./_site --only '^field vectors, in one view$' & lab=$!
+          python docs/tests/check_learn.py ./_site --skip '^field vectors, in one view$' & lessons=$!
+          wait $lab && lab=0 || lab=1
+          wait $lessons && lessons=0 || lessons=1
+          exit $((lab + lessons))
 
       - name: Upload artifact
         if: github.event_name != 'pull_request'
