@@ -1,4 +1,4 @@
-# The reference list of /learn/references/, and what its concepts (concepts.yml) cite by key. Seminal or most
+# Every reference of the site: a page lists some by key (_includes/ref-list.html). Also the list of /learn/references/, and what its concepts (concepts.yml) cite by key. Seminal or most
 # useful first reads in each field, not a bibliography. Years are those of the journal issue.
 - title: Temporal interference
   items:
@@ -91,3 +91,25 @@
     - { key: tistimd, by: Intermodulation test, title: "Bench test for intermodulation distortion in the stimulator and the EEG amplifier", in: tistimulation.com, url: "https://www.tistimulation.com/docs/concurrent_eeg/intermodulation_distortion.html" }
     - { key: tisthuman, by: Human deployment worksheet, title: "Electrode placement, contact quality and reported sensations in a session", in: tistimulation.com, url: "https://www.tistimulation.com/docs/human_deployment/worksheet.html" }
     - { key: tisttalks, by: Recorded talks, title: "First International Meeting on Temporal Interference Brain Stimulation, London 2024", in: tistimulation.com, url: "https://www.tistimulation.com/update/ti/talks/conference/2025/02/26/international-ti-meeting-recordings.html" }
+- title: Cited by a page only
+  unlisted: true # not on /learn/references/
+  items:
+    - { key: hirata2024, by: Hirata 2024, title: "Electric field envelope focality in superficial brain areas with linear alignment montage in temporal interference stimulation", in: Computers in Biology and Medicine, doi: 10.1016/j.compbiomed.2024.108697 }
+    - { key: albantakis2026, by: Albantakis 2026, title: "Precision neuromodulation in psychiatry: focus on temporal interference stimulation", in: American Journal of Psychiatry, doi: 10.1176/appi.ajp.20250873 }
+    - { key: botzanowski2025, by: Botzanowski 2025, title: "Focal control of non-invasive deep brain stimulation using multipolar temporal interference", in: Bioelectronic Medicine, doi: 10.1186/s42234-025-00169-6 }
+    - { key: haber2026, by: Haber 2026, title: "TI-Toolbox: an open-source software for temporal interference stimulation research", in: Brain Stimulation, doi: 10.1016/j.brs.2025.103016 }
+    - { key: weise2025, by: Weise 2025, title: "A leadfield-free optimization framework for transcranially applied electric currents", in: Computers in Biology and Medicine, doi: 10.1016/j.compbiomed.2025.110648 }
+    - { key: simnibsflex, by: SimNIBS tutorial, title: "Leadfield-free TES optimization", in: simnibs.github.io, url: "https://simnibs.github.io/simnibs/build/html/tutorial/tes_flex_opt.html#tes-flex-opt" }
+    - { key: bullmore1999, by: Bullmore 1999, title: "Global, voxel, and cluster tests, by theory and permutation, for a difference between two groups of structural MR images of the brain", in: IEEE Transactions on Medical Imaging, doi: 10.1109/42.750253 }
+    - { key: nichols2002, by: Nichols 2002, title: "Nonparametric permutation tests for functional neuroimaging: a primer with examples", in: Human Brain Mapping, doi: 10.1002/hbm.1058 }
+    - { key: maris2007, by: Maris 2007, title: "Nonparametric statistical testing of EEG- and MEG-data", in: Journal of Neuroscience Methods, doi: 10.1016/j.jneumeth.2007.03.024 }
+    - { key: winkler2014, by: Winkler 2014, title: "Permutation inference for the general linear model", in: NeuroImage, doi: 10.1016/j.neuroimage.2014.01.060 }
+    - { key: baetens2024, by: Baetens 2024, title: "ACES: Automated Correlation of Electric field strength and Stimulation effects for non-invasive brain stimulation", in: Brain Stimulation, doi: 10.1016/j.brs.2024.04.003 }
+    - { key: garyfallidis2014, by: Garyfallidis 2014, title: "Dipy, a library for the analysis of diffusion MRI data", in: Frontiers in Neuroinformatics, doi: 10.3389/fninf.2014.00008 }
+    - { key: cieslak2021, by: Cieslak 2021, title: "QSIPrep: an integrative platform for preprocessing and reconstructing diffusion MRI data", in: Nature Methods, doi: 10.1038/s41592-021-01185-5 }
+    - { key: qsiprep, by: QSIPrep, title: "Documentation", in: qsiprep.readthedocs.io, url: "https://qsiprep.readthedocs.io/" }
+    - { key: qsirecon, by: QSIRecon, title: "Documentation", in: qsirecon.readthedocs.io, url: "https://qsirecon.readthedocs.io/" }
+    - { key: dipy, by: DIPY, title: "Documentation", in: dipy.org, url: "https://dipy.org/" }
+    - { key: gabriel1996c, by: Gabriel 1996c, title: "The dielectric properties of biological tissues: III. Parametric models for the dielectric spectrum of tissues", in: Physics in Medicine and Biology, doi: 10.1088/0031-9155/41/11/003 }
+    - { key: gabriel1996d, by: Gabriel 1996d, title: "Compilation of the dielectric properties of body tissues at RF and microwave frequencies", in: "Report N.AL/OE-TR-1996-0037, Brooks Air Force Base", unlinked: true }
+    - { key: itis2025, by: "IT'IS 2025", title: "IT'IS Database for thermal and electromagnetic parameters of biological tissues, Version 5.0", in: "IT'IS Foundation", doi: 10.13099/VIP21000-05-0 }

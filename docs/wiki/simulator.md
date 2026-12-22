@@ -224,5 +224,4 @@ Every simulated montage writes a [simulation report]({{ site.baseurl }}/wiki/rep
 
 ## References
 
-- Albantakis, L. and Tononi, G. (2026). Precision neuromodulation in psychiatry: focus on temporal interference stimulation. _American Journal of Psychiatry_. [doi:10.1176/appi.ajp.20250873](https://doi.org/10.1176/appi.ajp.20250873)
-- Botzanowski, B. et al. (2025). Focal control of non-invasive deep brain stimulation using multipolar temporal interference. _Bioelectronic Medicine_ 11(1):7.
+{% include ref-list.html keys="botzanowski2025,albantakis2026" %}

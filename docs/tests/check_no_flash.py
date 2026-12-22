@@ -65,7 +65,7 @@ def head_problems(head: str) -> list[str]:
     styles = re.findall(r"<style>(.*?)</style>", before, re.S)
     if not any(re.search(r"\bhtml\b[^{]*\{[^}]*background", s) for s in styles):
         problems.append("head.html: inline <style> giving html a background missing before the stylesheet")
-    scripts = re.findall(r"<script>(.*?)</script>", before, re.S)
+    scripts = re.findall(r"<script>(.*?)</script\s*>", before, re.S | re.I)
     if not any(re.search(r"documentElement\.classList\.add\(\s*[\"']js[\"']", s) for s in scripts):
         problems.append("head.html: inline script adding the \"js\" class missing before the stylesheet")
     return problems
@@ -85,7 +85,7 @@ def sidebar_problems(docs: str) -> list[str]:
     side_end = docs.find("</aside>")
     article_at = docs.find('class="docs__article')
     between = docs[side_end:article_at] if 0 <= side_end < article_at else ""
-    script = re.search(r"<script>(.*?)</script>", between, re.S)
+    script = re.search(r"<script>(.*?)</script\s*>", between, re.S | re.I)
     if not script or "sessionStorage" not in script.group(1):
         return ["docs.html: inline script restoring the sidebar scroll missing right after the sidebar"]
     body = script.group(1)

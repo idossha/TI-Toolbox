@@ -88,14 +88,8 @@ The [field definitions]({{ '/wiki/field-definitions/' | relative_url }}#directio
 
 ## Sources {#sources}
 
-<ul class="lab__sources">
-  {%- assign keys = "grossman2017,rampersad2019,cassara2025a,cassara2025b" | split: "," -%}
-  {%- for field in site.data.references -%}{%- for r in field.items -%}{%- if keys contains r.key %}
-  <li><a href="https://doi.org/{{ r.doi }}">{{ r.by }}</a> {{ r.title }}. <cite>{{ r.in }}</cite></li>
-  {%- endif -%}{%- endfor -%}{%- endfor %}
-  <li><a href="https://doi.org/10.1016/j.compbiomed.2024.108697">Hirata 2024</a> Electric field envelope focality in superficial brain areas with linear alignment montage in temporal interference stimulation. <cite>Computers in Biology and Medicine</cite> Eq. 2 is the form of TI<sub>max</sub> above, which <code>tit.calc.envelope_max</code> evaluates.</li>
-</ul>
+{% include ref-list.html keys="grossman2017,rampersad2019,cassara2025a,cassara2025b,hirata2024" %}
 
-More in [Key references]({{ '/learn/references/' | relative_url }}).
+Eq. 2 of Hirata 2024 is the form of TI<sub>max</sub> above, which `tit.calc.envelope_max` evaluates. More in [Key references]({{ '/learn/references/' | relative_url }}).
 
 <script type="module" src="{{ '/assets/js/learn/vectors.js' | relative_url }}?v={{ v }}"></script>

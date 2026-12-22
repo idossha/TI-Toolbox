@@ -107,8 +107,8 @@
 // The trace in words (lab.js). Three lines kept for it, so that the trace keeps its height while a drag changes
 // the numbers and with them where the words wrap; the padding holds the last line's subscripts.
 .lab__caption { box-sizing: border-box; min-height: calc(3 * 1.45em + 0.25em); margin: 0; padding-bottom: 0.25em; font-size: var(--small); line-height: 1.45; color: var(--color-text); sub { line-height: 0; } }
+@media (min-width: 1600px) { .lab__caption { max-width: 39em; } } // or a line would pass 95 characters
 .lab__angle { margin: 0; font-size: var(--small); color: var(--color-text-muted); b { color: var(--color-text); font-variant-numeric: tabular-nums; } }
-.lab__sources { padding-left: 1.1rem; font-size: var(--size-text); li + li { margin-top: 0.4rem; } }
 
 // Without a script the still stands for the lab; with one, the lab replaces it. Beside each other, the still
 // lies over the lab's place, which the hidden lab keeps, so that nothing moves when it goes live.
@@ -117,20 +117,25 @@
 .lab:not(.is-live) { .lab__bar, .lab__grid { visibility: hidden; } }
 
 // Below about 1160 px both rows of controls take a second line (3.75 rem more), so the picture gives it up.
-@media (min-width: 901px) and (max-width: 1179px) {
+// Its readouts tighten too, or their fixed columns would be wider than their half of the lab.
+@media (min-width: 1021px) and (max-width: 1179px) {
+  .lab__grid { column-gap: 1.6rem; }
+  .lab__readout { grid-template-columns: max-content max-content minmax(1.5rem, 1fr) max-content; column-gap: 0.5rem; }
   .lab { --side: #{"clamp(20rem, 100svh - var(--header-height) - 25.15rem, 40rem)"}; }
   .lab__trace { min-height: 8rem; } // the words under it take a line or two more in the narrower column
 }
-@media (max-width: 900px) {
+// Narrower, the picture and the numbers no longer fit beside each other in a wide system font.
+@media (max-width: 1020px) {
   .lab { padding: 1rem 0.8rem; }
   .lab__grid { grid-template-columns: minmax(0, 1fr); }
   .lab__pane .lab__vectors { max-width: 34rem; margin: 0 auto; }
   .lab__trace { flex: none; height: 12rem; }
   .lab__readout { grid-template-columns: auto minmax(3rem, 1fr) auto; grid-auto-rows: auto; gap: 0.55rem 0.9rem; }
   .lab__name { display: block; small { display: block; } }
-  // Stacked, the still is a picture in the page's flow as it was, and the lab takes its place once live.
-  .lab .lesson__still { position: static; margin: 0.4rem 0; img { height: auto; } }
-  .lab:not(.is-live) { .lab__bar, .lab__grid { display: none; } }
+  // Stacked, the lab is taller than its still, which stands at the top of the lab's place, so that nothing
+  // moves when it goes live on a slow phone. With no script the still is a picture in the page's flow.
+  .lab .lesson__still img { height: auto; }
+  html:not(.js) .lab { .lesson__still { position: static; margin: 0.4rem 0; } .lab__bar, .lab__grid { display: none; } }
 }
 @media (max-width: 560px) {
   .lab__clock { flex-basis: 100%; }

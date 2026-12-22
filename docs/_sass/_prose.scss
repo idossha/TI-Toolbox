@@ -156,3 +156,11 @@ pre.mermaid { padding: 0; border: 0; background: none; text-align: center; svg {
   text.tn-max { fill: var(--wave-envelope); }
   .tn-strong { font-weight: 600; }
 }
+
+// Every reference list (_includes/ref-list.html, learn-references.html): name and year, title, journal.
+ul.ref-list {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  li { max-width: 62ch; margin: 0.55rem 0; padding: 0; font-size: 0.95rem; line-height: 1.5; color: var(--color-text-muted); }
+}

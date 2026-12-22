@@ -67,81 +67,17 @@ Open **Extensions ▸ Cluster permutation**, choose the **Analysis type**, fill 
 
 ## Output structure {#output-structure}
 
-Results are saved to `derivatives/ti-toolbox/stats/{analysis_type}/{analysis_name}/`:
+Results are saved to `derivatives/ti-toolbox/stats/{analysis_type}/{analysis_name}/`.
 
-### Classification output {#classification-output}
-
-```
-group_comparison/hippocampus_responders_vs_nonresponders/
-├── significant_voxels_mask.nii.gz          # Binary mask of significant voxels
-├── pvalues_map.nii.gz                      # Uncorrected p-value map (-log10 scale)
-├── average_responders.nii.gz               # Group average for responders
-├── average_non_responders.nii.gz           # Group average for non-responders
-├── difference_map.nii.gz                   # Responders - Non-responders
-├── permutation_null_distribution.pdf       # Null distribution visualization
-├── cluster_size_mass_correlation.pdf       # Cluster statistics
-├── analysis_summary.txt                    # Complete statistical report
-├── permutation_details.txt                 # Each permutation's group assignment and max cluster statistic
-└── group_comparison_analysis_TIMESTAMP.log # Processing log
-```
-
-### Correlation output {#correlation-output}
-
-```
-correlation/hippocampus_effect_size_correlation/
-├── significant_voxels_mask.nii.gz          # Binary mask of significant voxels
-├── pvalues_map.nii.gz                      # Uncorrected p-value map (-log10 scale)
-├── correlation_map.nii.gz                  # Correlation coefficient (r) map
-├── t_statistics_map.nii.gz                 # T-statistic map
-├── correlation_map_thresholded.nii.gz      # r inside significant clusters, 0 elsewhere
-├── average_efield.nii.gz                   # Mean field over all subjects
-├── permutation_null_distribution.pdf       # Null distribution visualization
-├── cluster_size_mass_correlation.pdf       # Cluster statistics (only when clusters formed)
-├── analysis_summary.txt                    # Complete statistical report
-├── permutation_details.txt                 # Each permutation's effect-size shuffle and max cluster statistic
-└── correlation_analysis_TIMESTAMP.log      # Processing log
-```
+Each run writes a mask of the significant voxels, the p-value map (uncorrected, on a −log10 scale), the average field of each group with their difference or, for a correlation, the maps of r and t, two figures of the permutations, and a written report, `analysis_summary.txt`.
 
 ### fsaverage surface output {#fsaverage-surface-output}
 
-With `analysis_space = "fsaverage"` the run writes a surface map and tables instead of NIfTIs:
-
-```
-correlation/insula_dose_response/
-├── surface_stats.msh             # fsaverage surface (lh, then rh) with node fields:
-│                                 #   t, p, sig_mask, cluster_id, r (correlation only),
-│                                 #   mean_field (correlation) or mean_responders /
-│                                 #   mean_non_responders (classification)
-├── surface_stats.msh.opt         # Gmsh view settings
-├── surface_stats.json            # analysis type and name, field, spacing, subjects
-│                                 #   (per group), permutations, alpha, threshold, statistic
-├── significant_clusters.csv      # one row per significant cluster (id, size, stat, p, r)
-├── null_distribution.csv         # max cluster statistic of each permutation
-├── cluster_subject_values.csv    # subject_id, simulation, group|response, cluster_id,
-│                                 #   mean_field — each subject's mean field in each cluster
-└── *_analysis_TIMESTAMP.log
-```
+With `analysis_space = "fsaverage"` the maps are node fields of one surface mesh, `surface_stats.msh`, and the clusters come as CSV tables: the significant ones, and each subject's mean field in each of them.
 
 To paint the effect map and the significant clusters on the inflated cortex as PDFs, run
 `tit.plotting.nilearn.render_surface_stats_result("…/surface_stats.msh", out_dir)` under
 `simnibs_python`; it returns the paths it wrote.
-
-<details markdown="1">
-<summary>What findings look like (illustrative numbers)</summary>
-
-**Classification:**
-
-- Significant cluster in left hippocampus (p = 0.008, 1,245 voxels)
-- Significant cluster in right hippocampus (p = 0.012, 987 voxels)
-- Trend-level cluster in left entorhinal cortex (p = 0.067, 615 voxels)
-
-**Correlation:**
-
-- Significant cluster in left hippocampus (r = 0.72, p = 0.003, 1,156 voxels)
-- Significant cluster in right hippocampus (r = 0.68, p = 0.007, 892 voxels)
-- Dose-response relationship between E-field strength and clinical improvement
-
-</details>
 
 {% include figure.html src="/assets/imgs/stats/stats_permutation_null_dist.png" alt="Histogram of the maximum cluster mass over all permutations, with the 5 % threshold as a red dashed line, two observed clusters as green lines beyond it and one as an orange line before it" caption="The largest cluster mass in each permutation (grey). The red dashed line is the 5 % threshold (92.84). The solid lines are the observed clusters: the two green ones lie beyond it and are significant, the orange one does not reach it." class="figure--paper" width="620" %}
 
@@ -157,51 +93,22 @@ Traditional voxelwise tests at every brain voxel create a massive multiple-compa
 <summary>The method in detail</summary>
 
 
-**Group comparison (binary outcomes)**
+Both analyses follow the Maris & Oostenveld (2007) framework and differ only in the voxelwise test and in what a permutation shuffles; the correlation follows ACES (see [References](#references)).
 
-**Traditional Approach**: Compare electric field distributions between responders and non-responders.
+| | Group comparison | Correlation |
+| --- | --- | --- |
+| **Question** | Does field strength differ between responders and non-responders? | Does field strength follow a continuous outcome (effect size, behavioral score)? |
+| **Test at each voxel** | Welch's two-sample t, or paired t for a paired design; small or very unbalanced groups remain approximate | Pearson or Spearman correlation |
+| **A permutation** | reassigns subjects to the groups, or flips signs within pairs for a paired design | shuffles the outcomes across subjects |
 
-- **Statistical Test**: Welch's two-sample t at each voxel (paired t for a paired design); small or very unbalanced groups remain approximate
-- **Permutation Strategy**: Randomly reassign subjects to responder/non-responder groups (a paired run flips signs within pairs instead)
-- **Null Hypothesis**: No difference in electric field strength between groups
-- **Use Case**: Clinical trials with binary outcomes (response vs non-response)
-
-**Correlation analysis (continuous outcomes)**
-
-**ACES Approach**: Identify brain regions where electric field strength correlates with continuous outcome measures.
-
-- **Statistical Test**: Pearson/Spearman correlation at each voxel
-- **Permutation Strategy**: Randomly shuffle outcome measures across subjects
-- **Null Hypothesis**: No association between electric field strength and outcome
-- **Use Case**: Dose-response studies with continuous measures (effect sizes, behavioral scores)
-
-**Implementation**
-
-Both methods follow the Maris & Oostenveld (2007) framework and differ only in the voxelwise test
-and in what a permutation shuffles:
-
-1. **Voxelwise Testing**: t-statistics comparing the group means (group comparison), or the correlation between E-field and outcome (correlation)
-2. **Cluster Formation**: Threshold at p < cluster_threshold to form clusters
-3. **Cluster Statistics**: Calculate mass (signed sum of t-values within a sign-homogeneous cluster) or size (voxel count)
-4. **Permutation Testing**: Randomly reassign subjects to groups (group comparison), or shuffle the outcome measures across subjects (correlation), 1,000+ times
-5. **Null Distribution**: Build distribution of maximum cluster statistics under null
-6. **Significance Testing**: Compare observed clusters to null distribution
+1. **Voxelwise test**, as above.
+2. **Clusters**: adjacent voxels of the same sign with p below the cluster threshold.
+3. **Cluster statistic**: mass (the signed sum of the t-values in the cluster) or size (its voxel count).
+4. **Null distribution**: the largest cluster statistic of each of 1,000 or more permutations.
+5. **Significance**: each observed cluster is compared with that distribution.
 
 </details>
 
 ## References
 
-### General methodology {#general-methodology}
-
-- **Maris, E., & Oostenveld, R.** (2007). Nonparametric statistical testing of EEG-and MEG-data. _Journal of Neuroscience Methods_, 164(1), 177-190.
-- **Nichols, T. E., & Holmes, A. P.** (2002). Nonparametric permutation tests for functional neuroimaging: a primer with examples. _Human Brain Mapping_, 15(1), 1-25.
-- **Winkler, A. M., et al.** (2014). Permutation inference for the general linear model. _NeuroImage_, 92, 381-397.
-
-### Group comparison (classification) {#group-comparison-classification}
-
-- **Bullmore, E. T., et al.** (1999). Global, voxel, and cluster tests, by theory and permutation, for a difference between two groups of structural MR images of the brain. _IEEE Transactions on Medical Imaging_, 18(1), 32-42.
-
-### Correlation analysis (ACES) {#correlation-analysis-aces}
-
-- **Baetens, K., Van Hoornweder, S., Berger, T. A., & Wischnewski, M.** (2024). ACES: Automated Correlation of Electric field strength and Stimulation effects for non-invasive brain stimulation. _Brain Stimulation_, 17(2), 473-475. doi:10.1016/j.brs.2024.04.003
-- **Huang, Y., Liu, A. A., Lafon, B., Friedman, D., Dayan, M., Wang, X., Bikson, M., Doyle, W. K., Devinsky, O., & Parra, L. C.** (2017). Measurements and models of electric fields in the in vivo human brain during transcranial electric stimulation. _eLife_, 6, e18834. doi:10.7554/eLife.18834
+{% include ref-list.html keys="bullmore1999,nichols2002,maris2007,winkler2014,huang2017,baetens2024" %}
