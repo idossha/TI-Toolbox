@@ -29,14 +29,6 @@ Besides a preset, by region and by connection ([Choosing a network]({{ site.base
 
 ## What you get
 
-One folder per run, shown in the **Renders** tab:
-
-```
-visual_exports/sub-<id>/<sim>/networks/<datetime>/
-  ti_max.png  direction.png
-  ti_max_turntable.mp4  direction_turntable.mp4
-  network.blend
-  network.json
-```
+One folder per run in `visual_exports/sub-<id>/<sim>/networks/`, shown in the **Renders** tab, with the figure and, when you asked for them, the turntable and the Blender scene.
 
 Each figure holds four panels and no text: lateral, superior, anterior and posterior. `network.json` holds the numbers, including the streamlines drawn, the colour range, the median `TI_max`, `ti_along` and `align_index`, and the config to render it again: `simnibs_python -m tit.blender network.json ti_max`.

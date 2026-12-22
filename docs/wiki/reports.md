@@ -46,14 +46,7 @@ checks.
 
 ## Where reports are written
 
-```
-derivatives/ti-toolbox/reports/sub-ernie/
-├── charm_report.html
-├── dti_qc_20260927_230922.html
-├── simulation_report_20260928_123736.html
-├── flex_search_report_20260928_124706.html
-└── ex_search_report_20260928_125409.html
-```
+In `derivatives/ti-toolbox/reports/sub-<id>/`, one HTML file per run, named by its kind and the time.
 
 There are no sidecar files, no links between reports and no PDF export.
 

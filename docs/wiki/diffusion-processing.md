@@ -103,17 +103,7 @@ The chosen mode is written to the preprocessing log (`Distortion correction: ...
 
 ### QSIPrep output used by TI-Toolbox
 
-```
-derivatives/qsiprep/sub-{id}/
-├── anat/
-│   ├── sub-{id}_from-ACPC_to-anat_mode-image_xfm.mat
-│   ├── sub-{id}_space-ACPC_desc-preproc_T1w.nii.gz
-│   └── sub-{id}_space-ACPC_desc-brain_mask.nii.gz
-└── dwi/
-    ├── sub-{id}_space-ACPC_desc-preproc_dwi.nii.gz
-    ├── sub-{id}_space-ACPC_desc-preproc_dwi.b          # gradient table, scanner RAS
-    └── sub-{id}_space-ACPC_desc-brain_mask.nii.gz
-```
+In `derivatives/qsiprep/sub-<id>/`, TI-Toolbox reads the preprocessed DWI with its `.b` gradient table, the preprocessed T1w, the brain masks and the ACPC-to-T1w transform.
 
 **Using QSIPrep's gradients in other tools.** QSIPrep's preprocessed DWI is LPS+, and the `.bval`/`.bvec` beside it give directions along the image axes, not in FSL's convention. TI-Toolbox reads only the `.b`. Elsewhere:
 
@@ -152,11 +142,7 @@ The step also refuses to run when the m2m `T1.nii.gz` is not on the grid of the 
 
 ### Output
 
-```
-derivatives/SimNIBS/sub-{id}/m2m_{id}/
-├── DTI_coregT1_tensor.nii.gz   # SimNIBS T1 grid, 4D (X, Y, Z, 6), mm²/s
-└── DTI_coregT1_qc.json         # QC gate record
-```
+In the head model folder: `DTI_coregT1_tensor.nii.gz`, the tensor on the T1 grid (six components, mm²/s), and `DTI_coregT1_qc.json`, the checks' numbers.
 
 The step also writes the [DTI QC report]({{ site.baseurl }}/wiki/reports/#the-five-reports), even when the gate fails, so you can see why.
 

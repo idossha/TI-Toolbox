@@ -47,12 +47,7 @@ Switch on **Combine into one group analysis** to run the same analysis over ever
 - MNI coordinates, masks and atlases are moved into each subject's anatomy; a group mask must be in MNI space.
 - Several spheres, or uncombined regions, give one group job each.
 
-```
-derivatives/ti-toolbox/group_analysis/<simulation>_<space>_<target>_<YYYYMMDD>_<HHMMSS>/
-├── group_summary.csv               # one row per subject plus an AVERAGE row
-├── group_comparison.pdf            # 2×2 bars per subject: ROI mean, max, focality, normal mean
-└── group_analysis_<timestamp>.log
-```
+The run writes a table with one row per subject and their average, and a figure comparing the subjects, to `derivatives/ti-toolbox/group_analysis/`.
 
 ## Good to know {#learn-more}
 

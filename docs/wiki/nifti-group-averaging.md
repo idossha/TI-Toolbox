@@ -37,15 +37,7 @@ Turn on **NIfTI group averaging** as an [optional tool]({{ site.baseurl }}/wiki/
 
 ### Output structure {#output-structure}
 
-Results are saved to `derivatives/ti-toolbox/nifti_average/{analysis_name}/`:
-
-```
-treatment_vs_control/
-├── average_Treatment.nii.gz                     # Group average for Treatment
-├── average_Control.nii.gz                       # Group average for Control
-├── difference_Treatment_minus_Control.nii.gz    # Treatment - Control
-└── config.json                                  # Analysis name, pattern, space, each group's subjects, differences
-```
+Results are saved to `derivatives/ti-toolbox/nifti_average/{analysis_name}/`: the average of each group and the difference of each pair of groups, as NIfTI volumes, with a record of the settings.
 
 ## Look at the results {#results-visualization}
 

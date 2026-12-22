@@ -20,15 +20,7 @@ Nilearn visuals averages the chosen simulations in MNI space and draws the resul
 
 ### Output structure {#output-structure}
 
-Results are saved to `derivatives/ti-toolbox/nilearn_visuals/{sub-directory}/`, where N is the number of pairs:
-
-```
-hippocampus_stimulation/
-├── group_averaged_5_subjects.nii.gz          # Averaged NIfTI file
-├── group_averaged_5_subjects_parameters.txt  # Pairs, cutoff range, atlas key
-├── group_averaged_5_subjects_multiple_views.pdf    # Multi-slice view with atlas outlines
-└── group_averaged_5_subjects_glass_brain.pdf       # Glass brain view
-```
+Results are saved to `derivatives/ti-toolbox/nilearn_visuals/{sub-directory}/`: the two PDFs, the averaged field as a NIfTI, and a record of the settings.
 
 ## The panel {#user-interface}
 

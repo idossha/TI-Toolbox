@@ -161,43 +161,19 @@ Each run writes to `derivatives/SimNIBS/sub-{id}/ex-search/{run_name}/`:
 
 ## Example results {#example-results}
 
-<details markdown="1">
-<summary>The five best of 16,807 evaluations, on ernie</summary>
+A bucketed search on ernie: 7 candidate electrodes for each of the four positions of the EEG10-10 Jurak net, at 7 current splits of 2 mA, make 16,807 evaluations. The target is a 5 mm sphere at MNI (−38, 5, 0), in the left insula.
 
-_(example output from v2.4.0)_ Top 5 of 16,807 evaluations by `Composite_Index` (sub-ernie, EEG10-10 Jurak leadfield, 5 mm spherical ROI at MNI (−38, 5, 0)). Bucket search with 7 candidate electrodes per position (7⁴ = 2,401 electrode combinations) × 7 current splits (2 mA total, 0.25 mA step) — 13.6 min on 12 cores (0.05 s each):
-
-| Montage           | Current_Ch1_mA | Current_Ch2_mA | TImax_ROI | TImean_ROI | TImean_GM | Focality | Composite_Index |
-| ----------------- | -------------- | -------------- | --------- | ---------- | --------- | -------- | --------------- |
-| F7_TP9 <> F3_P1   | 1.0            | 1.0            | 0.3561    | 0.2066     | 0.0959    | 2.1553   | 0.4454          |
-| F7_TP9 <> F3_PO3  | 1.0            | 1.0            | 0.3766    | 0.2103     | 0.1024    | 2.0545   | 0.4320          |
-| FT7_TP9 <> FC3_P1 | 1.0            | 1.0            | 0.3637    | 0.1819     | 0.0771    | 2.3585   | 0.4291          |
-| F7_TP7 <> F3_P3   | 1.0            | 1.0            | 0.3451    | 0.2109     | 0.1050    | 2.0091   | 0.4237          |
-| F7_TP9 <> F3_O1   | 1.0            | 1.0            | 0.3766    | 0.2103     | 0.1047    | 2.0092   | 0.4225          |
-
-</details>
-
-{% include figure.html src="/assets/imgs/ex-search/ex-search_distribution.png" alt="Three histograms: TImax, TImean and focality across all evaluations" caption="`montage_distributions.png` of the same run." class="figure--wide figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/ex-search_distribution.png" alt="Three histograms: TImax, TImean and focality across all evaluations" caption="`montage_distributions.png` of this run." class="figure--wide figure--paper" %}
 
 {% include figure.html src="/assets/imgs/ex-search/intensity_vs_focality_scatter.png" alt="A scatter plot of focality against mean ROI intensity for every evaluation, coloured by composite index" caption="`intensity_vs_focality_scatter.png`, coloured by `Composite_Index`. The best trade-offs lie along the upper-right edge: beyond it no montage gains intensity without losing focality. Equal 1.0/1.0 mA splits fill the high-intensity end; strongly unequal splits (0.2/1.8) fall to the low-intensity cluster on the left." class="figure--paper" width="520" %}
 
 ### Symmetric example
 
-<details markdown="1">
-<summary>The three best of 343 bilateral evaluations, on ernie</summary>
-
-_(example output from v2.4.0)_ `within_pairs`, 7 bilateral candidates per channel × 7 current splits = 343 evaluations on sub-ernie (18 s):
-
-| Montage            | Ch1 mA | Ch2 mA | TImax_ROI | TImean_ROI | TImean_GM | Focality | Composite_Index |
-| ------------------ | ------ | ------ | --------- | ---------- | --------- | -------- | --------------- |
-| FT7_FT8 <> TP7_TP8 | 0.8    | 1.2    | 0.4371    | 0.2290     | 0.1150    | 1.9909   | 0.4560          |
-| FT7_FT8 <> CP5_CP6 | 0.8    | 1.2    | 0.4404    | 0.2285     | 0.1145    | 1.9949   | 0.4558          |
-| F7_F8 <> TP7_TP8   | 0.8    | 1.2    | 0.3964    | 0.2021     | 0.0938    | 2.1540   | 0.4353          |
-
-</details>
+The same target with `within_pairs`: 7 bilateral candidates for each channel at 7 current splits make 343 evaluations.
 
 <div class="figures">
 {% include figure.html src="/assets/imgs/ex-search/symmetric_montage_strength_map.png" alt="An EEG cap diagram with the best bilateral montages drawn as arcs across the head" caption="The best bilateral montages by ROI strength: every arc joins mirrored sites." class="figure--paper" %}
-{% include figure.html src="/assets/imgs/ex-search/symmetric_scatter.png" alt="A scatter plot of focality against mean ROI intensity for 343 evaluations" caption="Intensity against focality, 343 evaluations." class="figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/symmetric_scatter.png" alt="A scatter plot of focality against mean ROI intensity for 343 evaluations" caption="Focality against ROI intensity." class="figure--paper" %}
 </div>
 
 ## Scene pane
