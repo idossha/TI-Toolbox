@@ -223,13 +223,14 @@ class TestBeatLesson:
         pairs += [(np.array([0.3, 0.0]), np.array([0.0, 0.2])), (np.array([0.3, 0.1]), np.array([-0.1, 0.3]))]
         code = (
             "const [lab, field] = await Promise.all(process.argv.slice(1, 3).map((f) => import('file://' + f)));"
-            "const pairs = JSON.parse(process.argv[3]);"
+            "const pairs = JSON.parse((await import('node:fs')).readFileSync(0));"
             "console.log(JSON.stringify(pairs.map(([e1, e2]) => { const w = lab.nvec(lab.bestDir(e1, e2));"
             " const [aa, bb, ab] = [lab.dot(e1, e1), lab.dot(e2, e2), lab.dot(e1, e2)]; const [a, b] = field.alongBeat(aa, bb, ab);"
             " return [lab.tiMax(e1, e2), lab.eam(lab.dot(e1, w), lab.dot(e2, w)), field.envelope(aa, bb, ab), a, ab < 0 ? -b : b]; })));"
         )
         files = [str(ROOT / "docs/assets/js/learn/lab.js"), str(ROOT / "docs/assets/js/home/field.js")]
-        run = subprocess.run(["node", "--input-type=module", "-e", code, *files, json.dumps([[p.tolist(), q.tolist()] for p, q in pairs])],
+        run = subprocess.run(["node", "--input-type=module", "-e", code, *files],
+                             input=json.dumps([[p.tolist(), q.tolist()] for p, q in pairs]),  # Linux caps one argument at 128 KiB
                              capture_output=True, text=True, check=True)
         for (p, q), (ti, at_best, env, a, b) in zip(pairs, json.loads(run.stdout)):
             E = [np.array([[*p, 0.0]]), np.array([[*q, 0.0]])]
@@ -255,12 +256,12 @@ class TestBeatLesson:
         pairs += [(np.array(e1, float), np.array(e2, float)) for e1, e2, _ in learn.LAB_PRESETS.values()]
         pairs += [(np.array([0.50, 0.0]), np.array([-0.15, 0.48]))]
         code = (
-            "const lab = await import('file://' + process.argv[1]); const pairs = JSON.parse(process.argv[2]);"
+            "const lab = await import('file://' + process.argv[1]); const pairs = JSON.parse((await import('node:fs')).readFileSync(0));"
             "console.log(JSON.stringify(pairs.map(([e1, e2]) => Array.from({ length: 901 }, (_, i) =>"
             " lab.largestPerCycle(e1, e2, 2 * Math.PI * (i / 900) * lab.BEATS)))));"
         )
-        run = subprocess.run(["node", "--input-type=module", "-e", code, str(ROOT / "docs/assets/js/learn/lab.js"),
-                              json.dumps([[p.tolist(), q.tolist()] for p, q in pairs])], capture_output=True, text=True, check=True)
+        run = subprocess.run(["node", "--input-type=module", "-e", code, str(ROOT / "docs/assets/js/learn/lab.js")],
+                             input=json.dumps([[p.tolist(), q.tolist()] for p, q in pairs]), capture_output=True, text=True, check=True)
         phase = 2 * np.pi * np.arange(901) / 900 * 2  # two beats, as the trace draws them
         w = np.linspace(0, 2 * np.pi, 720, endpoint=False)
         for (p, q), grey in zip(pairs, json.loads(run.stdout)):
