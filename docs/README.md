@@ -65,8 +65,8 @@ regenerates it from the API sources and current `tit` code. Do not edit generate
 ## Checks
 
 The workflow runs these commands, in this order; a person runs the same ones. They need Python
-3.11; the self-tests, `optimize_images.py`, `check_nav.py`, `check_pages.py`, `check_home.py` and
-`check_learn.py` also need `pip install -r docs/tests/requirements.txt` and
+3.11; the self-tests, `optimize_images.py`, `check_nav.py`, `check_pages.py`, `check_home.py`,
+`check_learn.py` and `check_montage.py` also need `pip install -r docs/tests/requirements.txt` and
 `python -m playwright install chromium`. Build into a folder of your own (never `docs/_site`
 while `serve.sh` is running there), from the repository root:
 
@@ -85,6 +85,7 @@ python docs/tests/check_private.py /tmp/site
 python docs/tests/check_pages.py /tmp/site       # every page in a browser; --only wiki/simulator/ for one
 python docs/tests/check_home.py /tmp/site        # the home page's live scenes, by their numbers and pixels
 python docs/tests/check_learn.py /tmp/site       # the same for the lessons of /learn/ and /learn/vectors/
+python docs/tests/check_montage.py /tmp/site     # the Montage explorer; needs its data, --lost is the part that does not
 python docs/tests/check_home.py /tmp/site --skip '^bays'   # a part by its checks' names; --only takes one too
 ```
 
@@ -134,6 +135,11 @@ not check (no site, a missing package); 2 is never a pass.
   those steps print "not run".
 - `check_learn.py` does the same for the lessons of `/learn/` and the Field vectors page against
   `docs/assets/demo/learn-expected.json` (`tests/test_site_learn.py`).
+- `check_montage.py` does it for the Montage explorer: first what the page says without its data and without
+  JavaScript, then, with node from Playwright's own package, `check_montage.mjs`: the layout in both themes at eleven
+  window sizes, the numbers against the data's `expected.json`, the picture, the keyboard, another head and a lost
+  WebGL context. `--engine webkit` runs it in Safari's engine, `--sizes '[[1440, 900]]'` at fewer windows. Without the data the
+  second part prints "NOT RUN" and the status is 2; the workflow then skips it with a warning.
 - `check_nav.py` needs every page in a sidebar of `_data/nav.yml` (or on its short list of
   exceptions; a page under `learn/` in the `learn` list, whatever its layout), a header menu's
   list to hold the entry's own page, and keeps the guide and the developer pages from leading into
@@ -166,8 +172,19 @@ layout or style is used):
 | The page that teaches temporal interference | `docs/learn.md`, `docs/_sass/_learn.scss`, one file per lesson in `docs/assets/js/learn/` (`play.js` moves each one once when it comes into view), a lesson's still and color scale in `docs/_includes/learn/`; its data and `learn-expected.json`: `dev/build_site_learn.py` |
 | Terminology and Key references (`/learn/terms/`, `/learn/references/`) | `docs/learn/terms.md`, `docs/learn/references.md` on the `learn` docs layout (each group of terms or references a heading in "On this page"); `docs/_data/concepts.yml`, whose `refs` are keys of `docs/_data/references.yml`; `docs/_includes/learn-concepts.html`, `learn-references.html`. Every other page lists its references with `{% include ref-list.html keys="grossman2017,huang2017" %}`, by key |
 | Field vectors (`/learn/vectors/`) and the direction lesson's picture | `docs/learn/vectors.md`, `docs/assets/js/learn/lab.js` (the picture, its drag and time), `vectors.js` (the page's controls and examples), `docs/_sass/_lab.scss`; its examples' numbers in `learn-expected.json` from `dev/build_site_learn.py`, the equations held to `tit.calc` by `tests/test_site_learn.py` |
+| Montage explorer (`/learn/montage/`) | `docs/learn/montage.md`, `docs/_sass/_explorer.scss`, `docs/assets/js/explorer/`: `explorer.js` (the page), `field.js` (the field, the regions), `cloud.js` and `cloud-worker.js` (every montage's score), `plot.js`, `capmap.js`, `viewer.js` (the only contact with TetraVox) and `slots.js` (a pick's rules, generated from `desktop/src/renderer/pages/_shared/scene/model.ts`; `desktop/tests/unit/docs-montage-slots.test.ts` holds the two together); its data: `dev/build_site_explorer.py`, `tests/test_site_explorer.py` |
+| TetraVox in the browser, for the Montage explorer only | `docs/assets/vendor/tetravox/`: a pinned bundle, its version, commit and build in `README.txt`; replaced whole, never edited |
 | Tissue conductivity figures, on the Learn and Tissue conductivity pages | `docs/_includes/tissue/`, drawn by `dev/build_tissue_figures.py` from `docs/_data/tissue_conductivity.json`; `docs/_sass/_tissue.scss` |
 | Still pictures of the live scenes, for a page without JavaScript | `docs/assets/imgs/home/{opening,search-cloud,search-slice,search-input}.webp` and `docs/assets/imgs/learn/`, taken from the served pages by `dev/build_site_stills.py`; a lesson's still has one picture for each theme |
+
+### The Montage explorer's data
+
+About 37 MB for each head, in `docs/assets/explorer/`: `heads.json`, the list of heads, and a folder for each. Only the
+folders' `NOTICE` is in the repository, because where the rest will live is undecided and git keeps a file for ever. The page
+reads it from one place, `data-base` in `docs/learn/montage.md`; without it the page opens, and says that the head did
+not load when Start is pressed. To have it in a checkout, put `heads.json` and the folders there and keep them out of
+git with a `.gitignore` of your own in that folder. On another host, `data-base` is that host's address: it must allow
+other sites to read it (CORS), and hold the CIT168 atlas too, which `manifest.json` names as `../../atlas/cit168.nii.gz`.
 
 Content pages keep `layout: wiki|installation|releases|learn` in their front matter; those layouts are one-liners that include `docs.html` with the matching nav key.
 

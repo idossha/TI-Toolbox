@@ -823,6 +823,8 @@ React Flow is removed with its only consumer; notebook dependencies remain for s
 
 **Amended 2026-09-19:** native-only viewing remains; pinned-version ownership and setup consent are replaced by automatic initial setup and TetraVox-owned updates.
 
+**Narrowed 2026-12-21:** one page of the website draws with TetraVox's engine in the browser; the app stays native-only. See the Montage explorer decision below.
+
 **Decision:** remove the browser viewer transport, bundle installation/update service and iframe
 presentation. Full scenes and volume/target previews open native TetraVox explicitly; the run pages'
 existing WebGL2 surface renderer remains. The desktop installs the official pinned 0.4.0 platform
@@ -5189,3 +5191,22 @@ After main's Replace dialog (PR #200) met the Tractography step in the merge, G7
 **Alternatives rejected.** Deleting the folder (or the listed files) before the run, as the `pre` steps do: changes what the job does on disk and would destroy the loaded files and targets that live beside the tractogram. A second hand-typed list in preflight: the drift this replaces.
 
 Verified by `tests/test_tract_replace_list.py` (the writers run with tracking stubbed and their output names read off disk; the plan's own G7 config read back; the plan list over a folder with survivors; the plan-side cases red against the previous preflight).
+
+## 2026-12-21 — The website's Montage explorer draws with a pinned TetraVox engine in the browser (narrows 2026-09-13)
+
+The maintainer asked for a page where a new user picks electrodes, sets their currents and sees the field at once on a generic head, with TetraVox's picture and without a server.
+
+**Decision.** `/learn/montage/` ships TetraVox's engine as a pinned bundle, `docs/assets/vendor/tetravox/` (0.10.0, commit and build in its `README.txt`, 1.6 MB, GPL-3.0 as TI-Toolbox is).
+
+- **The exception is this page alone.** The 2026-09-13 decision removed a browser viewer from the app, with its transport, installer, update service and protocol range. None of them returns: the page is static, talks to no job server, opens no project file and has no version to negotiate. The app's viewing stays native, and no other page or component may use the bundle without a decision of its own. `viewer.js` is the page's only contact with it. The bundle is replaced whole, never edited, but for the builder's home folder in its error messages, which `check_private.py` refuses.
+- **What exists is imported, not copied.** `TI_max`, the units, the color scale and the packed files' reader come from the home page's `field.js`; a montage's mean from its `search-worker.js`, which now exports `pairs`; the controls from the vector lab, the plot's dress from the home page. The rules of a pick are the app's own `model.ts`, turned into `slots.js` because a page cannot import TypeScript; a unit test compares the two. The data is `tit`'s: `tit.opt.leadfield` makes the leadfield, and `tit.calc` and the ex-search engine the values the page is held to. Focality has the Analyzer's and ex-search's definition, the mean in the region over the mean in all grey matter.
+- **The joined buttons and the sidebar have one shape**: a choice is rounded on every side, on Field vectors too.
+- **The heads' data is not in the repository** (about 37 MB each). Where it lives is undecided; the page reads it from one setting, says so when it is missing, and its checks report "not run" instead of passing.
+
+**Cost.** The engine is a copy to renew by hand, with no promise of compatibility between versions. The page needs WebGL2, and says so where there is none. The numbers come from a 2 mm grid in 8 bits; each head's `expected.json` holds how far they are from the full mesh.
+
+**Alternatives rejected.** NiiVue, which the atlas page has: it was kept as the fallback; TetraVox gives the picture the app's users see. An iframe on a TetraVox site: the transport that 2026-09-13 removed. A second engine written for the page: slices, cut surfaces, camera and picking exist. A second copy of the TI formulas: they would drift.
+
+**Revisit if** a second page or the app wants the engine in a browser, or TetraVox publishes the bundle as a package.
+
+Verified by `tests/test_site_explorer.py`, `docs/tests/check_montage.py` and `desktop/tests/unit/docs-montage-slots.test.ts`.
