@@ -25,16 +25,15 @@
     - { key: wang2024, by: Wang 2024, title: "Quasistatic approximation in neuromodulation", in: Journal of Neural Engineering, doi: 10.1088/1741-2552/ad625e }
 - title: Tissue conductivity
   items:
-    - { key: gabriel1996a, by: Gabriel 1996a, title: "The dielectric properties of biological tissues: I. Literature survey", in: Physics in Medicine and Biology, doi: 10.1088/0031-9155/41/11/001 }
     - { key: gabriel1996b, by: Gabriel 1996b, title: "The dielectric properties of biological tissues: II. Measurements in the frequency range 10 Hz to 20 GHz", in: Physics in Medicine and Biology, doi: 10.1088/0031-9155/41/11/002 }
     - { key: gabriel2009, by: Gabriel 2009, title: "Electrical conductivity of tissue at frequencies below 1 MHz", in: Physics in Medicine and Biology, doi: 10.1088/0031-9155/54/16/002 }
     - { key: mccann2019, by: McCann 2019, title: "Variation in reported human head tissue electrical conductivity values", in: Brain Topography, doi: 10.1007/s10548-019-00710-2 }
     - { key: saturnino2019, by: Saturnino 2019, title: "A principled approach to conductivity uncertainty analysis in electric field calculations", in: NeuroImage, doi: 10.1016/j.neuroimage.2018.12.053 }
 - title: Head models and fields
   items:
-    - { key: datta2009, by: Datta 2009, title: "Gyri-precise head model of transcranial direct current stimulation", in: Brain Stimulation, doi: 10.1016/j.brs.2009.03.005 }
+    - { key: datta2009, by: Datta 2009, title: "Gyri-precise head model of transcranial direct current stimulation: improved spatial focality using a ring electrode versus conventional rectangular pad", in: Brain Stimulation, doi: 10.1016/j.brs.2009.03.005 }
     - { key: dmochowski2011, by: Dmochowski 2011, title: "Optimized multi-electrode stimulation increases focality and intensity at target", in: Journal of Neural Engineering, doi: 10.1088/1741-2560/8/4/046011 }
-    - { key: thielscher2015, by: Thielscher 2015, title: "Field modeling for transcranial magnetic stimulation (SimNIBS)", in: IEEE EMBC, doi: 10.1109/EMBC.2015.7318340 }
+    - { key: thielscher2015, by: Thielscher 2015, title: "Field modeling for transcranial magnetic stimulation: a useful tool to understand the physiological effects of TMS?", in: IEEE EMBC, doi: 10.1109/EMBC.2015.7318340 }
     - { key: opitz2015, by: Opitz 2015, title: "Determinants of the electric field during transcranial direct current stimulation", in: NeuroImage, doi: 10.1016/j.neuroimage.2015.01.033 }
     - { key: laakso2015, by: Laakso 2015, title: "Inter-subject variability in electric fields of motor cortical tDCS", in: Brain Stimulation, doi: 10.1016/j.brs.2015.05.002 }
     - { key: opitz2016, by: Opitz 2016, title: "Spatiotemporal structure of intracranial electric fields induced by transcranial electric stimulation in humans and nonhuman primates", in: Scientific Reports, doi: 10.1038/srep31236 }
@@ -52,8 +51,6 @@
     - { key: wang2022, by: Wang 2022, title: "Responses of model cortical neurons to temporal interference stimulation and related transcranial alternating current stimulation modalities", in: Journal of Neural Engineering, doi: 10.1088/1741-2552/acab30 }
 - title: Noninvasive brain stimulation
   items:
-    - { key: merton1980, by: Merton 1980, title: "Stimulation of the cerebral cortex in the intact human subject", in: Nature, doi: 10.1038/285227a0 }
-    - { key: nitsche2000, by: Nitsche 2000, title: "Excitability changes induced in the human motor cortex by weak transcranial direct current stimulation", in: The Journal of Physiology, doi: 10.1111/j.1469-7793.2000.t01-1-00633.x }
     - { key: liu2018, by: Liu 2018, title: "Immediate neurophysiological effects of transcranial electrical stimulation", in: Nature Communications, doi: 10.1038/s41467-018-07233-7 }
     - { key: voroslakos2018, by: Vöröslakos 2018, title: "Direct effects of transcranial electric stimulation on brain circuits in rats and humans", in: Nature Communications, doi: 10.1038/s41467-018-02928-3 }
     - { key: krause2019, by: Krause 2019, title: "Transcranial alternating current stimulation entrains single-neuron activity in the primate brain", in: PNAS, doi: 10.1073/pnas.1815958116 }
@@ -65,7 +62,7 @@
     - { key: peterchev2012, by: Peterchev 2012, title: "Fundamentals of transcranial electric and magnetic stimulation dose: definition, selection, and reporting practices", in: Brain Stimulation, doi: 10.1016/j.brs.2011.10.001 }
     - { key: soleimani2026, by: Soleimani 2026, title: "Dose-response relationships in transcranial brain stimulation: physics, physiology and mechanism", in: Brain Stimulation, doi: 10.1016/j.brs.2026.103067 }
     - { key: bikson2019, by: Bikson 2019, title: "Transcranial electrical stimulation nomenclature", in: Brain Stimulation, doi: 10.1016/j.brs.2019.07.010 }
-    - { key: antal2025, by: Antal 2025, title: "Low intensity transcranial electric stimulation: safety, ethical, legal regulatory and application guidelines (2017–2025: an update)", in: Clinical Neurophysiology, doi: 10.1016/j.clinph.2025.2111436 }
+    - { key: antal2026, by: Antal 2026, title: "Low intensity transcranial electric stimulation: safety, ethical, legal regulatory and application guidelines (2017–2025: an update)", in: Clinical Neurophysiology, doi: 10.1016/j.clinph.2025.2111436 }
     - { key: cassara2025a, by: Cassarà 2025a, title: "Recommendations for the safe application of temporal interference stimulation in the human brain. Part I: principles of electrical neuromodulation and adverse effects", in: Bioelectromagnetics, doi: 10.1002/bem.22542 }
     - { key: cassara2025b, by: Cassarà 2025b, title: "Recommendations for the safe application of temporal interference stimulation in the human brain. Part II: biophysics, dosimetry, and safety recommendations", in: Bioelectromagnetics, doi: 10.1002/bem.22536 }
 - title: Recording EEG during stimulation
@@ -80,7 +77,6 @@
   items:
     - { key: vassiliadis2024, by: Vassiliadis 2024, title: "Safety, tolerability and blinding efficiency of non-invasive deep transcranial temporal interference stimulation: first experience from more than 250 sessions", in: Journal of Neural Engineering, doi: 10.1088/1741-2552/ad2d32 }
     - { key: thiele2024, by: Thiele 2024, title: "Perceptibility and pain thresholds in low- and high-frequency alternating current stimulation: implications for tACS and tTIS", in: Journal of Cognitive Enhancement, doi: 10.1007/s41465-024-00304-2 }
-    - { key: yang2026, by: Yang 2026, title: "Transcranial temporal interference stimulation targeting the subthalamic region for motor symptoms in Parkinson's disease: a pilot, randomised, double-blind, sham-controlled crossover study", in: eBioMedicine, doi: 10.1016/j.ebiom.2026.106245 }
     - { key: haber2026a, by: Haber 2026a, title: "Same currents, different field: Δf = 0 carrier-only stimulation is not temporal interference without the beat", in: arXiv, doi: 10.48550/arXiv.2611.14839 }
 # Pages without a DOI give `url` instead.
 - title: Community resources
