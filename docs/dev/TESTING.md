@@ -418,6 +418,10 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   module docstring has the scratch-venv recipe. The BIDS file names and sidecar keys themselves are
   pinned from the spec text in `tests/test_pre_dicom.py::TestReversePhaseEncodingFieldmap`, because
   the validator does not enforce the `_epi` `dir-` requirement.
+- `tests/test_pre_qsi_sdc.py::TestQsiprepFlags` pins the QSIPrep command line per version as text (26.0, 26.1,
+  26.2 and later). No test runs QSIPrep's own parser, so before the default tag moves, parse the commands
+  `build_qsiprep_cmd` makes for every option with `qsiprep.cli.parser._build_parser` of the new version and of each
+  older one still supported, in a scratch venv, and compare the names and geometry of the files the DTI step reads.
 - `tests/numerical/test_fsaverage_msh.py` pins the fsaverage projection `.msh` against real SimNIBS
   (subprocess; skips without it, so run it with `simnibs_python`): the morph's output index is the
   template vertex index, lh-then-rh layout, the vendored `resources/fsaverage` equals the template, the

@@ -13,7 +13,8 @@ dark theme, work offline and can be shared as single files.
 - **Head model (charm) report** — SimNIBS's own report, copied from `m2m_<id>/charm_report.html` when
   charm finishes. Check the segmentation and the T1/T2 registration in its viewer.
 - **DTI QC report** — written by the DTI tensor step: a verdict, the one published-range gate, advisories
-  such as missing distortion correction, and registration and fibre-orientation figures.
+  such as missing distortion correction, the orientation of every image from the raw scan to
+  the tensor, and registration and fibre-orientation figures.
 - **Simulation report** — written after every simulated montage: the grey-matter envelope (99.9th
   percentile and median) and where its hot spot is (MNI coordinate), the montage on the EEG cap
   with the current per channel and in total, the conductivity model (and whether the DTI tensor was used),

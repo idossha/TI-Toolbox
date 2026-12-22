@@ -170,7 +170,7 @@ trades focality between the sites; an mTI montage is the alternative.
 
 ### QSIPrep crashes with `TypeError: must be real number, not NoneType` (TotalReadoutTime)
 
-**Applies to:** every QSIPrep version since 2019, through 26.1.1; any DWI sidecar lacking `TotalReadoutTime`.
+**Applies to:** every QSIPrep version since 2019, through 26.2.0; any DWI sidecar lacking `TotalReadoutTime`.
 **Cause:** upstream bug in `qsiprep/interfaces/epi_fmap.py` — the value is read with a bare `.get()` and formatted into an FSL `acqp` line; the code path runs under `--hmc-model eddy` even with no fieldmap. Reported four times upstream, never fixed.
 **Fix:** the toolbox pre-flight derives `TotalReadoutTime` or writes a provably inert fallback before the container starts. Manually: add `"TotalReadoutTime"` and `"PhaseEncodingDirection"` to `sub-<id>/dwi/sub-<id>_dwi.json`.
 

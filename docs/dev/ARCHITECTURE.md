@@ -960,13 +960,15 @@ reverse-PE DWI series, else fieldmap-less SyN (`--sdc-fieldmapless-method syn --
 preflight problem when none is usable, never a silent fallback. Unringing `auto` is `rpg` for
 `PartialFourier < 1`, else `mrdegibbs`; output resolution defaults to the finest native DWI axis
 (0.1 mm); `--hmc-method eddy --sdc-method topup --b0-threshold 100` are always explicit;
-`--skip-anat-based-spatial-normalization` is passed unless `mni_normalization` is set or SyN SDC
-runs (SyN places its prior through the MNI transform). Absent settings (`output_resolution: null`,
+the output grid is `--output-spaces acpc:res-<size>mm` (`1p7` for 1.7), with `MNI152NLin2009cAsym` added
+only when `mni_normalization` is set or SyN SDC runs (SyN places its prior through the MNI transform). Absent settings (`output_resolution: null`,
 `unringing_method: "auto"`, `mni_normalization: false`) reproduce these defaults. `use_gpu: true`
 (default off; JSON and saved preferences only, no UI control) adds `--gpus all` and `--gpu eddy`.
 QSIPrep itself sets eddy to one thread and one Nipype slot in that mode, so
 `--nthreads`/`--omp-nthreads` are unchanged. Job costs do not count the GPU, so two GPU jobs at once
-share the card. An `image_tag` older than 26.1 keeps the command line it understands
+share the card. An `image_tag` keeps the command line its version understands. Before 26.2
+(`qsiprep_has_output_spaces`): `--output-resolution`, and `--skip-anat-based-spatial-normalization` when MNI is
+not needed. A tag older than 26.1 also keeps the command line it understands
 (`qsiprep_has_26_1_cli`): `--hmc-model eddy --pepolar-method TOPUP`, `--use-syn-sdc warn`, a FreeSurfer
 license mount and `--fs-license-file`, and for `use_gpu` `--eddy-config` with
 `resources/qsiprep/eddy_params_gpu.json` and a shim at `/usr/local/bin/eddy_cuda10.2`, because the 26.0.0
@@ -974,8 +976,7 @@ image ships only `eddy_cuda11.0`; both files are staged into the project root as
 
 **The DTI tensor is fitted from QSIPrep output, not QSIRecon.** `extract_dti_tensor` fits DIPY WLS on
 b ≤ 1500 using QSIPrep's `.b` table (scanner RAS), maps ACPC → raw T1 with the exact chain
-`A_lps · inv(A_anat) · inv(X)` ([`tensor_math.py`](../../tit/pre/qsi/tensor_math.py): QSIPrep's
-LPS reorientation and header deoblique, then the inverse of `from-ACPC_to-anat`), resamples with
+([`tensor_math.py`](../../tit/pre/qsi/tensor_math.py)), resamples with
 validity-normalised trilinear interpolation, rotates every tensor by the map's polar factor, masks to
 charm labels 1–3 (WM ∪ GM dilated 2 voxels), and stores `inv(M) T inv(M)ᵀ` with SimNIBS's exact
 `correct_FSL` matrix `M`. A rigid same-modality NCC refinement is a QC measurement only. The gate
@@ -989,6 +990,18 @@ advisory that cannot be measured is recorded as `advisories_error` and never blo
 (G4) and charm (G2a) only. QSIRecon is an optional advanced step; the shipped `dsi_studio_gqi` spec
 is scalar-only (no tractography, no connectivity node); atlases require QSIPrep's MNI normalization.
 Other upstream reconstruction specs are not validated by this integration.
+
+**The ACPC → T1 map follows the QSIPrep version that wrote the output.** With `X` the RAS form of
+`from-ACPC_to-anat`, it is `inv(X)` from QSIPrep 26.1.0, which straightens an oblique T1w by resampling and
+keeps world coordinates, and `A_lps · inv(A_anat) · inv(X)` up to 26.0, which rewrote the header instead
+and recorded no transform. The two agree for a T1w that is not oblique; the wrong one is off by about 3 mm per
+degree of tilt. `dti_extractor.resolve_chain`, shared with tractography (§15), reads the version from the
+latest `log/*/qsiprep.toml`; without a usable one it takes the frame with the higher NCC. Both frames are
+measured every time and kept as `registration` in `DTI_coregT1_qc.json`. Two advisories guard a future
+change: `frame_convention` (the other frame fits better by more than 0.25 mm) and `qsiprep_version_checked`
+(newer than 26.2, or not recorded; raise the limit only after reading that version's `Conform` and ACPC
+transform code). `frames` records axis codes, voxel size, tilt and handedness of each image from the raw T1w to
+the tensor. DWI file names are matched with or without the `res-<size>` entity 26.2 adds.
 
 Sources: [`tit/pre/qsi/`](../../tit/pre/qsi/), [`structural.py`](../../tit/pre/structural.py),
 [`GQI scalar spec`](../../resources/qsirecon_pipelines/dsi_studio_gqi_scalar.yaml). Verified by
@@ -1415,7 +1428,9 @@ registry, as data. A report inside the desktop app follows the app's theme: the 
 pins `color-scheme`.
 
 **Five report kinds, nothing around them.** Preprocessing has two: SimNIBS's own charm report and the
-DTI QC report. The rest are flex-search, ex-search and simulator reports; `tit.catalog` titles only those
+DTI QC report, which shows orientation three ways: a table of every image's axes, voxel size and tilt; QSIPrep's
+T1w carried by the tensor's own map, flickered against the head-model T1; and V1 as line segments beside the DEC
+map, because `|V1|` colour looks the same after an axis flip. The rest are flex-search, ex-search and simulator reports; `tit.catalog` titles only those
 kinds ("Head model (charm) report" for `charm_report`). A report is one HTML file: no PDF export or print
 stylesheet, no metadata or sidecar file, no links to other reports and no index page. There is no combined
 preprocessing report and no DICOM, atlas, tissue, QSIPrep, QSIRecon or FreeSurfer report.
@@ -1521,7 +1536,8 @@ closest to 3000 s/mm^2 among shells with at least 30 directions, ties to the she
 directions (`tracking.pick_shell`; b1200/3000 -> b3000, b300/1000/2000/4100 -> b2000), unless
 `TrackConfig.shell` names one; `qc.json` records `shell`, `shell_directions` and `shell_rule`. It constrains tracking with charm's
 WM/GM/CSF labels mapped into the DWI grid through the exact QSIPrep chain
-(`tensor_math.acpc_to_t1_world`) and tracks with DIPY's probabilistic direction getter;
+(`dti_extractor.resolve_chain`, §9; refused when the DTI gate's NCC or displacement limit is
+missed, and recorded as `registration` in `qc.json`) and tracks with DIPY's probabilistic direction getter;
 streamlines are then mapped through the same 4x4 to m2m T1 world, and also written in ACPC world
 as `tractogram_acpc.tck` for comparison with MRtrix3. There is no tensor-only route and no choice
 of direction getter. DIPY tracks in voxel index space, so gradient and peak directions are

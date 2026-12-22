@@ -4949,6 +4949,8 @@ eddy are not numerically identical, so a fallback would hide a change of method.
 
 ## 2026-11-07 — QSIPrep 26.1.1 and QSIRecon 26.0.1 are the default images, and an older tag keeps its command line
 
+**Superseded 2026-12-22** for the default QSIPrep tag: see "QSIPrep 26.2.0 is the default, and the ACPC map follows the QSIPrep version".
+
 **Decision.** The default image tags move from 26.0.0 to `26.1.1` (PennLINC, 2026-10-15) and `26.0.1` (2026-09-29). `build_qsiprep_cmd` branches on the tag (`qsiprep_has_26_1_cli`). From 26.1, following QSIPrep's `docs/upgrading.rst`: `--hmc-method eddy --sdc-method topup`; fieldmap-less SyN is `--sdc-fieldmapless-method syn --sdc-anat-reference invt1w`, still with MNI normalization because its atlas prior goes through that transform (`init_syn_sdc_wf`); `use_gpu` is `--gpus all --gpu eddy`, with no shim and no eddy config; no FreeSurfer license, since `--fs-license-file` is removed and upstream says none is needed. A tag older than 26.1 builds exactly what it did. The user asked for the newest releases and the GPU branch together; this is the migration the 2026-11-06 entry deferred.
 
 **Evidence, none of it a run of the pipeline.** 72 commands from `build_qsiprep_cmd` (SyN, GPU, normalization, every denoise and unringing method) parse with 26.1.1's own `_build_parser`, from PyPI, with `hmc_method`, `sdc_method`, `sdc_anat_reference`, `sdc_fieldmapless_method` and `gpu` as asked. qsiplan 0.5.0, the grouping 26.1 runs, gives the tree DICOM conversion writes a PEPOLAR field from its `fmap/` scan through `IntendedFor`, and pairs `dir-AP`/`dir-PA` series, with no errors (`tests/numerical/test_bids_fieldmap_tools.py`). By QSIPrep's `docs/outputs.rst` and source at 26.1.1, the files `qsiprep_inputs` and `dti_advisories` read keep their names: `space-ACPC_desc-preproc_dwi` and its `.b`, `desc-brain_mask`, the anat T1w, mask and `from-ACPC_to-anat` transform, `desc-confounds_timeseries`, `desc-image_qc`, `desc-summary_dwi`. Two did change, and are read both ways: `workflow.hmc_model` became `hmc_method`, and the about page became `desc-about`. QSIRecon's `parser.py` is identical between 26.0.0 and 26.0.1, and 26.0.1 accepts QSIPrep's `desc-preproc` dwiref name.
@@ -5165,3 +5167,29 @@ After main's Replace dialog (PR #200) met the Tractography step in the merge, G7
 **Alternatives rejected.** Deleting the folder (or the listed files) before the run, as the `pre` steps do: changes what the job does on disk and would destroy the loaded files and targets that live beside the tractogram. A second hand-typed list in preflight: the drift this replaces.
 
 Verified by `tests/test_tract_replace_list.py` (the writers run with tracking stubbed and their output names read off disk; the plan's own G7 config read back; the plan list over a folder with survivors; the plan-side cases red against the previous preflight).
+
+## 2026-12-22 — QSIPrep 26.2.0 is the default, and the ACPC map follows the QSIPrep version
+
+An external user reported the DTI step failing its registration gate on QSIPrep 26.1.1 output. The cause is ours. Up to 26.0, QSIPrep straightened an oblique T1w by rewriting its header: voxels kept, anatomy moved, no transform written. `acpc_to_t1_world` undoes that. From 26.1.0 QSIPrep resamples the T1w onto a straight grid and keeps world coordinates (`deoblique_grid`; the same code at 26.2.0), so undoing it adds the error it used to remove. The 2026-11-07 move to 26.1.1 checked the command line and the outputs' names, not this geometry. Tractography uses the same map and had no registration check.
+
+**Decision.**
+
+1. The map has two frames, `world` (`inv(X)`, 26.1.0 and later) and `header_deobliqued` (the previous chain, up to 26.0), chosen by the version in QSIPrep's own `log/<run>/qsiprep.toml`. Without a usable version, a T1w that is not oblique needs no choice, and for an oblique one the frame with the higher NCC is used. DTI and tractography share `dti_extractor.resolve_chain`.
+2. Both frames are measured against the NCC refinement on every run. An advisory warns when the other one fits better by more than 0.25 mm, and another when the version is newer than 26.2 or not recorded. Tractography now refuses at the DTI gate's two registration limits.
+3. The default QSIPrep tag is `26.2.0` (PennLINC, 2026-11-12). From 26.2 the output grid is `--output-spaces acpc:res-<size>mm` (`1p7` for 1.7), with `MNI152NLin2009cAsym` added only for `mni_normalization` or SyN; `--output-resolution`, `--skip-anat-based-spatial-normalization` and `--anatomical-template` no longer exist. Older tags keep their flags. QSIRecon stays at 26.0.1, its latest stable release.
+
+**Evidence, none of it a run of the pipeline.**
+
+- Size of the error, old chain on a synthetic oblique T1w straightened the 26.1 way, mean over a brain-sized ellipsoid: 0.25° of tilt 0.7–0.9 mm, 1° 2.7–3.5 mm, 5° 13–17 mm, and tensors rotated by the tilt. Zero without tilt.
+- 720 commands from `build_qsiprep_cmd` per tag (every denoise and unringing method, SyN, normalization, GPU, resolutions including 1.7 and 1.71875) parse with the parser of 26.0.0, 26.1.1 and 26.2.0, and a versionless tag with 26.2.0's.
+- 26.1.1 and 26.2.0 sources compared for every file we read. Changed: the ACPC DWI, its `.b`, `.bval`, `.bvec`, sidecar, mask and dwiref gain `res-<size>`, and `qsiprep.toml` records `output_spaces` instead of `output_resolution`. Unchanged: the T1w, its mask and `from-ACPC_to-anat`, the `.b` frame, the log path and the QC files.
+- QSIRecon 26.0.1's own input collection, on a tree of empty files, finds the 26.2.0 names with and without `res-`: DWI, gradients, mask, dwiref and T1w. That is file selection, not a reconstruction.
+- The reporting user made the same correction locally and reports that one subject on 26.1.1 then passed all six gate checks (NCC 0.881 to 0.927, mean disagreement 1.28 to 0.14 mm). We have not seen the data.
+
+**Not run.** QSIPrep 26.2.0, 26.1.1 or QSIRecon 26.0.1 end to end by us: this Mac cannot run QSIPrep (ROADMAP).
+
+**Who had it.** The v3.1.3 git tag defaults to 26.0.0, but the `idossha/ti-toolbox:v3.1.3` image was republished on 2026-11-18 from a later commit whose default is 26.1.1, and the app is served from the image.
+
+**Alternatives rejected.** Keeping only the new frame: 26.0 output on disk is still valid input and would be misplaced. Always taking the frame that fits better: a check that picks its own answer cannot report that QSIPrep changed. Staying on 26.1.1: 26.2.0 has the same geometry, and its command line has to be supported either way. `res-native`, which keeps the old file names: it can be anisotropic, which QSIRecon rejects.
+
+Verified by `tests/test_pre_qsi_sdc.py` (`TestQsiprepFlags`), `tests/test_pre_qsi_tensor_math.py` and `tests/test_pre_qsi_dti.py`.
