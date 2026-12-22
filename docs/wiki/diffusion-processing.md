@@ -8,7 +8,9 @@ TI-Toolbox turns diffusion-weighted imaging (DWI) into the tensor file SimNIBS u
 
 ### Platform
 
-**QSIPrep needs an x86-64 (Intel/AMD) Docker host: Linux, Windows with Docker Desktop, or an Intel Mac.** It cannot run on Apple Silicon: its SynthSeg step uses TensorFlow built for AVX instructions, which emulation does not provide, and the run stops there. TI-Toolbox refuses to start QSIPrep on an arm64 Docker host and says so. On an Apple Silicon Mac, run QSIPrep on an x86-64 machine and copy `derivatives/qsiprep/sub-<id>/` into the project; the DTI step then runs anywhere. Run it on a copy of this project's BIDS data, because the DTI step assumes QSIPrep used the project's own `sub-<id>/anat/sub-<id>_T1w` (the file charm ran on) and stops if the m2m T1 is not on that file's grid.
+QSIPrep runs on Linux, Windows and Mac through Docker. **On Apple Silicon, use QSIPrep 26.1 or later** (26.2.0 is the default): it runs under emulation, so it is slower, and Docker needs at least 16 GB of memory. TI-Toolbox refuses older versions there, because they need processor instructions that emulation lacks.
+
+You can also run QSIPrep on another machine and copy `derivatives/qsiprep/sub-<id>/` into the project. Run it on a copy of this project's BIDS data, because the DTI step assumes QSIPrep used the project's own `sub-<id>/anat/sub-<id>_T1w` (the file charm ran on) and stops if the m2m T1 is not on that file's grid.
 
 ## Pipeline overview
 
@@ -33,7 +35,6 @@ DTI_coregT1_tensor.nii.gz + DTI_coregT1_qc.json  -->  SimNIBS anisotropic simula
 
 - Raw DWI in BIDS format (`.nii.gz` + `.bval` + `.bvec` + `.json` sidecar with `PhaseEncodingDirection`). QSIPrep also needs `TotalReadoutTime`; when the sidecar lacks it, TI-Toolbox writes it into that sidecar before QSIPrep starts, derived from `EstimatedTotalReadoutTime` or `EffectiveEchoSpacing × (ReconMatrixPE − 1)`. With neither, it writes a 0.05 s placeholder only when the subject has no `fmap/` image and one phase-encoding direction, and otherwise stops and asks for the value.
 - A T1w image, and the SimNIBS head model (`m2m` folder from charm) built from **that same T1w file**
-- An x86-64 host for QSIPrep (above)
 
 ## Stage 1: QSIPrep
 
@@ -153,7 +154,7 @@ get_path_manager("/mnt/my_project")  # your project path inside the container
 run_pipeline(
     subject_ids=["001"],
     create_m2m=True,     # or an existing m2m built from the same T1w
-    run_qsiprep=True,    # x86-64 host only
+    run_qsiprep=True,
     extract_dti=True,
 )
 ```
@@ -162,7 +163,7 @@ Then select an anisotropic conductivity model (`vn`, `dir` or `mc`) in the **Sim
 
 ## Docker and resources
 
-QSIPrep and QSIRecon run as sibling Docker containers spawned from the TI-Toolbox container (Docker-out-of-Docker). Expect QSIPrep to take one to several hours per subject on native x86-64 cores and to need 16 GB+ of RAM. The DTI step runs inside the TI-Toolbox container in a few minutes.
+QSIPrep and QSIRecon run as sibling Docker containers spawned from the TI-Toolbox container (Docker-out-of-Docker). Expect QSIPrep to take one to several hours per subject (longer under emulation on Apple Silicon) and to need 16 GB+ of RAM. The DTI step runs inside the TI-Toolbox container in a few minutes.
 
 ## References
 

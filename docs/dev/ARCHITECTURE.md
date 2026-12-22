@@ -949,9 +949,9 @@ travels through the shared filesystem and is supplied through its required envir
 Each image has its own version constant. Platform emulation and runtime requirements belong in the
 operations documentation, not as timing promises here.
 
-**QSIPrep needs an x86-64 Docker host.** `run_qsiprep` reads `docker info`'s `Architecture` and
-refuses arm64 before anything runs: QSIPrep 26's SynthSeg needs AVX, which emulation lacks. There is
-no Mac-specific path; Mac users copy QSIPrep output in.
+**QSIPrep before 26.1 needs an x86-64 Docker host.** `run_qsiprep` reads `docker info`'s
+`Architecture` and refuses those versions on arm64 before anything runs: their SynthSeg needs AVX,
+which emulation lacks. From 26.1 QSIPrep ships a TensorFlow built without AVX and runs emulated.
 
 **QSIPrep defaults come from the data, advanced options stay opt-in.** Susceptibility distortion
 correction is mandatory: a reverse phase-encoding `fmap/*_epi` for the DWI (TOPUP; `IntendedFor` and

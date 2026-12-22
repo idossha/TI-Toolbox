@@ -130,7 +130,7 @@ def validate_dood_environment(
     """Validate Docker-outside-of-Docker prerequisites before QSI runs.
 
     *require_x86_64* rejects an arm64 Docker host (Apple Silicon), where QSIPrep
-    cannot run; the check reads ``docker info``'s ``Architecture`` line.
+    before 26.1 cannot run; the check reads ``docker info``'s ``Architecture`` line.
     """
     if shutil.which("docker") is None:
         return False, "Docker CLI not found in PATH."
@@ -178,11 +178,9 @@ def validate_dood_environment(
         )
         if arch.lower() in ("aarch64", "arm64"):
             return False, (
-                f"QSIPrep needs an x86-64 (Linux or Windows) Docker host; this one is "
-                f"{arch}. On Apple Silicon QSIPrep 26 fails at SynthSeg, whose "
-                "TensorFlow needs AVX instructions that emulation does not provide. "
-                "Run QSIPrep on an x86-64 machine and copy derivatives/qsiprep/"
-                "sub-<id> into this project; DTI extraction then runs here."
+                f"QSIPrep before 26.1 cannot run on this {arch} Docker host (Apple "
+                "Silicon): its SynthSeg needs AVX instructions that emulation does not "
+                "provide. Choose QSIPrep 26.1 or later."
             )
 
     return True, None

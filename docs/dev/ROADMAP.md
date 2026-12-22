@@ -73,7 +73,7 @@ Markello & Misic 2021, doi:10.1016/j.neuroimage.2021.118052). Bundle level is th
 the cross-tool entry in [DECISIONS.md](DECISIONS.md).
 
 **DWI logistics.**
-- QSIPrep refuses arm64 hosts, so it needs an x86-64 Docker host with the TI-Toolbox image; pilot one subject.
+- QSIPrep before 26.1 is refused on arm64 hosts; later versions run there under emulation. Pilot one subject.
 - The project's T1 must be the image charm used (a copy of `m2m_<id>/T1.nii.gz`), or the ACPC to T1 transform is silently wrong.
 - The DWI JSON needs `PhaseEncodingDirection` and `TotalReadoutTime` or `EffectiveEchoSpacing`. Run `validate_bids_dwi` and
   `ensure_total_readout_time(repair=False)` before the long run. With no reverse-PE fieldmap, SyN correction runs, with poorer

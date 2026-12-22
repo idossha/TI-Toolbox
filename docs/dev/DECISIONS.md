@@ -2118,7 +2118,8 @@ nothing to the tensor. CHN's QSIPrep run had no distortion correction because it
 **Alternatives rejected.** NCC registration as the map: it agrees with the chain (0.04 mm on CHN) but
 is an optimiser that can fail silently, so it stays a check. FSL `dtifit`/`vecreg`: FSL cannot be
 bundled (licence). DSI Studio through QSIRecon: an extra 60-minute container for the same tensor.
-A Mac path for QSIPrep: SynthSeg's AVX requirement has no emulated workaround.
+A Mac path for QSIPrep: SynthSeg's AVX requirement has no emulated workaround (reversed on
+2026-12-22 for QSIPrep 26.1 and later, whose TensorFlow needs no AVX).
 
 **Cost.** One more Python dependency in the image. The NCC check adds about a minute. Subjects whose
 m2m was built from a different T1w than QSIPrep's are refused. Published anisotropic results from

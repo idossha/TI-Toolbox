@@ -176,9 +176,9 @@ trades focality between the sites; an mTI montage is the alternative.
 
 ### QSIPrep stops at `synthseg` on an Apple Silicon Mac ("TensorFlow library was compiled to use AVX instructions")
 
-**Applies to:** QSIPrep on any arm64 Docker host (M-series Macs), under Rosetta or QEMU emulation.
-**Cause:** QSIPrep's anatomical workflow runs `mri_synthseg`, whose TensorFlow build requires AVX instructions; emulation does not provide them, so the node fails and the run stops.
-**Fix:** run QSIPrep on an x86-64 Linux or Windows machine and copy `derivatives/qsiprep/sub-<id>/` into the project; the DTI step then runs on the Mac. The toolbox refuses to start QSIPrep on an arm64 Docker host with this explanation instead of failing mid-run.
+**Applies to:** QSIPrep before 26.1 on Apple Silicon Macs.
+**Cause:** those versions run `mri_synthseg` with a TensorFlow build that requires AVX instructions, which emulation does not provide.
+**Fix:** set the QSIPrep image tag to 26.1 or later (26.2.0 is the default). TI-Toolbox refuses older versions on Apple Silicon before they start.
 
 ### QSIRecon `dsi_studio_gqi` — `Cannot set the undefined 'plot_reports' attribute`
 
