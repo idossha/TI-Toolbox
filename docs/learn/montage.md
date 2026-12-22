@@ -6,8 +6,12 @@ description: Place two electrode pairs on a 10-10 cap, set their currents and se
 ---
 
 {%- assign v = site.time | date: '%s' -%}
+{%- comment -%} The heads: those in docs/assets/explorer/ if this checkout has them, else the published ones (docs/README.md). {%- endcomment -%}
+{%- assign here = site.static_files | where: 'path', '/assets/explorer/heads.json' -%}
+{%- assign data = 'https://idossha.github.io/ti-toolbox-heads/v1/' -%}
+{%- if here.size > 0 -%}{%- assign data = '/assets/explorer/' | relative_url -%}{%- endif -%}
 
-<section class="lab is-live explorer" id="montage" data-base="{{ '/assets/explorer/' | relative_url }}" data-engine="{{ '/assets/vendor/tetravox/tetravox.js' | relative_url }}" aria-label="Montage explorer">
+<section class="lab is-live explorer" id="montage" data-base="{{ data }}" data-engine="{{ '/assets/vendor/tetravox/tetravox.js' | relative_url }}" aria-label="Montage explorer">
   <div class="explorer__panel" data-idle inert>
     <div class="explorer__montage">
       <div class="lab__bar explorer__bar">

@@ -3,14 +3,14 @@
 
 The faults this prevents:
 
-* with its data missing (it is not in the repository, docs/README.md) or a host that does not answer, the page
+* with its data missing (it has a repository of its own, docs/README.md) or a host that does not answer, the page
   keeps a dead Start button and says nothing; or without JavaScript it does not say what it needs;
 * on arrival the head's place has no height, or Start lies under something: the first layout of WebKit 27.2 did not
   stretch the grid's columns, on every window from 1180 x 820, until the window changed size. An older WebKit does
   not show this fault, so the check asks for WEBKIT, which the Playwright of requirements.txt brings;
 * everything that ``check_montage.mjs`` holds: the layout at eleven window sizes in both themes, something heavy
   loading before Start, numbers that do not follow the currents, a picture that does not follow the numbers, a
-  region's mean or focality other than ``expected.json``'s, the keyboard, another head, a lost WebGL context.
+  region's mean or focality other than ``tests/site_explorer/``'s, the keyboard, another head, a lost WebGL context.
 
 The second part is a node script: it uses the page's own modules, and node comes with Playwright::
 
@@ -33,6 +33,7 @@ import check_pages
 
 PAGE = "learn/montage/"
 DATA = "assets/explorer/"
+AWAY = "ti-toolbox-heads/"  # where a site without the heads reads them
 WEBKIT = (27, 2)  # the oldest that shows the fault of the first layout
 
 
@@ -41,7 +42,7 @@ def check_lost(playwright, server) -> list[str]:
     faults: list[str] = []
     browser = check_pages.launch(playwright)
     page = browser.new_page()
-    page.route(lambda url: DATA in url, lambda route: route.abort())
+    page.route(lambda url: DATA in url or AWAY in url, lambda route: route.abort())
     page.goto(server.url + PAGE)
     failed, start = page.locator("[data-failed]"), page.locator("[data-start]")
     if failed.is_visible():
@@ -76,6 +77,7 @@ def check_arrival(playwright, server) -> list[str]:
             faults.append(f"WebKit {browser.version} is older than {WEBKIT[0]}.{WEBKIT[1]} and misses the fault this looks for")
         for w, h in ((390, 844), (768, 1024), (1288, 626), (1440, 900), (1920, 1080)):
             page = browser.new_page(viewport={"width": w, "height": h})
+            page.route(lambda url: AWAY in url, lambda route: route.abort())  # nothing else keeps WebKit offline
             page.goto(server.url + PAGE)
             page.wait_for_selector("[data-start]:enabled")
             tall, free = page.evaluate("""() => { const b = document.querySelector('[data-start]'), r = b.getBoundingClientRect();

@@ -118,6 +118,8 @@ class PagesRules(unittest.TestCase):
     def test_only_listed_third_parties_may_fail(self):
         self.assertEqual(check_pages.absent_host("https://cdn.jsdelivr.net/npm/katex"), "cdn.jsdelivr.net")
         self.assertIsNone(check_pages.absent_host("https://example.org/x.js"))
+        self.assertTrue(check_pages.absent_host("https://idossha.github.io/ti-toolbox-heads/v1/heads.json"))
+        self.assertIsNone(check_pages.absent_host("https://idossha.github.io/TI-Toolbox/assets/js/site.js"))
 
     def test_a_failed_request_is_a_fault_unless_the_browser_cancelled_it(self):
         on, faults = {}, []

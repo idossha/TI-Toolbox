@@ -86,11 +86,9 @@ EXPECTED_ABSENT = {
     "i.ytimg.com": "video thumbnails",
     "unpkg.com": "model-viewer, the 3D model on the 3D visual exporter page",
     "api.github.com": "the stars and forks beside the GitHub link (the icon stands alone without them)",
+    # With its folder: the site itself is on this host too, and must never be asked for by its full address.
+    "idossha.github.io/ti-toolbox-heads": "the Montage explorer's heads (docs/README.md; check_montage.py has them)",
 }
-
-# The one file of the site that may be missing: the list of the Montage explorer's heads, whose data is not in the
-# repository (docs/README.md). The page asks for it as it opens and says so when it is needed (check_montage.py).
-MAY_BE_MISSING = "/assets/explorer/heads.json"
 
 # Bytes the first view (1440 px, light, nothing cached) may download, by page type, with every lazy
 # picture, which MEASURE makes load. Measured 2026-12-15 after optimize_images.py: guide pages
@@ -437,7 +435,7 @@ def watch(page, faults: list[str]) -> None:
     """Record console errors, uncaught errors and failed requests, except EXPECTED_ABSENT hosts."""
 
     def console(m):
-        if m.type == "error" and MAY_BE_MISSING not in m.location.get("url", "") and not absent_host(m.location.get("url", "")) and not absent_host(m.text) \
+        if m.type == "error" and not absent_host(m.location.get("url", "")) and not absent_host(m.text) \
                 and not m.text.startswith("Failed to load resource: net::ERR_NAME_NOT_RESOLVED"):  # reported as its request
             faults.append(f"console: {m.text[:200]}")
 
@@ -454,7 +452,7 @@ def watch(page, faults: list[str]) -> None:
             faults.append(f"request to an unexpected host, which never answers here: {r.url}")
 
     def response(r):
-        if r.status >= 400 and MAY_BE_MISSING not in r.url and not absent_host(r.url):
+        if r.status >= 400 and not absent_host(r.url):
             faults.append(f"{r.status} {r.url}")
 
     page.on("console", console)

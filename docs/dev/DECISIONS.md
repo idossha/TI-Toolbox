@@ -5202,7 +5202,7 @@ The maintainer asked for a page where a new user picks electrodes, sets their cu
 - **The exception is this page alone.** The 2026-09-13 decision removed a browser viewer from the app, with its transport, installer, update service and protocol range. None of them returns: the page is static, talks to no job server, opens no project file and has no version to negotiate. The app's viewing stays native, and no other page or component may use the bundle without a decision of its own. `viewer.js` is the page's only contact with it. The bundle is replaced whole, never edited, but for the builder's home folder in its error messages, which `check_private.py` refuses.
 - **What exists is imported, not copied.** `TI_max`, the units, the color scale and the packed files' reader come from the home page's `field.js`; a montage's mean from its `search-worker.js`, which now exports `pairs`; the controls from the vector lab, the plot's dress from the home page. The rules of a pick are the app's own `model.ts`, turned into `slots.js` because a page cannot import TypeScript; a unit test compares the two. The data is `tit`'s: `tit.opt.leadfield` makes the leadfield, and `tit.calc` and the ex-search engine the values the page is held to. Focality has the Analyzer's and ex-search's definition, the mean in the region over the mean in all grey matter.
 - **The joined buttons and the sidebar have one shape**: a choice is rounded on every side, on Field vectors too.
-- **The heads' data is not in the repository** (about 37 MB each). Where it lives is undecided; the page reads it from one setting, says so when it is missing, and its checks report "not run" instead of passing.
+- **The heads' data is not in the repository** (about 37 MB each). Where it lives is undecided; the page reads it from one setting, says so when it is missing, and its checks report "not run" instead of passing. **Settled 2026-12-22:** in ti-toolbox-heads; see the next decision.
 
 **Cost.** The engine is a copy to renew by hand, with no promise of compatibility between versions. The page needs WebGL2, and says so where there is none. The numbers come from a 2 mm grid in 8 bits; each head's `expected.json` holds how far they are from the full mesh.
 
@@ -5211,3 +5211,21 @@ The maintainer asked for a page where a new user picks electrodes, sets their cu
 **Revisit if** a second page or the app wants the engine in a browser, or TetraVox publishes the bundle as a package.
 
 Verified by `tests/test_site_explorer.py`, `docs/tests/check_montage.py` and `desktop/tests/unit/docs-montage-slots.test.ts`.
+
+## 2026-12-22 — The Montage explorer's heads have a repository of their own, ti-toolbox-heads
+
+The entry of 2026-12-21 left open where the heads' data lives, about 40 MB each.
+
+**Decision.** The page, its code and its build script stay in this repository. Only the data is in
+`idossha/ti-toolbox-heads`, served by its GitHub Pages at `https://idossha.github.io/ti-toolbox-heads/v1/`: the origin of this
+site, so the page needs no permission from another host. `v1/` is the format; a new format gets a new folder, and
+published pages go on. Each head's folder is complete in itself. A checkout that has the heads in `docs/assets/explorer/`
+builds a page that reads those. The workflow checks the page with the data of a pinned commit, on a copy of the site, in a job of its own.
+
+**Cost.** Two repositories to change when the format does, the data first. The heads' licences differ from this
+repository's (two of them are CC BY-NC 4.0), which a repository of their own also makes plain.
+
+**Alternatives rejected.** In this repository: every clone would carry every version for ever. A GitHub release: its
+downloads allow no other site to read them (no CORS). Git LFS: GitHub Pages does not serve it.
+
+Verified by `docs/tests/check_montage.py` and `docs/tests/check_pages.py`.

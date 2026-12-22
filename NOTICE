@@ -26,6 +26,9 @@ Files:      tit/scene/guide/      (from the head model "ernie")
                                   labels keep the licences listed below)
             docs/assets/demo/, docs/assets/atlas/ernie_*  (website; see
                                   docs/assets/demo/NOTICE)
+            tests/site_explorer/ernie.json and mni152.json (numbers of the
+                                  website's Montage explorer, whose heads are in
+                                  https://github.com/idossha/ti-toolbox-heads)
             and the downloads of `tit.examples` (tit/examples/catalog.json),
             which are not part of this repository
 Copyright:  SimNIBS developers (2024)

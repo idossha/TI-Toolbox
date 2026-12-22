@@ -138,9 +138,9 @@ not check (no site, a missing package); 2 is never a pass.
 - `check_montage.py` does it for the Montage explorer: first how the page opens in Chromium
   and in WebKit (27.2 or newer: an older one misses a fault it looks for) and what it says without its data and
   without JavaScript, then, with node from Playwright's own package, `check_montage.mjs`: the layout in both themes at eleven
-  window sizes, the numbers against the data's `expected.json`, the picture, the keyboard, another head and a lost
+  window sizes, the numbers against `tests/site_explorer/`, the picture, the keyboard, another head and a lost
   WebGL context. `--engine webkit` runs it in Safari's engine, `--sizes '[[1440, 900]]'` at fewer windows. Without the data the
-  second part prints "NOT RUN" and the status is 2; the workflow then skips it with a warning.
+  second part prints "NOT RUN" and the status is 2; the workflow fetches it.
 - `check_nav.py` needs every page in a sidebar of `_data/nav.yml` (or on its short list of
   exceptions; a page under `learn/` in the `learn` list, whatever its layout), a header menu's
   list to hold the entry's own page, and keeps the guide and the developer pages from leading into
@@ -180,12 +180,24 @@ layout or style is used):
 
 ### The Montage explorer's data
 
-About 37 MB for each head, in `docs/assets/explorer/`: `heads.json`, the list of heads, and a folder for each. Only the
-folders' `NOTICE` is in the repository, because where the rest will live is undecided and git keeps a file for ever. The page
-reads it from one place, `data-base` in `docs/learn/montage.md`; without it the page opens, and says that the head did
-not load when Start is pressed. To have it in a checkout, put `heads.json` and the folders there and keep them out of
-git with a `.gitignore` of your own in that folder. On another host, `data-base` is that host's address: it must allow
-other sites to read it (CORS), and hold the CIT168 atlas too, which `manifest.json` names as `../../atlas/cit168.nii.gz`.
+About 40 MB for each head, in a repository of its own, [ti-toolbox-heads](https://github.com/idossha/ti-toolbox-heads),
+because git keeps a file for ever; the page and its code are here. The published page reads the heads from
+`https://idossha.github.io/ti-toolbox-heads/v1/`, the same origin as this site. `docs/learn/montage.md` sets `data-base` when
+the site is built: a checkout that has the heads in `docs/assets/explorer/` gets a page that reads those, any other one
+the published ones, which GitHub Pages serves to a local preview too. To work on the heads, or offline, build them there
+(`dev/build_site_explorer.py`) or copy them, and build the site again:
+
+```bash
+git clone git@github.com:idossha/ti-toolbox-heads.git ../ti-toolbox-heads
+cp -R ../ti-toolbox-heads/v1/. docs/assets/explorer/
+```
+
+Git ignores that folder. `tests/test_site_explorer.py` and the second part of
+`check_montage.py` need them there, and compare them with `tests/site_explorer/<head>.json`, which the build script writes
+with the heads. The workflow's job "Check Montage Explorer" fetches the heads at a
+pinned commit, puts them in the built site it checks and publishes none of them; the deploy waits for it. When a head
+changes, commit it to ti-toolbox-heads, wait for its Pages, then raise the commit in `deploy-docs.yml`. A format that an
+older page could not read goes into a new folder beside `v1/`.
 
 Content pages keep `layout: wiki|installation|releases|learn` in their front matter; those layouts are one-liners that include `docs.html` with the matching nav key.
 
