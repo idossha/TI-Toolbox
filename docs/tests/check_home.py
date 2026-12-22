@@ -93,6 +93,7 @@ import check_pages
 DEMO = Path(__file__).parents[1] / "assets" / "demo"
 SCALES = json.loads((Path(__file__).parents[1] / "_data" / "scales.json").read_text())  # by the picture builders
 STORY_DATA = json.loads((Path(__file__).parents[1] / "_data" / "story.json").read_text())  # by build_site_films.py
+STOPS = STORY_DATA["film"]["stops"]  # the film's frame at each step
 SOFTWARE = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]  # the same picture on every machine
 NO_WEBGL2 = """
 const real = HTMLCanvasElement.prototype.getContext;
@@ -122,7 +123,10 @@ for (const name of ['putImageData', 'fillRect', 'drawImage']) {
 """
 
 # The story's film, open to the check: its canvas keeps what it drew (the same picture, kept after it is
-# shown, to be read), and the videos that play are counted.
+# shown, to be read), and the videos that play are counted; `asked` holds when each was asked to, where it
+# stood in its file (s), and the film's frame then drawn. `sent` is when each video was sent to another
+# place in its file, and `setOff` when one was first sent or asked to play: before that first frame comes, a
+# slow machine may take longer than the page to land.
 FILM_OPEN = """
 const real = HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext = function (kind, options) {
@@ -130,8 +134,15 @@ HTMLCanvasElement.prototype.getContext = function (kind, options) {
 };
 window.videos = new Set();
 window.plays = 0;
+window.asked = [];
+window.sent = [];
+const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { ...time, set(v) { sent.push(performance.now()); window.setOff ??= performance.now(); time.set.call(this, v); } });
 const play = HTMLMediaElement.prototype.play;
-HTMLMediaElement.prototype.play = function () { videos.add(this); plays++; return play.call(this); };
+HTMLMediaElement.prototype.play = function () {
+  window.setOff ??= performance.now();
+  asked.push({ at: performance.now(), stands: this.currentTime, drawn: Number(document.querySelector('.story__film')?.dataset.frame) });
+  videos.add(this); plays++; return play.call(this); };
 """
 # A decoder that stops: once `stallAt` is set, after that many more frames the video stands still and
 # calls back no more.
@@ -658,8 +669,9 @@ STORY = """() => ({
 })"""
 # The film as it plays: the mean difference, of 255, between its canvas and the frame of the file that
 # it names, decoded apart (DECODER) and scaled to the canvas, in premultiplied colour (what the canvas
-# holds), over every 7th pixel, and the share of those pixels it draws on; null while no film shows, or
-# while it mixes two pictures (where it sets off, turns round or comes to rest).
+# holds), over every 7th pixel, and the share of those pixels it draws on. The video may move on by a frame
+# or two between the browser's word of a frame and its copy, so where they differ the next two are tried.
+# Null while no film shows, or while it mixes two pictures (where it sets off, turns round or comes to rest).
 FILM_PIXELS = """async () => {
   const film = document.querySelector('.story__film');
   if (getComputedStyle(film).opacity !== '1' || film.dataset.mix !== 'film') return null;
@@ -667,14 +679,19 @@ FILM_PIXELS = """async () => {
   const pen = new OffscreenCanvas(film.width, film.height).getContext('2d');
   pen.drawImage(film, 0, 0);
   const f = pen.getImageData(0, 0, film.width, film.height).data;
-  const ref = await storyFrame(file, n, film.width, film.height);
-  let [sum, count, drawn] = [0, 0, 0];
-  for (let p = 0; p < f.length; p += 28) {
-    for (let c = 0; c < 4; c++) sum += Math.abs((c === 3 ? f[p + 3] : (f[p + c] * f[p + 3]) / 255) - ref[p + c]);
-    count += 4;
-    drawn += f[p + 3] > 0;
-  }
-  return { apart: sum / count, drawn: (4 * drawn) / count, file, n };
+  const against = async (m) => {
+    const ref = await storyFrame(file, m, film.width, film.height);
+    let [sum, count, drawn] = [0, 0, 0];
+    for (let p = 0; p < f.length; p += 28) {
+      for (let c = 0; c < 4; c++) sum += Math.abs((c === 3 ? f[p + 3] : (f[p + c] * f[p + 3]) / 255) - ref[p + c]);
+      count += 4;
+      drawn += f[p + 3] > 0;
+    }
+    return { apart: sum / count, drawn: (4 * drawn) / count, file, n };
+  };
+  let best = await against(n);
+  for (const m of [n + 1, n + 2]) if (best.apart > 3) { const next = await against(m); if (next.apart < best.apart) best = next; }
+  return best;
 }"""
 # What the canvas holds against the still of step i, both at the canvas's size: the mean difference, of
 # 255, in premultiplied colour over every 7th pixel. At rest the canvas has turned into the still.
@@ -689,7 +706,7 @@ REST_PIXELS = """async (i) => {
 }"""
 # Every frame of the screen until the page stands at a step with its still shown: where the page is,
 # the film's frame, whether a picture shows (a still that has loaded, or the film drawn on), and
-# whether the readout shows while the film does.
+# whether the readout shows while the film does, and when.
 WATCH = """async ([i, ms]) => {
   const film = document.querySelector('.story__film'), readout = document.querySelector('.story__readout');
   const stills = [...document.querySelectorAll('.story__pictures img')];
@@ -699,14 +716,14 @@ WATCH = """async ([i, ms]) => {
   while (performance.now() < end) {
     await new Promise(requestAnimationFrame);
     const rest = stills.findIndex((e) => shows(e) && e.complete && e.naturalWidth);
-    seen.push([Math.round(scrollY), Number(film.dataset.frame), rest >= 0 || shows(film), shows(film) && !!readout.offsetHeight && getComputedStyle(readout).opacity !== '0']);
+    seen.push([Math.round(scrollY), Number(film.dataset.frame), rest >= 0 || shows(film), shows(film) && !!readout.offsetHeight && getComputedStyle(readout).opacity !== '0', performance.now()]);
     if (rest === i && !shows(film) && document.documentElement.dataset.at === String(i + 1)) break;
   }
   return seen;
 }"""
-# The film's frame in every frame of the screen, from now on.
+# In every frame of the screen, from now on: the film's frame, that frame's number in its file, the file, and when.
 RECORD = """() => { window.played = []; const film = document.querySelector('.story__film');
-  const look = () => { played.push(Number(film.dataset.frame)); requestAnimationFrame(look); }; requestAnimationFrame(look); }"""
+  const look = () => { played.push([Number(film.dataset.frame), Number(film.dataset.n), film.dataset.file, performance.now()]); requestAnimationFrame(look); }; requestAnimationFrame(look); }"""
 # The bays: for each the first and the last scroll position, and where the page is.
 BAYS = """() => { const top = document.querySelector('.site-header').offsetHeight, most = document.documentElement.scrollHeight - innerHeight;
   const starts = [...document.querySelectorAll('[data-bay]')].map((e) => Math.min(Math.round(e.getBoundingClientRect().top + scrollY - top), most));
@@ -827,6 +844,28 @@ def readout(home: Home) -> None:
         home.faults.append(f"step 5 says {said}: its readout says the mean, the max and the focality ratio, its words the mean and the ratio")
 
 
+def plays(frames: list[float], *stops: float) -> bool:
+    """Whether the film showed more than its stops: two frames between them, or one where a slow machine drew one."""
+    between = [f for f in frames if f not in stops]
+    return len(set(between)) >= min(2, max(len(between), 1))
+
+
+def leaps(played: list, asked: list[float], fps: float) -> list[str]:
+    """Where the film goes on by more frames of its file than the time that passed plays (and 8 more), so that a
+    machine that draws few frames may skip many: the time since the look before the last new frame came, for
+    that frame may be a look old, or since the film was `asked` to play."""
+    out, came = [], 0
+    for k in range(1, len(played)):
+        (_, m, file, _), (_, n, now_file, now) = played[k - 1], played[k]
+        if (n, now_file) == (m, file):
+            continue
+        since = max([played[max(came - 1, 0)][3], *(t for t in asked if t <= now)])
+        if now_file == file and n - m > fps * (now - since) / 1000 + 8:
+            out.append(f"from {m:.0f} to {n:.0f} of file {file} in {now - since:.0f} ms")
+        came = k
+    return out
+
+
 def check_story(home: Home, scrolls: bool, film: str = "") -> None:
     """Every step shows its own picture and no other. On a wide page the film plays from one step to
     the next as the page sets off for it, and rests on the step's still, and a button scrolls; on a
@@ -868,12 +907,14 @@ def check_story(home: Home, scrolls: bool, film: str = "") -> None:
 
     def pixels(how: str, when: str, most: float) -> None:
         """The film's pixels against its file's, at the first frame of the screen where `when` holds."""
-        for _ in range(5):  # it may come to rest, or mix, between the two calls
-            page.wait_for_function(f"(() => {{ const f = document.querySelector('.story__film').dataset; return f.mix === 'film' && {when}; }})()",
-                                   timeout=30_000, polling="raf")
-            if (got := page.evaluate(FILM_PIXELS)) is not None:
-                break
-        else:
+        # Found and read in one go: on a slow machine the film is at rest by the next call.
+        got = page.evaluate(f"""async () => {{ const film = document.querySelector('.story__film'), f = film.dataset, end = performance.now() + 30000;
+          while (!(f.mix === 'film' && {when} && getComputedStyle(film).opacity === '1')) {{
+            if (performance.now() > end) return null;
+            await new Promise(requestAnimationFrame);
+          }}
+          return ({FILM_PIXELS})(); }}""")
+        if got is None:
             return home.faults.append(f"{how}: the film never shows one of its frames unmixed")
         if got["apart"] > most or got["drawn"] < 0.05:
             home.faults.append(f"{how}: the film draws frame {got['n']} of file {got['file']} on {got['drawn']:.0%} of its pixels, "
@@ -886,6 +927,7 @@ def check_story(home: Home, scrolls: bool, film: str = "") -> None:
 
         def cross(how: str, go, i: int, j: int, sample: str = "") -> None:
             page.evaluate(STANDS)
+            page.evaluate("window.setOff = undefined")
             # Watched from before it sets off: reading its pixels can take a slow runner the whole crossing.
             page.evaluate(f"(how) => {{ window.watched = ({WATCH})(how); }}", [j, 60_000])
             go()
@@ -898,17 +940,17 @@ def check_story(home: Home, scrolls: bool, film: str = "") -> None:
             if frames != sorted(frames, reverse=way < 0):
                 home.faults.append(f"{how}: the film does not run one way from step {i + 1} to {j + 1}: {frames}")
             # A turn glides: the film is on its way before the page has landed. A jump lands at once.
-            gliding = [f for y, f, *_ in seen if abs(y - seen[-1][0]) > 8]
-            if len(gliding) > 5 and abs(gliding[-1] - stops[i]) < 0.5:
+            gliding = [at for y, *_, at in seen if abs(y - seen[-1][0]) > 8]
+            if abs(j - i) == 1 and gliding and not page.evaluate("(landing) => setOff < landing", gliding[-1]):
                 home.faults.append(f"{how}: the film waits until the page has landed")
-            if blank := sum(not shown for _, _, shown, _ in seen):
+            if blank := sum(not shown for _, _, shown, *_ in seen):
                 home.faults.append(f"{how}: no picture in {blank} of {len(seen)} frames of the screen")
-            if len(set(frames)) < 4:
+            if not plays(frames, stops[i], stops[j]):
                 home.faults.append(f"{how}: the film does not play from step {i + 1} to {j + 1}: {sorted(set(frames))}")
             # Two steps or more away, the film plays the last crossing only.
             if abs(j - i) > 1 and (far := [f for f in frames if f != stops[i] and not min(stops[j - way], stops[j]) - 0.5 <= f <= max(stops[j - way], stops[j]) + 0.5]):
                 home.faults.append(f"{how}: the film plays more than the crossing to step {j + 1}: {sorted(set(far))[:6]}")
-            if any(readout for *_, readout in seen):
+            if any(readout for *_, readout, _ in seen):
                 home.faults.append(f"{how}: the readout shows while the film plays")
             # At rest the canvas has turned into the still, so the still takes over with no jump.
             if (apart := page.evaluate(REST_PIXELS, j)) > 1:
@@ -929,19 +971,30 @@ def check_story(home: Home, scrolls: bool, film: str = "") -> None:
         steps.nth(1).locator("button").click()
         arrive(1, "pressed")
         page.evaluate(STANDS)
+        page.evaluate("asked.length = 0")
         page.evaluate(RECORD)
         page.mouse.wheel(0, 120)
         page.wait_for_function("document.documentElement.dataset.at === '3'", timeout=30_000)  # the page has landed
         page.mouse.wheel(0, -120)
         seen = page.evaluate(WATCH, [1, 60_000])
         arrive(1, "turned round", pinned=True)
-        played = page.evaluate("played")
+        looks, asked, sent = page.evaluate("[played, asked, sent]")
+        played = [f for f, *_ in looks]
         top = played.index(max(played))
-        steps_back = [b - a for a, b in zip(played[top:], played[top + 1:])]
-        if (played[: top + 1] != sorted(played[: top + 1]) or steps_back and max(steps_back) > 0 or played[top] - played[0] < 15
-                or played[top] > stops[2] - 15 or min(steps_back, default=0) < -8 or played[-1] != stops[1]):
-            home.faults.append(f"turned round, the film does not go back from where it is: {played[: top + 3]} ... {played[-3:]}")
-        if blank := sum(not shown for _, _, shown, _ in seen):
+        if played != sorted(played[: top + 1]) + sorted(played[top + 1:], reverse=True) or played[top] - played[0] < 15 or played[top] > stops[2] - 15 or played[-1] != stops[1]:
+            home.faults.append(f"turned round, the film does not go back and rest where it set off: {played[: top + 3]} ... {played[-3:]}")
+        if skips := leaps(looks, [a["at"] for a in asked], movie["fps"]):
+            home.faults.append(f"turned round, the film jumps {skips}")
+        if asked:  # else it never played, which the first rule says
+            # Exact on any machine: the backward file is played from the frame that was drawn.
+            begins, drawn = asked[-1]["stands"] * movie["fps"] - 0.25, asked[-1]["drawn"]
+            (f0, b0), (f1, b1) = next(pair for pair in zip(movie["knots"], movie["knots"][1:]) if drawn <= pair[1][0])
+            if abs(begins - (want := b0 + (b1 - b0) * (drawn - f0) / (f1 - f0))) > 1:
+                home.faults.append(f"turned round at frame {drawn:.0f}, the film plays its backward file from frame {begins:.1f}, not {want:.1f}")
+            # From there it plays on: sent elsewhere, it may stand so long that the time would allow the jump.
+            if away := [t for t in sent if asked[-1]["at"] < t <= max((t for f, *_, t in looks if f != stops[1]), default=0)]:
+                home.faults.append(f"turned round, the film is sent to another place {len(away)} times while it plays back")
+        if blank := sum(not shown for _, _, shown, *_ in seen):
             home.faults.append(f"turned round: no picture in {blank} of {len(seen)} frames of the screen")
     for i in (*range(count - 1, -1, -1), count - 1):
         steps.nth(i).locator("button").click()
@@ -1491,7 +1544,7 @@ def check_away(home: Home) -> None:
     page.mouse.wheel(0, 120)
     page.evaluate(WATCH, [3, 60_000])
     at_still(home, 3, "the crossing after two visits away", film=True)
-    if len(set(page.evaluate("played"))) < 4:
+    if not plays([f for f, *_ in page.evaluate("played")], STOPS[2], STOPS[3]):
         home.faults.append("after the visitor left the tab twice, the film no longer plays")
 
 
@@ -1513,7 +1566,7 @@ def check_seek(home: Home) -> None:
     page.mouse.wheel(0, 120)
     page.evaluate(WATCH, [1, 60_000])
     at_still(home, 1, "the crossing after two seeks that never ended", film=True)
-    if len(set(page.evaluate("played"))) < 4:
+    if not plays([f for f, *_ in page.evaluate("played")], STOPS[0], STOPS[1]):
         home.faults.append("after two seeks that never ended, the film no longer plays")
 
 
