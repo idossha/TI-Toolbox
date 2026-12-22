@@ -90,6 +90,26 @@ def _record(overrides: dict | None = None, sdc_applied: bool = False) -> dict:
     return record
 
 
+def _registration(better: bool = False, **over) -> dict:
+    """``resolve_chain``'s record of an oblique T1w; *better*: the convention not used fits."""
+    used, other = ((0.42, 20.4), (0.99, 0.02)) if better else ((0.98, 0.04), (0.42, 20.4))
+    return {"frame": "world", "frame_source": "QSIPrep version", "qsiprep_version": "26.1.1", "t1_tilt_deg": 5.0,
+            "ncc": used[0], "displacement_mm": used[1], "other_fits_better": better,
+            "other": {"frame": "header_deobliqued", "ncc": other[0], "displacement_mm": other[1], "distance_mm": 20.4}} | over
+
+
+def _oriented(better: bool = False, overrides: dict | None = None) -> tuple[dict, dict]:
+    """A record and images as written since 2026-12-22: frames, registration, transform and stick figures."""
+    record, images, reg = _record(overrides), _images(), _registration(better)
+    record["registration"] = reg
+    record["frames"] = [{"name": n, "file": "x.nii.gz", "axes": a, "shape": [256, 256, 208], "zooms": [1.0, 1.0, 1.0], "tilt_deg": t,
+                         "handedness": h} for n, a, t, h in (("Raw T1w", "PSR", 5.0, "left"), ("QSIPrep DWI (AC-PC)", "LPS", 0.0, "right"))]
+    record["advisories"] = adv.advisories(record["metrics"], record["sdc"], record["motion"], record["acquisition"], 0.36, reg)
+    images["chain"] = {k: {**p, "acpc": FAKE, "labels": p["labels"][:3], "edges": "LRAP"} for k, p in images["registration"].items()}
+    images["sticks"] = dict.fromkeys(images["registration"], FAKE)
+    return record, images
+
+
 class _Page(HTMLParser):
     """Collects what the structural checks need from one page."""
 
@@ -256,6 +276,39 @@ class TestSharedLayer:
         assert html.count("@font-face") == 4 and html.count("font/woff2") == 4
 
 
+class TestOrientation:
+    """(2026-12-22) What a user sees of the orientation, and when QSIPrep's convention is not the expected one."""
+
+    def test_frames_table_transform_and_stick_figures(self):
+        html = gen.build_html(*_oriented(), "X")
+        page = _parse(html)
+        assert "frames" in page.ids and "#frames" in page.toc
+        frames = html.split('id="frames"')[1].split("</section>")[0]
+        assert all(text in frames for text in ("PSR", "LPS", "5.00°", "left-handed", "scanner coordinates kept", "20.40 mm off"))
+        assert page.figures == page.captions == _parse(gen.build_html(_record(), _images(), "X")).figures + 2
+        assert "QSIPrep&#x27;s T1w against the head-model T1" in html or "QSIPrep's T1w against the head-model T1" in html
+        assert "Fibre directions as lines" in html
+
+    def test_an_older_record_has_no_empty_section(self):
+        html = gen.build_html(_record(), _images(), "X")
+        assert 'id="frames"' not in html and "#frames" not in _parse(html).toc and "Fibre directions as lines" not in html
+
+    def test_a_failure_names_the_convention_that_fits(self):
+        failed = {"ncc_chain": 0.42, "chain_vs_ncc_mm": 20.4}
+        verdict = gen.build_html(*_oriented(True, failed), "X").split('id="verdict"')[1].split("</section>")[0]
+        assert "QSIPrep 26.1.1 did not place" in verdict and "Fits better: tilt removed from the header" in verdict
+        assert "charm ran on the same" not in verdict
+        plain = gen.build_html(*_oriented(False, failed), "X").split('id="verdict"')[1].split("</section>")[0]
+        assert "charm ran on the same" in plain and "did not place" not in plain
+
+    @pytest.mark.parametrize("version,status", [("26.2.0", "pass"), ("26.3.0", "warn"), (None, "warn")])
+    def test_a_qsiprep_newer_than_checked_needs_attention(self, version, status):
+        record, _ = _oriented()
+        record["acquisition"]["qsiprep"]["version"] = version
+        rows = adv.advisories(record["metrics"], record["sdc"], record["motion"], record["acquisition"], 0.36, record["registration"])
+        assert {r["id"]: r["status"] for r in rows}["qsiprep_version_checked"] == status
+
+
 class TestReportFile:
     def test_failed_record_still_writes_a_report(self, tmp_path):
         with patch("tit.plotting.dti_qc.render_all", return_value=_images()):
@@ -310,9 +363,8 @@ def test_extract_writes_record_and_report_then_raises(tmp_path, ncc, passes):
             patch("nibabel.load", side_effect=fake_load),
             patch("scipy.ndimage.binary_dilation", side_effect=lambda a, iterations: a),
             patch.object(dx, "fit_tensor", return_value=(tensors, np.eye(4), np.ones(shape, bool))),
-            patch.object(dx, "read_itk_transform", return_value=np.eye(4)),
-            patch.object(dx.tm, "acpc_to_t1_world", return_value=np.eye(4)),
-            patch.object(dx, "check_registration", return_value=(ncc, 0.04)),
+            patch.object(dx, "resolve_chain", return_value=(np.eye(4), _registration(ncc=ncc))),
+            patch("tit.pre.qsi.dti_advisories.acpc_t1_on_grid", return_value=None),
             patch.object(dx, "resample_tensor", return_value=(tensors, np.ones(shape, bool))),
             patch.object(dx, "_save_nifti_gz", side_effect=lambda *a: order.append("tensor")),
             patch("tit.pre.qsi.dti_advisories.DtiVolumes.from_arrays", return_value="vols"),

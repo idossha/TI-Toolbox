@@ -138,12 +138,18 @@ def csd_inputs(pm, subject_id: str) -> dict:
     """QSIPrep DWI, ``.b`` table, mask, ACPC->T1 chain and charm labels for *subject_id*.
 
     Raises:
-        TrackingError: no QSIPrep output.
+        TrackingError: no QSIPrep output, or a chain that misses the DTI step's registration
+            thresholds (the streamlines would sit off the head model with no other sign).
     """
     import nibabel as nib
 
-    from tit.pre.qsi.dti_extractor import qsiprep_inputs, read_itk_transform
+    from tit.pre.qsi.dti_extractor import (
+        qsiprep_inputs,
+        registration_problem,
+        resolve_chain,
+    )
     from tit.pre.utils import PreprocessError
+    from tit.reporting.qc_rules import value
 
     qsi = Path(pm.qsiprep_subject(subject_id))
     try:
@@ -154,9 +160,15 @@ def csd_inputs(pm, subject_id: str) -> dict:
             "QSIPrep step (PreprocessConfig run_qsiprep=True) for this subject first."
         ) from exc
     t1 = nib.load(pm.t1(subject_id))
-    chain = tm.acpc_to_t1_world(
-        t1.affine, t1.shape[:3], read_itk_transform(paths["xfm"])
-    )
+    chain, registration = resolve_chain(qsi, paths, t1)
+    min_ncc, max_mm = value("dti", "ncc_chain"), value("dti", "chain_vs_ncc_mm")
+    if registration["ncc"] < min_ncc or registration["displacement_mm"] > max_mm:
+        raise TrackingError(
+            f"QSIPrep's T1w does not line up with the head model of sub-{subject_id}: NCC "
+            f"{registration['ncc']:.3f} (at least {min_ncc:g} needed), "
+            f"{registration['displacement_mm']:.2f} mm off (at most {max_mm:g} mm). "
+            f"{registration_problem(registration)}"
+        )
     qc_path = os.path.join(pm.m2m(subject_id), const.FILE_DTI_QC)
     recorded = None
     if os.path.isfile(qc_path):
@@ -164,6 +176,7 @@ def csd_inputs(pm, subject_id: str) -> dict:
     return {
         **paths,
         "chain": chain,
+        "registration": registration,
         "chain_vs_dti_qc": (
             float(np.abs(chain - np.asarray(recorded)).max()) if recorded else None
         ),
@@ -463,6 +476,7 @@ def track_csd(pm, subject_id: str, cfg, n_jobs: int) -> tuple[list, dict]:
         ),
         "acpc_to_t1": inp["chain"].round(6).tolist(),
         "acpc_to_t1_vs_dti_qc_max_abs": inp["chain_vs_dti_qc"],
+        "registration": inp["registration"],
         "csd": resp,
         "seconds": {"csd_fit": round(fit_s, 1), "tracking": round(time.time() - t0, 1)},
         "n_seeds": int(n_seeds),

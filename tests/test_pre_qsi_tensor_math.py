@@ -129,7 +129,10 @@ def test_deoblique_replaces_oblique_rotation_keeping_translation():
     assert np.allclose(a_anat[:3, 3], [3, 4, 5])
 
 
-def test_chain_recovers_known_map():
+@pytest.mark.parametrize("frame", [tm.FRAME_HEADER, tm.FRAME_WORLD])
+def test_chain_recovers_known_map(frame):
+    """(2026-12-22) QSIPrep up to 26.0 zeroes the tilt in the header, so its anat points are not
+    scanner points; from 26.1 they are."""
     affine = np.eye(4)
     affine[:3, :3] = _rot(0, 3) @ _rot(1, -2)  # oblique RAS raw T1
     affine[:3, 3] = [-90, -120, -100]
@@ -140,9 +143,24 @@ def test_chain_recovers_known_map():
     raw_to_acpc[:3, :3] = _rot(0, 20) @ _rot(1, -4) @ _rot(2, 6)
     raw_to_acpc[:3, 3] = [3.5, -14.0, 9.0]
     g_true = np.linalg.inv(raw_to_acpc)
-    x = raw_to_acpc @ anat_to_raw  # QSIPrep's from-ACPC_to-anat, RAS
-    g = tm.acpc_to_t1_world(affine, shape, x)
+    # QSIPrep's from-ACPC_to-anat, RAS
+    x = raw_to_acpc @ anat_to_raw if frame == tm.FRAME_HEADER else raw_to_acpc
+    g = tm.acpc_to_t1_world(affine, shape, x, frame)
     assert np.abs(g - g_true).max() < 1e-12
+
+
+def test_chain_has_no_default_frame():
+    with pytest.raises(TypeError):
+        tm.acpc_to_t1_world(np.eye(4), (8, 8, 8), np.eye(4))
+    with pytest.raises(ValueError, match="26.1"):
+        tm.acpc_to_t1_world(np.eye(4), (8, 8, 8), np.eye(4), "26.1")
+
+
+def test_tilt_is_the_angle_to_the_nearest_scanner_axis():
+    permuted = np.eye(4)
+    permuted[:3, :3] = _rot(0, 5) @ np.array([[0, 0, 1.0], [-1, 0, 0], [0, 1, 0]]) * 2
+    assert tm.tilt_deg(permuted) == pytest.approx(5.0)
+    assert tm.tilt_deg(np.diag([-1.0, 1, 2, 1])) == pytest.approx(0.0, abs=1e-6)
 
 
 def test_polar_rotation_of_rigid_map_is_its_rotation():

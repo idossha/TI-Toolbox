@@ -121,9 +121,9 @@ def _axis_codes(affine: np.ndarray) -> list[tuple[int, int]]:
 def qsiprep_anat_affines(
     affine_raw: np.ndarray, shape
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Reproduce QSIPrep's ``Conform(deoblique_header=True)``: ``(A_lps, A_anat)``.
+    """``(A_lps, A_anat)`` of QSIPrep's ``Conform(deoblique_header=True)`` before 26.1.
 
-    QSIPrep reorients the input T1w to LPS (``A_lps``), then *replaces* an oblique
+    Up to 26.0 QSIPrep reorients the input T1w to LPS (``A_lps``), then *replaces* an oblique
     affine with ``diag(zooms * sign(diag))`` keeping the translation column
     (``A_anat``). The voxel array is unchanged, so
     ``raw world = A_lps @ inv(A_anat) @ anat world``. No transform file records this
@@ -146,14 +146,52 @@ def qsiprep_anat_affines(
     return a_lps, a_anat
 
 
-def acpc_to_t1_world(affine_raw: np.ndarray, shape, acpc_to_anat_ras) -> np.ndarray:
+#: What QSIPrep's "anat" world is, relative to the raw T1w's world (:func:`acpc_to_t1_world`).
+FRAME_HEADER = "header_deobliqued"
+FRAME_WORLD = "world"
+#: The frames in words, for messages and the report.
+FRAME_LABELS = {
+    FRAME_WORLD: "scanner coordinates kept (QSIPrep 26.1 and later)",
+    FRAME_HEADER: "tilt removed from the header (QSIPrep up to 26.0)",
+}
+
+
+def acpc_to_t1_world(
+    affine_raw: np.ndarray, shape, acpc_to_anat_ras, frame: str
+) -> np.ndarray:
     """4x4 map from QSIPrep ACPC world to raw-T1 (= charm m2m T1) world.
 
-    ``G = A_lps @ inv(A_anat) @ inv(X)``, where *acpc_to_anat_ras* is ``X``, the RAS
-    form of QSIPrep's ``from-ACPC_to-anat`` transform (it maps anat points to ACPC).
+    *acpc_to_anat_ras* is ``X``, the RAS form of QSIPrep's ``from-ACPC_to-anat``
+    transform (it maps anat points to ACPC). *frame* says what "anat" world is:
+
+    * :data:`FRAME_WORLD` (QSIPrep 26.1 and later): an oblique T1w is resampled onto a
+      straight grid, world coordinates preserved, so ``G = inv(X)``;
+    * :data:`FRAME_HEADER` (up to 26.0): the oblique rotation is dropped from the header
+      and the voxels kept, which moves the anatomy (:func:`qsiprep_anat_affines`), so
+      ``G = A_lps @ inv(A_anat) @ inv(X)``.
+
+    The two agree for a T1w that is not oblique. There is no default: the wrong one is
+    off by about 3 mm per degree of tilt.
     """
+    inverse = np.linalg.inv(acpc_to_anat_ras)
+    if frame == FRAME_WORLD:
+        return inverse
+    if frame != FRAME_HEADER:
+        raise ValueError(f"unknown QSIPrep anat frame {frame!r}")
     a_lps, a_anat = qsiprep_anat_affines(affine_raw, shape)
-    return a_lps @ np.linalg.inv(a_anat) @ np.linalg.inv(acpc_to_anat_ras)
+    return a_lps @ np.linalg.inv(a_anat) @ inverse
+
+
+def tilt_deg(affine: np.ndarray) -> float:
+    """Largest angle between a voxel axis and the world axis it runs along, in degrees."""
+    lin = np.asarray(affine, dtype=np.float64)[:3, :3]
+    lin = lin / np.linalg.norm(lin, axis=0)
+    # arctan2 of the off-axis part: arccos cannot resolve very small angles.
+    off = [
+        np.degrees(np.arctan2(np.linalg.norm(np.delete(lin[:, j], w)), abs(lin[w, j])))
+        for j, (w, _) in enumerate(_axis_codes(affine))
+    ]
+    return float(max(off))
 
 
 def polar_rotation(matrix: np.ndarray) -> np.ndarray:

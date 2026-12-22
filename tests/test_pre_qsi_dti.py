@@ -69,6 +69,108 @@ class TestQsiprepInputs:
             qsiprep_inputs(sub)
 
 
+class TestQsiprep262Names:
+    """(2026-12-22) QSIPrep 26.2 adds ``res-<n>mm`` to every DWI name; the anatomicals keep theirs."""
+
+    @staticmethod
+    def _tree(root: Path, *resolutions: str) -> Path:
+        sub = _qsiprep_tree(root)
+        for old in (sub / "dwi").iterdir():
+            for res in resolutions:
+                new = old.name.replace("_space-ACPC_", f"_space-ACPC_{res}")
+                old.with_name(new).touch()
+            if "" not in resolutions:
+                old.unlink()
+        return sub
+
+    @pytest.mark.parametrize("res", ["res-2mm_", "res-1p7mm_"])
+    def test_table_and_mask_come_from_the_dwi_stem(self, tmp_path, res):
+        found = qsiprep_inputs(self._tree(tmp_path, res))
+        stem = f"sub-001_space-ACPC_{res}desc-"
+        assert found["dwi"].name == f"{stem}preproc_dwi.nii.gz"
+        assert found["grad"].name == f"{stem}preproc_dwi.b"
+        assert found["dwi_mask"].name == f"{stem}brain_mask.nii.gz"
+
+    @pytest.mark.parametrize("both", [("", "res-2mm_"), ("res-2mm_", "res-1p7mm_")])
+    def test_two_outputs_are_refused_by_name(self, tmp_path, both):
+        sub = self._tree(tmp_path, *both)
+        with pytest.raises(PreprocessError) as err:
+            qsiprep_inputs(sub)
+        for res in both:
+            assert f"sub-001_space-ACPC_{res}desc-preproc_dwi.nii.gz" in str(err.value)
+
+    def test_a_mask_of_another_resolution_is_not_borrowed(self, tmp_path):
+        sub = self._tree(tmp_path, "res-2mm_")
+        mask = sub / "dwi" / "sub-001_space-ACPC_res-2mm_desc-brain_mask.nii.gz"
+        mask.rename(mask.with_name(mask.name.replace("res-2mm", "res-1mm")))
+        with pytest.raises(PreprocessError, match="dwi_mask"):
+            qsiprep_inputs(sub)
+
+    @pytest.mark.parametrize(
+        "workflow,mm",
+        [
+            ({"output_spaces": ["acpc:res-2mm"]}, 2.0),
+            ({"output_spaces": ["acpc:res-1p7mm"]}, 1.7),
+            ({"output_spaces": "acpc:res-1p5mm"}, 1.5),
+            ({"output_resolution": 1.25}, 1.25),
+            ({"output_spaces": ["acpc:res-native"]}, None),
+            ({}, None),
+        ],
+    )
+    def test_output_resolution(self, workflow, mm):
+        from tit.pre.qsi.dti_advisories import _output_resolution
+
+        assert _output_resolution(workflow) == mm
+
+
+class TestAnatFrame:
+    """The change is PennLINC/qsiprep #1173 (merged 2026-10-02): in 26.1.0, not in 26.1.0rc1."""
+
+    @pytest.mark.parametrize(
+        "version,frame",
+        [
+            ("1.1.1", "header_deobliqued"),
+            ("26.0.0", "header_deobliqued"),
+            ("26.0.0rc2", "header_deobliqued"),
+            ("26.1.0", "world"),
+            ("26.1.1", "world"),
+            ("26.2.0", "world"),
+            ("26.2.0rc1", "world"),
+            ("27.0", "world"),
+            ("26.0.1.dev12+gabc", None),
+            ("26.1.0rc1", None),
+            ("latest", None),
+            ("", None),
+            (None, None),
+        ],
+    )
+    def test_version(self, version, frame):
+        assert dx.anat_frame(version) == frame
+
+    def test_the_latest_run_decides(self, tmp_path):
+        for run, version in (("20260101-1", "26.0.0"), ("20261201-1", "26.2.0")):
+            log = tmp_path / "log" / run / "qsiprep.toml"
+            log.parent.mkdir(parents=True)
+            log.write_text(f'[environment]\nversion = "{version}"\n')
+        assert dx.recorded_qsiprep_version(tmp_path) == "26.2.0"
+
+    @pytest.mark.parametrize("text", [None, "not = = toml", "[workflow]\na = 1\n"])
+    def test_no_usable_version(self, tmp_path, text):
+        if text is not None:
+            (tmp_path / "log" / "r").mkdir(parents=True)
+            (tmp_path / "log" / "r" / "qsiprep.toml").write_text(text)
+        assert dx.recorded_qsiprep_version(tmp_path) is None
+
+    @pytest.mark.parametrize(
+        "version,ok",
+        [("26.0.0", True), ("26.2.9", True), ("26.3.0", False), ("27.0.0", False), ("latest", False), (None, False)],
+    )
+    def test_checked_up_to_a_minor_release(self, version, ok):
+        from tit.pre.qsi.dti_advisories import version_checked
+
+        assert version_checked(version, "26.2") is ok
+
+
 def _passing_qc(**overrides) -> DtiQc:
     # CHN's measured record (dti_eval chn/DTI_coregT1_qc.json), then the override.
     values = dict(

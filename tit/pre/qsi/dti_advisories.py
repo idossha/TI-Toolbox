@@ -71,7 +71,8 @@ class DtiVolumes:
     """World-frame tensors and their anatomy on one canonical (RAS voxel order) grid.
 
     ``t6w`` holds ``(X, Y, Z, 6)`` world tensors in FSL order, zero where no tensor was written;
-    ``mni`` is charm's ``Conform2MNI_nonl`` warp on the same grid (MNI mm per voxel) or ``None``.
+    ``mni`` is charm's ``Conform2MNI_nonl`` warp on the same grid (MNI mm per voxel) or ``None``;
+    ``acpc_t1`` QSIPrep's ACPC T1w carried here by the tensor's own map (:func:`acpc_t1_on_grid`).
     """
 
     affine: np.ndarray
@@ -79,9 +80,10 @@ class DtiVolumes:
     labels: np.ndarray
     t6w: np.ndarray
     mni: np.ndarray | None = None
+    acpc_t1: np.ndarray | None = None
 
     @classmethod
-    def from_arrays(cls, affine, t1, labels, t6w, mni=None) -> DtiVolumes:
+    def from_arrays(cls, affine, t1, labels, t6w, mni=None, acpc_t1=None) -> DtiVolumes:
         from tit.plotting.slices import canonical
 
         def ras(a, dtype):
@@ -94,6 +96,7 @@ class DtiVolumes:
             labels=ras(labels, np.uint8),
             t6w=ras(t6w, np.float32),
             mni=None if mni is None else ras(mni, np.float32),
+            acpc_t1=None if acpc_t1 is None else ras(acpc_t1, np.float32),
         )
 
     @property
@@ -108,8 +111,29 @@ def _labels(path: Path) -> np.ndarray:
     return labels[..., 0] if labels.ndim == 4 else labels
 
 
-def load_volumes(m2m_dir: Path, tensor_path: Path | None = None) -> DtiVolumes:
-    """Read the written tensor (SimNIBS frame), T1, labels and MNI warp of one m2m folder."""
+def acpc_t1_on_grid(acpc_t1_path: Path, acpc_to_t1, target) -> np.ndarray:
+    """QSIPrep's ACPC T1w on the grid of the loaded image *target*, through *acpc_to_t1*."""
+    import nibabel as nib
+    from scipy.ndimage import affine_transform
+
+    img = nib.load(str(acpc_t1_path))
+    to_voxel = np.linalg.inv(np.asarray(acpc_to_t1) @ img.affine) @ target.affine
+    return affine_transform(
+        np.asanyarray(img.dataobj, dtype=np.float32),
+        to_voxel[:3, :3],
+        to_voxel[:3, 3],
+        output_shape=target.shape[:3],
+        order=1,
+    )
+
+
+def load_volumes(
+    m2m_dir: Path, tensor_path: Path | None = None, acpc_t1: tuple | None = None
+) -> DtiVolumes:
+    """Read the written tensor (SimNIBS frame), T1, labels and MNI warp of one m2m folder.
+
+    *acpc_t1* is ``(path of QSIPrep's ACPC T1w, its 4x4 map to the T1)``, when available.
+    """
     import nibabel as nib
 
     m2m_dir = Path(m2m_dir)
@@ -136,7 +160,8 @@ def load_volumes(m2m_dir: Path, tensor_path: Path | None = None) -> DtiVolumes:
     mni = on_grid(warp) if warp.is_file() else None
     labels = on_grid(m2m_dir / "final_tissues.nii.gz")
     labels = labels[..., 0] if labels.ndim == 4 else labels
-    return DtiVolumes.from_arrays(img.affine, t1, labels, t6w, mni)
+    carried = acpc_t1_on_grid(*acpc_t1, img) if acpc_t1 else None
+    return DtiVolumes.from_arrays(img.affine, t1, labels, t6w, mni, carried)
 
 
 # ── statistics per tissue ──────────────────────────────────────────────────
@@ -352,7 +377,65 @@ def conductivity_preview(w: np.ndarray, labv: np.ndarray) -> dict:
     }
 
 
+# ── frames: how every image of the chain is oriented ───────────────────────
+
+
+def frame_row(name: str, path: Path) -> dict:
+    """Axis codes, voxel size, tilt and handedness of one image, from its header alone."""
+    import nibabel as nib
+
+    img = nib.load(str(path))
+    affine = np.asarray(img.affine, dtype=np.float64)
+    return {
+        "name": name,
+        "file": Path(path).name,
+        "axes": "".join(nib.aff2axcodes(affine)),
+        "shape": [int(n) for n in img.shape[:3]],
+        "zooms": [round(float(z), 3) for z in np.linalg.norm(affine[:3, :3], axis=0)],
+        "tilt_deg": round(tm.tilt_deg(affine), 2),
+        "handedness": "right" if np.linalg.det(affine[:3, :3]) > 0 else "left",
+    }
+
+
+def frames(
+    raw_t1: Path | None,
+    m2m_dir: Path,
+    bids_sub: Path,
+    qsiprep_sub: Path,
+    acpc_dwi: Path | None,
+) -> list[dict]:
+    """One :func:`frame_row` per image from the scanner to the tensor, for those on disk."""
+
+    def first(directory: Path, *patterns: str) -> Path | None:
+        found = (p for pat in patterns for p in sorted(directory.glob(pat)))
+        return next((p for p in found if not is_junk(p.name)), None)
+
+    rows = [
+        ("Raw T1w", raw_t1),
+        ("Head-model T1", Path(m2m_dir) / const.FILE_T1),
+        ("Raw DWI", first(bids_sub, "dwi/*_dwi.nii*", "ses-*/dwi/*_dwi.nii*")),
+        (
+            "QSIPrep T1w (AC-PC)",
+            first(qsiprep_sub, "anat/*_space-ACPC_desc-preproc_T1w.nii.gz"),
+        ),
+        ("QSIPrep DWI (AC-PC)", acpc_dwi),
+        ("Tensor for SimNIBS", Path(m2m_dir) / const.FILE_DTI_TENSOR),
+    ]
+    return [frame_row(name, p) for name, p in rows if p and Path(p).is_file()]
+
+
 # ── QSIPrep record: SDC, acquisition, motion ───────────────────────────────
+
+
+def _output_resolution(workflow: dict) -> float | None:
+    """mm of the ACPC DWI: ``output_resolution``, or 26.2's ``output_spaces`` (``acpc:res-1p5mm``)."""
+    if workflow.get("output_resolution") is not None:
+        return workflow["output_resolution"]
+    spaces = workflow.get("output_spaces") or []
+    for space in spaces.split() if isinstance(spaces, str) else spaces:
+        if found := re.fullmatch(r"acpc:res-(\d+(?:p\d+)?)mm", str(space), re.I):
+            return float(found[1].replace("p", "."))
+    return None
 
 
 def _last(directory: Path, pattern: str) -> Path | None:
@@ -417,9 +500,16 @@ def acquisition(qsiprep_sub: Path) -> dict:
     """Scanner, shells and QSIPrep settings from QSIPrep's own output files."""
     import tomllib
 
-    dwi_json = _last(qsiprep_sub, "dwi/*_space-ACPC_desc-preproc_dwi.json")
-    meta = json.loads(dwi_json.read_text()) if dwi_json else {}
-    grad = _last(qsiprep_sub, "dwi/*_space-ACPC_desc-preproc_dwi.b")
+    # The sidecar and table of the DWI the tensor was fitted on, never another output's.
+    dwi = _last(qsiprep_sub, "**/dwi/*_space-ACPC_*desc-preproc_dwi.nii.gz")
+    stem = dwi.name[: -len(".nii.gz")] if dwi else ""
+    beside = {
+        ext: p
+        for ext in ("json", "b")
+        if dwi and (p := dwi.with_name(f"{stem}.{ext}")).is_file()
+    }
+    meta = json.loads(beside["json"].read_text()) if "json" in beside else {}
+    grad = beside.get("b")
     bvals = np.loadtxt(grad, ndmin=2)[:, 3].tolist() if grad else []
     qc = _image_qc(qsiprep_sub)
     toml_path = _last(qsiprep_sub, "log/*/qsiprep.toml")
@@ -435,7 +525,7 @@ def acquisition(qsiprep_sub: Path) -> dict:
         "PhaseEncodingDirection",
     )
     workflow = toml.get("workflow", {})
-    settings = ("denoise_method", "unringing_method", "output_resolution")
+    settings = ("denoise_method", "unringing_method")
     return {
         "scanner": {k: meta.get(k) for k in keys},
         "raw_voxel_mm": [_num(qc.get(f"raw_voxel_size_{a}")) for a in "xyz"],
@@ -445,6 +535,7 @@ def acquisition(qsiprep_sub: Path) -> dict:
             "version": toml.get("environment", {}).get("version"),
             "command": command.group(1).strip() if command else None,
             **{k: workflow.get(k) for k in settings},
+            "output_resolution": _output_resolution(workflow),
             # QSIPrep 26.1 renamed it hmc_method.
             "hmc_model": workflow.get("hmc_method", workflow.get("hmc_model")),
         },
@@ -469,8 +560,21 @@ def motion(qsiprep_sub: Path) -> dict:
 # ── advisories ─────────────────────────────────────────────────────────────
 
 
+def version_checked(version: str | None, newest: str) -> bool:
+    """Whether QSIPrep *version* is at most minor release *newest* (``"26.2"``)."""
+    found = re.match(r"v?(\d+)\.(\d+)", version or "")
+    return bool(found) and tuple(map(int, found.groups())) <= tuple(
+        map(int, newest.split("."))
+    )
+
+
 def advisories(
-    metrics: dict, sdc: dict, mot: dict, acq: dict, reference_fa: float | None = None
+    metrics: dict,
+    sdc: dict,
+    mot: dict,
+    acq: dict,
+    reference_fa: float | None = None,
+    registration: dict | None = None,
 ) -> list[dict]:
     """The non-blocking rows, as QC-check records: advisories (warn, never block) and reported values.
 
@@ -492,6 +596,27 @@ def advisories(
             f"≤ {voxel:g} mm (1 DWI voxel)",
             "warn" if worst > voxel else "pass",
             worst,
+        )
+    if registration:
+        other, off = registration["other"], registration["displacement_mm"]
+        rows["frame_convention"] = (
+            (
+                f"{off:.2f} mm off; the other convention {other['displacement_mm']:.2f} mm off"
+                if other
+                else f"{off:.2f} mm off; T1w not tilted, so both conventions agree"
+            ),
+            f"other not better by > {RULES['dti']['frame_convention']['value']:g} mm",
+            "warn" if registration["other_fits_better"] else "pass",
+            off,
+        )
+    if "qsiprep" in acq:
+        newest = RULES["dti"]["qsiprep_version_checked"]["value"]
+        version = acq["qsiprep"].get("version")
+        rows["qsiprep_version_checked"] = (
+            str(version or "not recorded"),
+            f"up to {newest}",
+            "pass" if version_checked(version, newest) else "warn",
+            None,
         )
     if tracts := metrics.get("tracts"):
         floor = RULES["dti"]["tract_frac_expected"]["value"]
@@ -593,17 +718,19 @@ def compute(
     qsiprep_sub: Path,
     bids_sub: Path,
     reference_fa: float | None = None,
+    registration: dict | None = None,
 ) -> dict:
     """The QC-JSON additions: ``advisories``, ``metrics``, ``acquisition``, ``motion``, ``sdc``.
 
-    *reference_fa* is the reference subject's WM median FA (:func:`reference`), shown beside this one's.
+    *reference_fa* is the reference subject's WM median FA (:func:`reference`), shown beside this
+    one's; *registration* the record of ``dti_extractor.resolve_chain``.
     """
     qsiprep_sub = Path(qsiprep_sub)
     metrics = measure(vols)
     acq, mot = acquisition(qsiprep_sub), motion(qsiprep_sub)
     sdc = sdc_status(qsiprep_sub, Path(bids_sub))
     return {
-        "advisories": advisories(metrics, sdc, mot, acq, reference_fa),
+        "advisories": advisories(metrics, sdc, mot, acq, reference_fa, registration),
         "metrics": metrics,
         "acquisition": acq,
         "motion": mot,
