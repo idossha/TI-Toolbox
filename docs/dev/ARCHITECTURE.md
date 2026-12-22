@@ -996,11 +996,10 @@ Other upstream reconstruction specs are not validated by this integration.
 keeps world coordinates, and `A_lps · inv(A_anat) · inv(X)` up to 26.0, which rewrote the header instead
 and recorded no transform. The two agree for a T1w that is not oblique; the wrong one is off by about 3 mm per
 degree of tilt. `dti_extractor.resolve_chain`, shared with tractography (§15), reads the version from the
-latest `log/*/qsiprep.toml`; without a usable one it takes the frame with the higher NCC. Both frames are
-measured every time and kept as `registration` in `DTI_coregT1_qc.json`. Two advisories guard a future
-change: `frame_convention` (the other frame fits better by more than 0.25 mm) and `qsiprep_version_checked`
-(newer than 26.2, or not recorded; raise the limit only after reading that version's `Conform` and ACPC
-transform code). `frames` records axis codes, voxel size, tilt and handedness of each image from the raw T1w to
+latest `log/*/qsiprep.toml`; a version that is not recorded is taken as current. The gate's registration limits
+(`ncc_chain`, `chain_vs_ncc_mm`) are the only block on a wrong map, for the tensor and for tractography, and the
+error names the QSIPrep version. One advisory guards a future change: `qsiprep_version_checked` (newer than 26.2,
+or not recorded; raise the limit only after reading that version's `Conform` and ACPC transform code). `frames` records axis codes, voxel size, tilt and handedness of each image from the raw T1w to
 the tensor. DWI file names are matched with or without the `res-<size>` entity 26.2 adds.
 
 Sources: [`tit/pre/qsi/`](../../tit/pre/qsi/), [`structural.py`](../../tit/pre/structural.py),
@@ -1537,7 +1536,7 @@ directions (`tracking.pick_shell`; b1200/3000 -> b3000, b300/1000/2000/4100 -> b
 `TrackConfig.shell` names one; `qc.json` records `shell`, `shell_directions` and `shell_rule`. It constrains tracking with charm's
 WM/GM/CSF labels mapped into the DWI grid through the exact QSIPrep chain
 (`dti_extractor.resolve_chain`, §9; refused when the DTI gate's NCC or displacement limit is
-missed, and recorded as `registration` in `qc.json`) and tracks with DIPY's probabilistic direction getter;
+missed; `qc.json` records both as `ncc_chain` and `chain_vs_ncc_mm`) and tracks with DIPY's probabilistic direction getter;
 streamlines are then mapped through the same 4x4 to m2m T1 world, and also written in ACPC world
 as `tractogram_acpc.tck` for comparison with MRtrix3. There is no tensor-only route and no choice
 of direction getter. DIPY tracks in voxel index space, so gradient and peak directions are

@@ -146,38 +146,23 @@ def qsiprep_anat_affines(
     return a_lps, a_anat
 
 
-#: What QSIPrep's "anat" world is, relative to the raw T1w's world (:func:`acpc_to_t1_world`).
-FRAME_HEADER = "header_deobliqued"
-FRAME_WORLD = "world"
-#: The frames in words, for messages and the report.
-FRAME_LABELS = {
-    FRAME_WORLD: "scanner coordinates kept (QSIPrep 26.1 and later)",
-    FRAME_HEADER: "tilt removed from the header (QSIPrep up to 26.0)",
-}
-
-
 def acpc_to_t1_world(
-    affine_raw: np.ndarray, shape, acpc_to_anat_ras, frame: str
+    affine_raw: np.ndarray, shape, acpc_to_anat_ras, *, header_deobliqued: bool
 ) -> np.ndarray:
     """4x4 map from QSIPrep ACPC world to raw-T1 (= charm m2m T1) world.
 
     *acpc_to_anat_ras* is ``X``, the RAS form of QSIPrep's ``from-ACPC_to-anat``
-    transform (it maps anat points to ACPC). *frame* says what "anat" world is:
-
-    * :data:`FRAME_WORLD` (QSIPrep 26.1 and later): an oblique T1w is resampled onto a
-      straight grid, world coordinates preserved, so ``G = inv(X)``;
-    * :data:`FRAME_HEADER` (up to 26.0): the oblique rotation is dropped from the header
-      and the voxels kept, which moves the anatomy (:func:`qsiprep_anat_affines`), so
-      ``G = A_lps @ inv(A_anat) @ inv(X)``.
+    transform (it maps anat points to ACPC). From 26.1 QSIPrep resamples an oblique T1w
+    and keeps world coordinates, so the map is ``inv(X)``. Up to 26.0
+    (*header_deobliqued*) it dropped the tilt from the header, which moves the anatomy
+    (:func:`qsiprep_anat_affines`), so the map is ``A_lps @ inv(A_anat) @ inv(X)``.
 
     The two agree for a T1w that is not oblique. There is no default: the wrong one is
     off by about 3 mm per degree of tilt.
     """
     inverse = np.linalg.inv(acpc_to_anat_ras)
-    if frame == FRAME_WORLD:
+    if not header_deobliqued:
         return inverse
-    if frame != FRAME_HEADER:
-        raise ValueError(f"unknown QSIPrep anat frame {frame!r}")
     a_lps, a_anat = qsiprep_anat_affines(affine_raw, shape)
     return a_lps @ np.linalg.inv(a_anat) @ inverse
 

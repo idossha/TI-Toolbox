@@ -92,16 +92,6 @@ RULES: dict[str, dict[str, dict]] = {
             "note": "no published margin",
             "plain": "The gradient directions as given fit the anatomy better than any flipped or swapped version.",
         },
-        "frame_convention": {
-            "label": "QSIPrep coordinate convention",
-            "rule": "<=",
-            "value": 0.25,
-            "unit": "mm",
-            "role": "advisory",
-            "cite": [],
-            "note": "margin over registration noise (ours)",
-            "plain": "QSIPrep 26.1 changed how it straightens a tilted T1w. The convention used for this QSIPrep version should fit the images at least as well as the other one.",
-        },
         "qsiprep_version_checked": {
             "label": "QSIPrep version known to TI-Toolbox",
             "rule": "<=",

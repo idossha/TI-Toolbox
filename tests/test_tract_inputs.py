@@ -67,12 +67,11 @@ def stubbed(monkeypatch):
 
     t1 = SimpleNamespace(affine=np.eye(4), shape=(8, 8, 8))
     monkeypatch.setattr(nibabel, "load", lambda path: t1, raising=False)
-    record = {"frame": "world", "qsiprep_version": "26.2.0", "ncc": 0.98,
-              "displacement_mm": 0.04, "other": None, "other_fits_better": False}  # fmt: skip
+    fit = {"ncc_chain": 0.98, "chain_vs_ncc_mm": 0.04}
     monkeypatch.setattr(
-        dti_extractor, "resolve_chain", lambda sub, inputs, t1: (np.eye(4), record)
+        dti_extractor, "resolve_chain", lambda sub, inputs, t1: (np.eye(4), *fit.values())
     )
-    return record
+    return fit
 
 
 @pytest.mark.parametrize(
@@ -116,22 +115,17 @@ def test_a_qsiprep_folder_of_only_os_junk_names_the_step(tmp_path, stubbed):
         csd_inputs(PathManager(str(tmp_path)), "001")
 
 
-def test_the_registration_record_travels_with_the_inputs(tmp_path, stubbed):
+def test_the_registration_numbers_travel_with_the_inputs(tmp_path, stubbed):
     _qsiprep_tree(tmp_path, "001")
     found = csd_inputs(PathManager(str(tmp_path)), "001")
-    assert found["registration"] == stubbed
+    assert {k: found[k] for k in stubbed} == stubbed
 
 
-@pytest.mark.parametrize("bad", [{"ncc": 0.5}, {"displacement_mm": 1.7}])
+@pytest.mark.parametrize("bad", [{"ncc_chain": 0.5}, {"chain_vs_ncc_mm": 1.7}])
 def test_a_misplaced_acpc_space_is_refused_before_tracking(tmp_path, stubbed, bad):
     """(2026-12-22) The streamlines of a wrong chain look plausible, so the DTI step's thresholds
-    hold here too, and the message names the convention that does fit."""
+    hold here too, with the same advice."""
     _qsiprep_tree(tmp_path, "001")
     stubbed.update(bad)
-    with pytest.raises(TrackingError, match="does not line up.*Check QSIPrep's report"):
-        csd_inputs(PathManager(str(tmp_path)), "001")
-    stubbed["other_fits_better"] = True
-    stubbed["other"] = {"frame": "header_deobliqued", "ncc": 0.99,
-                        "displacement_mm": 0.02, "distance_mm": 1.7}  # fmt: skip
-    with pytest.raises(TrackingError, match="QSIPrep 26.2.0.*Fits better: tilt removed"):
+    with pytest.raises(TrackingError, match="does not line up.*QSIPrep version: not recorded"):
         csd_inputs(PathManager(str(tmp_path)), "001")

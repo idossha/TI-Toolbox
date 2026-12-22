@@ -129,8 +129,8 @@ def test_deoblique_replaces_oblique_rotation_keeping_translation():
     assert np.allclose(a_anat[:3, 3], [3, 4, 5])
 
 
-@pytest.mark.parametrize("frame", [tm.FRAME_HEADER, tm.FRAME_WORLD])
-def test_chain_recovers_known_map(frame):
+@pytest.mark.parametrize("header", [True, False])
+def test_chain_recovers_known_map(header):
     """(2026-12-22) QSIPrep up to 26.0 zeroes the tilt in the header, so its anat points are not
     scanner points; from 26.1 they are."""
     affine = np.eye(4)
@@ -144,16 +144,9 @@ def test_chain_recovers_known_map(frame):
     raw_to_acpc[:3, 3] = [3.5, -14.0, 9.0]
     g_true = np.linalg.inv(raw_to_acpc)
     # QSIPrep's from-ACPC_to-anat, RAS
-    x = raw_to_acpc @ anat_to_raw if frame == tm.FRAME_HEADER else raw_to_acpc
-    g = tm.acpc_to_t1_world(affine, shape, x, frame)
+    x = raw_to_acpc @ anat_to_raw if header else raw_to_acpc
+    g = tm.acpc_to_t1_world(affine, shape, x, header_deobliqued=header)
     assert np.abs(g - g_true).max() < 1e-12
-
-
-def test_chain_has_no_default_frame():
-    with pytest.raises(TypeError):
-        tm.acpc_to_t1_world(np.eye(4), (8, 8, 8), np.eye(4))
-    with pytest.raises(ValueError, match="26.1"):
-        tm.acpc_to_t1_world(np.eye(4), (8, 8, 8), np.eye(4), "26.1")
 
 
 def test_tilt_is_the_angle_to_the_nearest_scanner_axis():

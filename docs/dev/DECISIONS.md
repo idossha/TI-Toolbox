@@ -5174,8 +5174,8 @@ An external user reported the DTI step failing its registration gate on QSIPrep 
 
 **Decision.**
 
-1. The map has two frames, `world` (`inv(X)`, 26.1.0 and later) and `header_deobliqued` (the previous chain, up to 26.0), chosen by the version in QSIPrep's own `log/<run>/qsiprep.toml`. Without a usable version, a T1w that is not oblique needs no choice, and for an oblique one the frame with the higher NCC is used. DTI and tractography share `dti_extractor.resolve_chain`.
-2. Both frames are measured against the NCC refinement on every run. An advisory warns when the other one fits better by more than 0.25 mm, and another when the version is newer than 26.2 or not recorded. Tractography now refuses at the DTI gate's two registration limits.
+1. The map is `inv(X)` from 26.1 and the previous chain up to 26.0, chosen by the version in QSIPrep's own `log/<run>/qsiprep.toml`. A version that is not recorded is taken as current. DTI and tractography share `dti_extractor.resolve_chain`.
+2. The DTI gate's two registration limits are the only block on a wrong map, and tractography now refuses at the same ones. The error names the QSIPrep version. An advisory warns when the version is newer than 26.2 or not recorded.
 3. The default QSIPrep tag is `26.2.0` (PennLINC, 2026-11-12). From 26.2 the output grid is `--output-spaces acpc:res-<size>mm` (`1p7` for 1.7), with `MNI152NLin2009cAsym` added only for `mni_normalization` or SyN; `--output-resolution`, `--skip-anat-based-spatial-normalization` and `--anatomical-template` no longer exist. Older tags keep their flags. QSIRecon stays at 26.0.1, its latest stable release.
 
 **Evidence, none of it a run of the pipeline.**
@@ -5190,6 +5190,6 @@ An external user reported the DTI step failing its registration gate on QSIPrep 
 
 **Who had it.** The v3.1.3 git tag defaults to 26.0.0, but the `idossha/ti-toolbox:v3.1.3` image was republished on 2026-11-18 from a later commit whose default is 26.1.1, and the app is served from the image.
 
-**Alternatives rejected.** Keeping only the new frame: 26.0 output on disk is still valid input and would be misplaced. Always taking the frame that fits better: a check that picks its own answer cannot report that QSIPrep changed. Staying on 26.1.1: 26.2.0 has the same geometry, and its command line has to be supported either way. `res-native`, which keeps the old file names: it can be anisotropic, which QSIRecon rejects.
+**Alternatives rejected.** Keeping only the new map: 26.0 output on disk is still valid input and would be misplaced. Choosing the map by image fit, always or only without a recorded version, or measuring both to name the better one: a check that picks its own answer cannot report that QSIPrep changed, and the gate already stops a wrong map (20 mm off at 4.5° of tilt, 1.7 mm at 0.37°, limit 1 mm). Staying on 26.1.1: 26.2.0 has the same geometry, and its command line has to be supported either way. `res-native`, which keeps the old file names: it can be anisotropic, which QSIRecon rejects.
 
-Verified by `tests/test_pre_qsi_sdc.py` (`TestQsiprepFlags`), `tests/test_pre_qsi_tensor_math.py` and `tests/test_pre_qsi_dti.py`.
+Verified by `tests/test_pre_qsi_sdc.py` (`TestQsiprepFlags`), `tests/test_pre_qsi_tensor_math.py`, `tests/test_pre_qsi_dti.py`, `tests/test_tract_inputs.py` and `tests/numerical/test_dti_roundtrip.py`.

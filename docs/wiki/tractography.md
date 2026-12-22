@@ -16,7 +16,7 @@ So far this has been run end to end on one subject.
 
 On **Pre-processing**, tick **Tractography** in the **Diffusion** section. It runs in the same Run, after QSIPrep and charm when those are ticked too. **Configure…** sets the atlas (DK40 by default) and the number of seeds (200,000 by default).
 
-The step fits constrained spherical deconvolution, tracks probabilistically with charm's tissues constraining where a streamline may go, and labels each streamline's two ends with the atlas plus the subject's subcortical labels. The step stops before tracking when QSIPrep's T1w does not line up with the head model (NCC below 0.90, or more than 1 mm off on average), and names the likely cause. The Optimizer's **Network** target offers the same step for a subject with no network.
+The step fits constrained spherical deconvolution, tracks probabilistically with charm's tissues constraining where a streamline may go, and labels each streamline's two ends with the atlas plus the subject's subcortical labels. The step stops before tracking when QSIPrep's T1w does not line up with the head model (NCC below 0.90, or more than 1 mm off on average), and says what to check. The Optimizer's **Network** target offers the same step for a subject with no network.
 
 ## What you get
 

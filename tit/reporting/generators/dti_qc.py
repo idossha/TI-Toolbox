@@ -100,9 +100,7 @@ _PLANES = [("axial", "Axial"), ("coronal", "Coronal"), ("sagittal", "Sagittal")]
 
 
 def _edge_labels(r: dict, gap: int = 4) -> str:
-    """The anatomical letter at each edge of every tile of one mosaic (none for older images)."""
-    if not (edges := r.get("edges")):
-        return ""
+    """The anatomical letter at each edge of every tile of one mosaic."""
     (th, tw), (height, width) = r["tile"], r["shape"][:2]
     out = ""
     for n in range(len(r["labels"])):
@@ -114,7 +112,7 @@ def _edge_labels(r: dict, gap: int = 4) -> str:
             (x + tw / 2, y, "-50%,2px"),
             (x + tw / 2, y + th, "-50%,calc(-100% - 2px)"),
         )
-        for letter, (px, py, shift) in zip(edges, spots):
+        for letter, (px, py, shift) in zip(r["edges"], spots):
             out += c.label(
                 letter,
                 f"left:{100 * px / width:.2f}%;top:{100 * py / height:.2f}%;transform:translate({shift});font-weight:600",
@@ -135,64 +133,31 @@ def _flicker_panels(planes: dict, key: str, name_b: str, alt: str) -> str:
     return out
 
 
-def _frames_section(qc: dict, st: str | None) -> str:
-    """How every image of the chain is oriented, and the QSIPrep convention that links them."""
-    from tit.pre.qsi.tensor_math import FRAME_LABELS
-
-    frames, reg = qc.get("frames") or [], qc.get("registration") or {}
-    if not frames and not reg:
-        return ""
-    body = ""
-    if frames:
-        rows = [
-            [
-                f'<span class="name">{esc(f["name"])}</span>',
-                f"<b>{esc(f['axes'])}</b>",
-                " × ".join(f"{z:g}" for z in f["zooms"]),
-                " × ".join(map(str, f["shape"])),
-                f"{f['tilt_deg']:.2f}°",
-                f"{esc(f['handedness'])}-handed",
-            ]
-            for f in frames
+def _frames_section(frames: list[dict]) -> str:
+    """How every image from the scanner to the tensor is oriented."""
+    rows = [
+        [
+            f'<span class="name">{esc(f["name"])}</span>',
+            f"<b>{esc(f['axes'])}</b>",
+            " × ".join(f"{z:g}" for z in f["zooms"]),
+            " × ".join(map(str, f["shape"])),
+            f"{f['tilt_deg']:.2f}°",
+            f"{esc(f['handedness'])}-handed",
         ]
-        body = c.table(
+        for f in frames
+    ]
+    return c.section(
+        "frames",
+        "Orientation and frames",
+        c.table(
             ["Image", "Axes", "Voxel (mm)", "Grid", "Tilt", "Handedness"],
             rows,
             right={2, 3, 4},
             caption="Axes: the anatomical direction each voxel axis runs towards (R right, A anterior, S superior, "
             "and L, P, I their opposites). Tilt: the largest angle between a voxel axis and the scanner axis nearest to it. "
             "Images may differ here; what matters is that the transform between them accounts for it, which the figures check.",
-        )
-    if reg:
-        facts = [
-            (
-                "QSIPrep convention",
-                f"{esc(FRAME_LABELS.get(reg['frame'], reg['frame']))}; chosen from: {esc(reg['frame_source'])}",
-            ),
-            (
-                "Fit of this convention",
-                f"{reg['displacement_mm']:.2f} mm off, NCC {reg['ncc']:.3f}",
-            ),
-        ]
-        if o := reg.get("other"):
-            better = c.status("warn", "fits better") if reg["other_fits_better"] else ""
-            facts.append(
-                (
-                    "Fit of the other one",
-                    f"{o['displacement_mm']:.2f} mm off, NCC {o['ncc']:.3f} "
-                    f"(the two are {o['distance_mm']:.2f} mm apart) {better}",
-                )
-            )
-        else:
-            facts.append(("The other one", "identical here: the T1w is not tilted"))
-        body += f'<div style="margin-top:20px">{c.kv(facts)}</div>'
-    return c.section(
-        "frames",
-        "Orientation and frames",
-        body,
+        ),
         lead="How each image is stored, from the scanner to the tensor.",
-        st=st,
-        st_label={"pass": "As expected", "warn": "Check convention"}.get(st),
     )
 
 
@@ -308,15 +273,6 @@ def build_html(
         callouts = ""
     else:
         failed = ", ".join(g.label.lower() for g in gates if g.status == "fail")
-        if (qc.get("registration") or {}).get("other_fits_better"):
-            from tit.pre.qsi.dti_extractor import registration_problem
-
-            cause = esc(registration_problem(qc["registration"]))
-        else:
-            cause = (
-                "Check QSIPrep's report for this subject, and that charm ran on the same "
-                "T1w QSIPrep used."
-            )
         lede = (
             f"The tensor was <b>not written</b> because of: {esc(failed)}. SimNIBS cannot use this subject for anisotropic "
             "conductivity until the cause is fixed and the DTI step is run again. The figures show the tensor as computed."
@@ -324,7 +280,8 @@ def build_html(
         callouts = c.callout(
             "fail",
             "Tensor not written.",
-            f"<p>{cause} The failed checks are listed under Technical details.</p>",
+            "<p>Check QSIPrep's report for this subject, and that charm ran on the same T1w QSIPrep used. "
+            "The failed checks are listed under Technical details.</p>",
         )
     for a in attention:
         if a.id == "sdc_applied":
@@ -424,9 +381,7 @@ def build_html(
     )
 
     # ── 3. orientation of every image, registration ──
-    frame_st = next((a.status for a in advs if a.id == "frame_convention"), None)
-    frames_sec = _frames_section(qc, frame_st)
-    planes = _PLANES
+    frames_sec = _frames_section(qc["frames"]) if qc.get("frames") else ""
     chain_fig = ""
     if images.get("chain"):
         chain_fig = c.figure(
@@ -436,7 +391,7 @@ def build_html(
             "The same scan twice: the head-model T1, and QSIPrep's T1w brought back by the transform the tensor uses. "
             "Switching images should change brightness only. If the brain or the folds jump or turn, the transform is wrong "
             "and so is the tensor. Press space on a focused image to switch.",
-            c.segmented(planes, "Plane", "data-tab")
+            c.segmented(_PLANES, "Plane", "data-tab")
             + c.segmented(
                 [("a", "T1w"), ("b", "QSIPrep T1w"), ("auto", "Flicker")],
                 "Image shown",
@@ -454,7 +409,7 @@ def build_html(
         f"The same charm contours on both images: {contours}"
         "On FA, bright white matter should fill the yellow outline; white matter spilling out on one side is residual distortion. "
         f"Slices at fixed {mni} coordinates; subject left is on image left. Press space on a focused image to switch.",
-        c.segmented(planes, "Plane", "data-tab")
+        c.segmented(_PLANES, "Plane", "data-tab")
         + c.segmented(
             [("a", "T1w"), ("b", "FA"), ("auto", "Flicker")], "Image shown", "data-mode"
         ),
@@ -515,25 +470,24 @@ def build_html(
         f"superior–inferior — scaled by FA. The corpus callosum should cross red and the corticospinal tracts run blue. Drag the slider ({mni} z).",
         cls="dec-fig",
     )
-    if sticks := images.get("sticks"):
-        body = "".join(
-            f'<div data-panel="{key}"><div class="lightbox"><div class="lb-inner">'
-            f"{c.img(sticks[key], f'{name} slice with the main fibre direction as line segments, whole and enlarged')}"
-            "</div></div></div>"
-            for key, name in planes
-        )
-        dec_fig += c.figure(
-            next(fig_no),
-            "Fibre directions as lines",
-            body,
-            "Each line is the main fibre axis in one voxel, coloured as above; fibres through the slice are dots. Right: the boxed area enlarged. "
-            "Lines should run along the bundles. <b>Axial:</b> they fan from the genu of the corpus callosum forward into both frontal lobes. "
-            "<b>Coronal:</b> callosal lines arch up and out, corticospinal lines spread outwards towards the top. "
-            "<b>Sagittal:</b> cingulum lines arch over the callosum. Lines that cut across a bundle, or fans that close where they should open, mean a flipped or swapped axis. "
-            "The colour map above cannot show a flip: it looks the same.",
-            c.segmented(planes, "Plane", "data-tab"),
-            cls="stick-fig",
-        )
+    sticks = "".join(
+        f'<div data-panel="{key}"><div class="lightbox"><div class="lb-inner">'
+        f"{c.img(images['sticks'][key], f'{name} slice with the main fibre direction as line segments, whole and enlarged')}"
+        "</div></div></div>"
+        for key, name in _PLANES
+    )
+    dec_fig += c.figure(
+        next(fig_no),
+        "Fibre directions as lines",
+        sticks,
+        "Each line is the main fibre axis in one voxel, coloured as above; fibres through the slice are dots. Right: the boxed area enlarged. "
+        "Lines should run along the bundles. <b>Axial:</b> they fan from the genu of the corpus callosum forward into both frontal lobes. "
+        "<b>Coronal:</b> callosal lines arch up and out, corticospinal lines spread outwards towards the top. "
+        "<b>Sagittal:</b> cingulum lines arch over the callosum. Lines that cut across a bundle, or fans that close where they should open, mean a flipped or swapped axis. "
+        "The colour map above cannot show a flip: it looks the same.",
+        c.segmented(_PLANES, "Plane", "data-tab"),
+        cls="stick-fig",
+    )
     ori = [
         a.status
         for a in advs
@@ -770,7 +724,7 @@ def build_html(
             "Preprocessing",
             "warn" if sdc.get("reported") and not sdc.get("applied") else None,
         ),
-        *([("frames", "Orientation and frames", frame_st)] if frames_sec else []),
+        *([("frames", "Orientation and frames", None)] if frames_sec else []),
         ("registration", "Registration", reg_st),
         ("orientation", "Fibre orientation", ori_st),
         ("diffusivity", "FA and MD", md_st),
@@ -838,8 +792,8 @@ def main(argv: list[str] | None = None) -> int:
     """Rebuild a DTI QC report from the written tensor and QC record; advisories are measured if missing."""
     from tit import constants as const
     from tit.paths import get_path_manager
-    from tit.pre.qsi.dti_advisories import load_volumes
-    from tit.pre.qsi.dti_extractor import _glob, record_advisories
+    from tit.pre.qsi.dti_advisories import ACPC_T1, _last, load_volumes
+    from tit.pre.qsi.dti_extractor import record_advisories
 
     parser = argparse.ArgumentParser(
         description="Rebuild a DTI QC report from an existing tensor and QC record."
@@ -853,16 +807,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     t0 = time.time()
-    m2m = Path(get_path_manager(args.project_dir).m2m(args.subject_id))
+    pm = get_path_manager(args.project_dir)
+    m2m = Path(pm.m2m(args.subject_id))
     qc = json.loads((m2m / const.FILE_DTI_QC).read_text())
-    acpc = None
-    if qc.get(
-        "acpc_to_t1"
-    ):  # QSIPrep's output may be gone; the figure is then left out
-        sub = Path(get_path_manager(args.project_dir).qsiprep_subject(args.subject_id))
-        found = _glob(sub / "anat", "*_space-ACPC_desc-preproc_T1w.nii.gz")
-        acpc = (found[0], qc["acpc_to_t1"]) if len(found) == 1 else None
-    vols = load_volumes(m2m, acpc_t1=acpc)
+    # QSIPrep's output may be gone; the transform figure is then left out.
+    acpc_t1 = _last(Path(pm.qsiprep_subject(args.subject_id)), f"anat/{ACPC_T1}")
+    chain = qc.get("acpc_to_t1")
+    vols = load_volumes(m2m, acpc_t1=(acpc_t1, chain) if acpc_t1 and chain else None)
     if "advisories" not in qc:
         record_advisories(
             qc,

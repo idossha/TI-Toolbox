@@ -10,7 +10,6 @@ handling volume mounts, resource allocation, and pipeline arguments.
 
 import json
 import os
-import re
 import shutil
 import uuid
 from dataclasses import dataclass
@@ -57,6 +56,7 @@ from tit.host_path import bind_mount, flavour, get_host_project_dir
 from .utils import (
     get_inherited_dood_resources,
     format_memory_limit,
+    qsiprep_release,
 )
 
 
@@ -71,18 +71,13 @@ def qsiprep_has_26_1_cli(image_tag: str) -> bool:
     it should finish on it, so an older tag keeps the flags it understands. A tag that
     names no version (``latest``, ``unstable``) is taken to be current.
     """
-    return _qsiprep_at_least(image_tag, (26, 1))
+    return (qsiprep_release(image_tag) or (26, 1)) >= (26, 1)
 
 
 def qsiprep_has_output_spaces(image_tag: str) -> bool:
     """Whether a QSIPrep image takes ``--output-spaces``, which 26.2 put in place of
     ``--output-resolution`` and ``--skip-anat-based-spatial-normalization``."""
-    return _qsiprep_at_least(image_tag, (26, 2))
-
-
-def _qsiprep_at_least(image_tag: str, minimum: tuple[int, int]) -> bool:
-    version = re.match(r"(\d+)\.(\d+)", image_tag)
-    return version is None or (int(version[1]), int(version[2])) >= minimum
+    return (qsiprep_release(image_tag) or (26, 2)) >= (26, 2)
 
 
 def _acpc_space(resolution_mm: float) -> str:

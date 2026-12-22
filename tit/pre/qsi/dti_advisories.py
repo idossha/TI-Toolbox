@@ -30,6 +30,11 @@ from tit import constants as const
 from tit.paths import is_junk
 
 from . import tensor_math as tm
+from .utils import qsiprep_release
+
+#: QSIPrep's preprocessed images. 26.2 puts a ``res-<size>`` entity after the DWI's space.
+ACPC_DWI = "*_space-ACPC_*desc-preproc_dwi.nii.gz"
+ACPC_T1 = "*_space-ACPC_desc-preproc_T1w.nii.gz"
 
 TISSUE = {1: "WM", 2: "GM", 3: "CSF"}
 FA_BINS = np.linspace(0.0, 1.0, 51)
@@ -405,23 +410,15 @@ def frames(
     acpc_dwi: Path | None,
 ) -> list[dict]:
     """One :func:`frame_row` per image from the scanner to the tensor, for those on disk."""
-
-    def first(directory: Path, *patterns: str) -> Path | None:
-        found = (p for pat in patterns for p in sorted(directory.glob(pat)))
-        return next((p for p in found if not is_junk(p.name)), None)
-
     rows = [
         ("Raw T1w", raw_t1),
-        ("Head-model T1", Path(m2m_dir) / const.FILE_T1),
-        ("Raw DWI", first(bids_sub, "dwi/*_dwi.nii*", "ses-*/dwi/*_dwi.nii*")),
-        (
-            "QSIPrep T1w (AC-PC)",
-            first(qsiprep_sub, "anat/*_space-ACPC_desc-preproc_T1w.nii.gz"),
-        ),
+        ("Head-model T1", m2m_dir / const.FILE_T1),
+        ("Raw DWI", _last(bids_sub, "**/dwi/*_dwi.nii*")),
+        ("QSIPrep T1w (AC-PC)", _last(qsiprep_sub, f"anat/{ACPC_T1}")),
         ("QSIPrep DWI (AC-PC)", acpc_dwi),
-        ("Tensor for SimNIBS", Path(m2m_dir) / const.FILE_DTI_TENSOR),
+        ("Tensor for SimNIBS", m2m_dir / const.FILE_DTI_TENSOR),
     ]
-    return [frame_row(name, p) for name, p in rows if p and Path(p).is_file()]
+    return [frame_row(name, p) for name, p in rows if p and p.is_file()]
 
 
 # ── QSIPrep record: SDC, acquisition, motion ───────────────────────────────
@@ -496,24 +493,31 @@ def sdc_status(qsiprep_sub: Path, bids_sub: Path) -> dict:
     }
 
 
-def acquisition(qsiprep_sub: Path) -> dict:
-    """Scanner, shells and QSIPrep settings from QSIPrep's own output files."""
+def qsiprep_run(qsiprep_sub: Path) -> tuple[str | None, dict]:
+    """The QSIPrep version and ``[workflow]`` settings of the latest run's ``qsiprep.toml``;
+    ``(None, {})`` when there is none or it cannot be read."""
     import tomllib
 
+    path = _last(qsiprep_sub, "log/*/qsiprep.toml")
+    try:
+        toml = tomllib.loads(path.read_text()) if path else {}
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        toml = {}
+    return toml.get("environment", {}).get("version"), toml.get("workflow", {})
+
+
+def acquisition(qsiprep_sub: Path) -> dict:
+    """Scanner, shells and QSIPrep settings from QSIPrep's own output files."""
     # The sidecar and table of the DWI the tensor was fitted on, never another output's.
-    dwi = _last(qsiprep_sub, "**/dwi/*_space-ACPC_*desc-preproc_dwi.nii.gz")
-    stem = dwi.name[: -len(".nii.gz")] if dwi else ""
-    beside = {
-        ext: p
-        for ext in ("json", "b")
-        if dwi and (p := dwi.with_name(f"{stem}.{ext}")).is_file()
-    }
-    meta = json.loads(beside["json"].read_text()) if "json" in beside else {}
-    grad = beside.get("b")
+    dwi = _last(qsiprep_sub, f"**/dwi/{ACPC_DWI}")
+    sidecar, grad = (
+        _last(dwi.parent, dwi.name.replace(".nii.gz", ext)) if dwi else None
+        for ext in (".json", ".b")
+    )
+    meta = json.loads(sidecar.read_text()) if sidecar else {}
     bvals = np.loadtxt(grad, ndmin=2)[:, 3].tolist() if grad else []
     qc = _image_qc(qsiprep_sub)
-    toml_path = _last(qsiprep_sub, "log/*/qsiprep.toml")
-    toml = tomllib.loads(toml_path.read_text()) if toml_path else {}
+    version, workflow = qsiprep_run(qsiprep_sub)
     about = _last(qsiprep_sub, "figures/*about*.html")
     command = (
         re.search(r"<code>(.*?)</code>", about.read_text(), re.S) if about else None
@@ -524,7 +528,6 @@ def acquisition(qsiprep_sub: Path) -> dict:
         "MagneticFieldStrength",
         "PhaseEncodingDirection",
     )
-    workflow = toml.get("workflow", {})
     settings = ("denoise_method", "unringing_method")
     return {
         "scanner": {k: meta.get(k) for k in keys},
@@ -532,7 +535,7 @@ def acquisition(qsiprep_sub: Path) -> dict:
         "bvals": [round(b, 1) for b in bvals],
         "shells": dict(Counter(str(int(round(b, -2))) for b in bvals)),
         "qsiprep": {
-            "version": toml.get("environment", {}).get("version"),
+            "version": version,
             "command": command.group(1).strip() if command else None,
             **{k: workflow.get(k) for k in settings},
             "output_resolution": _output_resolution(workflow),
@@ -560,21 +563,17 @@ def motion(qsiprep_sub: Path) -> dict:
 # ── advisories ─────────────────────────────────────────────────────────────
 
 
-def version_checked(version: str | None, newest: str) -> bool:
-    """Whether QSIPrep *version* is at most minor release *newest* (``"26.2"``)."""
-    found = re.match(r"v?(\d+)\.(\d+)", version or "")
-    return bool(found) and tuple(map(int, found.groups())) <= tuple(
-        map(int, newest.split("."))
-    )
+def version_checked(version: str | None) -> bool:
+    """Whether QSIPrep *version* is recorded and no newer than the newest one checked."""
+    from tit.reporting.qc_rules import value
+
+    release = qsiprep_release(version)
+    newest = qsiprep_release(value("dti", "qsiprep_version_checked"))
+    return release is not None and release <= newest
 
 
 def advisories(
-    metrics: dict,
-    sdc: dict,
-    mot: dict,
-    acq: dict,
-    reference_fa: float | None = None,
-    registration: dict | None = None,
+    metrics: dict, sdc: dict, mot: dict, acq: dict, reference_fa: float | None = None
 ) -> list[dict]:
     """The non-blocking rows, as QC-check records: advisories (warn, never block) and reported values.
 
@@ -597,25 +596,13 @@ def advisories(
             "warn" if worst > voxel else "pass",
             worst,
         )
-    if registration:
-        other, off = registration["other"], registration["displacement_mm"]
-        rows["frame_convention"] = (
-            (
-                f"{off:.2f} mm off; the other convention {other['displacement_mm']:.2f} mm off"
-                if other
-                else f"{off:.2f} mm off; T1w not tilted, so both conventions agree"
-            ),
-            f"other not better by > {RULES['dti']['frame_convention']['value']:g} mm",
-            "warn" if registration["other_fits_better"] else "pass",
-            off,
-        )
     if "qsiprep" in acq:
         newest = RULES["dti"]["qsiprep_version_checked"]["value"]
         version = acq["qsiprep"].get("version")
         rows["qsiprep_version_checked"] = (
             str(version or "not recorded"),
             f"up to {newest}",
-            "pass" if version_checked(version, newest) else "warn",
+            "pass" if version_checked(version) else "warn",
             None,
         )
     if tracts := metrics.get("tracts"):
@@ -718,19 +705,17 @@ def compute(
     qsiprep_sub: Path,
     bids_sub: Path,
     reference_fa: float | None = None,
-    registration: dict | None = None,
 ) -> dict:
     """The QC-JSON additions: ``advisories``, ``metrics``, ``acquisition``, ``motion``, ``sdc``.
 
-    *reference_fa* is the reference subject's WM median FA (:func:`reference`), shown beside this
-    one's; *registration* the record of ``dti_extractor.resolve_chain``.
+    *reference_fa* is the reference subject's WM median FA (:func:`reference`), shown beside this one's.
     """
     qsiprep_sub = Path(qsiprep_sub)
     metrics = measure(vols)
     acq, mot = acquisition(qsiprep_sub), motion(qsiprep_sub)
     sdc = sdc_status(qsiprep_sub, Path(bids_sub))
     return {
-        "advisories": advisories(metrics, sdc, mot, acq, reference_fa, registration),
+        "advisories": advisories(metrics, sdc, mot, acq, reference_fa),
         "metrics": metrics,
         "acquisition": acq,
         "motion": mot,

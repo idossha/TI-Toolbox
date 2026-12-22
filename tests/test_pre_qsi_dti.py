@@ -13,6 +13,8 @@ import numpy as np
 import pytest
 
 from tit.pre.qsi import dti_extractor as dx
+from tit.pre.qsi.dti_advisories import qsiprep_run
+from tit.pre.qsi.utils import qsiprep_release
 from tit.pre.qsi.dti_extractor import (
     DtiQc,
     extract_dti_tensor,
@@ -123,52 +125,52 @@ class TestQsiprep262Names:
         assert _output_resolution(workflow) == mm
 
 
-class TestAnatFrame:
-    """The change is PennLINC/qsiprep #1173 (merged 2026-10-02): in 26.1.0, not in 26.1.0rc1."""
+class TestQsiprepVersion:
+    """One parser for the ACPC map, the version advisory and the command line."""
 
     @pytest.mark.parametrize(
-        "version,frame",
+        "version,release",
         [
-            ("1.1.1", "header_deobliqued"),
-            ("26.0.0", "header_deobliqued"),
-            ("26.0.0rc2", "header_deobliqued"),
-            ("26.1.0", "world"),
-            ("26.1.1", "world"),
-            ("26.2.0", "world"),
-            ("26.2.0rc1", "world"),
-            ("27.0", "world"),
-            ("26.0.1.dev12+gabc", None),
-            ("26.1.0rc1", None),
+            ("1.1.1", (1, 1)),
+            ("26.0.0", (26, 0)),
+            ("26.2.0rc1", (26, 2)),
+            ("27.0", (27, 0)),
             ("latest", None),
             ("", None),
             (None, None),
         ],
     )
-    def test_version(self, version, frame):
-        assert dx.anat_frame(version) == frame
+    def test_release(self, version, release):
+        assert qsiprep_release(version) == release
 
     def test_the_latest_run_decides(self, tmp_path):
         for run, version in (("20260101-1", "26.0.0"), ("20261201-1", "26.2.0")):
             log = tmp_path / "log" / run / "qsiprep.toml"
             log.parent.mkdir(parents=True)
             log.write_text(f'[environment]\nversion = "{version}"\n')
-        assert dx.recorded_qsiprep_version(tmp_path) == "26.2.0"
+        assert qsiprep_run(tmp_path) == ("26.2.0", {})
 
-    @pytest.mark.parametrize("text", [None, "not = = toml", "[workflow]\na = 1\n"])
+    @pytest.mark.parametrize("text", [None, "not = = toml", "[environment]\na = 1\n"])
     def test_no_usable_version(self, tmp_path, text):
         if text is not None:
             (tmp_path / "log" / "r").mkdir(parents=True)
             (tmp_path / "log" / "r" / "qsiprep.toml").write_text(text)
-        assert dx.recorded_qsiprep_version(tmp_path) is None
+        assert qsiprep_run(tmp_path) == (None, {})
+        advice = dx.registration_advice(tmp_path)
+        assert "charm ran on the same T1w" in advice and "not recorded" in advice
+        assert "orientation may have changed" in advice
 
-    @pytest.mark.parametrize(
-        "version,ok",
-        [("26.0.0", True), ("26.2.9", True), ("26.3.0", False), ("27.0.0", False), ("latest", False), (None, False)],
-    )
-    def test_checked_up_to_a_minor_release(self, version, ok):
-        from tit.pre.qsi.dti_advisories import version_checked
-
-        assert version_checked(version, "26.2") is ok
+    @pytest.mark.parametrize("version,checked", [("26.2.9", True), ("26.3.0", False)])
+    def test_a_failure_suspects_only_an_unchecked_version(
+        self, tmp_path, version, checked
+    ):
+        (tmp_path / "log" / "r").mkdir(parents=True)
+        (tmp_path / "log" / "r" / "qsiprep.toml").write_text(
+            f'[environment]\nversion = "{version}"\n'
+        )
+        advice = dx.registration_advice(tmp_path)
+        assert version in advice
+        assert ("orientation may have changed" in advice) is not checked
 
 
 def _passing_qc(**overrides) -> DtiQc:

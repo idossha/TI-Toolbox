@@ -145,7 +145,7 @@ def csd_inputs(pm, subject_id: str) -> dict:
 
     from tit.pre.qsi.dti_extractor import (
         qsiprep_inputs,
-        registration_problem,
+        registration_advice,
         resolve_chain,
     )
     from tit.pre.utils import PreprocessError
@@ -160,14 +160,13 @@ def csd_inputs(pm, subject_id: str) -> dict:
             "QSIPrep step (PreprocessConfig run_qsiprep=True) for this subject first."
         ) from exc
     t1 = nib.load(pm.t1(subject_id))
-    chain, registration = resolve_chain(qsi, paths, t1)
+    chain, ncc, disp = resolve_chain(qsi, paths, t1)
     min_ncc, max_mm = value("dti", "ncc_chain"), value("dti", "chain_vs_ncc_mm")
-    if registration["ncc"] < min_ncc or registration["displacement_mm"] > max_mm:
+    if ncc < min_ncc or disp > max_mm:
         raise TrackingError(
             f"QSIPrep's T1w does not line up with the head model of sub-{subject_id}: NCC "
-            f"{registration['ncc']:.3f} (at least {min_ncc:g} needed), "
-            f"{registration['displacement_mm']:.2f} mm off (at most {max_mm:g} mm). "
-            f"{registration_problem(registration)}"
+            f"{ncc:.3f} (at least {min_ncc:g} needed), {disp:.2f} mm off (at most "
+            f"{max_mm:g} mm). {registration_advice(qsi)}"
         )
     qc_path = os.path.join(pm.m2m(subject_id), const.FILE_DTI_QC)
     recorded = None
@@ -176,7 +175,8 @@ def csd_inputs(pm, subject_id: str) -> dict:
     return {
         **paths,
         "chain": chain,
-        "registration": registration,
+        "ncc_chain": ncc,
+        "chain_vs_ncc_mm": disp,
         "chain_vs_dti_qc": (
             float(np.abs(chain - np.asarray(recorded)).max()) if recorded else None
         ),
@@ -476,7 +476,8 @@ def track_csd(pm, subject_id: str, cfg, n_jobs: int) -> tuple[list, dict]:
         ),
         "acpc_to_t1": inp["chain"].round(6).tolist(),
         "acpc_to_t1_vs_dti_qc_max_abs": inp["chain_vs_dti_qc"],
-        "registration": inp["registration"],
+        "ncc_chain": inp["ncc_chain"],
+        "chain_vs_ncc_mm": inp["chain_vs_ncc_mm"],
         "csd": resp,
         "seconds": {"csd_fit": round(fit_s, 1), "tracking": round(time.time() - t0, 1)},
         "n_seeds": int(n_seeds),

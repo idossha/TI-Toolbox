@@ -10,8 +10,8 @@ Pins (2026-09-27, DECISIONS "DTI via DIPY on QSIPrep output"):
   analytic field, and ``max|G - G_true| < 1e-6``. The ACPC tensors are evaluated from
   the analytic field, not produced by the resampler under test.
 * (2026-12-22) ``extract_dti_tensor`` on files written as QSIPrep 26.0, 26.1 and 26.2 write them
-  for a T1w tilted by about 4 deg returns the analytic field; with the wrong version recorded it
-  refuses and names the convention that fits; with none recorded it measures it.
+  for a T1w tilted by about 4 deg returns the analytic field; with the wrong
+  version recorded it refuses; with none recorded it reads the output as a current one.
 * What is stored is read back by SimNIBS's ``correct_FSL`` (pasted verbatim) as the
   world tensor.
 * With DIPY installed, the WLS fit on world-frame gradients returns the world tensor.
@@ -149,7 +149,7 @@ def chain_case(tmp_path_factory):
     x_written = raw_to_acpc @ anat_to_raw
     _write_itk_euler(xfm, x_written)
     x_read = read_itk_transform(xfm)
-    g = tm.acpc_to_t1_world(raw_affine, RAW_SHAPE, x_read, tm.FRAME_HEADER)
+    g = tm.acpc_to_t1_world(raw_affine, RAW_SHAPE, x_read, header_deobliqued=True)
     return raw_affine, raw_to_acpc, g_true, g, x_written, x_read
 
 
@@ -337,17 +337,16 @@ def _extract(root, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "conform,version,res,source",
+    "conform,version,res",
     [
-        ("header", "26.0.0", "", "QSIPrep version"),
-        ("grid", "26.1.1", "", "QSIPrep version"),
-        ("grid", "26.2.0", "res-2mm_", "QSIPrep version"),
-        ("header", None, "", "measured fit"),
-        ("grid", None, "", "measured fit"),
+        ("header", "26.0.0", ""),
+        ("grid", "26.1.1", ""),
+        ("grid", "26.2.0", "res-2mm_"),
+        ("grid", None, "res-2mm_"),
     ],
 )
-def test_oblique_t1w_through_each_qsiprep_convention(
-    tmp_path, monkeypatch, conform, version, res, source
+def test_oblique_t1w_from_each_qsiprep_version(
+    tmp_path, monkeypatch, conform, version, res
 ):
     pytest.importorskip("dipy", reason="skipping: dipy is not installed here")
     import json
@@ -357,9 +356,6 @@ def test_oblique_t1w_through_each_qsiprep_convention(
     m2m, g_true = _qsiprep_project(tmp_path, conform, version, res)
     _extract(tmp_path, monkeypatch)
     qc = json.loads((m2m / "DTI_coregT1_qc.json").read_text())
-    reg = qc["registration"]
-    assert reg["frame_source"] == source and not reg["other_fits_better"]
-    assert reg["other"]["distance_mm"] > 1.0
     assert np.abs(np.array(qc["acpc_to_t1"]) - g_true).max() < 1e-5
 
     img = nib.load(str(m2m / "DTI_coregT1_tensor.nii.gz"))
@@ -370,11 +366,15 @@ def test_oblique_t1w_through_each_qsiprep_convention(
     assert np.degrees(np.arccos(np.clip(np.median(cos), 0, 1))) < 1.0
 
 
-def test_output_unlike_its_version_is_refused_with_the_cause(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "conform,version", [("grid", "26.0.0"), ("header", "27.0.0"), ("header", None)]
+)
+def test_output_unlike_its_version_is_refused(tmp_path, monkeypatch, conform, version):
     pytest.importorskip("dipy", reason="skipping: dipy is not installed here")
     from tit.pre.utils import PreprocessError
 
-    m2m, _ = _qsiprep_project(tmp_path, "grid", "26.0.0")
-    with pytest.raises(PreprocessError, match="Fits better: scanner coordinates kept"):
+    m2m, _ = _qsiprep_project(tmp_path, conform, version)
+    recorded = f"QSIPrep version: {version or 'not recorded'}"
+    with pytest.raises(PreprocessError, match=f"chain_vs_ncc_mm.*{recorded}"):
         _extract(tmp_path, monkeypatch)
     assert not (m2m / "DTI_coregT1_tensor.nii.gz").exists()

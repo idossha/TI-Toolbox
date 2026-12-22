@@ -192,15 +192,10 @@ def stick_panel(plane: str, i: int, box: dict, t1n, v1, fa_vol, coord, affine) -
     for a, (lo, hi) in box.items():
         c = np.take(coord[..., a], i, axis=axis)
         inside &= (c >= lo) & (c <= hi)
-    if inside.any():
-        x0, x1, y0, y1 = (
-            x[inside].min(),
-            x[inside].max(),
-            y[inside].min(),
-            y[inside].max(),
-        )
-    else:
-        x0, x1, y0, y1 = 0, width - 1, 0, height - 1
+    if not inside.any():
+        inside[:] = True  # no voxel in the box: both views show the whole slice
+    x0, x1 = x[inside].min(), x[inside].max()
+    y0, y1 = y[inside].min(), y[inside].max()
     views = (
         (-0.5, width - 0.5, -0.5, height - 0.5, 3.0),
         (x0 - 0.5, x1 + 0.5, y0 - 0.5, y1 + 0.5, 2.0),

@@ -9,10 +9,9 @@ Route (DECISIONS.md, 2026-09-27 "DTI via DIPY on QSIPrep output"):
 1. DIPY ``TensorModel`` WLS fit on the ACPC-space DWI, shells b <= 1500 only, with
    QSIPrep's ``.b`` gradient table (MRtrix convention: scanner/world RAS), so the
    fitted quadratic form is already a world-frame tensor.
-2. The exact QSIPrep ACPC -> raw-T1 map from QSIPrep's own files, in the anat frame of
-   the QSIPrep version that wrote them (:func:`resolve_chain`, shared with
-   :mod:`tit.tract`). A same-modality NCC rigid refinement of QSIPrep's ACPC T1 against
-   the m2m T1 is a QC check, never the map.
+2. The exact QSIPrep ACPC -> raw-T1 map from QSIPrep's own files, for the QSIPrep version
+   that wrote them (:func:`resolve_chain`, shared with :mod:`tit.tract`). A same-modality
+   NCC rigid refinement of QSIPrep's ACPC T1 against the m2m T1 is a QC check, never the map.
 3. Normalised trilinear resampling onto the m2m ``T1.nii.gz`` grid, every tensor
    rotated by the polar factor of the map, then a brain mask.
 4. Stored in the frame SimNIBS ``cond2elmdata(correct_FSL=True)`` reads back as the
@@ -28,7 +27,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import shutil
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -41,6 +39,7 @@ from tit.bids import BidsInputError, select_anat
 from tit.pre.utils import PreprocessError
 
 from . import tensor_math as tm
+from .utils import qsiprep_release
 
 #: Tensor fit shell cut-off (s/mm^2). DIPY WLS on b <= 1500 matches DSI Studio's
 #: OLS on b <= 1750 within 0.5 deg on CHN (dti_eval q1/fit_shells.txt).
@@ -84,7 +83,6 @@ class DtiQc:
     passed: bool = False
     failures: list[str] = field(default_factory=list)
     acpc_to_t1: list[list[float]] = field(default_factory=list)
-    registration: dict = field(default_factory=dict)
     thresholds: dict = field(default_factory=_gate_thresholds)
 
     def gate(self) -> None:
@@ -210,154 +208,85 @@ def _ncc_function(mov, mov_aff, mov_mask, fix, fix_aff, n=60000, seed=0, smooth=
 
 
 def check_registration(
-    chains: dict[str, np.ndarray],
+    chain: np.ndarray,
     acpc_t1: np.ndarray,
     acpc_aff: np.ndarray,
     acpc_mask: np.ndarray,
     m2m_t1: np.ndarray,
     m2m_aff: np.ndarray,
-) -> tuple[dict[str, tuple[float, float]], float]:
-    """Per chain ``(NCC, mean brain displacement vs an NCC refinement in mm)``, and the mean
-    brain distance between the first two chains (0 when there is one).
+) -> tuple[float, float]:
+    """``(NCC under the chain, mean brain displacement chain vs NCC refinement, mm)``.
 
     Same-modality (QSIPrep's ACPC T1 vs the m2m T1) rigid refinement, Powell on -NCC,
-    started from the chain with the highest NCC. Only a QC measurement: the tensor always
-    uses a chain.
+    started from the chain. Only a QC measurement: the tensor always uses the chain.
     """
     from scipy.optimize import minimize
 
     ncc = _ncc_function(acpc_t1, acpc_aff, acpc_mask, m2m_t1, m2m_aff)
-    scores = {name: ncc(chain) for name, chain in chains.items()}
     result = minimize(
         lambda x: -ncc(_rigid(x)),
-        _rigid_params(chains[max(scores, key=scores.get)]),
+        _rigid_params(chain),
         method="Powell",
         options={"xtol": 1e-4, "ftol": 1e-7, "maxfev": 8000},
     )
     refined = _rigid(result.x)
     pts = np.array(np.nonzero(acpc_mask), dtype=float)[:, ::50]
     pts = acpc_aff[:3, :3] @ pts + acpc_aff[:3, 3:4]
-
-    def distance(a: np.ndarray, b: np.ndarray) -> float:
-        shift = (a[:3, :3] - b[:3, :3]) @ pts + (a[:3, 3:4] - b[:3, 3:4])
-        return float(np.linalg.norm(shift, axis=0).mean())
-
-    fits = {name: (scores[name], distance(c, refined)) for name, c in chains.items()}
-    maps = list(chains.values())
-    return fits, distance(maps[0], maps[1]) if len(maps) > 1 else 0.0
+    shift = (chain[:3, :3] - refined[:3, :3]) @ pts + (
+        chain[:3, 3:4] - refined[:3, 3:4]
+    )
+    return ncc(chain), float(np.linalg.norm(shift, axis=0).mean())
 
 
-# ── the ACPC -> T1 map ───────────────────────────────────────────────────
-
-
-def recorded_qsiprep_version(qsiprep_sub: Path) -> str | None:
-    """The QSIPrep version that wrote *qsiprep_sub*, from its latest run's ``qsiprep.toml``."""
-    import tomllib
-
-    from .dti_advisories import _last
-
-    path = _last(Path(qsiprep_sub), "log/*/qsiprep.toml")
-    try:
-        toml = tomllib.loads(path.read_text()) if path else {}
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
-        return None
-    version = toml.get("environment", {}).get("version")
-    return str(version) if version else None
-
-
-def anat_frame(version: str | None) -> str | None:
-    """The anat frame of a QSIPrep *version* (:func:`tensor_math.acpc_to_t1_world`).
-
-    ``None`` when the version cannot tell: none recorded, not a release number, or an
-    unreleased build between 26.0.0 and 26.1.0 (the frame changed on 2026-10-02, between
-    26.1.0rc1 and 26.1.0; development builds are numbered ``26.0.1.dev<n>``).
-    """
-    found = re.match(r"v?(\d+)\.(\d+)(?:\.(\d+))?(.*)", version or "")
-    if not found:
-        return None
-    release = tuple(int(g or 0) for g in found.groups()[:3])
-    unreleased = re.search(r"dev|rc|a\d|b\d", found[4]) is not None
-    if unreleased and (26, 0, 0) < release <= (26, 1, 0):
-        return None
-    return tm.FRAME_WORLD if release >= (26, 1, 0) else tm.FRAME_HEADER
-
-
-def resolve_chain(qsiprep_sub: Path, inputs: dict, t1) -> tuple[np.ndarray, dict]:
-    """The ACPC -> T1 world map of one subject and the record of how well it fits.
+def resolve_chain(
+    qsiprep_sub: Path, inputs: dict, t1
+) -> tuple[np.ndarray, float, float]:
+    """The ACPC -> T1 world map of one subject and its :func:`check_registration` numbers.
 
     *inputs* is :func:`qsiprep_inputs`; *t1* the loaded m2m T1 (on the raw T1w's grid).
-    The recorded QSIPrep version decides the anat frame. Without a usable version, a T1w
-    that is not oblique needs no decision, and for an oblique one the frame that fits the
-    images better is taken. Both frames are measured either way, so the record says when
-    QSIPrep's output does not behave as its version should.
+    The recorded QSIPrep version decides the map; none recorded means a current one.
     """
     import nibabel as nib
 
-    from tit.reporting.qc_rules import value
+    from .dti_advisories import qsiprep_run
 
-    version = recorded_qsiprep_version(qsiprep_sub)
-    xfm = read_itk_transform(inputs["xfm"])
-    maps = {
-        frame: tm.acpc_to_t1_world(t1.affine, t1.shape[:3], xfm, frame)
-        for frame in (tm.FRAME_WORLD, tm.FRAME_HEADER)
-    }
-    same = np.allclose(*maps.values(), atol=1e-3)
-    frame, source = anat_frame(version), "QSIPrep version"
-    if frame is None and same:
-        frame, source = tm.FRAME_WORLD, "T1w not oblique"
+    release = qsiprep_release(qsiprep_run(qsiprep_sub)[0])
+    chain = tm.acpc_to_t1_world(
+        t1.affine,
+        t1.shape[:3],
+        read_itk_transform(inputs["xfm"]),
+        header_deobliqued=release is not None and release < (26, 1),
+    )
     acpc_t1 = nib.load(str(inputs["acpc_t1"]))
-    fits, distance = check_registration(
-        {frame: maps[frame]} if same else maps,
+    ncc, disp = check_registration(
+        chain,
         np.asanyarray(acpc_t1.dataobj, dtype=np.float32),
         acpc_t1.affine,
         np.asanyarray(nib.load(str(inputs["acpc_mask"])).dataobj) > 0,
         np.asanyarray(t1.dataobj, dtype=np.float32),
         t1.affine,
     )
-    if frame is None:
-        frame, source = max(fits, key=lambda f: fits[f][0]), "measured fit"
-    ncc, shift = fits[frame]
-    other = next((f for f in fits if f != frame), None)
-    record = {
-        "frame": frame,
-        "frame_source": source,
-        "qsiprep_version": version,
-        "t1_tilt_deg": round(tm.tilt_deg(t1.affine), 4),
-        "ncc": float(ncc),
-        "displacement_mm": shift,
-        "other": None,
-        "other_fits_better": False,
-    }
-    if other:
-        o_ncc, o_shift = fits[other]
-        record["other"] = {
-            "frame": other,
-            "ncc": float(o_ncc),
-            "displacement_mm": o_shift,
-            "distance_mm": distance,
-        }
-        record["other_fits_better"] = bool(
-            o_ncc > ncc and shift - o_shift > value("dti", "frame_convention")
-        )
-    return maps[frame], record
+    return chain, float(ncc), disp
 
 
-def registration_problem(record: dict) -> str:
-    """The likely cause of a failed registration, from :func:`resolve_chain`'s record."""
-    if record.get("other_fits_better"):
-        o = record["other"]
-        return (
-            f"QSIPrep {record['qsiprep_version'] or '(version not recorded)'} did not place "
-            "its anatomical space the way TI-Toolbox expects of that version. Expected: "
-            f"{tm.FRAME_LABELS[record['frame']]}, {record['displacement_mm']:.2f} mm off, "
-            f"NCC {record['ncc']:.3f}. Fits better: {tm.FRAME_LABELS[o['frame']]}, "
-            f"{o['displacement_mm']:.2f} mm off, NCC {o['ncc']:.3f}. Please report this "
-            "with the QSIPrep version."
-        )
-    return (
+def registration_advice(qsiprep_sub: Path) -> str:
+    """What to check when QSIPrep's output does not line up with the head model."""
+    from tit.reporting.qc_rules import value
+
+    from .dti_advisories import qsiprep_run, version_checked
+
+    version = qsiprep_run(qsiprep_sub)[0]
+    advice = (
         "Check QSIPrep's report for this subject, and that charm ran on the same T1w "
-        "QSIPrep used."
+        "QSIPrep used. QSIPrep version: "
+        f"{version or 'not recorded, read as the current one'}."
     )
+    if not version_checked(version):
+        advice += (
+            " Its image orientation may have changed: TI-Toolbox checked QSIPrep up to "
+            f"{value('dti', 'qsiprep_version_checked')}."
+        )
+    return advice
 
 
 # ── resampling ───────────────────────────────────────────────────────────
@@ -448,16 +377,14 @@ def _glob(directory: Path, pattern: str) -> list[Path]:
     return sorted(p for p in directory.glob(pattern) if not is_junk(p.name))
 
 
-#: QSIPrep's preprocessed DWI. 26.2 puts a ``res-<size>`` entity after the space.
-ACPC_DWI = "*_space-ACPC_*desc-preproc_dwi.nii.gz"
-
-
 def qsiprep_inputs(qsiprep_sub: Path) -> dict[str, Path]:
     """Locate the QSIPrep files the DTI step reads, or raise naming the missing one.
 
     The table and mask are the DWI's own (same name up to ``_desc-``), so two outputs in one
     folder (another resolution, or one from before 26.2) can never be mixed: they are refused.
     """
+    from .dti_advisories import ACPC_DWI, ACPC_T1
+
     dwi = _one(
         _glob(qsiprep_sub, f"**/dwi/{ACPC_DWI}"),
         "preprocessed DWI",
@@ -475,7 +402,7 @@ def qsiprep_inputs(qsiprep_sub: Path) -> dict[str, Path]:
             anat,
         ),
         "acpc_t1": _one(
-            _glob(anat, "*_space-ACPC_desc-preproc_T1w.nii.gz"),
+            _glob(anat, ACPC_T1),
             "ACPC T1w",
             anat,
         ),
@@ -534,15 +461,9 @@ def record_advisories(
         qc["reference"] = adv.reference(project_dir, subject_id)
         ref_fa = (qc["reference"] or {}).get("wm_fa_median")
         qc.update(
-            adv.compute(
-                vols,
-                qsiprep_sub,
-                Path(pm.bids_subject(subject_id)),
-                ref_fa,
-                registration=qc.get("registration"),
-            )
+            adv.compute(vols, qsiprep_sub, Path(pm.bids_subject(subject_id)), ref_fa)
         )
-        dwi = next(iter(_glob(qsiprep_sub, f"**/dwi/{ACPC_DWI}")), None)
+        dwi = next(iter(_glob(qsiprep_sub, f"**/dwi/{adv.ACPC_DWI}")), None)
         if raw_t1 is None:
             raw_t1 = select_anat(project_dir, subject_id, "T1w", None)
         qc["frames"] = adv.frames(
@@ -616,7 +537,8 @@ def extract_dti_tensor(
             f"sub-{subject_id}_T1w not found in {pm.bids_anat(subject_id)}; the "
             "transform chain starts from the T1w QSIPrep used."
         )
-    inputs = qsiprep_inputs(Path(pm.qsiprep_subject(subject_id)))
+    qsiprep_sub = Path(pm.qsiprep_subject(subject_id))
+    inputs = qsiprep_inputs(qsiprep_sub)
 
     t1 = nib.load(str(t1_path))
     raw = nib.load(str(raw_t1_path))
@@ -639,13 +561,7 @@ def extract_dti_tensor(
     )
 
     logger.info("DTI: checking the QSIPrep ACPC -> T1 chain against an NCC refinement")
-    chain, registration = resolve_chain(
-        Path(pm.qsiprep_subject(subject_id)), inputs, t1
-    )
-    logger.info(
-        f"DTI: QSIPrep anat frame '{registration['frame']}' "
-        f"(from: {registration['frame_source']})"
-    )
+    chain, ncc, disp = resolve_chain(qsiprep_sub, inputs, t1)
 
     logger.info("DTI: resampling onto the m2m T1 grid with tensor rotation")
     tensors, valid = resample_tensor(
@@ -664,8 +580,8 @@ def extract_dti_tensor(
     fa, md = tm.fa_md(eigenvalues)
     wm_in_mask = (labels == 1)[mask]
     qc = DtiQc(
-        ncc_chain=registration["ncc"],
-        chain_vs_ncc_mm=registration["displacement_mm"],
+        ncc_chain=ncc,
+        chain_vs_ncc_mm=disp,
         pct_pd=(
             float(100 * (eigenvalues[:, -1] > 0).mean()) if len(eigenvalues) else 0.0
         ),
@@ -676,7 +592,6 @@ def extract_dti_tensor(
         wm_fa_median=float(np.median(fa[wm_in_mask])) if wm_in_mask.any() else 0.0,
         n_out_of_brain=int((mask & ~np.isin(labels, BRAIN_LABELS)).sum()),
         acpc_to_t1=chain.round(6).tolist(),
-        registration=registration,
     )
     qc.gate()
     logger.info(
@@ -737,6 +652,6 @@ def extract_dti_tensor(
             "DTI QC gate failed ("
             + ", ".join(qc.failures)
             + f"); see {qc_path} and the DTI QC report. "
-            f"The tensor was not written. {registration_problem(registration)}"
+            f"The tensor was not written. {registration_advice(qsiprep_sub)}"
         )
     return output_path

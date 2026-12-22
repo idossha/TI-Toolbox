@@ -96,7 +96,7 @@ derivatives/qsiprep/sub-{id}/
 ## Stage 2: the DTI step
 
 1. **Fit.** DIPY `TensorModel`, weighted least squares, on the shells with b ≤ 1500 s/mm² (the diffusion tensor model holds there; higher shells bias it). QSIPrep's `.b` table is in scanner coordinates, so the fitted tensors are already in world orientation. At least six diffusion-weighted volumes are required.
-2. **Transform chain.** The ACPC → T1 map is composed exactly from QSIPrep's files. For QSIPrep 26.1 and later it is the inverse of `from-ACPC_to-anat`. Up to 26.0, QSIPrep straightened a tilted T1w by rewriting its header, a step no transform file records, so that step is undone as well. The version is read from QSIPrep's own log. A rigid NCC registration of QSIPrep's ACPC T1 to the m2m T1 is run only as a check.
+2. **Transform chain.** The ACPC → T1 map is composed exactly from QSIPrep's files. For QSIPrep 26.1 and later it is the inverse of `from-ACPC_to-anat`. Up to 26.0, QSIPrep straightened a tilted T1w by rewriting its header, a step no transform file records, so that step is undone as well. The version is read from QSIPrep's own log; without one, the output is read as 26.1 or later. A rigid NCC registration of QSIPrep's ACPC T1 to the m2m T1 is run only as a check.
 3. **Resampling.** Tensor components are interpolated trilinearly onto the m2m `T1.nii.gz` grid, normalised by the interpolated brain mask so edge voxels are not dragged towards zero, and every tensor is rotated with the transform. Voxels outside white matter, grey matter and CSF (charm labels 1–3, with white and grey matter dilated by two voxels) are zeroed.
 4. **SimNIBS frame.** SimNIBS rotates stored tensors by $$M = A_{3\times3} / \lVert \text{columns} \rVert$$ (x flipped when $$\det M > 0$$) when it reads them. The file stores $$M^{-1} T_{\text{world}} M^{-\mathsf{T}}$$, so SimNIBS reads back exactly $$T_{\text{world}}$$.
 
@@ -117,10 +117,7 @@ The step also refuses to run when the m2m `T1.nii.gz` is not on the grid of the 
 
 ### Orientation checks
 
-Two advisories warn in the report without blocking the tensor:
-
-- **QSIPrep coordinate convention**: the step measures how well both ways of straightening a tilted T1w fit your images, and warns when the one that does not belong to the recorded QSIPrep version fits better by more than 0.25 mm.
-- **QSIPrep version known to TI-Toolbox**: warns when QSIPrep is newer than 26.2 or its version is not recorded. Look at the registration and fibre-orientation figures before you use the tensor.
+The report warns, without blocking the tensor, when QSIPrep is newer than 26.2 or its version is not recorded. Look at the registration and fibre-orientation figures before you use the tensor.
 
 `DTI_coregT1_qc.json` also lists, under `frames`, the axis directions, voxel size and tilt of each image on the way, as the report's **Orientation and frames** table does: raw T1w, head-model T1, raw DWI, QSIPrep's T1w and DWI, and the tensor.
 
