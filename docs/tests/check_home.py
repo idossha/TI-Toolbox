@@ -886,10 +886,12 @@ def check_story(home: Home, scrolls: bool, film: str = "") -> None:
 
         def cross(how: str, go, i: int, j: int, sample: str = "") -> None:
             page.evaluate(STANDS)
+            # Watched from before it sets off: reading its pixels can take a slow runner the whole crossing.
+            page.evaluate(f"(how) => {{ window.watched = ({WATCH})(how); }}", [j, 60_000])
             go()
             if sample:
                 pixels(how, sample, 3)
-            seen = page.evaluate(WATCH, [j, 60_000])
+            seen = page.evaluate("watched")
             arrive(j, how, pinned=True)
             frames = [f for _, f, *_ in seen]
             way = 1 if j > i else -1
