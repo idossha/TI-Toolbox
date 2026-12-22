@@ -705,8 +705,8 @@ await settled(page);
 // The best of each choice, as the workers find them, against every montage one after another, on each finished head.
 for (const { id, base } of HEADS) {
   const rows = await page.evaluate(async (at) => {
-    const [{ openField }, { openCloud }, { scorer, countOf }] = await Promise.all(['field', 'cloud', 'cloud-worker'].map((f) => import(`/assets/js/explorer/${f}.js`)));
-    const field = await openField(`/assets/explorer/${at}`), cloud = openCloud(field), grey = new Map(), n = field.manifest.electrodes.length, out = [];
+    const [{ openField }, { openCloud }, { scorer, countOf }] = await Promise.all(['field', 'cloud', 'cloud-worker'].map((f) => import(document.documentElement.dataset.baseurl + `/assets/js/explorer/${f}.js`)));
+    const field = await openField(document.documentElement.dataset.baseurl + `/assets/explorer/${at}`), cloud = openCloud(field), grey = new Map(), n = field.manifest.electrodes.length, out = [];
     const all = field.manifest.atlases.flatMap((a) => a.regions.map((r) => [a.id, r.id]));
     for (const region of [all[0], all[all.length >> 1], all.at(-1)]) {
       const t = performance.now(), picture = await cloud.score(...region), ms = performance.now() - t;

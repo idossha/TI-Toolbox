@@ -216,8 +216,7 @@ body:has(.explorer) .site-footer { display: none; }
 // High ones: all of the controls in one column, the picture's above it.
 @media (min-width: 1180px) and (min-height: 820px) {
   .explorer { --cap: #{"clamp(18rem, 100dvh - 32rem, 25rem)"}; grid-template: minmax(0, 1fr) / var(--cap) minmax(0, 1fr); }
-  // The height is the grid row's, said outright: WebKit 27.2 does not stretch the two in its first layout, and the head was 0 px tall.
-  .explorer__panel, .explorer__picture { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; height: 100%; }
+  .explorer__panel, .explorer__picture { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; min-height: 0; height: 100%; } // the height: Safari 27 starts the picture at 0 without it
   .explorer__montage { flex: none; }
   .explorer__atlas {
     grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
