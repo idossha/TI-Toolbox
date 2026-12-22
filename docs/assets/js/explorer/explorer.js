@@ -243,6 +243,7 @@ function atlases() {
   $('atlas').hidden = !list.length;
   $('atlases').replaceChildren($('atlases').options[0], ...list.map((a) => new Option(a.title, a.id)));
   if (!list.some((a) => a.id === atlas)) [atlas, picked, region] = [null, null, null];
+  if (!atlas && comparing) compare(false);
   $('atlases').value = atlas ?? '';
   $('atlas').classList.toggle('is-on', Boolean(atlas));
 }
@@ -267,7 +268,7 @@ async function show(id, name) {
   if (info) {
     $('regions').replaceChildren(new Option('At crosshair', ''), ...[...info.regions].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })).map((r) => new Option(r.name, r.id)));
     $('regions').disabled = false;
-    choose(info.regions.find((r) => r.name === name)?.id ?? null);
+    choose(info.regions.find((r) => r.name.toLowerCase() === name?.toLowerCase())?.id ?? null);
   }
   else if (comparing) compare(false);
   readout();
