@@ -963,7 +963,7 @@ def check_sidebar_memory(browser, server: Server, pages: list[str]) -> list[str]
             faults.append(f"sidebar: a click does not open 'Measure' and close 'Simulate' ({after})")
         for route, want in ((steps[1], {"Simulate", "Measure"}), (steps[2], {"Find the electrodes", "Measure"})):
             page.goto(server.url + route, wait_until="load")
-            first = page.evaluate("window.__sidebar")
+            first = page.wait_for_function("window.__sidebar", timeout=10_000).json_value()  # a busy machine loads the page before it draws a frame
             got = {n for n, g in state(f"/{route}").items() if g["open"]}
             if got != want:
                 faults.append(f"sidebar: on /{route} after the reader's clicks the open groups are {sorted(got)}, not {sorted(want)}")
