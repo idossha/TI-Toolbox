@@ -2,13 +2,13 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "scipy", "h5py", "numba", "matplotlib", "pillow", "fonttools", "brotli"]
 # ///
-"""Draw the check figures of the network targets page (``docs/wiki/tractography-targets.md``) from the
-check's CSVs, one per figure, each holding exactly the numbers it draws::
+"""Draw the check figure of the network targets page (``docs/wiki/tractography-targets.md``) from the
+check's CSVs::
 
     uv run dev/build_tract_check_figures.py CSV_DIR [docs/assets/imgs/tract-check]
 
 ``CSV_DIR`` is the ``figures/`` folder of the check's public package. Writes
-``{recompute,random,specificity,fem}-{light,dark}.webp`` in the style of
+``random-{light,dark}.webp`` in the style of
 ``build_min_distance_figure.py`` (the site's colours and fonts; run it on a Mac). No anatomy is drawn.
 """
 
@@ -17,13 +17,11 @@ from __future__ import annotations
 import csv
 import sys
 import tempfile
-from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 from build_min_distance_figure import DPI, ROOT, THEMES, fonts
 from matplotlib import pyplot as plt
-from matplotlib.colors import to_rgb
 from PIL import Image
 
 #: The three tracts, in the CSVs' order; the FEM CSV names them in full.
@@ -32,11 +30,6 @@ TRACTS = {
     "T2": "superior frontal, callosal",
     "T3": "left hippocampal-cortical",
 }
-#: A third colour beside the theme's two: --pair-b-line of _tokens.scss.
-THIRD = {"light": "#b98600", "dark": "#f2b90f"}
-#: The specificity figure's row labels, shorter than the CSV's.
-SHORT = {"mask TI_max": "mask TI_max", "ti_along rank": "ti_along rank", "thalami GM, mask TI_max": "thalami, grey matter",
-         "L hippocampus GM, mask TI_max": "left hippocampus, grey matter"}  # fmt: skip
 
 
 def rows(folder: Path, name: str) -> list[dict]:
@@ -83,35 +76,6 @@ class Canvas:
         return leg
 
 
-def colours(shade, theme):
-    return (theme["keep"], theme["skip"], THIRD[shade])
-
-
-def histograms(folder, name, group):
-    data = defaultdict(lambda: ([], [], []))
-    for r in rows(folder, name):
-        lo, hi, n = data[r[group]]
-        lo.append(float(r["bin_lo"]))
-        hi.append(float(r["bin_hi"]))
-        n.append(float(r["count"]))
-    return {k: (np.r_[lo, hi[-1]], np.asarray(n)) for k, (lo, hi, n) in data.items()}
-
-
-def recompute(folder, shade, theme, face):
-    c = Canvas(theme, face, (5.6, 3.5), "Separate code against the toolbox", "Relative difference per point, 16.7 million points")
-    ax = c.axes((0.12, 0.17, 0.85, 0.56), "relative difference (lowest bin: 1e-12 or less)", "fraction of points")
-    names = {"ti_along": "ti_along", "ti_max": "ti_max", "ti_avg (independent: 4000-direction average)": "ti_avg (4,000-direction average)"}
-    for (key, (edges, n)), color, style in zip(histograms(folder, "A1_recompute_error", "quantity").items(), colours(shade, theme), ("-", "--", ":")):
-        ax.stairs(n / n.sum(), edges, color=color, lw=1.7, ls=style, label=names.get(key, key))
-    ax.set(xscale="log", yscale="log")
-    c.ticks(ax)
-    leg = c.fig.legend(*ax.get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(0.0, 0.84), ncol=3, frameon=False,
-                       prop=face["ui"], labelcolor=theme["text"], columnspacing=1.2)
-    for text in leg.get_texts():
-        text.set_fontsize(9)
-    return c.fig
-
-
 def random(folder, shade, theme, face):
     """Per tract, one panel per optimisation: the 200 random montages on the score it maximised and a line
     at its optimum; flex-search's optimum, which maximised mean TI_max too, is the second line there."""
@@ -156,65 +120,7 @@ def random(folder, shade, theme, face):
     return c.fig
 
 
-def specificity(folder, shade, theme, face):
-    """Every optimum scored on every tract, as % over the random mean; a tract's own optima ringed."""
-    r = rows(folder, "B_specificity")
-    targets = list(dict.fromkeys(x["target"] for x in r))
-    optima = list(dict.fromkeys(x["optimum"] for x in r))
-    label = []
-    for o in optima:
-        tract, _, score = o.partition(", ")
-        label.append(f"{tract}, {SHORT[score]}" if tract in TRACTS else SHORT[o])
-    c = Canvas(theme, face, (6.8, 4.1), "Each optimum scored on every tract", "Gain over the mean of 200 random montages, %; ringed: the tract's own optima")
-    lo = np.array(to_rgb(theme["bg"]))
-    hi = np.array(to_rgb(theme["keep"]))
-    for j, (col, title) in enumerate((("timean_gain_pct", "mean TI_max in the tract mask"), ("ti_along_gain_pct", "median ti_along on the streamlines"))):
-        M = np.full((len(optima), len(targets)), np.nan)
-        for x in r:
-            M[optima.index(x["optimum"]), targets.index(x["target"])] = float(x[col])
-        ax = c.axes((0.335 + j * 0.34, 0.06, 0.27, 0.68))
-        share = np.clip(M / 240, 0, 1)[..., None]
-        ax.imshow(lo * (1 - share) + hi * share, aspect="auto", interpolation="nearest")
-        for (a, b), v in np.ndenumerate(M):
-            ink = theme["on"] if v > 150 else theme["text"]
-            ax.text(b, a, f"{round(v):+d}" if round(v) else "0", ha="center", va="center", fontproperties=face["ui"], fontsize=8.5, color=ink)
-            if optima[a].split(",")[0] == targets[b]:
-                ax.add_patch(plt.Rectangle((b - 0.5, a - 0.5), 1, 1, fc="none", ec=theme["text"], lw=1.4))
-        ax.set_xticks(range(len(targets)), [f"on {t}" for t in targets])
-        ax.xaxis.tick_top()
-        ax.set_yticks(range(len(optima)), label if j == 0 else [""] * len(optima))
-        ax.tick_params(length=0)
-        for side in ax.spines.values():
-            side.set_visible(False)
-        c.ticks(ax)
-        c.put(0.335 + j * 0.34 + 0.135, 0.815, title, "semi", 9.5, "text", ha="center")
-    c.put(0.01, 0.815, "montage optimised for", "semi", 9.5, "text")
-    return c.fig
-
-
-def fem(folder, shade, theme, face):
-    r = rows(folder, "B_fem")
-    full = {v: k for k, v in TRACTS.items()}
-    c = Canvas(theme, face, (6.8, 4.0), "Leadfield score against a full simulation", "The same montage scored both ways, 20 simulations on three tracts; dotted: equal")
-    for j, (a, b, title) in enumerate((("lf_timean", "fem_timean", "Mean TI_max in the tract mask (V/m)"), ("lf_ti_along", "fem_ti_along", "Median ti_along on the streamlines (V/m)"))):
-        ax = c.axes((0.10 + j * 0.49, 0.14, 0.38, 0.56), "leadfield", "direct FEM")
-        c.put(0.04 + j * 0.49, 0.745, title, "semi", 9.5, "text")
-        for name, color, marker in zip(TRACTS.values(), colours(shade, theme), "osD"):
-            xs = [float(x[a]) for x in r if x["target"] == name]
-            ys = [float(x[b]) for x in r if x["target"] == name]
-            ax.plot(xs, ys, marker, color=color, ms=5, ls="none", label=f"{full[name]} {name}")
-        top = max(float(x[k]) for x in r for k in (a, b)) * 1.08
-        ax.plot([0, top], [0, top], color=theme["line"], lw=0.8, ls=(0, (2, 2)))
-        ax.set(xlim=(0, top), ylim=(0, top), aspect="equal")
-        c.ticks(ax)
-    leg = c.fig.legend(*c.fig.axes[0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(0.0, 0.855), ncol=3,
-                       frameon=False, prop=face["ui"], labelcolor=theme["text"], handletextpad=0.2, columnspacing=1.0)
-    for text in leg.get_texts():
-        text.set_fontsize(8.5)
-    return c.fig
-
-
-FIGURES = {"recompute": recompute, "random": random, "specificity": specificity, "fem": fem}
+FIGURES = {"random": random}
 
 
 def main(folder: str, out: str = str(ROOT / "docs/assets/imgs/tract-check")) -> None:

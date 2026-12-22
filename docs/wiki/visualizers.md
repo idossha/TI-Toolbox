@@ -19,7 +19,7 @@ The Viewer opens a subject's head, fields and analyses in 3D. TI-Toolbox does no
 3. Check the **What will open** list. Drag to reorder layers, remove what you don't need.
 4. Click **Open in viewer**. TetraVox opens with your scene.
 
-{% include figure.html src="/assets/imgs/v3/viewer-compose.png" alt="The Viewer's composer: ernie's anatomy files as a checklist with T1 and a label volume ticked, the two files that will open, in order, and the Open in viewer button" caption="Tick what belongs in the scene. The list below shows what will open, in that order." width="640" %}
+{% include figure.html src="/assets/imgs/v3/viewer-compose.png" alt="The Viewer's composer: ernie's anatomy files as a checklist with T1 and a label volume ticked, the two files that will open, in order, and the Open in viewer button" caption="The Viewer page, with two files ticked for `ernie`." width="640" %}
 
 
 Results and jobs pages also have a direct open button, so you rarely need to build a scene by hand.
@@ -38,8 +38,8 @@ Good to know:
 ## Setup
 
 Nothing to do: the desktop app installs its own TetraVox on first launch (one download, needs
-internet). **Settings ▸ Viewer** shows the version, offers **Retry setup** if that download failed,
-and **Update to X** when a newer release exists. TI-Toolbox only ever launches this copy, not one
+internet). **Settings ▸ Viewer** shows the version, and offers **Retry setup** if that download failed.
+TI-Toolbox only ever launches this copy, not one
 you installed yourself.
 
 ## Scenes
@@ -53,9 +53,8 @@ instead of copying it, so keep the data next to it if you move or archive it.
 - Opening a scene while TetraVox is already running asks before replacing its current view, so
   save any changes in TetraVox first.
 - A browser session cannot start TetraVox; it offers a **Download prepared scene for TetraVox**
-  link instead.
-
-Scene files live under `code/ti-toolbox/viewer/` in your project.
+  link instead. Open that file in TetraVox on a machine where its dataset paths exist: a scene file
+  does not copy the volumes or meshes to your computer.
 
 ## Updating
 

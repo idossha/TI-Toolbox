@@ -41,3 +41,16 @@ If you want to add a package for a new feature, follow the steps below.
 
 The `tit` imports and the `simnibs_python -m tit.<module> config.json` runners are listed on the
 [Scripting page]({{ site.baseurl }}/wiki/notebooks/#example-workflow), which owns them.
+
+## Logging inside `tit` {#logging-inside-tit}
+
+[Logging]({{ site.baseurl }}/wiki/logging/#logging-in-your-own-scripts) lists the helpers a script uses. In the package itself:
+
+- `tit/__init__.py` calls `setup_logging()` on import. It clears the `tit` logger's handlers, sets the level, sets `propagate = False` and silences third-party loggers (`matplotlib`, `PIL`) to `ERROR`. When the job runner sets `TIT_EVENTS_FILE`, it also attaches a JSON event handler to `tit` and `simnibs`; log records then share the job's ordered event stream with stage, progress, artifact and exit events.
+- Library modules use `logging.getLogger("tit.your_module")`; the hierarchy propagates to whatever handlers are attached to `tit`.
+- `__main__.py` modules (`simnibs_python -m tit.analyzer config.json`) use `print()` where output must reach the parent. The job runner captures stdout and stderr to the job log, and the desktop app streams it over the HTTP API (`tit.server`).
+- Remove a file handler when a run completes, so file descriptors do not leak.
+
+## SimNIBS 4.6 in the image {#simnibs-in-the-image}
+
+The `atlas2subject(split_labels=True)` label misalignment is patched into the image at build time (`resources/atlas2subject/`); if you install SimNIBS 4.6 outside the container you get it unpatched. SimNIBS 4.6's own `np.nan_to_num(..., copy=None)` needs NumPy 2: the image ships NumPy 2.3.5 and runs it unmodified. In a SimNIBS environment whose NumPy was pulled below 2 (for example by `pip install bpy`), every MNI-space NIfTI warp fails with `ValueError: NoneType copy mode not allowed`.

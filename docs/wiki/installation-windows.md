@@ -16,10 +16,7 @@ No VcXsrv or X11 forwarding is required for the toolbox interface.
 
 ## Install the desktop app
 
-Download the EXE from [desktop downloads]({{ site.baseurl }}/installation/#download), run the
-installer, then open TI-Toolbox from the Start menu. The installer is unsigned, so Windows
-SmartScreen warns: choose **More info ▸ Run anyway**. Choose your project folder and select
-**Open project**.
+Install and open the app as in the [quick start]({{ site.baseurl }}/installation/#download).
 
 Use native Windows project paths in the desktop app, such as
 `C:\Users\YourName\datasets\project-copy`; do not use WSL paths.
@@ -27,8 +24,7 @@ Use native Windows project paths in the desktop app, such as
 The desktop app talks to Docker Desktop directly over its Windows named pipe (the one your
 current `docker context` names, else `dockerDesktopLinuxEngine`, else `docker_engine`), so it
 does not need WSL Integration or `docker` on your PATH; it only needs Docker Desktop running with
-the WSL2 backend. The app's log is at `%APPDATA%\ti-toolbox-desktop\logs\main.log`; each launch
-records which pipe it used.
+the WSL2 backend. Each launch records which pipe it used in the [app's log]({{ site.baseurl }}/wiki/logging/#where-are-the-logs).
 
 ## Command-line launcher
 
@@ -39,7 +35,7 @@ it. Open Ubuntu and check that `docker version` can reach the engine.
 {% include figure.html src="/assets/imgs/installation/docker_windows.png" alt="Docker settings on Windows" %}
 
 Run the [command-line launcher]({{ site.baseurl }}/installation/bash-cli/) inside Ubuntu/WSL2.
-Bash needs Docker Compose and curl; `loader.py` needs Python 3.11+. Either spelling of a project
+Either spelling of a project
 path works: `C:\Users\YourName\datasets\project-copy` is translated to
 `/mnt/c/Users/YourName/datasets/project-copy`, and that Linux spelling is what Docker Desktop
 bind-mounts.

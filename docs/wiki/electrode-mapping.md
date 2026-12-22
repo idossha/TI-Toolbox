@@ -16,7 +16,7 @@ Three routes map positions onto a net:
 
 1. **Simulator**: in a job row, choose Source ▸ **Flex result**, the run, then a net in **Placement**. The positions are mapped onto that net and saved in the run folder as `electrode_mapping_<net>.json`. **Optimised (XYZ)** keeps the free positions. See [Simulator]({{ site.baseurl }}/wiki/simulator/#montage-sources).
 2. **Flex-search**: **After the search ▸ Run simulation with mapped electrodes** maps the winning placement onto the net (SimNIBS's own step) and simulates it. It writes the same `electrode_mapping_<net>.json`, so the Simulator reuses it. See [Flex-search]({{ site.baseurl }}/wiki/flex-search/).
-3. **Results**: **Evaluated candidates ▸ Use in Simulator**, then a net in **Placement**, snaps a Flex candidate to cap sites. The view shows the original positions hollow, with dashed links to the sites. Nothing is saved.
+3. **Results**: **Evaluated candidates ▸ Use in Simulator**, then a net in **Placement**, snaps a Flex candidate to distinct cap sites and keeps its currents and electrode settings. The view shows the original positions hollow, with dashed links to the sites (straight-line mm); choosing **Optimised (XYZ)** again restores the recorded positions. Nothing is saved. The candidate's metrics describe its original positions: evaluate a snapped montage with a new simulation.
 
 ## From Python
 
@@ -97,12 +97,12 @@ The mapping is written as JSON:
 
 ### Mapping distance and target depth {#mapping-distance-and-target-depth}
 
-{% include figure.html src="/assets/imgs/flex-search/mapping_distance.png" alt="Mean mapping distance per subject for three targets: right hippocampus, left insula and a sphere, with the mean and spread of each" caption="Distance each electrode moved when mapped onto a net, 37 subjects: largest and most spread for the right hippocampus." class="figure--paper" width="560" %}
+{% include figure.html src="/assets/imgs/flex-search/mapping_distance.png" alt="Mean mapping distance per subject for three targets: right hippocampus, left insula and a sphere, with the mean and spread of each" caption="Distance the electrodes moved, 37 subjects." class="figure--paper" width="560" %}
 
-**Mapping distance grows with target depth**: mapping flex-search positions onto the inner 185 electrodes of the GSN-HydroCel-256 net moved electrodes 11.74 ± 5.33 mm for the hippocampus, against 7.30 ± 1.38 mm for the insula and 8.01 ± 1.43 mm for spherical ROIs. Deep targets favour widely separated electrodes low on the head, where net coverage is sparse. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
+Mapping distance grows with target depth. Mapping flex-search positions onto the inner 185 electrodes of the GSN-HydroCel-256 net moved electrodes 11.74 ± 5.33 mm for the hippocampus, against 7.30 ± 1.38 mm for the insula and 8.01 ± 1.43 mm for spherical ROIs. Deep targets favour widely separated electrodes low on the head, where net coverage is sparse. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
 
 ### Net density and field strength {#eeg-net-density-impact-on-optimization-performance}
 
-{% include figure.html src="/assets/imgs/other/net_density_impact.png" alt="Mean TImax in the left insula for optimised positions and after mapping onto 10-5, 10-10 and 10-20 nets, one line per subject" caption="Mean TImax in the left insula, one line per subject: it falls a little on 10-5 and 10-10, and most on 10-20." class="figure--paper" width="600" %}
+{% include figure.html src="/assets/imgs/other/net_density_impact.png" alt="Mean TImax in the left insula for optimised positions and after mapping onto 10-5, 10-10 and 10-20 nets, one line per subject" caption="Mean TImax in the left insula, one line per subject." class="figure--paper" width="600" %}
 
-**Fewer sites, a weaker field.** For the left insula, mapping fully optimised positions onto denser or sparser nets lowered the mean TImax in the ROI by 1.3 % on a 10-5 layout, 4.4 % on 10-10 and 16.1 % on 10-20. The sparser the net, the further the electrodes move from where the search put them. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
+For the left insula, mapping fully optimised positions onto denser or sparser nets lowered the mean TImax in the ROI by 1.3 % on a 10-5 layout, 4.4 % on 10-10 and 16.1 % on 10-20. The sparser the net, the further the electrodes move from where the search put them. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._

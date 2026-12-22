@@ -18,7 +18,7 @@ Unlike flex-search, which is stochastic, ex-search is guaranteed to find the bes
 
 ## Leadfield and EEG net {#prerequisites-leadfield-and-eeg-net}
 
-Every ex-search runs against a leadfield matrix for one subject and one EEG net. An Ex job's settings dialog opens with a **Leadfield** strip: choose an **EEG net**, and the strip shows the leadfield's size and the electrode it was computed with if it exists, or "No leadfield for this net yet" and **Generate (≈ N min)** (the estimate is for that net on this machine, one FEM solve per electrode). **Generate**, here or as **Generate leadfield** in the job's row, first asks for the electrode — **Shape**, **Dimensions** (width × height, mm) and **Gel thickness**, starting at the Simulator's defaults (ellipse, 8 × 8 mm, 1 mm gel, 2 mm rubber); the **?** beside **Electrodes** explains each — and queues the leadfield job when you click **Generate**. A row with no net yet takes the subject's first computed leadfield, or the first net when none is computed. Leadfields are 2–20 GB depending on the number of electrodes. The nets are the ones pre-processing placed on the head model (see [Available EEG Nets]({{ site.baseurl }}/wiki/simulator/#available-eeg-nets)).
+Every ex-search runs against a leadfield matrix for one subject and one EEG net. An Ex job's settings dialog opens with a **Leadfield** strip: choose an **EEG net**, and the strip shows the leadfield's size and the electrode it was computed with if it exists, or "No leadfield for this net yet" and **Generate (≈ N min)** (the estimate is for that net on this machine, one FEM solve per electrode). **Generate**, here or as **Generate leadfield** in the job's row, first asks for the electrode — **Shape**, **Dimensions** (width × height, mm) and **Gel thickness**, starting at the Simulator's [electrode defaults]({{ site.baseurl }}/wiki/simulator/#job-settings); the **?** beside **Electrodes** explains each — and queues the leadfield job when you click **Generate**. A row with no net yet takes the subject's first computed leadfield, or the first net when none is computed. Leadfields are 2–20 GB depending on the number of electrodes. The nets are the ones pre-processing placed on the head model (see [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/#caps-the-image-ships)).
 
 <div class="figures">
 {% include figure.html src="/assets/imgs/ex-search/ex-search_EEG10-20_Okamoto_2004_net.png" alt="A head seen from the front left and above, with the 19 electrode positions of the EEG 10-20 Okamoto 2004 net" caption="EEG10-20 Okamoto 2004: 19 electrodes, a sparse standard layout." %}
@@ -28,6 +28,10 @@ Every ex-search runs against a leadfield matrix for one subject and one EEG net.
 Leadfields are generated with `tissues=[1, 2]` (white + grey matter).
 
 A leadfield is the field of one electrode placed at every position of the net, so its electrode is part of what it is: the search scores montages with that electrode's size and gel. The electrode is recorded beside the leadfield in `<subject>_leadfield_<net>.json` and shown with it in the **Net / leadfield** cell (for example "GSN-HydroCel-185 · 2.0 GB · ellipse 8×8 mm, gel 1 mm"). A leadfield with no such record shows "electrode not recorded"; it loads and runs, but its electrode is unknown. There is one leadfield per subject and net, so a leadfield with another electrode for the same net replaces it: from Python, `LeadfieldConfig(subject_id, eeg_net, electrode_shape=…, electrode_dimensions=[w, h], gel_thickness=…, rubber_thickness=…, overwrite=True)`.
+
+### Leadfield and simulation
+
+Expect the Simulator's values for a montage to differ from ex-search's, usually by a few percent and sometimes more. The two set the electrodes' boundary conditions differently: a leadfield fixes the injected current (Neumann), while a simulation fixes the electrodes' voltages (Dirichlet) and scales the field to the requested current. The difference is in the field's strength, hardly in its shape. Compare montages within one method, not across the two.
 
 ## In the application
 
@@ -51,26 +55,17 @@ The **Target** section offers four choices:
 - **NIfTI mask** imports a local `.nii` or `.nii.gz` file into the project. Positive voxels define the target. Subject-space masks are used directly; MNI masks use the subject’s SimNIBS registration in `m2m_<subject>/toMNI`, with nearest-neighbor resampling. The conformation affine alone is not an MNI registration.
 - **Network** chooses edges of the subject's white-matter network as a mask: see [Network targets]({{ site.baseurl }}/wiki/tractography-targets/). A finished two-channel run can also be [ranked on a network]({{ site.baseurl }}/wiki/tractography-analysis/#rank-an-ex-search-run).
 
-**Electrodes** is a separate section: set **Count** to **2 channels (TI)** or **4 channels (mTI)**, then configure the search space. Channel k is electrodes Ek+ and Ek-, so the buckets are E1+, E1-, E2+, E2- (and E3±, E4± for mTI).
-
-Under the hood, ROI resolution OR-folds a mixed list of CSV centers, whole NIfTI/MGZ masks (voxel value > 0), and `(path, label)` atlas-region selections (voxel value == label) into a single region.
-
 ## Defining the search space {#defining-the-search-space}
 
 ### Bucketed
 
-**Electrodes ▸ Search space ▸ Bucketed** pre-assigns electrodes to channel positions:
-
-- **E1+**: Electrodes for positive channel 1
-- **E1-**: Electrodes for negative channel 1
-- **E2+**: Electrodes for positive channel 2
-- **E2-**: Electrodes for negative channel 2
+**Electrodes ▸ Search space ▸ Bucketed** gives each position of the montage its own electrodes to try: channel k is electrodes Ek+ and Ek-, so the buckets are E1+, E1-, E2+ and E2- (and E3±, E4± for mTI).
 
 **Combinations**: at most $$N_1 \times N_2 \times N_3 \times N_4$$, where $$N_i$$ is the number of electrodes in bucket $$i$$ (a choice that uses one electrode twice is skipped, and physically identical montages are evaluated once: TI ignores which electrode of a channel is + or − and, when the current splits are symmetric, which channel is which, so overlapping buckets give fewer combinations).
 
 <div class="figures figures--wide">
-{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-buckets-map-light.webp" dark="/assets/imgs/ex-search/search-buckets-map-dark.webp" alt="A flat head seen from above, nose up, with the 10-10 positions as dots. Four outlined buckets: E1+ holds F7 and F3, E1- holds P7 and P3, E2+ holds F8 and F4, E2- holds P8 and P4. Lines join each + site to each - site of its channel." caption="Bucketed: each electrode has its own bucket of candidate sites. Sites of the EEG10-10 Jurak net on the example head ernie." %}
-{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-buckets-montages-light.webp" dark="/assets/imgs/ex-search/search-buckets-montages-dark.webp" alt="Sixteen small heads, one for each montage the four buckets make, channel 1 in blue and channel 2 in yellow." caption="Two sites in each of the four buckets make 2 × 2 × 2 × 2 = 16 montages, times the current splits." %}
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-buckets-map-light.webp" dark="/assets/imgs/ex-search/search-buckets-map-dark.webp" alt="A flat head seen from above, nose up, with the 10-10 positions as dots. Four outlined buckets: E1+ holds F7 and F3, E1- holds P7 and P3, E2+ holds F8 and F4, E2- holds P8 and P4. Lines join each + site to each - site of its channel." caption="Four buckets of two sites each, on the EEG10-10 Jurak net and the example head ernie." %}
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-buckets-montages-light.webp" dark="/assets/imgs/ex-search/search-buckets-montages-dark.webp" alt="Sixteen small heads, one for each montage the four buckets make, channel 1 in blue and channel 2 in yellow." caption="They make 2 × 2 × 2 × 2 = 16 montages, times the current splits." %}
 </div>
 
 ### All combinations
@@ -82,7 +77,7 @@ Under the hood, ROI resolution OR-folds a mixed list of CSV centers, whole NIfTI
 **Trade-off**: a larger search space and a longer run, in exchange for the best montage over every combination of the electrodes you give it.
 
 <div class="figures figures--wide">
-{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-pool-map-light.webp" dark="/assets/imgs/ex-search/search-pool-map-dark.webp" alt="The same head with the same eight sites in one colour, every site joined to every other." caption="All combinations: the same eight sites in one pool. Any of them can take any position." %}
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-pool-map-light.webp" dark="/assets/imgs/ex-search/search-pool-map-dark.webp" alt="The same head with the same eight sites in one colour, every site joined to every other." caption="The same eight sites in one pool." %}
 {% include figure.html class="figure--plain" src="/assets/imgs/ex-search/search-pool-montages-light.webp" dark="/assets/imgs/ex-search/search-pool-montages-dark.webp" alt="210 tiny heads, one for each montage of the pool. The 16 that the buckets make are ringed." caption="The pool makes 210 montages, times the current splits. The 16 from the buckets are ringed." %}
 </div>
 
@@ -99,7 +94,7 @@ Two-channel bucketed searches can be restricted to left/right-mirrored montages 
 
 The distance is the straight line between electrode centres in the subject's head, at the positions the leadfield was computed with (recorded in the leadfield file), so it is not the distance along the scalp and not the gap between electrode edges. Flex-search's **Min distance** measures something else: SimNIBS takes the distance between the nearest skin-mesh nodes under two electrodes and refuses a pair exactly at the limit, so the same number keeps flex electrodes farther apart, by up to one electrode width. A leadfield that records no positions cannot be filtered: the run stops and asks you to generate the leadfield again. A distance that removes every montage stops the run before it starts and names the distance.
 
-{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/min-distance-map-light.webp" dark="/assets/imgs/ex-search/min-distance-map-dark.webp" width="380" alt="Map of the electrodes around F3 with two rings. F5 and F1 are within 30 mm of F3. AF7, AF3, FC5, FC3 and FC1 are between 30 and 50 mm away. All others are farther." caption="The rings join the points 30 mm and 50 mm from F3 in a straight line. A montage that uses F3 is skipped when another of its electrodes lies inside the ring. The same rule holds for every pair." %}
+{% include figure.html class="figure--plain" src="/assets/imgs/ex-search/min-distance-map-light.webp" dark="/assets/imgs/ex-search/min-distance-map-dark.webp" width="380" alt="Map of the electrodes around F3 with two rings. F5 and F1 are within 30 mm of F3. AF7, AF3, FC5, FC3 and FC1 are between 30 and 50 mm away. All others are farther." caption="Rings 30 mm and 50 mm from F3. A montage that uses F3 is skipped when another of its electrodes lies inside the ring." %}
 
 <div class="figures figures--wide">
 {% include figure.html class="figure--plain" src="/assets/imgs/ex-search/min-distance-30-light.webp" dark="/assets/imgs/ex-search/min-distance-30-dark.webp" alt="Focality against strength for every montage, coloured by kept or skipped at a 30 mm limit. 7 % are skipped. The best montage, F7–F6 with FT7–O1, is kept." caption="A 30 mm limit skips 7 % of the montages and keeps the best one (ringed), the one with the highest `Composite_Index`." %}
@@ -126,7 +121,7 @@ Total 2.0 mA, step 0.2 mA, limit 1.6 mA:
   (0.8, 1.2), (0.6, 1.4), (0.4, 1.6)
 ```
 
-The balanced default is there because an exhaustive search over every 10-10 montage found the best montage almost always best at 1:1 (at most 0.8 % gain from another split for the mean goal): the weaker channel caps the envelope, and the best montages already balance the two channels at the target. See [Current-ratio search]({{ site.baseurl }}/wiki/flex-search/#current-ratio-search). The line under **Electrodes** shows the montage count, the current splits and the total iterations; with one split, iterations equal montages.
+The balanced default is there because another split rarely helps the best montage: see [Current-ratio search]({{ site.baseurl }}/wiki/flex-search/#current-ratio-search). The line under **Electrodes** shows the montage count, the current splits and the total iterations; with one split, iterations equal montages.
 
 **Total evaluations** = electrode combinations × current ratios. Each montage's two unit-current channel fields are computed once and rescaled per split — the FEM is linear, so a split costs almost nothing extra.
 
@@ -149,7 +144,7 @@ Every evaluated candidate is scored on the closed-form two-channel TI envelope (
 
 `Focality` is the same ratio as the analyzer's `roi_focality`, but averaged over the leadfield's volume elements (grey and white matter, volume-weighted) rather than the analyzer's surface nodes or voxels, so the two values differ.
 
-`HFpeak_Focality` is the focality of the stimulation intensity, from the same leadfield, over the same ROI and GM elements and volumes as `Focality`. `TI_Selectivity` above 1 means the envelope is more focal than the carriers that produce it; at or below 1 a plain kHz field reaches the target as selectively. Both are reported only: `Composite_Index` and the ranking do not use them. A candidate with no ROI or grey-matter elements, or no carrier field in grey matter, has empty `HFpeak_Focality` and `TI_Selectivity` cells, where `Focality` reads 0. mEx computes `hf_peak` over all four channels. The analyzer's `hf_peak_focality` and `ti_selectivity` are the same ratios on a full simulation ([Modulation and stimulation focality]({{ site.baseurl }}/wiki/field-definitions/#carrier-focality)). `final_output.csv` writes them after `Composite_Index`; the **Evaluated candidates** table shows them as those two columns and the report as **HF focality** and **TI selectivity**, when the run has them.
+`HFpeak_Focality` and `TI_Selectivity` are the analyzer's `hf_peak_focality` and `ti_selectivity`, computed from the leadfield over the same ROI and GM elements and volumes as `Focality`; how to read them is under [Modulation and stimulation focality]({{ site.baseurl }}/wiki/field-definitions/#carrier-focality). Both are reported only: `Composite_Index` and the ranking do not use them. A candidate with no ROI or grey-matter elements, or no carrier field in grey matter, has empty `HFpeak_Focality` and `TI_Selectivity` cells, where `Focality` reads 0. mEx computes `hf_peak` over all four channels. `final_output.csv` writes them after `Composite_Index`; the **Evaluated candidates** table shows them as those two columns and the report as **HF focality** and **TI selectivity**, when the run has them.
 
 ### Files
 
@@ -160,8 +155,8 @@ Each run writes to `derivatives/SimNIBS/sub-{id}/ex-search/{run_name}/`:
 - Five PNG figures: `montage_distributions.png` (histograms of TImax, TImean, focality), `intensity_vs_focality_scatter.png`, and three EEG-map figures — `electrode_score_heatmap.png` (electrode participation across the top-50 montages: colour = summed Composite Index, size = frequency), `montage_strength_map.png` and `montage_focality_map.png` (the top-150 montages drawn as arcs on the cap, coloured by `TImean_ROI` / `Focality`, best montage highlighted). The maps need the net's EEG-position CSV (resolved like `symmetry_eeg_csv`) and are skipped with a log line otherwise; regenerate them for an existing run with `simnibs_python -m tit.opt.ex.results <run_dir> [--eeg-csv CSV]`.
 
 <div class="figures">
-{% include figure.html src="/assets/imgs/ex-search/electrode_score_heatmap.png" alt="An EEG cap diagram with the electrodes that recur in the best montages drawn larger and brighter" caption="`electrode_score_heatmap.png`: which electrodes recur in the 50 best montages, here F3, F7 and TP9 (a 16,807-evaluation run)." class="figure--paper" %}
-{% include figure.html src="/assets/imgs/ex-search/montage_strength_map.png" alt="An EEG cap diagram with the 150 best montages drawn as arcs between their electrodes, coloured by ROI strength" caption="`montage_strength_map.png`: the 150 strongest montages as arcs, the best one ringed." class="figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/electrode_score_heatmap.png" alt="An EEG cap diagram with the electrodes that recur in the best montages drawn larger and brighter" caption="`electrode_score_heatmap.png` of a 16,807-evaluation run: F3, F7 and TP9 recur." class="figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/montage_strength_map.png" alt="An EEG cap diagram with the 150 best montages drawn as arcs between their electrodes, coloured by ROI strength" caption="`montage_strength_map.png`." class="figure--paper" %}
 </div>
 
 ## Example results {#example-results}
@@ -181,9 +176,9 @@ _(example output from v2.4.0)_ Top 5 of 16,807 evaluations by `Composite_Index` 
 
 </details>
 
-{% include figure.html src="/assets/imgs/ex-search/ex-search_distribution.png" alt="Three histograms: TImax, TImean and focality across all evaluations" caption="`montage_distributions.png` from the same run: TImax, TImean and focality across all 16,807 evaluations." class="figure--wide figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/ex-search_distribution.png" alt="Three histograms: TImax, TImean and focality across all evaluations" caption="`montage_distributions.png` of the same run." class="figure--wide figure--paper" %}
 
-{% include figure.html src="/assets/imgs/ex-search/intensity_vs_focality_scatter.png" alt="A scatter plot of focality against mean ROI intensity for every evaluation, coloured by composite index" caption="`intensity_vs_focality_scatter.png`: every evaluation, coloured by `Composite_Index`. The best trade-offs lie along the upper-right edge: beyond it no montage gains intensity without losing focality. Equal 1.0/1.0 mA splits fill the high-intensity end; strongly unequal splits (0.2/1.8) fall to the low-intensity cluster on the left." class="figure--paper" width="520" %}
+{% include figure.html src="/assets/imgs/ex-search/intensity_vs_focality_scatter.png" alt="A scatter plot of focality against mean ROI intensity for every evaluation, coloured by composite index" caption="`intensity_vs_focality_scatter.png`, coloured by `Composite_Index`. The best trade-offs lie along the upper-right edge: beyond it no montage gains intensity without losing focality. Equal 1.0/1.0 mA splits fill the high-intensity end; strongly unequal splits (0.2/1.8) fall to the low-intensity cluster on the left." class="figure--paper" width="520" %}
 
 ### Symmetric example
 
@@ -209,12 +204,12 @@ _(example output from v2.4.0)_ `within_pairs`, 7 bilateral candidates per channe
 
 The pane follows the active job row:
 
-- **Subcortical** targets are drawn, and clicking a region adds it to the target or removes it. A subject-space target is shown on the packaged reference head, because the subject's head model carries no copy of a volumetric atlas (the pane says which head it shows); an MNI-space target is shown on MNI152. A volume only the subject has, such as a mask under its head model's `masks/` folder, has no surface on any head, so the pane shows the subject's own scalp without a brain and says so.
+- **Subcortical** targets are drawn, and clicking a region adds it to the target or removes it. Which head they are drawn on is under [Targets in the 3D pane]({{ site.baseurl }}/wiki/atlases/#targets-in-the-3d-pane).
 - **Saved** ROI and **NIfTI mask** targets are not drawn in the pane. It offers **Open target in TetraVox** instead, which opens the target on this subject in the TetraVox app.
 - With an EEG net chosen, a Subcortical row's pane also draws that net's cap, each electrode coloured by the bucket it is in. Switch the pane's toolbar control from **Target** to **Electrodes**, and a click on an electrode adds it to or removes it from the active bucket: the one you last focused in the form or picked in the pane's bucket legend.
 
 ## Results
 
-Open a finished Ex or mEx run in **Results ▸ Evaluated candidates**. The table is the run's `final_output.csv`: its columns in the file's order and every cell as the file has it, one row per montage, named by its `Montage`, ranked by `Composite_Index`, highest first. It opens with the `Montage`, the currents, the column it is sorted by and the two plotted columns; **All columns (n)** shows every column the file has, and **Fewer columns** goes back. A long montage name is shortened with … in the table; hover it, or read the **Selected** line, for the full name. Click a column header to sort every montage by that column (an arrow marks it); click it again to reverse the order. Beside it, a plot shows each montage's **Vertical axis** column against its `TImean_ROI`; the vertical axis is one of the CSV's metric columns that the run has numbers for (`Focality` first; never the montage or its currents), and each axis is labelled with its column name and round-number ticks. Outlined points are montages no other montage beats on both axes (lower is better for `TImean_GM`, higher for the other columns); `HFpeak_Focality` has no better direction, so it outlines none. Selecting a montage in the table or the plot draws it on the subject's cap. **Use in Simulator** turns the selected candidate into an editable Montage row on the [Simulator]({{ site.baseurl }}/wiki/simulator/#ex-search-results-and-evaluated-candidates), with its electrodes, net and currents; nothing runs until you press **Run simulation**. The Simulator's values for the same montage differ from the leadfield's by a few percent per channel. The leadfield prescribes the current at the electrodes, while a simulation fixes their voltages and scales the result to the requested current. In a [check on one participant]({{ site.baseurl }}/wiki/tractography-targets/#leadfield-against-a-full-simulation), the simulation's value was a median 5 % above the leadfield's (−6 % to +19 %).
+Open a finished Ex or mEx run in **Results ▸ Evaluated candidates**. The table is the run's `final_output.csv`: its columns in the file's order and every cell as the file has it, one row per montage, named by its `Montage`, ranked by `Composite_Index`, highest first. It opens with the `Montage`, the currents, the column it is sorted by and the two plotted columns; **All columns (n)** shows every column the file has, and **Fewer columns** goes back. A long montage name is shortened with … in the table; hover it, or read the **Selected** line, for the full name. Click a column header to sort every montage by that column (an arrow marks it); click it again to reverse the order. Beside it, a plot shows each montage's **Vertical axis** column against its `TImean_ROI`; the vertical axis is one of the CSV's metric columns that the run has numbers for (`Focality` first; never the montage or its currents), and each axis is labelled with its column name and round-number ticks. Outlined points are montages no other montage beats on both axes (lower is better for `TImean_GM`, higher for the other columns); `HFpeak_Focality` has no better direction, so it outlines none. Selecting a montage in the table or the plot draws it on the subject's cap. **Use in Simulator** sends the selected montage to the [Simulator]({{ site.baseurl }}/wiki/simulator/#ex-search-results-and-evaluated-candidates). The simulated values will differ a little: see [Leadfield and simulation](#leadfield-and-simulation).
 
-**Report.** Every Ex run writes an ex-search report: the winning montage's electrodes and dose, every montage's ROI mean against focality in one chart, the top 25 as a sortable table, and the ROI and ranking in words. Rebuild one without re-searching with `simnibs_python -m tit.reporting.generators.ex_search <project> <subject> <run name>`. mEx runs write no report. See [Reports]({{ site.baseurl }}/wiki/reports/).
+**Report.** Every Ex run writes an [ex-search report]({{ site.baseurl }}/wiki/reports/#the-five-reports). mEx runs write no report.

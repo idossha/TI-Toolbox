@@ -4,9 +4,9 @@ title: Jobs
 permalink: /wiki/jobs/
 ---
 
-Everything in TI-Toolbox v3 is a **job**: pre-processing, a simulation, a search, an
-analysis, a group statistic, a Blender export. A page never runs work in its own process,
-and its process is owned by the server. The Jobs page centralizes status and cancellation; run pages also show their submitted jobs in a live Terminal pane.
+Everything in TI-Toolbox is a **job**: pre-processing, a simulation, a search, an
+analysis, a group statistic, a Blender export. A job runs in its own process,
+owned by the server, not by the page that started it.
 
 {% include figure.html src="/assets/imgs/v3/jobs-page.png" alt="The Jobs page: three jobs that succeeded, an ex-search, an analysis and a simulation, and beside them the ex-search's summary and console" caption="The Jobs page (⌘8). One row per job; the selected one shows its resources and its console." class="figure--wide" %}
 
@@ -18,7 +18,7 @@ and its process is owned by the server. The Jobs page centralizes status and can
   full-height version is the **System** page, pinned at the bottom of the rail above Settings. The Jobs tab is the table beside the
   selected job's detail pane, split by a divider you can **drag**, **double-click to reset**, and
   which is remembered between sessions.
-- **The Jobs page** (⌘8) — the full table with filters and a detail pane.
+- **The Jobs page** (⌘8) — the full table with filters and a detail pane, where you follow and cancel jobs.
 - **A run page's right pane** — the **Terminal** tab shows the console of the job that page just
   submitted, beside the **Scene** tab.
 
@@ -61,9 +61,6 @@ right under the button whether it was shown or why not.
 
 On macOS the first notification asks for permission; if none appear, allow TI-Toolbox in
 **System Settings ▸ Notifications**. A browser session has no notifications.
-
-Developers running a checkout: see [Desktop Application]({{ site.baseurl }}/wiki/desktop-app/#development)
-for notifications from an unsigned development Electron.
 
 ## Server restart
 

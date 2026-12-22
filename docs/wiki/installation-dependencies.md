@@ -36,8 +36,8 @@ docker run hello-world
 
 ---
 
-[FreeSurfer reconstruction and subregions]({{ site.baseurl }}/wiki/fastsurfer/#freesurfer-reconstruction-and-subregions)
-require a license which we ship with the toolbox, an additional image download and at least 16 GiB of available container memory which we offer through the toolbox.
+What the optional FreeSurfer step needs is under
+[FreeSurfer reconstruction and subregions]({{ site.baseurl }}/wiki/fastsurfer/#freesurfer-reconstruction-and-subregions).
 
 Additional QSIPrep/QSIRecon workflows have their own requirements in the
 [diffusion guide]({{ site.baseurl }}/wiki/diffusion-processing/).

@@ -6,7 +6,7 @@ permalink: /wiki/eeg-caps/
 
 The **EEG caps** panel puts EEG nets on a head model that already exists, without re-running charm, and lets you check how a net sits on the subject's scalp. You need it when a subject's head model lacks the net you want to simulate or search on.
 
-Turn it on in **Settings ▸ Extensions ▸ EEG caps**; it then has its own row under Extensions.
+Turn on **EEG caps** as an [optional tool]({{ site.baseurl }}/wiki/extension/) first.
 
 {% include figure.html src="/assets/imgs/eeg-caps/eeg-caps-on-ernie.png" alt="The twelve shipped EEG caps, each warped onto ernie's head and drawn from the front left and above, with the electrode count and source under each cap's name" caption="Every cap the image ships, warped onto ernie's head with the same warp charm and **Apply selected** run, all from one viewpoint. Counts include a cap's reference electrode. Only electrodes on the near side are drawn; the ring marks Cz, or the electrode nearest to it." class="figure--wide" %}
 
@@ -26,8 +26,6 @@ Applying does exactly what charm does at the end of a head-model build: the MNI 
 this head and projected onto the scalp, and written to `m2m_<id>/eeg_positions/<cap>.csv` (with a
 `.geo` for Gmsh). It takes a few seconds per cap. If a cap is already on the subject, the panel asks
 first: **Skip** keeps the existing file, **Replace and rerun** overwrites it.
-
-Re-apply a cap to refresh it on an existing head model instead of rebuilding the head model.
 
 ### Add your own cap
 

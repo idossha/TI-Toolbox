@@ -12,7 +12,7 @@ The first page of the app. You open a project here, and then see at a glance wha
 2. Type the project directory, or press **Browse…** to pick it.
 3. Press **Open project**.
 
-{% include figure.html src="/assets/imgs/v3/overview-welcome.png" alt="The welcome Overview: a project directory field with Browse and Open project, and the five workflow steps below" caption="The welcome page, before a project is open: the folder field, and the steps of the workflow below it." class="figure--wide" %}
+{% include figure.html src="/assets/imgs/v3/overview-welcome.png" alt="The welcome Overview: a project directory field with Browse and Open project, and the five workflow steps below" caption="The page before a project is open." class="figure--wide" %}
 
 **Switch project** loads another project in a fresh session, and stops the current container once you confirm. If another TI-Toolbox container is already running, you choose whether to attach to it or recreate it. See [launch options]({{ site.baseurl }}/installation/bash-cli/).
 
@@ -20,7 +20,7 @@ The first page of the app. You open a project here, and then see at a glance wha
 
 ## Add example data
 
-**Add example data** opens **Help ▸ Example data**, where each part of the public example heads has its own **Download** button. A new project also offers them once. See [Example data]({{ site.baseurl }}/wiki/example-data/).
+**Add example data** opens the list of public example heads you can download: see [Example data]({{ site.baseurl }}/wiki/example-data/).
 
 ## Project information
 

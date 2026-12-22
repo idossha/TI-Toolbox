@@ -84,17 +84,7 @@ With two different frequencies ($$\Delta f > 0$$) the carriers drift through eve
 
 A carrier-only control runs both channels at one frequency, in phase ($$\Delta f = 0$$). The fields add into one fixed field at that frequency, $$\mathrm{hf}_{\mathrm{peak}} = \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert$$, and there is no beat, so the envelope fields are undefined. Choose Carrier-only above to see it.
 
-## In the code {#in-the-code}
-
-| Quantity | Function | Output field |
-| --- | --- | --- |
-| TI<sub>max</sub> | `tit.calc.envelope_max([E1, E2])`; `return_direction=True` also returns n* | `TI_max`, in the default `SimulationConfig.output_fields` |
-| TI<sub>normal</sub> | `tit.calc.envelope([E1, E2], normals)` with the central-surface normals | `TI_normal`, on the central surface of every simulation with a beat |
-| TI<sub>avg</sub> | `tit.calc.envelope_mean([E1, E2])`: the mean over all directions | `TI_avg`, opt-in |
-| hf<sub>peak</sub> | `tit.calc.hf_peak([E1, E2])` | `hf_peak`, in the default output fields |
-| Carrier-only | `SimulationConfig(carrier_only=True)`; the carrier fields then use `hf_peak(fields, coherent=True)` | the Simulator's "Carrier-only control (ΔF = 0, coherent carriers)"; envelope fields are refused |
-
-The [Simulator page]({{ '/wiki/simulator/' | relative_url }}#carrier-only-control) describes the carrier-only control; the [field definitions]({{ '/wiki/field-definitions/' | relative_url }}) derive every field here.
+The [field definitions]({{ '/wiki/field-definitions/' | relative_url }}#direction-ti) name the `tit.calc` function and the saved field of each quantity, and the [Simulator page]({{ '/wiki/simulator/' | relative_url }}#carrier-only-control) says how to run a carrier-only control.
 
 ## Sources {#sources}
 

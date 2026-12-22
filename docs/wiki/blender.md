@@ -6,7 +6,7 @@ permalink: /wiki/blender/
 
 The 3D visual exporter writes a simulation's cortical surfaces, field vectors, electrodes, scalp and sub-cortical structures as 3D files for Blender, CAD software and other 3D tools, and renders its white-matter networks. Use it to make figures and animations for papers and talks; run it from the app, or call its Python functions for batch jobs.
 
-Enable **3D visual exporter** in **Settings ▸ Extensions** to add it to the navigation rail.
+Turn on **3D visual exporter** as an [optional tool]({{ site.baseurl }}/wiki/extension/) first.
 
 ## Preview and export
 
@@ -18,8 +18,8 @@ available after they finish. To cancel an export, select its job in **Jobs** and
 Exports are written under `derivatives/ti-toolbox/visual_exports/sub-<id>/`.
 
 - **Cortical regions:** preview the selected subject's atlas and click regions to update the
-  same selection used by the export. The whole grey matter surface is always exported; with an
-  empty selection it is the only output.
+  same selection used by the export. With an empty selection, only the whole grey matter
+  surface is exported.
 - **Sub-cortical:** preview the selected segmentation volume; clicking a labeled region toggles
   its export selection. Selected labels are outlined in the full atlas. This is the source
   segmentation, not a preview of final mesh cleanup.
@@ -49,7 +49,7 @@ Cuts the simulation's central cortical surface into the regions of an atlas (DK4
 
 What is produced, under `derivatives/ti-toolbox/visual_exports/sub-<id>/<simulation>/`:
 
-- **STL**, geometry only, for CAD software and 3D printing: `stl/cortical_stls/whole_gm.stl` and `stl/cortical_stls/regions/<region>.stl`.
+- **STL**, for CAD software and 3D printing: `stl/cortical_stls/whole_gm.stl` and `stl/cortical_stls/regions/<region>.stl`.
 - **PLY**, with each vertex colored by the field (`TI_max` by default, on the viridis scale, one range for every region): `ply/cortical_plys/whole_gm.ply` and `ply/cortical_plys/regions/<region>.ply`.
 - The PLY export's intermediate meshes, kept for checking: `ply/whole_gm.msh` and `ply/meshes/<region>_region.msh`.
 
@@ -164,7 +164,7 @@ The others are `VectorConfig` with `run_vectors`, `MontageConfig` with `run_mont
 - **Memory**: a montage job reserves 16 GiB, because a whole net's electrodes take more than 12 GiB in Blender; the other modes reserve 2 GiB.
 - **Large vector clouds**: start with a smaller **Sample count** (or `top_percent` from the Python API) before raising it.
 - **Labels**: FreeSurfer's lookup table lists the ids of a FreeSurfer segmentation.
-- **Logs**: the job's **Terminal** shows the export's output; see [Where are the logs]({{ site.baseurl }}/wiki/troubleshooting/#where-are-the-logs) for the saved log files.
+- **Logs**: the job's **Terminal** shows the export's output; see [Logging]({{ site.baseurl }}/wiki/logging/#where-are-the-logs) for the saved log files.
 
 ## Blender tutorial: visualizing PLY files {#blender-tutorial-visualizing-ply-files}
 

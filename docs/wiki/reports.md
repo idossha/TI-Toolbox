@@ -13,14 +13,17 @@ Open them in **Results ▸ sub-… ▸ Reports**, or from the job in **Jobs**. T
 - **Head model (charm) report**: SimNIBS's own report, copied from `m2m_<id>/charm_report.html` when
   charm finishes. Check the segmentation and the T1/T2 registration in its viewer.
 - **DTI QC report**: written by the DTI tensor step: a verdict, the one published-range gate, advisories
-  such as missing distortion correction, and registration and fibre-orientation figures.
+  such as missing distortion correction, the registration, FA on the T1, principal direction coloured on world axes (red left–right,
+  green front–back, blue up–down), tensor statistics and the checks' numbers. The checks themselves are under
+  [QC gate]({{ site.baseurl }}/wiki/diffusion-processing/#qc-gate).
 - **Simulation report**: written after every simulated montage: the grey-matter envelope (99.9th
-  percentile and median) and where its hot spot is (MNI coordinate), the montage on the EEG cap
+  percentile and median; read from the field mesh when the run wrote no NIfTI) and where its hot spot is (MNI
+  coordinate), the montage on the EEG cap, on nets with a [cap diagram]({{ site.baseurl }}/wiki/montage_visualizer/#supported-eeg-networks),
   with the current per channel and in total, the conductivity model (and whether the DTI tensor was used),
   and the TI envelope in three planes through the hot spot.
 - **Flex-search report**: the target by name with the run's own target figure, what the score means in
   words, the best montage (optimised electrode positions and the valid-scalp figure), the dose, and one
-  row per optimizer run.
+  row per optimizer run. It draws no EEG cap, because flex positions are free.
 - **Ex-search report**: the winning montage's electrodes and dose, every montage's ROI mean against
   focality in one chart, the top 25 as a sortable table, and the ROI and ranking in words.
 
@@ -52,7 +55,7 @@ derivatives/ti-toolbox/reports/sub-ernie/
 └── ex_search_report_20260928_125409.html
 ```
 
-Reports are self-contained HTML: no sidecar files, no links between reports, no PDF export.
+There are no sidecar files, no links between reports and no PDF export.
 
 ## Rebuilding a report
 

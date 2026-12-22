@@ -62,28 +62,9 @@ as in step 1; the matching image downloads the next time you start the app.
 
 ## Other ways to launch
 
-<details markdown="1">
-<summary>Use a terminal or a browser instead of the app</summary>
-
-Download [loader.py](https://raw.githubusercontent.com/idossha/TI-Toolbox/main/loader.py) and
-[docker-compose.yml](https://raw.githubusercontent.com/idossha/TI-Toolbox/main/docker-compose.yml)
-into the same folder, keeping their names. Open a terminal there and run:
-
-```bash
-python3 loader.py
-```
-
-This needs Python 3.11 or newer and Docker. The launcher downloads and opens the desktop app; add
-`--browser --project /path/to/project` to use your browser instead. A browser session keeps
-running after its tab closes. Inside WSL2 the launcher always uses your Windows browser; on Windows
-the desktop app is the installer above.
-
-The [command-line guide]({{ site.baseurl }}/installation/bash-cli/) covers the Bash launcher,
-project paths, existing sessions and stopping a container.
-</details>
-
 <a id="internal-colleague-testing"></a>
 
+- **From a terminal, or in a browser:** see the [command-line launcher]({{ site.baseurl }}/installation/bash-cli/).
 - **A remote or cluster machine:** see [HPC and remote machines]({{ site.baseurl }}/installation/hpc-apptainer/).
   A host with Docker uses the SSH browser route; Apptainer is not validated for v3.
 - **From source:** follow the [developer setup]({{ site.baseurl }}/wiki/development/#source-setup).

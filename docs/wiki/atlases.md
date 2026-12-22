@@ -123,7 +123,7 @@ These three are not in the viewer.
 These are **not shipped**. They are produced for each subject during preprocessing, and live under that subject's own derivatives:
 
 - **SimNIBS `charm`** writes the tissue segmentation `m2m_{subject}/segmentation/labeling.nii.gz`, plus the surface parcellations `lh/rh.{subject}_DK40.annot`, `_a2009s.annot` and `_HCP_MMP1.annot`.
-- **FastSurfer `--seg_only` (v3)** writes `aparc.DKTatlas+aseg.deep.mgz`. It does not produce thalamic nuclei or hippocampal/amygdala subregion atlases. See [FastSurfer / FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/#freesurfer-reconstruction-and-subregions).
+- **FastSurfer `--seg_only`** writes `aparc.DKTatlas+aseg.deep.mgz`. It does not produce thalamic nuclei or hippocampal/amygdala subregion atlases. See [FastSurfer / FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/#freesurfer-reconstruction-and-subregions).
 - **Optional FreeSurfer `recon-all`** produces the volumetric parcellations `aparc.DKTatlas+aseg.mgz`, `aparc.a2009s+aseg.mgz`, `aparc+aseg.mgz` and `aseg.mgz`, with finer thalamic nuclei and hippocampal/amygdala subregions available as additional operations after reconstruction. Existing `ThalamicNuclei.v13.T1.mgz` and `lh/rh.hippoAmygLabels-T1.v22.mgz` outputs remain readable.
 
 The Optimizer's and Analyzer's target pickers list exactly the files a subject has: a surface atlas appears once its `.annot` files exist, and only its regions that label at least one vertex are listed (charm's DK40 colour table has a `corpuscallosum` entry that labels none).
@@ -161,6 +161,17 @@ Optional FreeSurfer `recon-all` output (FastSurfer's segmentation-only run does 
 The finest of the cortical parcellations here, splitting cortex into gyral (`G_`) and sulcal (`S_`) units. Cortical ids run in the `11100+`/`12100+` range.
 
 </section>
+
+## Targets in the 3D pane {#targets-in-the-3d-pane}
+
+The Optimizer's Scene pane draws a target on one of these heads, and says which:
+
+- **A cortical target in subject space**: the subject's own head, or the packaged reference head when the subject's head model has no copy of the atlas.
+- **A subcortical target in subject space**: the reference head, because no head model carries a copy of a volumetric atlas.
+- **A target in MNI space**: MNI152.
+- **A volume only the subject has**, such as a mask under its head model's `masks/` folder: no surface exists for it on any head, so the pane shows the subject's own scalp without a brain and says so.
+
+Cortex is drawn from the head's central surfaces (the midlayer between white matter and pial), and subcortical regions from their label volumes.
 
 ## Licence, attribution and citation
 

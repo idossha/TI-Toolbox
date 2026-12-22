@@ -34,7 +34,7 @@ run_pipeline(
 
 - Raw DWI in BIDS format (`.nii.gz` + `.bval` + `.bvec` + `.json` sidecar with `PhaseEncodingDirection`). QSIPrep also needs `TotalReadoutTime`; when the sidecar lacks it, TI-Toolbox writes it into that sidecar before QSIPrep starts, derived from `EstimatedTotalReadoutTime` or `EffectiveEchoSpacing × (ReconMatrixPE − 1)`. With neither, it writes a 0.05 s placeholder only when the subject has no `fmap/` image and one phase-encoding direction, and otherwise stops and asks for the value.
 - A T1w image, and the SimNIBS head model (`m2m` folder from charm) built from **that same T1w file**
-- An x86-64 host for QSIPrep (above)
+- An x86-64 host for QSIPrep (see [Platform](#platform))
 
 ### Platform
 
@@ -81,7 +81,7 @@ TI-Toolbox runs QSIPrep 26.1.1 with defaults chosen from your data, so most user
 
 ### Distortion correction is mandatory
 
-Starting from DICOMs, put the main DWI series in `sourcedata/sub-<id>/dwi/dicom/` and its short reverse phase-encoding scan (e.g. PA) in `sourcedata/sub-<id>/fmap/dicom/`. DICOM conversion writes the second as `fmap/sub-<id>_dir-PA_epi.nii.gz` (the `dir-` label follows its phase encoding) with its JSON sidecar and an `IntendedFor` naming the DWI, which is what the check below picks up. Two full diffusion series with opposite phase encoding go in `dwi/dicom/` together and become `dwi/sub-<id>_dir-AP_dwi` and `dwi/sub-<id>_dir-PA_dwi`. See [the input layout]({{ site.baseurl }}/wiki/pre-processing/#bids-format-requirements).
+Where the DWI and its reverse phase-encoding scan go, and how they are named, is under [the input layout]({{ site.baseurl }}/wiki/pre-processing/#bids-format-requirements).
 
 Before QSIPrep starts, TI-Toolbox looks at the subject's `fmap/` folder:
 
@@ -158,7 +158,7 @@ derivatives/SimNIBS/sub-{id}/m2m_{id}/
 └── DTI_coregT1_qc.json         # QC gate record
 ```
 
-A QC report is written alongside, to `derivatives/ti-toolbox/reports/sub-<id>/dti_qc_<timestamp>.html`, and shown under **Results ▸ sub-… ▸ DTI QC report**. It holds FA on the T1, principal direction coloured on **world** axes (red = left-right, green = anterior-posterior, blue = superior-inferior), tensor statistics and the QC gate table. It is written even when the gate fails, so you can see why.
+The step also writes the [DTI QC report]({{ site.baseurl }}/wiki/reports/#the-five-reports), even when the gate fails, so you can see why.
 
 ## Stage 3 (optional): QSIRecon
 

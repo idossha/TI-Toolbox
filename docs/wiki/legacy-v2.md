@@ -12,6 +12,12 @@ If you still use v2, consult the [documentation saved with v2.5.0](https://githu
 or the source at your installed version's tag. For the transition to v3, see the
 [v3 version notes]({{ site.baseurl }}/releases/v3.0.0/).
 
+## What replaced what
+
+- **The PyQt window and X11** (XQuartz, VcXsrv): v3 is a desktop app and needs no X11 server.
+- **Quick Notes** was a separate extension with an **Add Note** button and automatic timestamps. In v3 it is an [autosaving drawer]({{ site.baseurl }}/wiki/quick-notes/) with optional timestamp insertion.
+- **Gmsh and Freeview** as external viewers: v3 opens [TetraVox]({{ site.baseurl }}/wiki/visualizers/).
+
 ## Historical Gmsh and Freeview views
 
 The following captures document v2's external viewers. They are retained for identification of

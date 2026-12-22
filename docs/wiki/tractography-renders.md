@@ -6,12 +6,7 @@ permalink: /wiki/tractography-renders/
 
 Renders a simulation's white-matter network as a PNG figure, with an optional MP4 turntable and Blender scene. It needs a simulation of a subject with [tractography]({{ site.baseurl }}/wiki/tractography/); without it, the tab says what to run. Colour shows fibre direction or `TI_max` along the fibres; the numbers it records are defined in [The quantities]({{ site.baseurl }}/wiki/tractography-analysis/#the-quantities).
 
-<div class="figures">
-{% include figure.html src="/assets/imgs/tract-renders/direction-anterior.webp" alt="A dark, see-through head seen from the front, with electrodes on both sides. Streamlines run from both thalami, in the middle, up and out into the cortex of each hemisphere, colored green, blue, violet and red by their direction." caption="**Fibre direction (RGB)**: red left–right, green front–back, blue up–down." %}
-{% include figure.html src="/assets/imgs/tract-renders/ti_max-anterior.webp" alt="The same head and streamlines from the front, colored from purple through pink to yellow by TI_max; yellow stretches lie low and to the sides." caption="**TI_max** along each fibre, purple 0 to yellow 0.69 V/m." %}
-</div>
-
-The anterior panel of the two colourings of one subject's posterior thalamocortical preset (1,407 streamlines) for one simulation. The glowing regions are the network's ends: both thalami and its cortical regions, brighter where more streamlines end.
+<figure class="figure"><video controls loop muted playsinline preload="none" width="800" height="800" style="width: 560px" aria-label="A see-through brain turns once. Streamlines run from both thalami to the cortex at the back, first colored by direction, then from purple to yellow by TI_max, brightest beside the thalami." poster="{{ '/assets/videos/network-turn_poster.webp' | relative_url }}" src="{{ '/assets/videos/network-turn.mp4' | relative_url }}"></video><figcaption>One subject's posterior thalamocortical preset: first by fibre direction (red left–right, green front–back, blue up–down), then by <code>TI_max</code> of one simulation, purple 0 to yellow 0.69 V/m. The glow marks where the streamlines end.</figcaption></figure>
 
 ## Run it
 
@@ -19,7 +14,7 @@ Open **Extensions ▸ 3D visual exporter ▸ Networks**, choose the subject, sim
 
 ### More ways to choose
 
-Besides a preset, by region and by connection ([Choosing a network]({{ site.baseurl }}/wiki/tractography/#choosing-a-network)), a render can take:
+Besides a preset, by region and by connection ([Choosing a network]({{ site.baseurl }}/wiki/tractography-targets/#choosing-a-network)), a render can take:
 
 - **Strongest here**: the top N connections of this simulation in a metric you name. None is preselected.
 - **Your own file**: a TRX, TCK or TRK made for this head model, in its world coordinates in millimetres. Coordinates are never converted, and a file with no streamlines or under 95 % of its points in the head model's brain is refused. These checks cannot prove the file was made for this subject.

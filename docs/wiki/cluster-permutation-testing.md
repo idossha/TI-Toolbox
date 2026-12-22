@@ -10,19 +10,14 @@ It is non-parametric and controls the family-wise error rate at the cluster leve
 
 ## Before you start
 
-- **Turn the panel on.** Enable **Cluster permutation** in **Settings ▸ Extensions** and reload
-  the app; a panel toggle takes effect only after a reload. It then appears under **Extensions**
-  in the navigation rail.
+- **Turn the panel on.** Enable **Cluster permutation** as an [optional tool]({{ site.baseurl }}/wiki/extension/).
 - **MNI-space NIfTIs are written when needed.** In the default **Space**, **MNI volume**, every
-  subject's simulation is read as its MNI-space field NIfTI. A simulation writes one only when
-  **Simulator ▸ Job settings ▸ Output files ▸ Also in MNI space** is ticked; otherwise the job
-  writes it from the simulation's field mesh the first time it is needed, says so in its output,
-  and keeps it ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)). A simulation that cannot provide it
-  (its channel meshes are gone) is refused before the job starts, naming what is missing.
+  subject's simulation is read as its MNI-space field NIfTI. The job writes a missing one from the
+  simulation's field mesh ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)).
 - **mTI simulations work too.** They are read from the simulation's `mTI/niftis/` folder
   (`grey_<sim>_mTI_MNI_MNI_mTI_max.nii.gz`); a **NIfTI file pattern** typed in the TI spelling
   (`_TI_`) is read as `_mTI_`.
-- The **fsaverage surface** space needs each simulation's fsaverage projection instead; see
+- The **fsaverage surface** space needs each simulation's [fsaverage projection]({{ site.baseurl }}/wiki/simulator/#fsaverage-mapping) instead; its output is under
   [fsaverage surface output](#fsaverage-surface-output).
 
 ## Import and export participant rows
@@ -43,36 +38,32 @@ rows unchanged. Import checks table structure and values; dataset files are chec
 
 ## Run an analysis {#workflow-examples}
 
-Open **Extensions ▸ Cluster permutation**, choose the **Analysis type**, fill the subject table (or import it, below), set the parameters and press **Run analysis**. The two examples below show typical settings; processing time depends on the dataset size, the number of permutations and the CPU cores.
+Open **Extensions ▸ Cluster permutation**, choose the **Analysis type**, fill the subject table (or [import it](#import-and-export-participant-rows)), set the parameters and press **Run analysis**. The two examples below show typical settings; processing time depends on the dataset size, the number of permutations and the CPU cores.
 
 ### Classification: responders and non-responders {#classification-analysis-responder-vs-non-responder}
 
-1. **Open tool**: **Extensions ▸ Cluster permutation** in the navigation rail (see [Before you start](#before-you-start))
-2. **Select Mode**: **Analysis type ▸ Classification**
-3. **Configure Subjects**:
+1. **Select Mode**: **Analysis type ▸ Classification**
+2. **Configure Subjects**:
    - Subject 001: Simulation "HIPP_L", Responder
    - Subject 002: Simulation "HIPP_L", Non-Responder
    - ... (10+ subjects total)
-4. **Set Parameters**:
+3. **Set Parameters**:
    - Test type: Unpaired
    - Permutations: 1,000
    - Cluster statistic: Mass
-5. **Run Analysis**: Processing time depends on dataset size, permutations, and CPU cores
 
 ### Correlation: dose and response {#correlation-analysis-dose-response-relationship}
 
-1. **Open tool**: **Extensions ▸ Cluster permutation** in the navigation rail (see [Before you start](#before-you-start))
-2. **Select Mode**: **Analysis type ▸ Correlation**
-3. **Configure Subjects**:
+1. **Select Mode**: **Analysis type ▸ Correlation**
+2. **Configure Subjects**:
    - Subject 001: Simulation "HIPP_L", Effect Size: 0.85
    - Subject 002: Simulation "HIPP_L", Effect Size: 0.72
    - ... (10+ subjects with continuous outcome measures)
-4. **Set Parameters**:
+3. **Set Parameters**:
    - Correlation type: Pearson
    - Use weights: Enabled (if applicable)
    - Permutations: 1,000
    - Cluster statistic: Mass
-5. **Run Analysis**: Processing time depends on dataset size, permutations, and CPU cores
 
 ## Output structure {#output-structure}
 
@@ -166,14 +157,6 @@ Traditional voxelwise tests at every brain voxel create a massive multiple-compa
 <summary>The method in detail</summary>
 
 
-Cluster-based permutation testing:
-
-1. Performing voxelwise statistics (t-values or correlations)
-2. Forming clusters of adjacent significant voxels **of the same sign**
-3. Using cluster statistics (mass or size) instead of individual voxels
-4. Building null distributions through data permutations
-5. Controlling family-wise error at the cluster level
-
 **Group comparison (binary outcomes)**
 
 **Traditional Approach**: Compare electric field distributions between responders and non-responders.
@@ -205,13 +188,6 @@ and in what a permutation shuffles:
 6. **Significance Testing**: Compare observed clusters to null distribution
 
 </details>
-
-## Good to know {#key-features}
-
-- Two modes: group comparison (responders against non-responders) and correlation with a continuous outcome (dose-response).
-- No assumption about the distribution of the data; family-wise error is controlled at the cluster level.
-- Subjects' files are found in the project's BIDS tree, and the permutations run on several CPU cores.
-- Outputs are statistical maps, cluster tables and a written report.
 
 ## References
 
