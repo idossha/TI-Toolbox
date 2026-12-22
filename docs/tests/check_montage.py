@@ -5,6 +5,9 @@ The faults this prevents:
 
 * with its data missing (it is not in the repository, docs/README.md) or a host that does not answer, the page
   keeps a dead Start button and says nothing; or without JavaScript it does not say what it needs;
+* on arrival the head's place has no height, or Start lies under something: the first layout of WebKit 27.2 did not
+  stretch the grid's columns, on every window from 1180 x 820, until the window changed size. An older WebKit does
+  not show this fault, so the check asks for WEBKIT, which the Playwright of requirements.txt brings;
 * everything that ``check_montage.mjs`` holds: the layout at eleven window sizes in both themes, something heavy
   loading before Start, numbers that do not follow the currents, a picture that does not follow the numbers, a
   region's mean or focality other than ``expected.json``'s, the keyboard, another head, a lost WebGL context.
@@ -30,6 +33,7 @@ import check_pages
 
 PAGE = "learn/montage/"
 DATA = "assets/explorer/"
+WEBKIT = (27, 2)  # the oldest that shows the fault of the first layout
 
 
 def check_lost(playwright, server) -> list[str]:
@@ -59,6 +63,31 @@ def check_lost(playwright, server) -> list[str]:
     return faults
 
 
+def check_arrival(playwright, server) -> list[str]:
+    """At its first layout, in Chromium and in WebKit: the head's place has half the window's height, a quarter on an
+    upright one, and Start can be pressed."""
+    faults: list[str] = []
+    for engine in ("chromium", "webkit"):
+        if engine == "webkit" and not Path(playwright.webkit.executable_path).exists():
+            print("NOT RUN: the arrival in WebKit, which is not installed.")
+            continue
+        browser = check_pages.launch(playwright) if engine == "chromium" else playwright.webkit.launch()
+        if engine == "webkit" and tuple(int(n) for n in browser.version.split(".")[:2]) < WEBKIT:
+            faults.append(f"WebKit {browser.version} is older than {WEBKIT[0]}.{WEBKIT[1]} and misses the fault this looks for")
+        for w, h in ((390, 844), (768, 1024), (1288, 626), (1440, 900), (1920, 1080)):
+            page = browser.new_page(viewport={"width": w, "height": h})
+            page.goto(server.url + PAGE)
+            page.wait_for_selector("[data-start]:enabled")
+            tall, free = page.evaluate("""() => { const b = document.querySelector('[data-start]'), r = b.getBoundingClientRect();
+              return [document.querySelector('[data-view]').getBoundingClientRect().height / innerHeight,
+                      document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b]; }""")
+            if tall < (0.5 if w > h else 0.25) or not free:
+                faults.append(f"{engine} {w}x{h}: the head has {tall:.0%} of the window's height, Start is {'free' if free else 'covered'}")
+            page.close()
+        browser.close()
+    return faults
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check the Montage explorer in a browser.")
     parser.add_argument("site", type=Path)
@@ -79,10 +108,10 @@ def main() -> int:
     server = check_pages.serve(args.site, slow={})
     try:
         with sync_playwright() as p:
-            faults = check_lost(p, server)
+            faults = check_lost(p, server) + check_arrival(p, server)
         for f in faults:
             print("FAULT", f)
-        print(f"Montage explorer without data and without JavaScript: {len(faults)} faults.", flush=True)
+        print(f"Montage explorer on arrival, without data and without JavaScript: {len(faults)} faults.", flush=True)
         if args.lost or faults:
             return 1 if faults else 0
         if not (args.site / DATA / "heads.json").is_file():

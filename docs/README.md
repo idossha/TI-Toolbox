@@ -135,8 +135,9 @@ not check (no site, a missing package); 2 is never a pass.
   those steps print "not run".
 - `check_learn.py` does the same for the lessons of `/learn/` and the Field vectors page against
   `docs/assets/demo/learn-expected.json` (`tests/test_site_learn.py`).
-- `check_montage.py` does it for the Montage explorer: first what the page says without its data and without
-  JavaScript, then, with node from Playwright's own package, `check_montage.mjs`: the layout in both themes at eleven
+- `check_montage.py` does it for the Montage explorer: first how the page opens in Chromium
+  and in WebKit (27.2 or newer: an older one misses a fault it looks for) and what it says without its data and
+  without JavaScript, then, with node from Playwright's own package, `check_montage.mjs`: the layout in both themes at eleven
   window sizes, the numbers against the data's `expected.json`, the picture, the keyboard, another head and a lost
   WebGL context. `--engine webkit` runs it in Safari's engine, `--sizes '[[1440, 900]]'` at fewer windows. Without the data the
   second part prints "NOT RUN" and the status is 2; the workflow then skips it with a warning.

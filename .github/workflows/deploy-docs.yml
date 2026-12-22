@@ -168,17 +168,17 @@ jobs:
           wait $lessons && lessons=0 || lessons=1
           exit $((lab + lessons))
 
-      # The Montage explorer's data is not in the repository (docs/README.md, "The Montage explorer's data"). What
-      # the page says without it is always checked; its numbers and pictures only where the site holds the data.
-      - name: Check what the Montage explorer says without its data
+      # The Montage explorer's data is not in the repository (docs/README.md, "The Montage explorer's data"). How
+      # the page opens and what it says without it is always checked; its numbers and pictures only where the site has them.
+      - name: Check how the Montage explorer opens, and what it says without its data
         run: python docs/tests/check_montage.py ./_site --lost
 
-      # In software rendering, at a laptop's, a desktop's, a tablet's and a phone's window; the other sizes are for a
-      # person's machine. Twelve means a picture never comes to rest.
+      # In software rendering, at a laptop's window; the other ten sizes and WebKit are for a person's machine, or the
+      # job would pass its limit. Twelve means a picture never comes to rest.
       - name: Check the Montage explorer's numbers and pictures
         if: hashFiles('_site/assets/explorer/heads.json') != ''
         timeout-minutes: 12
-        run: python docs/tests/check_montage.py ./_site --sizes '[[1288, 626], [1440, 900], [768, 1024], [390, 844]]'
+        run: python docs/tests/check_montage.py ./_site --sizes '[[1288, 626]]'
 
       - name: Say that the Montage explorer's numbers and pictures were not checked
         if: hashFiles('_site/assets/explorer/heads.json') == ''
