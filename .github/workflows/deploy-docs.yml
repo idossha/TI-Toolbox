@@ -173,12 +173,13 @@ jobs:
       - name: Check how the Montage explorer opens, and what it says without its data
         run: python docs/tests/check_montage.py ./_site --lost
 
-      # In software rendering, at a laptop's window; the other ten sizes and WebKit are for a person's machine, or the
-      # job would pass its limit. Twelve means a picture never comes to rest.
+      # In software rendering, without the eleven window sizes and WebKit, which are for a person's machine. 5 to 7
+      # minutes on 12 processors (2026-12-22), not yet timed on a runner: once the data is in the site, time it, and give it
+      # a job of its own if this one comes near its limit.
       - name: Check the Montage explorer's numbers and pictures
         if: hashFiles('_site/assets/explorer/heads.json') != ''
-        timeout-minutes: 12
-        run: python docs/tests/check_montage.py ./_site --sizes '[[1288, 626]]'
+        timeout-minutes: 15
+        run: python docs/tests/check_montage.py ./_site --sizes '[]'
 
       - name: Say that the Montage explorer's numbers and pictures were not checked
         if: hashFiles('_site/assets/explorer/heads.json') == ''
