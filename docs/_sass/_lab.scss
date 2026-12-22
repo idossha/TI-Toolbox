@@ -106,7 +106,8 @@
 .lab__none { font-weight: 400; color: var(--color-text-muted); }
 // The trace in words (lab.js). Three lines kept for it, so that the trace keeps its height while a drag changes
 // the numbers and with them where the words wrap; the padding holds the last line's subscripts.
-.lab__caption { box-sizing: border-box; max-width: 39em; /* under 90 characters a line */ min-height: calc(3 * 1.45em + 0.25em); margin: 0; padding-bottom: 0.25em; font-size: var(--small); line-height: 1.45; color: var(--color-text); sub { line-height: 0; } }
+.lab__caption { box-sizing: border-box; min-height: calc(3 * 1.45em + 0.25em); margin: 0; padding-bottom: 0.25em; font-size: var(--small); line-height: 1.45; color: var(--color-text); sub { line-height: 0; } }
+@media (min-width: 1600px) { .lab__caption { max-width: 39em; } } // or a line would pass 95 characters
 .lab__angle { margin: 0; font-size: var(--small); color: var(--color-text-muted); b { color: var(--color-text); font-variant-numeric: tabular-nums; } }
 
 // Without a script the still stands for the lab; with one, the lab replaces it. Beside each other, the still
@@ -131,9 +132,10 @@
   .lab__trace { flex: none; height: 12rem; }
   .lab__readout { grid-template-columns: auto minmax(3rem, 1fr) auto; grid-auto-rows: auto; gap: 0.55rem 0.9rem; }
   .lab__name { display: block; small { display: block; } }
-  // Stacked, the still is a picture in the page's flow as it was, and the lab takes its place once live.
-  .lab .lesson__still { position: static; margin: 0.4rem 0; img { height: auto; } }
-  .lab:not(.is-live) { .lab__bar, .lab__grid { display: none; } }
+  // Stacked, the lab is taller than its still, which stands at the top of the lab's place, so that nothing
+  // moves when it goes live on a slow phone. With no script the still is a picture in the page's flow.
+  .lab .lesson__still img { height: auto; }
+  html:not(.js) .lab { .lesson__still { position: static; margin: 0.4rem 0; } .lab__bar, .lab__grid { display: none; } }
 }
 @media (max-width: 560px) {
   .lab__clock { flex-basis: 100%; }
