@@ -124,6 +124,14 @@ Two advisories warn in the report without blocking the tensor:
 
 `DTI_coregT1_qc.json` also lists, under `frames`, the axis directions, voxel size and tilt of each image on the way, as the report's **Orientation and frames** table does: raw T1w, head-model T1, raw DWI, QSIPrep's T1w and DWI, and the tensor.
 
+What to look for in the report, on the SimNIBS example subject ernie. First, QSIPrep's T1w against the head model's outlines, aligned (top) and misplaced (bottom, a 4.5° tilt handled the wrong way):
+
+<img style="display: block; margin: 0 auto; width: 100%; height: auto; max-width: 640px;" src="{{ site.baseurl }}/assets/imgs/dti-orientation/t1-alignment.webp" alt="Three axial T1w slices with white and grey matter outlines: on the outlines in the top row, rotated and shifted off them in the bottom row">
+
+Second, the fibre directions, correct (top) and with left and right flipped (bottom):
+
+<img style="display: block; margin: 0 auto; width: 100%; height: auto; max-width: 640px;" src="{{ site.baseurl }}/assets/imgs/dti-orientation/fibre-lines-flip.webp" alt="Coronal T1w slice with fibre directions as lines: along the arch of the corpus callosum in the top row, cutting across it in the bottom row">
+
 ### Output
 
 ```
