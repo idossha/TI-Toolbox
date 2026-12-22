@@ -82,11 +82,11 @@ description: Place two electrode pairs on a 10-10 cap, set their currents and se
     <div class="explorer__stage">
       <div class="explorer__view">
         <canvas data-view data-idle inert tabindex="0" role="img" aria-label="The head with the field. In a slice, click or drag to move the crosshair; arrow keys move it, Page Up and Page Down change the slice. In 3D, drag to turn and scroll to zoom."></canvas>
-        <p data-lost role="alert" hidden>The browser stopped the 3D graphics. <button type="button" data-again>Show again</button></p>
+        <p data-lost role="alert" hidden>The 3D graphics stopped. <button type="button" data-again>Show again</button></p>
         <div class="explorer__intro" data-intro>
           <p>Starts with F7 to CP5 and AF7 to P3, 1&nbsp;mA each, and the crosshair in the left insula.</p>
           <p data-webgl hidden>This browser has no WebGL2, which the pictures of the head need.</p>
-          <p data-failed role="alert" hidden>The head did not load. Check the connection.</p>
+          <p data-failed role="alert" hidden>The head data did not load.</p>
           <button type="button" class="btn btn--primary" data-start disabled>Start</button>
           <noscript><p>The explorer needs JavaScript.</p></noscript>
         </div>

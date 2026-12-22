@@ -31,22 +31,20 @@ export function openCloud(field, { width = 512, height = 320, workers = Math.min
      * Scores all montages on a region, in place of the region before, and resolves to the picture, or to null if another
      * score() or close() came between. `onProgress(picture)` is called whenever it has grown. Row 0 of a picture is the
      * least focality; `montages` has one of the montages in each cell that `counts` says is not empty. Its axes hold all
-     * montages, and the strongest and the most focal one are known from the start; the best by a composite (`COMPOSITES`)
+     * montages, bar a few of the outermost, which are in the cells at the edge. The best montage by each of `CHOICES`
      * is the best of those done, so it is final when `done` is `count`.
      */
     async score(atlasId, regionId, onProgress = () => {}) {
       const mine = ++current;
       const { target, gm, limits } = await field.loadCloud(atlasId, regionId);
       if (mine !== current) return null;
-      const room = 0.02 * (limits.mostFocal[2] - limits.least);
+      const room = 0.1 * (limits.mostFocal - limits.least); // the limits can be short by that
       const picture = {
         width,
         height,
-        axes: { strength: [0, 1.02 * limits.strongest[1]], focality: [limits.least - room, limits.mostFocal[2] + room] },
+        axes: { strength: [0, 1.05 * limits.strongest], focality: [Math.max(0, limits.least - room), limits.mostFocal + room] },
         counts: new Uint32Array(width * height),
         montages: new Uint32Array(width * height),
-        strongest: scored(limits.strongest),
-        mostFocal: scored(limits.mostFocal),
         done: 0,
         count,
       };

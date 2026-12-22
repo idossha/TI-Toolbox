@@ -1,11 +1,12 @@
 // Headless check of the page as a visitor uses it: sizes, themes, keyboard, sliders, failures. No window opens.
-// Run by check_montage.py, which serves the built site and sets HOST, PAGE, PLAYWRIGHT and ENGINE. The first argument
-// is a folder for screenshots, SIZES a list of windows, [] for none.
+//   PLAYWRIGHT=<its package folder> HOST=http://127.0.0.1:4020/ [PAGE=learn/montage/] [ENGINE=webkit] node check.mjs [folder for screenshots]
+// SIZES is a list of windows, [] for none. GPU=1 draws with the machine's graphics in Chromium, not in software.
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const pw = createRequire(import.meta.url)(process.env.PLAYWRIGHT);
-const HOST = process.env.HOST, URL_ = HOST + process.env.PAGE, shots = process.argv[2], engine = process.env.ENGINE || 'chromium';
-const launched = await pw[engine].launch({ headless: true, ...(engine === 'chromium' ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : {}) });
+const HOST = process.env.HOST, URL_ = HOST + (process.env.PAGE ?? ''), shots = process.argv[2], engine = process.env.ENGINE || 'chromium';
+const launched = await pw[engine].launch({ headless: true, ...(engine === 'chromium' ? process.env.GPU ? { channel: 'chromium' } : { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } : {}) });
 // The header's star count comes from GitHub, which refuses after some runs: answered here.
 const browser = {
   close: () => launched.close(),
@@ -26,13 +27,14 @@ const colours = (page, png, points) => page.evaluate(async ([data, at]) => {
   return at.map(([x, y]) => [...c.getImageData(Math.min(im.width - 1, x * im.width), Math.min(im.height - 1, y * im.height), 1, 1).data.slice(0, 3)].join());
 }, [png, points]);
 const drag = (page, name, value) => page.locator(name).evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, value);
-/** One picture: text over the canvas may be smoothed a few levels differently from one frame to the next. */
+/** One picture: text over the canvas may be smoothed a few levels differently from one frame to the next, and drawn in software
+ *  the see-through tissues, which come out in pieces there, vary in four pixels. */
 const same = async (page, a, b) => a === b || await page.evaluate(async (two) => {
   const [p, q] = await Promise.all(two.map(async (data) => { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob()), c = new OffscreenCanvas(im.width, im.height).getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0); return c.getImageData(0, 0, im.width, im.height).data; }));
   let most = 0, n = 0;
   for (let i = 0; i < p.length; i++) { const d = Math.abs(p[i] - q[i]); if (d) n++; if (d > most) most = d; }
   if (most > 8 || n > 300 || p.length !== q.length) console.log(`differs by up to ${most} in ${n} values, ${p.length} and ${q.length}`);
-  return p.length === q.length && most <= 8 && n <= 300;
+  return p.length === q.length && n <= (most <= 8 ? 300 : 16);
 }, [a, b]);
 /** Waits until two pictures in a row are the same, so that a late field cannot pass for the last one. */
 async function still(page) {
@@ -396,8 +398,8 @@ await settled(page);
 assert.equal(await text(page, 'low'), '0.06');
 assert.ok(await same(page, await still(page), whole_), 'nothing hidden after Reset');
 assert.deepEqual(await numbers(), all_);
-// The atlas: means and focalities as tit gives them (expected.json), by name and by a click.
-const { montages } = await fetch(HOST + 'assets/explorer/mni152/expected.json').then((a) => a.json());
+// The atlas: means and focalities as tit gives them (tests/site_explorer/), by name and by a click.
+const { montages } = JSON.parse(readFileSync(new URL('../../tests/site_explorer/mni152.json', import.meta.url))); // the same way from docs/tests/
 const { atlases } = await fetch(HOST + 'assets/explorer/mni152/manifest.json').then((a) => a.json());
 const site = (name) => page.locator('.cap__site', { hasText: new RegExp(`^${name}$`) }).click();
 const show = async (id) => { await page.selectOption('[data-atlases]', id); await page.waitForFunction((n) => document.querySelector('[data-regions]').options.length === n + 1 && !document.querySelector('[data-regions]').disabled, atlases.find((a) => a.id === id).regions.length); };
@@ -412,7 +414,7 @@ for (const name of ['thalami', 'one side', 'reference electrode']) {
   for (const { id, regions } of atlases) {
     await show(id);
     const known = m.regions.filter((r) => r[0] === id);
-    for (const [, r, mean, focality] of [known[0], known[known.length >> 1], known.at(-1)]) {
+    for (const [, r, mean, focality] of new Set([known[0], known[known.length >> 1], known.at(-1)].filter(Boolean))) { // the file need not know every atlas
       await page.selectOption('[data-regions]', String(r));
       const [a, b] = await stats();
       const near = (got, want) => Math.abs(got - want) <= 0.005 + 0.026 * want; // two shown decimals, and the site's packed 2 mm field against tit's (tests/test_site_explorer.py)
@@ -423,7 +425,8 @@ for (const name of ['thalami', 'one side', 'reference electrode']) {
     }
   }
 }
-console.log('regions compared with expected.json:', compared);
+assert.ok(compared >= 9, `${compared} regions compared`);
+console.log('regions compared with tit:', compared);
 await page.click('[data-reset]');
 await settled(page);
 const region = async () => [await page.inputValue('[data-regions]'), await text(page, 'region')];
@@ -515,14 +518,43 @@ for (let i = 0; i < (engine === 'chromium' ? 4 : 1); i++) {
   assert.deepEqual([await numbers(), await stats()], firstNumbers);
   if (engine === 'chromium') heaps.push(await heap());
 }
+for (const { id, base } of HEADS.slice(2)) {
+  const its = await fetch(HOST + `assets/explorer/${base}manifest.json`).then((a) => a.json());
+  await wear(id);
+  const now = await worn();
+  assert.deepEqual(now.toSpliced(4, 1), atFirst.toSpliced(4, 1), id);
+  assert.equal(await page.evaluate(() => document.querySelector('[data-atlases]').options.length - 1), its.atlases.length, id);
+  await wear(HEADS[0].id);
+  assert.deepEqual(await worn(), atFirst, `back from ${id}`);
+}
 assert.ok(await same(page, await still(page), firstView), 'the picture as before');
 if (heaps.length) { console.log('MB of JS after each change of heads and back:', heaps.join(' ')); assert.ok(heaps.at(-1) < heaps[0] + 15, 'the old heads are let go'); }
 assert.equal(await page.locator('.explorer__marks').count(), 1);
+// Changed again and again, each time as soon as it can be, while the electrodes still load: the last one stays, without a complaint.
+await page.evaluate(() => {
+  window.complaints = [];
+  new MutationObserver(() => { const t = document.querySelector('[data-status]').textContent + (document.querySelector('[data-lost]').hidden ? '' : 'lost'); if (/not load|lost/.test(t)) window.complaints.push(t); }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+});
+await page.route(/electrodes\//, async (r) => { await new Promise((f) => setTimeout(f, 2500)); await r.continue(); });
+for (const i of [1, 0, 1, 0]) {
+  await page.selectOption('[data-heads]', HEADS[i].id);
+  await page.waitForFunction(() => document.querySelector('.explorer__panel').inert);
+  await page.waitForFunction(() => !document.querySelector('.explorer__panel').inert);
+}
+await page.unroute(/electrodes\//);
+await page.waitForFunction(() => document.querySelector('[data-ti]').textContent.includes('V/m'), null, { timeout: 30000 });
+await page.waitForTimeout(3000);
+assert.deepEqual([await worn(), await page.evaluate(() => window.complaints), await page.locator('.explorer__marks').count()], [atFirst, [], 1]);
+assert.ok(await same(page, await still(page), firstView), 'the picture after quick changes');
 await page.route(/explorer\/ernie\/t1/, (r) => r.abort()); // one that does not load leaves the one there is
 await page.selectOption('[data-heads]', HEADS[1].id);
 await page.waitForSelector('[data-status] button');
 assert.deepEqual([await worn(), await page.inputValue('[data-heads]')], [atFirst, HEADS[0].id]);
 await page.unroute(/explorer\/ernie\/t1/);
+await page.click('[data-status] button'); // "Try again"
+await page.waitForFunction((id) => document.querySelector('[data-heads]').value === id && !document.querySelector('.explorer__panel').inert, HEADS[1].id);
+await wear(HEADS[0].id);
+assert.deepEqual(await worn(), atFirst, 'back after the second try');
 await page.click('[data-reset]');
 await settled(page);
 // A region the other head has not: the crosshair stays and its own region there is told. An atlas it has not: none.
@@ -545,6 +577,101 @@ await scored(page);
 await wear(HEADS[1].id);
 assert.equal(await page.inputValue('[data-atlases]'), '');
 assert.equal(await page.isVisible('[data-cloud]'), false, 'no atlas, no plot');
+await wear(HEADS[0].id);
+await page.click('[data-reset]');
+await settled(page);
+// A region let go by "No atlas" goes for good, and the head still changes; so it does after "At crosshair".
+{
+  await show('cortex');
+  await page.selectOption('[data-regions]', { index: 4 });
+  await page.selectOption('[data-atlases]', '');
+  await page.waitForSelector('[data-regions]', { state: 'hidden' });
+  const shown = async () => [await page.inputValue('[data-heads]'), await page.evaluate(() => document.querySelector('[data-atlases]').options.length - 1)]; // the menu's head, and the atlases of the one there is
+  const has = async (i) => [HEADS[i].id, (await fetch(HOST + `assets/explorer/${HEADS[i].base}manifest.json`).then((a) => a.json())).atlases.length], [first, second] = [await has(0), await has(1)];
+  await wear(HEADS[1].id);
+  assert.deepEqual(await shown(), second, 'after "No atlas"');
+  await wear(HEADS[0].id);
+  await show('cortex');
+  assert.equal((await region())[0], '', 'no region comes back');
+  await page.selectOption('[data-regions]', { index: 4 });
+  await page.selectOption('[data-regions]', '');
+  await wear(HEADS[1].id);
+  assert.deepEqual([await shown(), (await region())[0]], [second, ''], 'after "At crosshair"');
+  await wear(HEADS[0].id);
+  // A change that fails halfway, with the plot of an atlas that the other head lacks: menu, atlas, region and plot as before.
+  await show('nuclei');
+  await page.selectOption('[data-regions]', { index: 2 });
+  await page.click('[data-compare]');
+  await scored(page);
+  const kept = [await shown(), await region(), await page.inputValue('[data-atlases]')];
+  for (const file of ['t1', 'manifest']) {
+    await page.route(new RegExp(`${HEADS[1].base}${file}`), (r) => r.abort());
+    await page.selectOption('[data-heads]', HEADS[1].id);
+    await page.waitForSelector('[data-status] button');
+    assert.deepEqual([await shown(), await region(), await page.inputValue('[data-atlases]')], kept, `without its ${file}`);
+    assert.ok(await page.isVisible('[data-cloud]'), `the plot stays, without its ${file}`);
+    await scored(page);
+    await page.unroute(new RegExp(`${HEADS[1].base}${file}`));
+  }
+  await page.click('[data-shut]');
+  // Nor does the old head's picture come back: said, the controls work, and "Show again" brings it.
+  await page.route(/t1\.nii/, (r) => r.abort());
+  await page.selectOption('[data-heads]', HEADS[1].id);
+  await page.waitForSelector('[data-lost]:visible');
+  await page.waitForSelector('[data-status] button');
+  assert.deepEqual([await shown(), await page.evaluate(() => document.querySelector('.explorer__panel').inert)], [first, false]);
+  await dragged(page, '[data-current="0"]', 1.2);
+  await page.unroute(/t1\.nii/);
+  await page.click('[data-again]');
+  await page.waitForSelector('[data-lost]', { state: 'hidden' });
+  await wear(HEADS[1].id);
+  assert.deepEqual(await shown(), second);
+  await wear(HEADS[0].id);
+  await page.click('[data-reset]');
+  await settled(page);
+}
+// Low in every head, at the brainstem and in the cerebellum, no blank band crosses a slice: a hole in the skin once blanked
+// one of Colin27's. Counted is the background between parts of the head, in the middle 60 % of it: ears and neck leave gaps
+// at its sides. In % of the head: 4.2 with that hole, 0.4 at most in a sound head (22 December 2026).
+for (const { id, base } of HEADS) {
+  const its = (await fetch(HOST + `assets/explorer/${base}manifest.json`).then((a) => a.json())).atlases, low = [];
+  if (await page.inputValue('[data-heads]') !== id) await wear(id);
+  for (const [atlas, wanted] of [['subcortex', (g) => /brain.?stem/i.test(g.name)], ['cerebellum', (g, i, all) => !i || i === all.length - 1]]) {
+    const { regions } = its.find((a) => a.id === atlas), picks = regions.filter(wanted);
+    assert.ok(picks.length, `${id} ${atlas}`);
+    await page.selectOption('[data-atlases]', atlas);
+    await page.waitForFunction(([n, a]) => document.querySelector('[data-regions]').options.length === n + 1 && !document.querySelector('[data-regions]').disabled && document.querySelector('[data-atlases]').value === a, [regions.length, atlas]);
+    for (const g of picks) {
+      await page.selectOption('[data-regions]', String(g.id));
+      await still(page);
+      const png = (await page.locator('[data-view]').screenshot({ style: '.explorer__stage { border-radius: 0 } .explorer__marks, .explorer__axes, .explorer__turn { display: none }' })).toString('base64');
+      const blank = await page.evaluate(async (data) => {
+        const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob()), c = new OffscreenCanvas(im.width, im.height).getContext('2d', { willReadFrequently: true });
+        c.drawImage(im, 0, 0);
+        const { data: d, width: w, height: h } = c.getImageData(0, 0, im.width, im.height), W = w >> 1, H = h >> 1, first = 4 * (12 * w + 12);
+        const ground = (x, y) => [0, 1, 2].reduce((n, k) => n + Math.abs(d[4 * (y * w + x) + k] - d[first + k]), 0) < 3;
+        return [[0, 0], [W, 0], [0, H]].flatMap(([x0, y0]) => {
+          let [l, r, t, b, n] = [W, 0, H, 0, 0];
+          for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) if (!ground(x0 + x, y0 + y)) [l, r, t, b, n] = [Math.min(l, x), Math.max(r, x), Math.min(t, y), Math.max(b, y), n + 1];
+          const between = (lo, hi, from, to, at) => {
+            let found = 0;
+            for (let u = Math.ceil(lo + 0.2 * (hi - lo)); u < hi - 0.2 * (hi - lo); u++) {
+              let [a, z] = [from, to];
+              while (a < z && at(u, a)) a++;
+              while (z > a && at(u, z)) z--;
+              for (; a < z; a++) found += at(u, a);
+            }
+            return n ? (100 * found) / n : 100;
+          };
+          return [between(l, r, t, b, (u, v) => ground(x0 + u, y0 + v)), between(t, b, l, r, (u, v) => ground(x0 + v, y0 + u))];
+        });
+      }, png);
+      low.push(Math.max(...blank));
+      assert.ok(low.at(-1) < 0.6, `${id} ${g.name}: blank inside the slices, % down and across in each: ${blank.map((v) => v.toFixed(2))}`);
+    }
+  }
+  console.log(id, 'blank inside the low slices, %:', low.map((v) => v.toFixed(2)).join(' '));
+}
 await wear(HEADS[0].id);
 await page.click('[data-reset]');
 await settled(page);
@@ -626,7 +753,7 @@ await settled(page);
   assert.equal(await best(), '', 'the choice goes with its montage');
   assert.equal(await handed(), size, 'one scoring for one region');
   // The crosshair dragged over many regions: scored once it rests. Without a region: said. Closed: stopped.
-  for (let z = 0; z < 50; z += 4) await drag(page, '[data-sweep]', z);
+  await page.evaluate(async () => { const e = document.querySelector('[data-sweep]'); for (let z = 0; z < 50; z += 4) { e.value = z; e.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((f) => setTimeout(f, 60)); } e.dispatchEvent(new Event('change', { bubbles: true })); });
   await scored(page);
   { const n = (await handed()) / size - 1; assert.ok(n > 0 && n <= 2, `${n} scorings for one drag`); }
   await stands(...await stats());
@@ -711,18 +838,21 @@ for (const { id, base } of HEADS) {
     for (const region of [all[0], all[all.length >> 1], all.at(-1)]) {
       const t = performance.now(), picture = await cloud.score(...region), ms = performance.now() - t;
       const value = { strongest: (s) => s, mostFocal: (s, f) => f, composite: (s, f) => s * f, composite2: (s, f) => s * s * f }, names = Object.keys(value), most = names.map(() => -Infinity);
-      let seen = 0;
+      const { strength: [, right], focality: [low, high] } = picture.axes;
+      let seen = 0, beyond = 0, least = Infinity;
       const run = scorer({ ...await field.loadCloud(...region), electrodes: n, grey });
-      run(0, countOf(n), (m, s, f) => { seen++; for (let k = 0; k < 4; k++) { const v = value[names[k]](s, f); if (v > most[k]) most[k] = v; } });
-      out.push({ region, ms, seen, off: names.map((name, k) => { const b = picture[name]; return value[name](b.strength, b.focality) / most[k] - 1; }), named: names.every((name) => JSON.stringify(picture[name].pairs) === JSON.stringify(cloud.montage(picture[name].montage))) });
+      run(0, countOf(n), (m, s, f) => { seen++; if (s > right || f < low || f > high) beyond++; if (f < least) least = f; for (let k = 0; k < 4; k++) { const v = value[names[k]](s, f); if (v > most[k]) most[k] = v; } });
+      out.push({ region, ms, seen, beyond, filled: [most[0] / right, (most[1] - least) / (high - low)], off: names.map((name, k) => { const b = picture[name]; return value[name](b.strength, b.focality) / most[k] - 1; }), named: names.every((name) => JSON.stringify(picture[name].pairs) === JSON.stringify(cloud.montage(picture[name].montage))) });
     }
     cloud.close();
     return out;
   }, base);
-  for (const { region, ms, seen, off, named } of rows) {
+  for (const { region, ms, seen, beyond, filled, off, named } of rows) {
     assert.equal(seen, 3848925);
     assert.ok(named && off.every((v) => Math.abs(v) < 1e-5), `${id} ${region}: ${off}`);
-    console.log(id, region.join(' '), 'four best as by brute force; ms to score', Math.round(ms));
+    // The axes hold the montages and are not mostly empty.
+    assert.ok(beyond < 1e-3 * seen && filled.every((v) => v > 0.7), `${id} ${region}: ${beyond} beyond the axes, filled ${filled}`);
+    console.log(id, region.join(' '), 'four best as by brute force; ms to score', Math.round(ms), 'beyond the axes', beyond, 'filled', filled.map((v) => v.toFixed(2)).join(' '));
   }
 }
 // Another atlas chosen while one loads: the last one wins.

@@ -101,6 +101,8 @@ export async function open(canvas, engineUrl, base, grid) {
   const { create, volumeSource } = await import(engineUrl);
   const ratio = () => Math.min(devicePixelRatio || 1, 2);
   const engine = create(canvas, { dpr: ratio() });
+  /** Ends the engine and gives back its context: Safari keeps the buffers of one that is only let go, 145 MB at 1440 x 900 x 2. */
+  const end = () => { engine.destroy(); canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); };
   const css = getComputedStyle(canvas);
   const colour = (name) => { const h = css.getPropertyValue(name).trim(); return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).concat(1); };
   const stage = colour('--stage');
@@ -120,7 +122,7 @@ export async function open(canvas, engineUrl, base, grid) {
       const bytes = await file.arrayBuffer(), surface = await readSurface(bytes);
       return [surface, await engine.addDataset({ kind: 'bytes', name: 'skin.gii', bytes })];
     }),
-  ]);
+  ]).catch((error) => { end(); throw error; });
   const { dims, affine, bounds } = scan, head = trim(scan, skin);
   const { id: headId } = await engine.addDataset(volumeSource('head', dims, affine, head));
   engine.removeDataset(scan.id);
@@ -435,7 +437,7 @@ export async function open(canvas, engineUrl, base, grid) {
       canvas.removeEventListener('pointerdown', press, true);
       canvas.removeEventListener('wheel', zoom, true);
       canvas.removeEventListener('keydown', keys);
-      engine.destroy();
+      end();
     },
   };
 }

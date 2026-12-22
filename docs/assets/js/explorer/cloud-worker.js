@@ -54,8 +54,10 @@ export function scorer({ target, gm, electrodes, grey }) {
   };
 }
 
-/** What a composite choice ranks montages by. The first is ex-search's Composite_Index. */
-export const COMPOSITES = {
+/** What the choices of a best montage rank by. `composite` is ex-search's Composite_Index. */
+export const CHOICES = {
+  strongest: (strength) => strength,
+  mostFocal: (strength, focality) => focality,
   composite: (strength, focality) => strength * focality,
   composite2: (strength, focality) => strength ** 2 * focality,
 };
@@ -72,8 +74,8 @@ if (typeof WorkerGlobalScope !== 'undefined') {
     run(data.from, data.to, (m, strength, focality) => {
       const at = cell(focality, axes.focality, height) * width + cell(strength, axes.strength, width);
       if (!counts[at]++ || m < montages[at]) montages[at] = m;
-      for (const name in COMPOSITES) {
-        const score = COMPOSITES[name](strength, focality);
+      for (const name in CHOICES) {
+        const score = CHOICES[name](strength, focality);
         if (!(score <= best[name]?.score)) best[name] = { score, scored: [m, strength, focality] };
       }
     });

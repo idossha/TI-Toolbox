@@ -23,8 +23,8 @@ m2m folder, whose name says which head it is::
 ``atlases/*.nii.gz``
     the atlases whose regions can be measured, by ``build_atlas_assets.build_atlas``.
 ``cloud.bin``
-    for the cloud of every montage: per region, and for the grey matter, a few points of the grid with the field of
-    all electrodes there, times a weight, such that the plain mean of their TI_max is that of the region (``cloud``).
+    for the cloud of every montage: the electrodes' fields at a few points for each region and for the grey matter, such
+    that the plain mean of their TI_max is that of the region (``cloud``).
 ``mni.bin``
     for a head that is not MNI152: how far each point of a coarse grid is from its place in MNI space.
 ``manifest.json``
@@ -33,16 +33,17 @@ m2m folder, whose name says which head it is::
     the head's T1, black outside the head, and three surfaces of the head model, in the same millimetres.
 ``NOTICE``
     whose data these are, and their licences.
-``expected.json``
+``tests/site_explorer/<head>.json``, not published with the head
     what ``tit.calc`` gives for a few montages from the leadfield itself, without these files, for
     ``tests/test_site_explorer.py``, and how far the files are from the full mesh on MONTAGES random ones.
+    MNI152's leaves out what comes from both its field and FSL's labels (``committed``); all of it is in
+    ``<head>.full.json``, which is not committed and which the tests prefer where it is.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -69,8 +70,8 @@ STEP = 2  # voxels of the T1 along each side of a voxel here
 LEVELS = 255  # grey levels of the T1
 EARS, SCALP, FADE = 9, 0.176, (2, 4)  # mm, share of white (the noise beside the head stays below), mm
 MONTAGES, SEED = 200, 20261221
-# The outer surface of the scalp, of the compact bone, and of the grey matter with the cerebellum.
-SURFACES = {"skin": 1005, "skull": 1007, "brain": 1002}
+# The outer surface of the compact bone, and of the grey matter with the cerebellum.
+SURFACES = {"skull": 1007, "brain": 1002}
 SHARE = {"skin": 0.5, "skull": 0.5, "brain": 1}  # of the triangles; with half of them the brain's folds get rough
 GRAIN = 32  # surface points are rounded to 1/32 mm
 CHECKS = {
@@ -83,7 +84,7 @@ ATLASES = ("HarvardOxford-sub", "Cerebellum-MNIfnirt", "HarvardOxford-cortl")
 # Harvard-Oxford's subcortical map also fills the hemispheres; those labels only where no other has one.
 WHOLE = ("White-Matter", "Cerebral-Cortex")
 # The atlases whose regions can be measured. `template`: a file of resources/atlas, brought to the head by its own
-# transform; `own`: the head's own labels, by FreeSurfer's numbers. `site`: read from where the site has the file.
+# transform; `own`: the head's own labels, by FreeSurfer's numbers.
 CEREBELLUM = {
     "id": "cerebellum",
     "title": "Cerebellum (Diedrichsen)",
@@ -114,11 +115,11 @@ HEADS = {
                 "title": "Deep nuclei (CIT168)",
                 "licence": "CC BY 4.0",
                 "template": "CIT168_labeling_lateralized_MNI152NLin2009cAsym",
-                "site": "../../atlas/cit168.nii.gz",
             },
         ),
     },
-    # No deep nuclei: brought here, CIT168's pallidum lies 4 to 5 mm from this person's own.
+    # No deep nuclei: brought here, CIT168's pallidum lies 4 to 5 mm from this person's own. And none of FSL's atlases:
+    # their CC BY-SA labels, moved by this head's CC BY-NC transform, could be shared under neither licence.
     "ernie": {
         "title": "Ernie, one person",
         "space": "ernie",
@@ -137,6 +138,33 @@ HEADS = {
                 "own": "ernie_dkt.nii.gz",
                 "labels": DEEP,
             },
+            {
+                "id": "cerebellum",
+                "title": "Cerebellum (FreeSurfer)",
+                "licence": "CC BY-NC 4.0",
+                "own": "ernie_dkt.nii.gz",
+                "labels": (8, 47),
+            },
+        ),
+    },
+    # One person, although registered to MNI space: his folds are not the template's. No nuclei, as for ernie.
+    "Colin27": {
+        "title": "Colin27, one person scanned 27 times",
+        "space": "Colin27",
+        "atlases": (
+            {
+                "id": "cortex",
+                "title": "Cortex (Harvard-Oxford, fitted from MNI)",
+                "licence": "CC BY-SA 4.0",
+                "template": "HarvardOxford-cortl-maxprob-thr25-1mm",
+            },
+            {
+                "id": "subcortex",
+                "title": "Subcortex (SimNIBS charm)",
+                "licence": "CC BY 4.0, with McGill's notice",
+                "charm": "segmentation/labeling",
+                "labels": DEEP,
+            },
             {**CEREBELLUM, "title": "Cerebellum (Diedrichsen, fitted from MNI)"},
         ),
     },
@@ -148,9 +176,9 @@ UNMEASURED = (*WHOLE, "Lateral-Ventrical", "Lateral-Ventricle", *OTHER_TEMPLATE)
 SMALLEST = 300  # mm3 of brain; below, the 2 mm grid's mean is up to 17 % off the mesh's
 FAR = 5.0  # mm between the points of mni.bin: reading between them is off by 0.1 mm, at 8 mm by 0.2 and up to 1.9
 SMALLEST_WARPED = 1000  # mm3, for an atlas brought to a person: its borders are off by millimetres
-# The cloud's points per region and for the grey matter, chosen on 2000 montages: half of what their number costs in
-# time, scoring all 3.8 million, is the grey matter's, once per visit.
-CLOUD = {"region": 32, "grey": 192}
+# The cloud's points per region and for the grey matter, chosen on 2000 montages. Half of the time that scoring all 3.8
+# million takes is the grey matter's, once per visit.
+CLOUD = {"region": 48, "grey": 192}
 SIZES = (300, 800, 1600, 5000, np.inf)  # mm3, the classes of the accuracy table
 
 NOTICE = """\
@@ -158,25 +186,45 @@ The data behind the Montage explorer of the TI-Toolbox website. Regenerate with
 dev/build_site_explorer.py, never edit.
 
 """
+NOTICE_CLOUD = """\
+  cloud.bin holds the electrodes' own field values at chosen voxels, one list of voxels for each atlas, and at
+  points of the grey matter, there times a weight that comes from the head model. The voxels were chosen
+  with the help of the atlases' labels and of the fields, so that a region's mean can be had from few of
+  them. The file holds no labels, no names of regions and no numbers computed from them.
+"""
 NOTICE_MODEL = """\
 {files}
   Derived from the {head} head model of the SimNIBS example dataset (© SimNIBS developers 2024,
-  https://github.com/simnibs/example-dataset, release v4.1). The release shares the dataset under
-  CC BY-NC 4.0, https://creativecommons.org/licenses/by-nc/4.0/; the repository that publishes it
-  carries GPL-3.0. Changes: the electric field of each electrode was computed with SimNIBS 4.6 and
-  TI-Toolbox and averaged on a 2 mm grid; the surfaces are those of the head model, simplified. Cite:
+  https://github.com/simnibs/example-dataset, release v4.1), shared under CC BY-NC 4.0,
+  https://creativecommons.org/licenses/by-nc/4.0/, as the readme.txt inside the release's zip file says of
+  the data. These files are shared under the same licence. Changes: the electric field of each electrode
+  was computed with SimNIBS 4.6 and TI-Toolbox and averaged on a 2 mm grid; the surfaces are those of the
+  head model, simplified.
+"""
+NOTICE_MODEL += (
+    NOTICE_CLOUD
+    + """\
+  Cite:
     Thielscher A., Antunes A., Saturnino G. B. Field modeling for transcranial magnetic stimulation:
     a useful tool to understand the physiological effects of TMS? IEEE EMBC 2015.
     https://doi.org/10.1109/EMBC.2015.7318340
+    Puonti O. et al. Accurate and robust whole-head segmentation from magnetic resonance images for
+    individualized head modeling. NeuroImage 219:117044 (2020).
+    https://doi.org/10.1016/j.neuroimage.2020.117044
+    Saturnino G. B., Madsen K. H., Thielscher A. Electric field simulations for transcranial brain
+    stimulation using FEM: an efficient implementation and error analysis. J Neural Eng 16(6):066032
+    (2019). https://doi.org/10.1088/1741-2552/ab41ba
   The positions of the electrodes are the 10-10 positions of
-    Jurak V., Tsuzuki D., Dan I. 10/20, 10/10, and 10/5 systems revisited: their validity as relative
+    Jurcak V., Tsuzuki D., Dan I. 10/20, 10/10, and 10/5 systems revisited: their validity as relative
     head-surface-based positioning systems. NeuroImage 34(4):1600-1611 (2007).
     https://doi.org/10.1016/j.neuroimage.2006.09.024
 
 """
+)
 NOTICE_FSL = """\
-regions.bin, atlases/*.nii.gz, and the names of their regions in manifest.json
-  Derived from three atlases distributed with FSL under CC BY-SA 4.0,
+regions.bin, atlases/cortex.nii.gz, atlases/subcortex.nii.gz, atlases/cerebellum.nii.gz
+  Derived from three atlases distributed with FSL under CC BY-SA 4.0
+  (https://fsl.fmrib.ox.ac.uk/fsl/docs/license.html, read on 2026-12-22),
   https://creativecommons.org/licenses/by-sa/4.0/, and shared under the same licence: the
   Harvard-Oxford cortical and subcortical structural atlases (Harvard Center for Morphometric
   Analysis) and the probabilistic cerebellar atlas (J. Diedrichsen et al.). Changes: the maximum
@@ -189,17 +237,60 @@ regions.bin, atlases/*.nii.gz, and the names of their regions in manifest.json
     Diedrichsen J. et al. NeuroImage 46(1):39-46 (2009). https://doi.org/10.1016/j.neuroimage.2009.01.045
 
 """
-NOTICE_WARPED = """\
-atlases/cerebellum.nii.gz, and the names of its regions in manifest.json
-  Derived from the probabilistic cerebellar atlas (J. Diedrichsen et al.), distributed with FSL under
-  CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/, and shared under the same licence.
-  Changes: the maximum probability map (threshold 25 %) was brought to this head by its own transform
-  (SimNIBS charm). Cite:
+NOTICE_FITTED = """\
+regions.bin, atlases/cortex.nii.gz, atlases/cerebellum.nii.gz
+  Derived from the scan above and from two atlases distributed with FSL under CC BY-SA 4.0
+  (https://fsl.fmrib.ox.ac.uk/fsl/docs/license.html, read on 2026-12-22),
+  https://creativecommons.org/licenses/by-sa/4.0/, and shared under the same licence: the
+  Harvard-Oxford cortical structural atlas (Harvard Center for Morphometric Analysis) and the
+  probabilistic cerebellar atlas (J. Diedrichsen et al.). Changes: the maximum probability maps
+  (threshold 25 %) were brought to this head by its own transform (SimNIBS charm); in regions.bin they
+  are merged with the head model's own labels on a 2 mm grid. Cite:
+    Desikan R. S. et al. NeuroImage 31(3):968-980 (2006). https://doi.org/10.1016/j.neuroimage.2006.01.021
+    Frazier J. A. et al. Am J Psychiatry 162(7):1256-1265 (2005). https://doi.org/10.1176/appi.ajp.162.7.1256
+    Makris N. et al. Schizophr Res 83(2-3):155-171 (2006). https://doi.org/10.1016/j.schres.2005.11.020
+    Goldstein J. M. et al. Biol Psychiatry 61(8):935-945 (2007). https://doi.org/10.1016/j.biopsych.2006.06.027
     Diedrichsen J. et al. NeuroImage 46(1):39-46 (2009). https://doi.org/10.1016/j.neuroimage.2009.01.045
 
 """
+NOTICE_FREESURFER = """\
+  The regions of regions.bin and atlases/dkt.nii.gz were labelled by FreeSurfer
+  (https://surfer.nmr.mgh.harvard.edu) on this head's scan. Cite:
+    Fischl B. FreeSurfer. NeuroImage 62(2):774-781 (2012). https://doi.org/10.1016/j.neuroimage.2012.01.021
+    Klein A., Tourville J. 101 labeled brain images and a consistent human cortical labeling protocol.
+    Front Neurosci 6:171 (2012). https://doi.org/10.3389/fnins.2012.00171
+"""
+NOTICE_COLIN = """\
+{files}
+  Derived from the Colin 27 Average Brain, Stereotaxic Registration Model, original 1998 version, the
+  average of 27 scans of one person, https://www.bic.mni.mcgill.ca/ServicesAtlases/Colin27
+  (mni_colin27_1998_nifti.zip, SHA-256 9dd49943ec20fb72407d85591219f6f701fa60e3a8234e73d8f41a754bdbf87d).
+  Copyright (C) 1993-2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological
+  Institute, McGill University.
+  Permission to use, copy, modify, and distribute this software and its documentation for any purpose
+  and without fee is hereby granted, provided that the above copyright notice appear in all copies. The
+  authors and McGill University make no representations about the suitability of this software for any
+  purpose. It is provided "as is" without express or implied warranty. The authors are not responsible
+  for any data loss, equipment damage, property loss, or injury to subjects or patients resulting from
+  the use or misuse of this software package.
+  These files are shared under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/, for the part of the
+  TI-Toolbox authors, and with the notice above for the rest.
+  Changes: the scan is in 8 bits and black outside the head, which also removed a marker that lies above
+  the head in the original; an empty slice was added along each axis with an odd number of them; a head
+  model and its labels were made with SimNIBS 4.6 (charm), the electric field of each electrode was
+  computed with it and TI-Toolbox and averaged on a 2 mm grid; the surfaces are those of the head model,
+  simplified.
+"""
+NOTICE_COLIN += (
+    NOTICE_CLOUD
+    + """\
+  Cite:
+    Holmes C. J. et al. Enhancement of MR images using registration for signal averaging. J Comput
+    Assist Tomogr 22(2):324-333 (1998). https://doi.org/10.1097/00004728-199803000-00032
+"""
+)
 NOTICE_NUCLEI = """\
-The names and places of the deep nuclei in manifest.json, and ../../atlas/cit168.nii.gz
+atlases/nuclei.nii.gz
   The CIT168 subcortical atlas, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Changes: the
   most probable label (at least 5 %), split into left and right; some regions are not offered. Cite:
     Pauli W. M., Nili A. N., Tyszka J. M. A high-resolution probabilistic in vivo atlas of human
@@ -208,7 +299,9 @@ The names and places of the deep nuclei in manifest.json, and ../../atlas/cit168
 """
 NOTICE_TEMPLATE = """\
 t1.nii.gz
-  The MNI152 T1 1 mm template, in 8 bits and black outside the head.
+  The MNI152 T1 1 mm template, in 8 bits and black outside the head. Which version of the template
+  SimNIBS's MNI152_T1.nii.gz, the scan behind the head model, is could not be confirmed.
+  What is outside comes from the head model above, so CC BY-NC 4.0 holds for this file too.
   Copyright (C) 1993-2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological
   Institute, McGill University.
   Permission to use, copy, modify, and distribute this software and its documentation for any purpose
@@ -218,14 +311,19 @@ t1.nii.gz
   for any data/information loss or other type of damage arising from the use of this software. Cite:
     Fonov V. et al. NeuroImage 54(1):313-327 (2011); Grabner G. et al. MICCAI 2006, LNCS 4191:58-66.
 """
-FILES = "electrodes/*.bin, brain.bin, weights.bin, cloud.bin, *.gii, manifest.json, expected.json"
+FILES = "electrodes/*.bin, brain.bin, weights.bin, cloud.bin, *.gii, manifest.json"
 NOTICES = {
     "MNI152": NOTICE + NOTICE_MODEL.format(head="MNI152", files=FILES) + NOTICE_FSL + NOTICE_NUCLEI + NOTICE_TEMPLATE,
     "ernie": NOTICE
-    + NOTICE_MODEL.format(
-        head="ernie", files=f"{FILES},\nmni.bin, regions.bin, t1.nii.gz, and atlases/dkt.nii.gz (labels by FreeSurfer)"
+    + NOTICE_MODEL.format(head="ernie", files=f"{FILES},\nmni.bin, regions.bin, t1.nii.gz, atlases/dkt.nii.gz").rstrip(
+        "\n"
     )
-    + NOTICE_WARPED,
+    + "\n"
+    + NOTICE_FREESURFER,
+    "Colin27": NOTICE
+    + NOTICE_COLIN.format(files=f"{FILES},\nmni.bin, t1.nii.gz, atlases/subcortex.nii.gz")
+    + NOTICE_MODEL[NOTICE_MODEL.index("    Thielscher") :]
+    + NOTICE_FITTED,
 }
 
 
@@ -248,6 +346,8 @@ def head_only(path: Path, tissues: nib.Nifti1Image) -> None:
     head = np.stack([ndimage.binary_fill_holes(level) for level in np.moveaxis(head, 2, 0)], 2)
     head = head[tuple(slice(below + a, below + a + n) for a, n in zip(start, grey.shape))]
     near = ndimage.distance_transform_edt(~head) <= EARS
+    eyes = np.argwhere(np.squeeze(np.asarray(tissues.dataobj)) == 6)[:, 2].max() - start[2]
+    near[:, :, eyes + 20 :] = False  # above the ears: what lies on the head there is no part of it
     head = ndimage.binary_propagation(head, np.ones((3, 3, 3)), near & (head | (grey >= SCALP * LEVELS)))
     fade = np.clip((FADE[1] - ndimage.distance_transform_edt(~head)) / (FADE[1] - FADE[0]), 0, 1)
     header = image.header.copy()
@@ -269,6 +369,13 @@ def region_name(name: str, atlas: str) -> str:
     return name.replace("-", " ")
 
 
+def even(image: nib.Nifti1Image) -> nib.Nifti1Image:
+    """The volume with an empty slice added where it has an odd number, so that voxels of STEP mm fill it."""
+    data = np.asarray(image.dataobj)
+    more = [(0, n % STEP) for n in data.shape[:3]] + [(0, 0)] * (data.ndim - 3)
+    return nib.Nifti1Image(np.pad(data, more), image.affine) if any(b for _, b in more) else image
+
+
 def optic_nerves(tissues: nib.Nifti1Image, dims: np.ndarray, affine: np.ndarray) -> np.ndarray:
     """The grid's voxels, x fastest, that hold a part of the optic nerves, from the eyes to the chiasm.
 
@@ -276,7 +383,7 @@ def optic_nerves(tissues: nib.Nifti1Image, dims: np.ndarray, affine: np.ndarray)
     and reaches the eyes; from there they are followed through white matter for the last 8 mm to the chiasm.
     """
     label = np.squeeze(np.asarray(tissues.dataobj))
-    white, eyes = label == 1, ndimage.distance_transform_edt(label != 6) <= 4
+    white, eyes = label == 1, ndimage.distance_transform_edt(label != 6) <= 5
     parts, _ = ndimage.label(white & (ndimage.distance_transform_edt(label != 2) >= 3))
     nerve = np.isin(parts, np.setdiff1d(parts[eyes], [0]))
     nerve = ndimage.binary_propagation(nerve, mask=white & (ndimage.distance_transform_edt(~nerve) <= 8))
@@ -404,6 +511,11 @@ def atlas_volumes(head: dict, m2m: Path, t1: nib.Nifti1Image, out: Path) -> list
             file = f"atlases/{atlas['own'].split('_')[-1]}"
             image = nib.as_closest_canonical(nib.load(source))
             build_atlas_assets._write_gz_nifti(image, out / file)
+        elif "charm" in atlas:
+            source, file = m2m / f"{atlas['charm']}.nii.gz", f"atlases/{key}.nii.gz"
+            spec = {"key": key, "src_path": source, "lut_path": m2m / f"{atlas['charm']}_LUT.txt"}
+            rows = build_atlas_assets.build_atlas({**spec, "out_filename": f"{key}.nii.gz"}, t1, folder)["rows"]
+            rows = [{**row, "name": PLACES.get(row["id"], "")} for row in rows]
         else:
             source = Path(resolve_resource_path("atlas", f"{atlas['template']}.nii.gz"))
             spec = {"key": key, "src_path": source, "lut_path": source.with_name(f"{source.name[:-7]}_LUT.txt")}
@@ -418,11 +530,6 @@ def atlas_volumes(head: dict, m2m: Path, t1: nib.Nifti1Image, out: Path) -> list
             rows = build_atlas_assets.build_atlas({**spec, "out_filename": f"{key}.nii.gz"}, grid, folder)["rows"]
             rows = [{**row, "table": row["name"], "name": region_name(row["name"], template)} for row in rows]
             (out / "warped.nii.gz").unlink(missing_ok=True)
-            if "site" in atlas:
-                made, there = (np.asarray(nib.load(p).dataobj) for p in (out / file, out / atlas["site"]))
-                assert np.array_equal(made, there)  # the site's file is what this makes
-                (out / file).unlink()
-                file = atlas["site"]
         image = nib.as_closest_canonical(nib.load(out / file))
         assert image.shape == t1.shape and np.allclose(image.affine, t1.affine)
         found.append({**atlas, "file": file, "path": out / file, "rows": rows, "label": np.asarray(image.dataobj)})
@@ -465,6 +572,7 @@ def measured(
                     "id": row["index"],
                     "element": np.searchsorted(of.kept, element),
                     "at": at,
+                    "most": at[share[at] > 0.5],
                     "weight": (share * weight)[at],
                     "size": size,
                 }
@@ -474,14 +582,20 @@ def measured(
     return atlases, rows
 
 
-def own_regions(atlas: dict) -> tuple[np.ndarray, list[str | None]]:
-    """As ``regions``, from a head's own labels."""
-    names, label = [None], np.zeros(atlas["label"].shape, np.uint8)
-    for row in atlas["rows"]:
-        if row["name"]:
-            label[atlas["label"] == row["index"]] = len(names)
-            name = row["name"].removeprefix("the ")
-            names.append(name[0].upper() + name[1:])
+def own_regions(volumes: list[dict]) -> tuple[np.ndarray, list[str | None]]:
+    """As ``regions``, from a head's own labels; and where they name no part of the cortex, from the fitted atlases."""
+    own = next(a for a in volumes if "template" not in a)
+    index = {row["id"]: row["index"] for row in own["rows"]}
+    names, label = [None], np.zeros(own["label"].shape, np.uint8)
+    painted = [(own, True)]
+    if "charm" in own:
+        painted += [(a, np.isin(own["label"], [index[i] for i in (3, 42, 8, 47)])) for a in volumes if "template" in a]
+    for atlas, where in painted:
+        for row in atlas["rows"]:
+            if row["name"]:
+                label[(atlas["label"] == row["index"]) & where] = len(names)
+                name = row["name"].removeprefix("the ")
+                names.append(name[0].upper() + name[1:])
     return label, names
 
 
@@ -498,20 +612,60 @@ def pursue(value: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
     return np.array(chosen), weight
 
 
-def cloud(stored: np.ndarray, position: np.ndarray, grey: np.ndarray, measure: list[dict]) -> tuple[dict, dict]:
-    """The points of ``cloud.bin``: for each region, then the grey matter, the electrodes' fields times a weight.
+def even_picks(value: np.ndarray, n: int) -> list[int]:
+    """``n`` columns of ``value`` whose plain mean is as near to 1 in every row as they can get: one more at a time,
+    then each exchanged for a better one until none is."""
+    products, sums = value.T @ value, value.sum(0)
+    own = products.diagonal()
+    chosen: list[int] = []
 
-    TI_max grows with the field, so weighted fields give a weighted mean. The weights are fitted to the grid's own
-    means, those of ``regionStats``, over random montages and as many whose electrodes stand close together, as
-    those of the most focal ones do.
+    def nearest(others: list[int]) -> int:
+        k = len(others) + 1
+        off = (2 * products[others].sum(0) + own) / k**2 - 2 * sums / k
+        off[others] = np.inf
+        return int(off.argmin())
+
+    while len(chosen) < n:
+        chosen.append(nearest(chosen))
+    for _ in range(20):
+        before = list(chosen)
+        for i in range(n):
+            chosen[i] = nearest(chosen[:i] + chosen[i + 1 :])
+        if chosen == before:
+            break
+    return chosen
+
+
+def cloud(
+    stored: np.ndarray,
+    position: np.ndarray,
+    grey: np.ndarray,
+    whole: np.ndarray,
+    voxel: np.ndarray,
+    measure: list[dict],
+) -> tuple[dict, dict]:
+    """``cloud.bin``: the electrodes' fields, as in their own files, at points chosen for the regions; and at points of
+    the grey matter, there times a weight.
+
+    A region's points are chosen among the voxels that lie mostly in it, so that the plain mean of their TI_max is
+    that of ``regionStats`` over random montages and as many whose electrodes stand close together, as those of the
+    most focal ones do. The file has only voxels and fields, in the order of the grid, one list for each atlas: which
+    region a point is in, the page reads from the atlas. The atlases' labels, and the fields, had a part in choosing
+    the voxels; no label, name of a region or number computed from them is in the file, because the licence of FSL's
+    atlases asks for sharing alike and that of the head's fields forbids commercial use. The grey matter's weights
+    (non-negative least squares) come from the head model alone.
     """
     rng = np.random.default_rng(SEED + 1)
     sets = [(m["at"], m["weight"]) for m in measure] + [(np.flatnonzero(grey), grey[grey > 0])]
-    sizes = [CLOUD["region"]] * len(measure) + [CLOUD["grey"]]
-    picks = []
-    for (at, w), n in zip(sets, sizes):
-        some = min(len(at), 12 * n)
-        picks.append(at if some == len(at) else at[rng.choice(len(at), some, replace=False, p=w / w.sum())])
+    picks, sizes = [], []
+    for m in measure:
+        solid = np.isin(m["at"], m["most"]) & (whole[m["at"]] > 0.5)  # mm3; the page knows volumes in 8 bits
+        at, w = m["at"][solid], m["weight"][solid]
+        some = min(len(at), 400)
+        picks.append(np.sort(rng.choice(at, some, replace=False, p=w / w.sum())))
+        sizes.append(min(CLOUD["region"], int(np.ceil(0.6 * len(at)))))
+    at, w = sets[-1]
+    picks.append(np.sort(rng.choice(at, 12 * CLOUD["grey"], replace=False, p=w / w.sum())))
     take, start = np.concatenate(picks), np.cumsum([0] + [len(p) for p in picks])
     mean = sp.csr_matrix(
         (
@@ -531,68 +685,39 @@ def cloud(stored: np.ndarray, position: np.ndarray, grey: np.ndarray, measure: l
             a, c = rng.choice(len(position), 2, replace=False)
         ti = envelope_max([stored[a].astype(float) - stored[b], stored[c].astype(float) - stored[d]])
         value[i], truth[i] = ti[take], mean @ ti
-    fields, peaks = [], []
-    for k, n in enumerate(sizes):
-        chosen, weight = pursue(value[:, start[k] : start[k + 1]] / truth[:, [k]], n)
-        u, peak = pack(stored[:, picks[k][chosen]] * (n * weight)[None, :, None])
-        fields.append(u)
-        peaks.append(peak)
-    head = {"regions": [[m["atlas"], m["id"]] for m in measure], "peaks": peaks}
-    return head, {"regions": np.stack(fields[:-1]), "grey": fields[-1]}
-
-
-# The page's own code scores all montages on each region, once: the cloud's axes need the ends before the first dot.
-LIMITS = """
-import { readFileSync } from 'node:fs';
-globalThis.fetch = async (url) => new Response(readFileSync(url));
-const [code, base, first, step] = process.argv.slice(1);
-const { openField } = await import(code + '/field.js');
-const { countOf, scorer } = await import(code + '/cloud-worker.js');
-const field = await openField(base);
-const regions = field.manifest.atlases.flatMap((a) => a.regions.map((r) => [a.id, r.id]));
-const [count, grey, out] = [countOf(field.manifest.electrodes.length), new Map(), {}];
-for (let i = +first; i < regions.length; i += +step) {
-  const run = scorer({ ...(await field.loadCloud(...regions[i])), electrodes: field.manifest.electrodes.length, grey });
-  let [strongest, mostFocal, least] = [[0, 0, 0], [0, 0, 0], Infinity];
-  run(0, count, (m, strength, focality) => {
-    if (strength > strongest[1]) strongest = [m, strength, focality];
-    if (focality > mostFocal[2]) mostFocal = [m, strength, focality];
-    if (focality < least) least = focality;
-  });
-  out[i] = { strongest, mostFocal, least };
-}
-console.log(JSON.stringify(out));
-"""
-
-
-def limits(out: Path, regions: int) -> list[dict]:
-    command = [
-        "node",
-        "--input-type=module",
-        "-e",
-        LIMITS,
-        (out.parents[1] / "js/explorer").resolve().as_uri(),
-        str(out),
-    ]
-    runs = [subprocess.Popen([*command, str(i), "6"], stdout=subprocess.PIPE, text=True) for i in range(6)]
-    found = {int(k): v for run in runs for k, v in json.loads(run.communicate()[0]).items()}
-    return [found[i] for i in range(regions)]
+    chosen = [picks[k][even_picks(value[:, start[k] : start[k + 1]] / truth[:, [k]], n)] for k, n in enumerate(sizes)]
+    some, weight = pursue(value[:, start[-2] :] / truth[:, [-1]], CLOUD["grey"])
+    at_grey, grey_peak = pack(stored[:, picks[-1][some]] * (len(some) * weight)[None, :, None])
+    points, atlases = [], {}
+    for atlas in dict.fromkeys(m["atlas"] for m in measure):
+        mine = np.unique(np.concatenate([c for c, m in zip(chosen, measure) if m["atlas"] == atlas]))
+        atlases[atlas] = [sum(map(len, points)), sum(map(len, points)) + len(mine)]
+        points.append(mine)
+    at = np.concatenate(points)
+    peaks = np.abs(stored).max((1, 2))
+    field = np.stack([pack(f)[0][at] for f in stored])
+    for m, c in zip(measure, chosen):
+        m["points"] = np.sort(c)
+    print(f"cloud: {len(at)} points, {min(sizes)} to {max(sizes)} for a region")
+    head = {"atlases": atlases, "peaks": peaks.tolist(), "greyPeak": grey_peak}
+    return head, {
+        "voxel": np.column_stack(np.divmod(voxel[at], 2**16)).astype(np.uint16),
+        "field": field,
+        "grey": at_grey,
+    }
 
 
 def cloud_error(points, stored, full, pairs, reference, names, grey, measure, size) -> dict:
     """How far the cloud's strength and focality are from the grid's (``regionStats``) and from the mesh's."""
-    head, data = points
-    peaks = np.array(head["peaks"])
-    at_region = unpack(data["regions"], peaks[:-1, None, None, None]).swapaxes(0, 1)  # electrode, region, point, xyz
-    at_grey = unpack(data["grey"], peaks[-1])
+    at_grey = unpack(points[1]["grey"], points[0]["greyPeak"])
     rng = np.random.default_rng(SEED + 2)
     grid, mesh = [], []
     for _ in range(MONTAGES):
         a, b, c, d = rng.choice(names, 4, replace=False)
         montage = ((a, b, 1.0), (c, d, 1.0))
-        mean = envelope_max([x.reshape(-1, 3) for x in pairs(at_region, montage)]).reshape(at_region.shape[1:3]).mean(1)
-        mine = np.array([mean, mean / envelope_max(pairs(at_grey, montage)).mean()])
         ti = envelope_max(pairs(stored, montage))
+        mean = np.array([ti[m["points"]].mean() for m in measure])
+        mine = np.array([mean, mean / envelope_max(pairs(at_grey, montage)).mean()])
         shown = np.array([np.average(ti[m["at"]], weights=m["weight"]) for m in measure])
         grid.append(np.abs(mine / [shown, shown / np.average(ti, weights=grey)] - 1))
         mesh.append(np.abs(mine / reference(envelope_max(pairs(full, montage)))[:, :2].T - 1))
@@ -647,11 +772,22 @@ def in_order(vertices: np.ndarray, triangles: np.ndarray) -> tuple[np.ndarray, n
     return vertices[old], new[triangles]
 
 
+def skin(head: mesh_io.Msh) -> tuple[np.ndarray, np.ndarray]:
+    """The outside of the head's mesh, whatever tissue lies there, without the cavities inside. The mesh's own surface
+    of the scalp is open where bone reaches the air, as in Colin27's ears, and the viewer cuts the scan off there."""
+    faces = head.elm.get_outside_faces() - 1
+    links = sp.coo_matrix((np.ones(faces.size), (faces.ravel(), np.roll(faces, 1, axis=1).ravel())))
+    part = sp.csgraph.connected_components(links, directed=False)[1][faces[:, 0]]
+    used, triangles = np.unique(faces[part == np.bincount(part).argmax()], return_inverse=True)
+    vertices = head.nodes.node_coord[used].astype(float)
+    return vertices, build.orient_outward(vertices, triangles.reshape(-1, 3))[0]
+
+
 def surfaces(m2m: Path, out: Path) -> None:
     head = mesh_io.read_msh(str(m2m / f"{m2m.name.removeprefix('m2m_')}.msh"))
     found = {}
-    for name, tag in SURFACES.items():
-        vertices, triangles, _ = build._read_surface(head, tag)
+    whole = {"skin": skin(head)} | {name: build._read_surface(head, tag)[:2] for name, tag in SURFACES.items()}
+    for name, (vertices, triangles) in whole.items():
         thin = simplify_to_budget(vertices, triangles, build.MAX_TRIANGLES, build.MAX_BYTES)
         found[name] = [thin.vertices, thin.triangles]
     for name, (vertices, triangles) in found.items():
@@ -660,6 +796,43 @@ def surfaces(m2m: Path, out: Path) -> None:
         data = gifti.encode_surface(*in_order(rounded, thin.triangles.astype(int)))
         (out / f"{name}.gii").write_bytes(data)
         print(f"{name}: {len(thin.triangles)} of {len(triangles)} triangles, {len(data) / 1000:.0f} kB")
+
+
+# The licence of tests/site_explorer/<head>.json, as in NOTICE.
+ANSWERS = {
+    "MNI152": "CC BY-NC 4.0: derived from the MNI152 head model of the SimNIBS example dataset (SimNIBS developers) "
+    "and, for the regions, from the CIT168 atlas (W. M. Pauli et al., CC BY 4.0).",
+    "ernie": "CC BY-NC 4.0: derived from the ernie head model of the SimNIBS example dataset (SimNIBS developers).",
+    "Colin27": "CC BY-SA 4.0: derived from Colin 27, Copyright (C) 1993-2009 Louis Collins, McConnell Brain Imaging "
+    "Centre, Montreal Neurological Institute, McGill University, and from the Harvard-Oxford and cerebellar atlases "
+    "distributed with FSL.",
+}
+
+
+def committed(expected: dict, who: str, atlases: list[dict]) -> dict:
+    """The answers that can be published. MNI152's fields are CC BY-NC and FSL's labels CC BY-SA, so no number or name
+    that comes from both is among them: of its regions only those of other atlases, and no accuracy over regions."""
+    out = {"licence": f"{ANSWERS[who]} The full notice is in NOTICE, with the head's data.", **expected}
+    if who != "MNI152":
+        return out
+    free = {a["id"] for a in atlases if "SA" not in a["licence"]}
+    out["montages"] = {
+        title: {
+            **m,
+            "regions": [r for r in m["regions"] if r[0] in free],
+            "points": [{k: v for k, v in p.items() if k != "region"} for p in m["points"]],
+        }
+        for title, m in expected["montages"].items()
+    }
+    out["accuracy"] = {k: v for k, v in expected["accuracy"].items() if k not in ("cloud", "regions")}
+    return out
+
+
+def write_answers(expected: dict, who: str, atlases: list[dict], folder: Path) -> None:
+    folder.mkdir(exist_ok=True)
+    (folder / ".gitignore").write_text("*.full.json\n")
+    for name, answers in ((who.lower(), committed(expected, who, atlases)), (f"{who.lower()}.full", expected)):
+        (folder / f"{name}.json").write_text(json.dumps(answers, indent=1, ensure_ascii=False) + "\n")
 
 
 def main(leadfield: Path, m2m: Path, out: Path) -> None:
@@ -671,7 +844,8 @@ def main(leadfield: Path, m2m: Path, out: Path) -> None:
     tissues = nib.load(m2m / "final_tissues.nii.gz")
     t1 = nib.as_closest_canonical(scan)
     if not template:
-        scan, tissues = t1, nib.as_closest_canonical(tissues)
+        t1, tissues = even(t1), even(nib.as_closest_canonical(tissues))
+        scan = t1
     build_atlas_assets.TEMPLATE_QUANT_BITS = 8  # the site's atlas page has 32 levels, too few for this one
     build_atlas_assets.build_template(scan, out / "t1.nii.gz")
     head_only(out / "t1.nii.gz", tissues)
@@ -688,12 +862,12 @@ def main(leadfield: Path, m2m: Path, out: Path) -> None:
     )
 
     volumes = atlas_volumes(head, m2m, t1, out)
-    label, region_names = regions(t1) if template else own_regions(next(a for a in volumes if "own" in a))
+    label, region_names = regions(t1) if template else own_regions(volumes)
     region = coarse(label, len(region_names)).ravel(order="F")
     nerves = optic_nerves(tissues, dims, affine)
     # Their rims reach into the voxels around, where the field is as strong and would be the brain's maximum.
     around = ndimage.binary_dilation(nerves.reshape(dims, order="F"), np.ones((3, 3, 3))).ravel(order="F")
-    around[voxel] &= region[voxel] == 0
+    around[voxel] &= np.bincount(inside, volume * (of.tag == 2), len(voxel)) < 0.02  # mm3 of grey matter
     nerves |= around
     brain = np.zeros(np.prod(dims), np.uint8)
     brain[voxel] = 1 + nerves[voxel]
@@ -708,7 +882,6 @@ def main(leadfield: Path, m2m: Path, out: Path) -> None:
         s[:] = unpack(u, peak)
         write_bin(out / "electrodes" / f"{name}.bin", {"name": name, "peak": peak}, {"field": u.T})
 
-    region[brain == 2] = 0
     grey = np.bincount(inside, volume * (of.tag == 2), len(voxel)) * proper
     whole = np.bincount(inside, volume, len(voxel)) * proper
     unit = float(whole.max()) / 255
@@ -716,7 +889,8 @@ def main(leadfield: Path, m2m: Path, out: Path) -> None:
     sizes[:, voxel] = np.round(np.array([whole, grey]) / unit)
     write_bin(out / "weights.bin", {"unit": unit}, {"brain": sizes[0], "grey": sizes[1]})
     atlases, measure = measured(volumes, SMALLEST if template else SMALLEST_WARPED, of, brain)
-    points = cloud(stored, of.position, grey, measure)
+    points = cloud(stored, of.position, grey, whole, voxel, measure)
+    write_bin(out / "cloud.bin", *points)
     centre = nib.affines.apply_affine(affine, np.column_stack(np.unravel_index(voxel, dims, order="F")))
     if not template:
         to_template = to_mni(m2m, centre)
@@ -746,10 +920,6 @@ def main(leadfield: Path, m2m: Path, out: Path) -> None:
         "atlases": atlases,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":"), ensure_ascii=False) + "\n")
-
-    write_bin(out / "cloud.bin", {**points[0], "limits": []}, points[1])
-    points[0]["limits"] = limits(out, len(measure))
-    write_bin(out / "cloud.bin", *points)
 
     (out / "NOTICE").write_text(NOTICES[who])
     surfaces(m2m, out)
@@ -855,7 +1025,7 @@ def main(leadfield: Path, m2m: Path, out: Path) -> None:
         for k in [(size >= lo) & (size < hi)]
         if k.any()
     ]
-    (out / "expected.json").write_text(json.dumps(expected, indent=1, ensure_ascii=False) + "\n")
+    write_answers(expected, who, atlases, out.resolve().parents[3] / "tests/site_explorer")
     print(json.dumps(expected["accuracy"], indent=1))
 
 

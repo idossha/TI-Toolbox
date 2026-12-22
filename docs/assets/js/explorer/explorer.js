@@ -159,7 +159,7 @@ async function mount(name = picked && named(picked)) {
   old.replaceWith(canvas);
   viewer?.destroy();
   viewer = await open(canvas, url(root.dataset.engine), BASE + head.base, field.manifest);
-  canvas.addEventListener('webglcontextlost', () => { $('lost').hidden = false; });
+  canvas.addEventListener('webglcontextlost', () => { if (canvas.isConnected) $('lost').hidden = false; }); // an old one is ended on purpose
   viewer.onCursor((to) => { at = to; moved(true); });
   viewer.setCursor(at);
   viewer.setCut(cut.axis, cut.side);
@@ -203,7 +203,7 @@ async function start() {
 
 /** Another head, under the same montage, crosshair, view and atlas. The old head's data goes with its field and engine. */
 async function wear(to) {
-  const before = [head, field, at, atlas], mni = field.toMni(at), name = picked && named(picked);
+  const before = [head, field, at, atlas], plotted = comparing, mni = field.toMni(at), name = picked && named(picked);
   all('idle').forEach((el) => { el.inert = true; });
   say('Loading\u2026');
   turn++;
@@ -221,14 +221,16 @@ async function wear(to) {
       [head, field, at, atlas] = before;
       forget();
       atlases();
-      await mount(name);
+      if (plotted) compare(true);
+      try { await mount(name); } catch (again) { console.warn(again); $('lost').hidden = false; }
     }
   }
+  const failed = head !== to; // before the next change can begin
   $('heads').value = head.id;
   all('idle').forEach((el) => { el.inert = false; });
   moved(false);
   await change();
-  if (head !== to) fail(`${to.title} did not load.`, () => wear(to));
+  if (failed && $('heads').value === head.id) fail(`${to.title} did not load.`, () => wear(to));
 }
 heads.then((list) => {
   if (list.length < 2) return;
@@ -270,7 +272,10 @@ async function show(id, name) {
     $('regions').disabled = false;
     choose(info.regions.find((r) => r.name.toLowerCase() === name?.toLowerCase())?.id ?? null);
   }
-  else if (comparing) compare(false);
+  else {
+    picked = null; // or a change of head would look for it in no atlas
+    if (comparing) compare(false);
+  }
   readout();
 }
 $('atlases').addEventListener('change', (e) => show(e.target.value));

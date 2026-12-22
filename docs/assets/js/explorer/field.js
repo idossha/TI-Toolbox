@@ -215,23 +215,31 @@ export async function openField(baseUrl) {
     },
 
     /**
-     * What cloud.js scores for a region: a few points of it and of the grey matter, each electrode's field there times a
-     * weight, so that the plain means of their TI_max are regionStats'. `limits` holds the montages with the largest
-     * mean and the largest focality, [number, mean, focality], and the least focality. One file for all regions.
+     * What cloud.js scores for a region: a few points of it and of the grey matter, with every electrode's field, whose
+     * plain means of TI_max are regionStats' to about 1 %. cloud.bin has the points without saying whose they are: a
+     * region's are those that lie mostly in it, among the points chosen for its atlas. `limits`: its largest mean, its
+     * largest and its least focality, roughly.
      */
     async loadCloud(atlasId, regionId) {
-      cloud ??= load(base + 'cloud.bin');
+      cloud ??= Promise.all([load(base + 'cloud.bin'), import('./limits.js')]).then(([{ head, data }, { limitsOf }]) => {
+        const gm = unpacked(data.grey, head.greyPeak);
+        return { head, data, gm, limits: limitsOf(gm, manifest.electrodes.length) };
+      });
       cloud.catch(() => (cloud = null)); // a failed download can be tried again
-      const { head, data } = await cloud;
-      const at = head.regions.findIndex(([atlas, id]) => atlas === atlasId && id === regionId);
-      if (at < 0) throw new Error(`no such region: ${atlasId} ${regionId}`);
-      const size = data.regions.length / head.regions.length;
-      return {
-        target: unpacked(data.regions.subarray(at * size, (at + 1) * size), head.peaks[at]),
-        gm: unpacked(data.grey, head.peaks.at(-1)),
-        pool: manifest.electrodes.map((e) => e.name),
-        limits: head.limits[at],
-      };
+      const [{ head, data, gm, limits }] = await Promise.all([cloud, this.loadAtlas(atlasId)]);
+      const part = opened.get(atlasId).regions.get(regionId);
+      if (!part) throw new Error(`no such region: ${atlasId} ${regionId}`);
+      const inside = new Set(part.voxels.filter((v, i) => part.volumes[i] > 0.51 * weights.data.brain[v] * unit));
+      const [from, to] = head.atlases[atlasId];
+      const mine = [];
+      for (let p = from; p < to; p++) if (inside.has(data.voxel[2 * p] * 65536 + data.voxel[2 * p + 1])) mine.push(p);
+      const row = (3 * data.voxel.length) / 2; // of one electrode, x, y and z of every point
+      const target = new Float32Array(3 * mine.length * head.peaks.length);
+      head.peaks.forEach((peak, e) => {
+        const bytes = mine.flatMap((p) => [0, 1, 2].map((a) => data.field[e * row + 3 * p + a]));
+        target.set(unpacked(bytes, peak), 3 * mine.length * e);
+      });
+      return { target, gm, pool: manifest.electrodes.map((e) => e.name), limits: await limits(target) };
     },
 
     /** Fetches one of manifest.atlases, once. */

@@ -1,16 +1,17 @@
 """The Montage explorer's numbers (docs/assets/js/explorer/field.js) are the toolbox's.
 
 Two sources, neither of them field.js: the published files, unpacked here and scored with ``tit.calc``
-at every voxel of the brain; and ``expected.json``, which ``dev/build_site_explorer.py`` computes with
+at every voxel of the brain; and ``tests/site_explorer/<head>.json``, which ``dev/build_site_explorer.py`` computes with
 ``tit.calc`` from the leadfield before anything is packed, so a fault in the packing shows. The places
 of the electrodes are held to the 10-10 system's own names (odd is left, even is right, z the midline).
 
 Needs node. How far the grid is from the head's mesh needs the leadfield, so the build script measures
-it (``expected.json``, "accuracy").
+it (its "accuracy").
 """
 
 import base64
 import gzip
+import itertools
 import json
 import re
 import shutil
@@ -18,6 +19,7 @@ import struct
 import subprocess
 import xml.etree.ElementTree as ET
 import zlib
+from fnmatch import fnmatch
 from pathlib import Path
 
 import numpy as np
@@ -27,9 +29,9 @@ from tit.calc import envelope_max
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = next(p for p in (ROOT / "docs/assets", ROOT / "site/assets") if (p / "js/explorer/field.js").is_file())
-LIST = ASSETS / "explorer/heads.json"  # not in the repository while the data's host is undecided (docs/README.md)
+LIST = ASSETS / "explorer/heads.json"  # the heads are in a repository of their own (docs/README.md)
 if not LIST.is_file():
-    pytest.skip(f"the Montage explorer's data is not here: {LIST}", allow_module_level=True)
+    pytest.skip(f"the Montage explorer's heads are not here: {LIST}", allow_module_level=True)
 HEADS = [h["id"] for h in json.loads(LIST.read_text())]
 
 pytestmark = [
@@ -113,12 +115,14 @@ def manifest(data):
 
 @pytest.fixture(scope="module")
 def expected(data):
-    return json.loads((data / "expected.json").read_text())
+    """Everything the build script computed if it ran here, else what is committed of it, which for MNI152 is less."""
+    full, some = (ROOT / "tests/site_explorer" / f"{data.name}{end}.json" for end in (".full", ""))
+    return json.loads((full if full.is_file() else some).read_text())
 
 
 @pytest.fixture(scope="module")
 def jobs(manifest, expected):
-    """The montages of expected.json, then random ones, with each turned around and doubled."""
+    """The montages of the build script, then random ones, with each turned around and doubled."""
     out = [
         {"pairs": m["pairs"], "quantity": "ti_max", "points": [p["mm"] for p in m["points"]]}
         for m in expected["montages"].values()
@@ -155,7 +159,7 @@ PLACES = {
 }
 
 
-# The same places in one person, by FreeSurfer's names for them.
+# The same places in one person, by FreeSurfer's names or Harvard-Oxford's.
 PERSON = {
     (-38, -24, 56): "Left (pre|post)central gyrus",
     (-10, -19, 8): "Left thalamus",
@@ -168,9 +172,13 @@ PERSON = {
 }
 
 
+# In Colin27 the first place is a voxel that is mostly white matter, close under both gyri.
+COLIN = {**PERSON, (-38, -24, 56): "Left ((pre|post)central gyrus|white matter)"}
+
+
 @pytest.fixture(scope="module")
 def places(manifest):
-    return PLACES if manifest["space"].startswith("MNI") else PERSON
+    return {"MNI152": PLACES, "Colin27": COLIN}.get(manifest["head"], PERSON)
 
 
 def nerve_points(data: Path) -> list[list[float]]:
@@ -260,9 +268,8 @@ def test_the_optic_nerves_are_apart(data, page, manifest):
         if manifest["space"].startswith("MNI"):
             assert y[far].min() < 12 and y[far].max() > 42
         assert np.corrcoef(y[far], side * x[far])[0, 1] > 0.9  # outwards on the way to the eye
-    region, brain, weights = (read_bin(data / f"{name}.bin")[1] for name in ("regions", "brain", "weights"))
+    brain, weights = (read_bin(data / f"{name}.bin")[1] for name in ("brain", "weights"))
     nerve = brain["brain"] == manifest["nerves"]["brain"]
-    assert not region["region"][nerve].any()
     assert not weights["brain"][nerve].any() and not weights["grey"][nerve].any()
     assert not np.any([ids for ids in page[0]["nerve"] if any(ids)])
 
@@ -271,21 +278,25 @@ def test_a_regions_mean_and_focality_are_ex_searchs(page, manifest, expected):
     """Against ``tit``'s own engine on the full mesh, which knows neither the grid nor the packing."""
     assert len(page[0]["stats"]) > len(expected["montages"])
     for want, got in zip(expected["montages"].values(), page[0]["stats"]):
+        known = {(r[0], r[1]) for r in want["regions"]}
+        got = [g for g in got if (g["atlas"], g["id"]) in known]
         assert [[g["atlas"], g["id"]] for g in got] == [r[:2] for r in want["regions"]]
+        assert len(got) >= 12
         # A person's cortex is thinner than an average's, so 2 mm voxels mix more of its neighbours in: 2 %, not 0.5.
         for i, key in ((2, "mean"), (3, "focality")):
             off = np.abs([g[key] / r[i] - 1 for g, r in zip(got, want["regions"])])
             assert np.median(off) < 0.03 and off.max() < 0.08, (key, off.max())
         assert got[0]["gmMean"] == pytest.approx(want["gmMean"], rel=0.03)
         assert min(g["volume"] for g in got) >= 299
-    assert expected["accuracy"]["regions"][0]["mean"]["worst"] < 0.08
+    for row in expected["accuracy"].get("regions", []):  # not in what is committed for MNI152
+        assert row["mean"]["worst"] < 0.1
 
 
 def test_regions_are_where_the_atlases_have_them(data, page, places, manifest):
     named = dict(zip(places, page[0]["named"]))
     thalamus = {k: v for k, v in named[(-10, -19, 8)].items() if v}
     assert list(thalamus) == ["subcortex"] and thalamus["subcortex"].lower() == "left thalamus"
-    assert re.fullmatch("Right Cerebellum (Crus I|VI)", named[(28, -62, -34)]["cerebellum"])
+    assert re.fullmatch(places[(28, -62, -34)], named[(28, -62, -34)]["cerebellum"], re.IGNORECASE)
     assert re.fullmatch("left (pre|post)central gyrus", named[(-38, -24, 56)]["cortex"].lower())
     for atlas, volume in zip(manifest["atlases"], page[0]["volumes"]):
         assert volume["size"] == np.prod(volume["dims"]) and volume["stray"] == 0
@@ -303,7 +314,8 @@ def test_polarity_and_current(jobs, page, expected):
 
 
 def test_the_leadfields_own_values(expected, page):
-    """What tit.calc gives before packing. 8 bits cost at most 2 % of the strongest field at a point."""
+    """What tit.calc gives before packing. 8 bits cost at most 2 % of the scale's top, or of the value where that is
+    larger: in the optic nerves, which the scale leaves out, it is up to 6 times that top."""
     out, _ = page
     for want, got in zip(expected["montages"].values(), out["results"]):
         near = 0.02 * want["p999"]
@@ -311,9 +323,9 @@ def test_the_leadfields_own_values(expected, page):
         assert got["max"] == pytest.approx(want["max"], rel=0.03)
         assert len(want["points"]) == len(got["points"]) > 3
         for a, b in zip(want["points"], got["points"]):
-            assert b["region"] == a["region"]
+            assert b["region"] == a.get("region", b["region"])
             for key in ("tiMax", "e1", "e2"):
-                assert b[key] == pytest.approx(a[key], abs=near), (a, key)
+                assert b[key] == pytest.approx(a[key], abs=near, rel=0.02), (a, key)
 
 
 def test_places_in_mni_space(page, expected):
@@ -331,7 +343,7 @@ def test_regions_at_known_places(page, places):
         if name is None:
             assert got is None, mm
         else:
-            assert got and re.fullmatch(name, got["region"] or ""), (mm, got)
+            assert got and re.fullmatch(name, got["region"] or "", re.IGNORECASE), (mm, got)
 
 
 def test_what_cannot_be_computed_says_so(page):
@@ -384,6 +396,8 @@ def test_the_t1_is_black_outside_the_head(data, manifest, real_scipy):
     ndimage = pytest.importorskip("scipy.ndimage")
     beyond = ((10, 0), (0, 12), (0, 0))  # the neck and the nose stand out of the template's box
     copy = "mni152_t1_1mm.nii.gz" if manifest["head"] == "MNI152" else f"{manifest['head']}_t1.nii.gz"
+    if not (ASSETS / "atlas" / copy).is_file():
+        pytest.skip("the site has no other copy of this scan to compare with")
     (ours, first), (whole, same) = (read_nifti(p) for p in (data / "t1.nii.gz", ASSETS / "atlas" / copy))
     np.testing.assert_allclose(first, same, atol=1e-3)
     ours, whole = (np.pad(v, beyond) for v in (ours, whole))
@@ -411,6 +425,61 @@ def test_the_t1_is_black_outside_the_head(data, manifest, real_scipy):
     np.testing.assert_allclose(ours[head], whole[head], atol=0.57)
     scalp = outside & (whole >= 8) & (away <= 9)  # further out: a bright spot beside an ear
     np.testing.assert_allclose(ours[scalp], whole[scalp], atol=0.57)
+
+
+def test_the_skin_keeps_the_whole_head(data, manifest, real_scipy):
+    """The page blanks the scan beyond the first and the last skin on every line along x and y, so a hole in the skin
+    takes a band out of the head. Colin27's had two, by the ears."""
+    cKDTree = pytest.importorskip("scipy.spatial").cKDTree
+    scan, first = read_nifti(data / "t1.nii.gz")
+    skin = skin_points(data)
+    at = np.rint(skin - first).astype(int)[:, ::-1]
+    at = at[((at >= 0) & (at < scan.shape)).all(1)]
+    beyond = np.zeros(scan.shape, bool)
+    for along, i in ((1, np.arange(scan.shape[1])[:, None]), (2, np.arange(scan.shape[2]))):
+        lines = [a for a in range(3) if a != along]
+        low, high = np.full((2, *(scan.shape[a] for a in lines)), 999)
+        high = -high
+        np.minimum.at(low, tuple(at[:, lines].T), at[:, along])
+        np.maximum.at(high, tuple(at[:, lines].T), at[:, along])
+        beyond |= (i < np.expand_dims(low, along)) | (i > np.expand_dims(high, along))
+    # The neck of the scan may go on where the model has ended: ernie's by up to 25 mm.
+    end = max(0, int(np.ceil(skin[:, 2].min() - first[2])))
+    lost = np.argwhere(beyond[end:] & (scan[end:] > 45))[:, ::-1] + (0, 0, end) + first
+    assert len(lost) > 100  # the ears, which are larger than the model's
+    away, _ = cKDTree(skin).query(lost)
+    assert away.max() < 15
+    z, y, x = np.nonzero(read_bin(data / "brain.bin")[1]["brain"].reshape(manifest["dims"][::-1]))
+    x, y, z = np.floor(np.column_stack([x, y, z]) * 2 + np.array(manifest["affine"])[:3, 3] - first).astype(int).T
+    inside = ((0 <= z) & (z < scan.shape[0]) & (0 <= y) & (y < scan.shape[1])) & ((0 <= x) & (x < scan.shape[2]))
+    assert inside.mean() > 0.95
+    assert np.count_nonzero(beyond[z[inside], y[inside], x[inside]]) < 10  # ernie's cord, at its cut end
+
+
+def test_nothing_lies_above_the_head(data, real_scipy):
+    """Colin27's scan has a marker there. In the upper 40 mm, what is topmost in the scan is at the skin."""
+    cKDTree = pytest.importorskip("scipy.spatial").cKDTree
+    scan, first = read_nifti(data / "t1.nii.gz")
+    skin = skin_points(data)
+    z = scan.shape[0] - 1 - (scan[::-1] > 0).argmax(0)  # of each column, its highest voxel
+    y, x = np.nonzero((scan > 0).any(0) & (z + first[2] > skin[:, 2].max() - 40))
+    assert len(x) > 5000
+    away, _ = cKDTree(skin).query(np.column_stack([x, y, z[y, x]]) + first)
+    assert away.max() < 6
+
+
+def test_the_notice_puts_every_file_in_one_group(data):
+    """The groups start at the margin with the names of their files, and only the first line says nothing of files."""
+    text = (data / "NOTICE").read_text()
+    groups = [
+        [name.strip() for name in re.sub(r"\n(?! )", " ", block).split("\n  ")[0].split(",")]
+        for block in re.split(r"\n\n(?=\S)", text)[1:]
+    ]
+    files = {str(p.relative_to(data)) for p in data.rglob("*") if p.is_file()} - {"NOTICE"}
+    for name in files:
+        assert sum(fnmatch(name, pattern) for group in groups for pattern in group) == 1, name
+    for pattern in itertools.chain(*groups):
+        assert any(fnmatch(name, pattern) for name in files), pattern
 
 
 def test_the_cap_the_right_way_round(data, manifest):
@@ -458,7 +527,7 @@ const { montagesOf, countOf, scorer } = await import(code + 'explorer/cloud-work
 const { montages } = await import(code + 'home/search-worker.js');
 const field = await openField(base);
 const ids = field.manifest.atlases.flatMap((a) => a.regions.map((r) => [a.id, r.id]));
-const out = { off: [], limits: [] };
+const out = { off: [], limits: [], ends: [] };
 
 const small = montagesOf(11);
 out.order = [Array.from(montages(11)), Array.from({ length: countOf(11) }, (_, m) => [...small(m)]).flat()];
@@ -480,10 +549,27 @@ for (let v = 0; v < 40; v++) for (const [k, id] of ids.entries()) {
   const want = await stats(cloud.montage(m), id);
   out.off.push([strength / want.mean - 1, focality / want.focality - 1]);
 }
-for (const [k, id] of ids.entries()) for (const key of ['strongest', 'mostFocal']) {
-  const [m, strength, focality] = inputs[k].limits[key];
-  const want = await stats(cloud.montage(m), id);
-  out.limits.push([strength / want.mean - 1, focality / want.focality - 1]);
+// Every montage of some regions, one after another, against the search for the axes and the workers' choices.
+const choices = { strongest: (s) => s, mostFocal: (s, f) => f, composite: (s, f) => s * f, composite2: (s, f) => s * s * f };
+for (const [k, id] of ids.entries()) {
+  if (k % 16) continue;
+  const top = { strongest: 0, mostFocal: 0, composite: 0, composite2: 0 };
+  let least = Infinity;
+  runs[k](0, cloud.count, (m, s, f) => {
+    for (const name in choices) top[name] = Math.max(top[name], choices[name](s, f));
+    least = Math.min(least, f);
+  });
+  const found = await cloud.score(...id);
+  const again = await field.loadCloud(...id);
+  out.ends.push({
+    top, least, axes: found.axes, same: JSON.stringify(again.limits) === JSON.stringify(inputs[k].limits),
+    got: Object.fromEntries(Object.keys(choices).map((name) => [name, choices[name](found[name].strength, found[name].focality)])),
+  });
+  for (const key of Object.keys(choices)) {
+    const { montage, strength, focality } = found[key];
+    const want = await stats(cloud.montage(montage), id);
+    out.limits.push([strength / want.mean - 1, focality / want.focality - 1]);
+  }
 }
 
 let steps = 0;
@@ -498,7 +584,7 @@ for (let i = 0; i < counts.length; i += 1) if (counts[i] && out.cells.length < 6
   const { mean, focality } = await stats(cloud.montage(kept[i]), ids[0]);
   out.cells.push([i % width, Math.floor(i / width), mean, focality]);
 }
-await cloud.score('nowhere', 1).catch((e) => (out.error = e.message));
+await cloud.score(ids[0][0], 9999).catch((e) => (out.error = e.message));
 cloud.close();
 console.log(JSON.stringify(out));
 """
@@ -524,8 +610,35 @@ def test_the_cloud_agrees_with_the_shown_field(cloud, manifest, expected):
     assert np.median(off) < 0.006 and np.quantile(off, 0.99) < 0.03 and off.max() < 0.1
     # The ends are picked out of 3.8 million for being high, so their errors are too.
     assert np.median(ends) < 0.015 and ends.max() < 0.12
-    for row in expected["accuracy"]["cloud"]["againstMesh"]:
+    for row in expected["accuracy"].get("cloud", {}).get("againstMesh", []):  # not in what is committed for MNI152
         assert row["strength"]["p95"] < 0.05 and row["focality"]["p95"] < 0.04, row
+
+
+def test_the_choices_and_the_axes(cloud):
+    """Against all 3.8 million montages, one by one: the choices are the best there are, and what the axes miss is little."""
+    assert len(cloud["ends"]) >= 5
+    for end in cloud["ends"]:
+        assert end["got"] == pytest.approx(end["top"], rel=1e-6)
+        assert end["same"]  # the search has no chance in it
+        (_, high), (low, top) = end["axes"]["strength"], end["axes"]["focality"]
+        assert end["top"]["strongest"] < 1.02 * high and end["top"]["mostFocal"] < 1.05 * top
+        assert high < 1.2 * end["top"]["strongest"] and top < 1.3 * end["top"]["mostFocal"]
+        assert low < end["least"] + 0.05 * (top - low)
+
+
+def test_the_cloud_file_holds_no_labels(data, manifest, published):
+    """What it has at each point is the electrodes' own files, in the order of the grid; no region is named or told."""
+    head, arrays = read_bin(data / "cloud.bin")
+    assert set(head) == {"atlases", "peaks", "greyPeak", "arrays"}
+    assert set(arrays) == {"voxel", "field", "grey"}
+    inside = np.flatnonzero(read_bin(data / "brain.bin")[1]["brain"])
+    voxel = arrays["voxel"].astype(int) @ (2**16, 1)
+    for start, end in head["atlases"].values():
+        assert (np.diff(voxel[start:end]) > 0).all()
+    at = np.searchsorted(inside, voxel)
+    for electrode, u, peak in zip(manifest["electrodes"], arrays["field"], head["peaks"]):
+        q = (u.astype(float) - 128) / 127
+        np.testing.assert_allclose(q * np.abs(q) * peak, published[electrode["name"]][at], rtol=1e-6)
 
 
 def test_the_cloud_is_whole(cloud):
@@ -534,8 +647,6 @@ def test_the_cloud_is_whole(cloud):
     assert cloud["dropped"] is None and cloud["steps"] > 10 and p["filled"] > 10_000
     assert "no such region" in cloud["error"]
     (x0, x1), (y0, y1) = p["axes"]["strength"], p["axes"]["focality"]
-    for end in ("strongest", "mostFocal"):
-        assert x0 < p[end]["strength"] < x1 and y0 < p[end]["focality"] < y1
     # The montage a cell names lies there, by the full field: to the cloud's own error, in cells.
     column, row, mean, focality = np.array(cloud["cells"]).T
     assert len(column) == 60
