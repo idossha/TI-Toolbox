@@ -626,7 +626,7 @@ await settled(page);
   assert.equal(await best(), '', 'the choice goes with its montage');
   assert.equal(await handed(), size, 'one scoring for one region');
   // The crosshair dragged over many regions: scored once it rests. Without a region: said. Closed: stopped.
-  for (let z = 0; z < 50; z += 4) await dragged(page, '[data-sweep]', z);
+  for (let z = 0; z < 50; z += 4) await drag(page, '[data-sweep]', z);
   await scored(page);
   { const n = (await handed()) / size - 1; assert.ok(n > 0 && n <= 2, `${n} scorings for one drag`); }
   await stands(...await stats());
