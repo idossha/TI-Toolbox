@@ -13,6 +13,8 @@ import numpy as np
 import pytest
 
 from tit.pre.qsi import dti_extractor as dx
+from tit.pre.qsi.dti_advisories import qsiprep_run
+from tit.pre.qsi.utils import qsiprep_release
 from tit.pre.qsi.dti_extractor import (
     DtiQc,
     extract_dti_tensor,
@@ -67,6 +69,108 @@ class TestQsiprepInputs:
         (sub / "dwi" / "sub-001_run-2_space-ACPC_desc-preproc_dwi.nii.gz").touch()
         with pytest.raises(PreprocessError, match="one DWI series"):
             qsiprep_inputs(sub)
+
+
+class TestQsiprep262Names:
+    """(2026-12-22) QSIPrep 26.2 adds ``res-<n>mm`` to every DWI name; the anatomicals keep theirs."""
+
+    @staticmethod
+    def _tree(root: Path, *resolutions: str) -> Path:
+        sub = _qsiprep_tree(root)
+        for old in (sub / "dwi").iterdir():
+            for res in resolutions:
+                new = old.name.replace("_space-ACPC_", f"_space-ACPC_{res}")
+                old.with_name(new).touch()
+            if "" not in resolutions:
+                old.unlink()
+        return sub
+
+    @pytest.mark.parametrize("res", ["res-2mm_", "res-1p7mm_"])
+    def test_table_and_mask_come_from_the_dwi_stem(self, tmp_path, res):
+        found = qsiprep_inputs(self._tree(tmp_path, res))
+        stem = f"sub-001_space-ACPC_{res}desc-"
+        assert found["dwi"].name == f"{stem}preproc_dwi.nii.gz"
+        assert found["grad"].name == f"{stem}preproc_dwi.b"
+        assert found["dwi_mask"].name == f"{stem}brain_mask.nii.gz"
+
+    @pytest.mark.parametrize("both", [("", "res-2mm_"), ("res-2mm_", "res-1p7mm_")])
+    def test_two_outputs_are_refused_by_name(self, tmp_path, both):
+        sub = self._tree(tmp_path, *both)
+        with pytest.raises(PreprocessError) as err:
+            qsiprep_inputs(sub)
+        for res in both:
+            assert f"sub-001_space-ACPC_{res}desc-preproc_dwi.nii.gz" in str(err.value)
+
+    def test_a_mask_of_another_resolution_is_not_borrowed(self, tmp_path):
+        sub = self._tree(tmp_path, "res-2mm_")
+        mask = sub / "dwi" / "sub-001_space-ACPC_res-2mm_desc-brain_mask.nii.gz"
+        mask.rename(mask.with_name(mask.name.replace("res-2mm", "res-1mm")))
+        with pytest.raises(PreprocessError, match="dwi_mask"):
+            qsiprep_inputs(sub)
+
+    @pytest.mark.parametrize(
+        "workflow,mm",
+        [
+            ({"output_spaces": ["acpc:res-2mm"]}, 2.0),
+            ({"output_spaces": ["acpc:res-1p7mm"]}, 1.7),
+            ({"output_spaces": "acpc:res-1p5mm"}, 1.5),
+            ({"output_resolution": 1.25}, 1.25),
+            ({"output_spaces": ["acpc:res-native"]}, None),
+            ({}, None),
+        ],
+    )
+    def test_output_resolution(self, workflow, mm):
+        from tit.pre.qsi.dti_advisories import _output_resolution
+
+        assert _output_resolution(workflow) == mm
+
+
+class TestQsiprepVersion:
+    """One parser for the ACPC map, the version advisory and the command line."""
+
+    @pytest.mark.parametrize(
+        "version,release",
+        [
+            ("1.1.1", (1, 1)),
+            ("26.0.0", (26, 0)),
+            ("26.2.0rc1", (26, 2)),
+            ("27.0", (27, 0)),
+            ("latest", None),
+            ("", None),
+            (None, None),
+        ],
+    )
+    def test_release(self, version, release):
+        assert qsiprep_release(version) == release
+
+    def test_the_latest_run_decides(self, tmp_path):
+        for run, version in (("20260101-1", "26.0.0"), ("20261201-1", "26.2.0")):
+            log = tmp_path / "log" / run / "qsiprep.toml"
+            log.parent.mkdir(parents=True)
+            log.write_text(f'[environment]\nversion = "{version}"\n')
+        assert qsiprep_run(tmp_path) == ("26.2.0", {})
+
+    @pytest.mark.parametrize("text", [None, "not = = toml", "[environment]\na = 1\n"])
+    def test_no_usable_version(self, tmp_path, text):
+        if text is not None:
+            (tmp_path / "log" / "r").mkdir(parents=True)
+            (tmp_path / "log" / "r" / "qsiprep.toml").write_text(text)
+        assert qsiprep_run(tmp_path) == (None, {})
+        advice = dx.registration_advice(tmp_path)
+        assert "charm ran on the same T1w" in advice and "not recorded" in advice
+        assert "orientation may have changed" in advice
+
+    @pytest.mark.parametrize("version,checked", [("26.2.9", True), ("26.3.0", False)])
+    def test_a_failure_suspects_only_an_unchecked_version(
+        self, tmp_path, version, checked
+    ):
+        (tmp_path / "log" / "r").mkdir(parents=True)
+        (tmp_path / "log" / "r" / "qsiprep.toml").write_text(
+            f'[environment]\nversion = "{version}"\n'
+        )
+        advice = dx.registration_advice(tmp_path)
+        assert version in advice
+        assert ("orientation may have changed" in advice) is not checked
 
 
 def _passing_qc(**overrides) -> DtiQc:

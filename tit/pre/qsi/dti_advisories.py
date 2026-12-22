@@ -30,6 +30,11 @@ from tit import constants as const
 from tit.paths import is_junk
 
 from . import tensor_math as tm
+from .utils import qsiprep_release
+
+#: QSIPrep's preprocessed images. 26.2 puts a ``res-<size>`` entity after the DWI's space.
+ACPC_DWI = "*_space-ACPC_*desc-preproc_dwi.nii.gz"
+ACPC_T1 = "*_space-ACPC_desc-preproc_T1w.nii.gz"
 
 TISSUE = {1: "WM", 2: "GM", 3: "CSF"}
 FA_BINS = np.linspace(0.0, 1.0, 51)
@@ -71,7 +76,8 @@ class DtiVolumes:
     """World-frame tensors and their anatomy on one canonical (RAS voxel order) grid.
 
     ``t6w`` holds ``(X, Y, Z, 6)`` world tensors in FSL order, zero where no tensor was written;
-    ``mni`` is charm's ``Conform2MNI_nonl`` warp on the same grid (MNI mm per voxel) or ``None``.
+    ``mni`` is charm's ``Conform2MNI_nonl`` warp on the same grid (MNI mm per voxel) or ``None``;
+    ``acpc_t1`` QSIPrep's ACPC T1w carried here by the tensor's own map (:func:`acpc_t1_on_grid`).
     """
 
     affine: np.ndarray
@@ -79,9 +85,10 @@ class DtiVolumes:
     labels: np.ndarray
     t6w: np.ndarray
     mni: np.ndarray | None = None
+    acpc_t1: np.ndarray | None = None
 
     @classmethod
-    def from_arrays(cls, affine, t1, labels, t6w, mni=None) -> DtiVolumes:
+    def from_arrays(cls, affine, t1, labels, t6w, mni=None, acpc_t1=None) -> DtiVolumes:
         from tit.plotting.slices import canonical
 
         def ras(a, dtype):
@@ -94,6 +101,7 @@ class DtiVolumes:
             labels=ras(labels, np.uint8),
             t6w=ras(t6w, np.float32),
             mni=None if mni is None else ras(mni, np.float32),
+            acpc_t1=None if acpc_t1 is None else ras(acpc_t1, np.float32),
         )
 
     @property
@@ -108,8 +116,29 @@ def _labels(path: Path) -> np.ndarray:
     return labels[..., 0] if labels.ndim == 4 else labels
 
 
-def load_volumes(m2m_dir: Path, tensor_path: Path | None = None) -> DtiVolumes:
-    """Read the written tensor (SimNIBS frame), T1, labels and MNI warp of one m2m folder."""
+def acpc_t1_on_grid(acpc_t1_path: Path, acpc_to_t1, target) -> np.ndarray:
+    """QSIPrep's ACPC T1w on the grid of the loaded image *target*, through *acpc_to_t1*."""
+    import nibabel as nib
+    from scipy.ndimage import affine_transform
+
+    img = nib.load(str(acpc_t1_path))
+    to_voxel = np.linalg.inv(np.asarray(acpc_to_t1) @ img.affine) @ target.affine
+    return affine_transform(
+        np.asanyarray(img.dataobj, dtype=np.float32),
+        to_voxel[:3, :3],
+        to_voxel[:3, 3],
+        output_shape=target.shape[:3],
+        order=1,
+    )
+
+
+def load_volumes(
+    m2m_dir: Path, tensor_path: Path | None = None, acpc_t1: tuple | None = None
+) -> DtiVolumes:
+    """Read the written tensor (SimNIBS frame), T1, labels and MNI warp of one m2m folder.
+
+    *acpc_t1* is ``(path of QSIPrep's ACPC T1w, its 4x4 map to the T1)``, when available.
+    """
     import nibabel as nib
 
     m2m_dir = Path(m2m_dir)
@@ -136,7 +165,8 @@ def load_volumes(m2m_dir: Path, tensor_path: Path | None = None) -> DtiVolumes:
     mni = on_grid(warp) if warp.is_file() else None
     labels = on_grid(m2m_dir / "final_tissues.nii.gz")
     labels = labels[..., 0] if labels.ndim == 4 else labels
-    return DtiVolumes.from_arrays(img.affine, t1, labels, t6w, mni)
+    carried = acpc_t1_on_grid(*acpc_t1, img) if acpc_t1 else None
+    return DtiVolumes.from_arrays(img.affine, t1, labels, t6w, mni, carried)
 
 
 # ── statistics per tissue ──────────────────────────────────────────────────
@@ -352,7 +382,57 @@ def conductivity_preview(w: np.ndarray, labv: np.ndarray) -> dict:
     }
 
 
+# ── frames: how every image of the chain is oriented ───────────────────────
+
+
+def frame_row(name: str, path: Path) -> dict:
+    """Axis codes, voxel size, tilt and handedness of one image, from its header alone."""
+    import nibabel as nib
+
+    img = nib.load(str(path))
+    affine = np.asarray(img.affine, dtype=np.float64)
+    return {
+        "name": name,
+        "file": Path(path).name,
+        "axes": "".join(nib.aff2axcodes(affine)),
+        "shape": [int(n) for n in img.shape[:3]],
+        "zooms": [round(float(z), 3) for z in np.linalg.norm(affine[:3, :3], axis=0)],
+        "tilt_deg": round(tm.tilt_deg(affine), 2),
+        "handedness": "right" if np.linalg.det(affine[:3, :3]) > 0 else "left",
+    }
+
+
+def frames(
+    raw_t1: Path | None,
+    m2m_dir: Path,
+    bids_sub: Path,
+    qsiprep_sub: Path,
+    acpc_dwi: Path | None,
+) -> list[dict]:
+    """One :func:`frame_row` per image from the scanner to the tensor, for those on disk."""
+    rows = [
+        ("Raw T1w", raw_t1),
+        ("Head-model T1", m2m_dir / const.FILE_T1),
+        ("Raw DWI", _last(bids_sub, "**/dwi/*_dwi.nii*")),
+        ("QSIPrep T1w (AC-PC)", _last(qsiprep_sub, f"anat/{ACPC_T1}")),
+        ("QSIPrep DWI (AC-PC)", acpc_dwi),
+        ("Tensor for SimNIBS", m2m_dir / const.FILE_DTI_TENSOR),
+    ]
+    return [frame_row(name, p) for name, p in rows if p and p.is_file()]
+
+
 # ── QSIPrep record: SDC, acquisition, motion ───────────────────────────────
+
+
+def _output_resolution(workflow: dict) -> float | None:
+    """mm of the ACPC DWI: ``output_resolution``, or 26.2's ``output_spaces`` (``acpc:res-1p5mm``)."""
+    if workflow.get("output_resolution") is not None:
+        return workflow["output_resolution"]
+    spaces = workflow.get("output_spaces") or []
+    for space in spaces.split() if isinstance(spaces, str) else spaces:
+        if found := re.fullmatch(r"acpc:res-(\d+(?:p\d+)?)mm", str(space), re.I):
+            return float(found[1].replace("p", "."))
+    return None
 
 
 def _last(directory: Path, pattern: str) -> Path | None:
@@ -413,17 +493,31 @@ def sdc_status(qsiprep_sub: Path, bids_sub: Path) -> dict:
     }
 
 
-def acquisition(qsiprep_sub: Path) -> dict:
-    """Scanner, shells and QSIPrep settings from QSIPrep's own output files."""
+def qsiprep_run(qsiprep_sub: Path) -> tuple[str | None, dict]:
+    """The QSIPrep version and ``[workflow]`` settings of the latest run's ``qsiprep.toml``;
+    ``(None, {})`` when there is none or it cannot be read."""
     import tomllib
 
-    dwi_json = _last(qsiprep_sub, "dwi/*_space-ACPC_desc-preproc_dwi.json")
-    meta = json.loads(dwi_json.read_text()) if dwi_json else {}
-    grad = _last(qsiprep_sub, "dwi/*_space-ACPC_desc-preproc_dwi.b")
+    path = _last(qsiprep_sub, "log/*/qsiprep.toml")
+    try:
+        toml = tomllib.loads(path.read_text()) if path else {}
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        toml = {}
+    return toml.get("environment", {}).get("version"), toml.get("workflow", {})
+
+
+def acquisition(qsiprep_sub: Path) -> dict:
+    """Scanner, shells and QSIPrep settings from QSIPrep's own output files."""
+    # The sidecar and table of the DWI the tensor was fitted on, never another output's.
+    dwi = _last(qsiprep_sub, f"**/dwi/{ACPC_DWI}")
+    sidecar, grad = (
+        _last(dwi.parent, dwi.name.replace(".nii.gz", ext)) if dwi else None
+        for ext in (".json", ".b")
+    )
+    meta = json.loads(sidecar.read_text()) if sidecar else {}
     bvals = np.loadtxt(grad, ndmin=2)[:, 3].tolist() if grad else []
     qc = _image_qc(qsiprep_sub)
-    toml_path = _last(qsiprep_sub, "log/*/qsiprep.toml")
-    toml = tomllib.loads(toml_path.read_text()) if toml_path else {}
+    version, workflow = qsiprep_run(qsiprep_sub)
     about = _last(qsiprep_sub, "figures/*about*.html")
     command = (
         re.search(r"<code>(.*?)</code>", about.read_text(), re.S) if about else None
@@ -434,17 +528,17 @@ def acquisition(qsiprep_sub: Path) -> dict:
         "MagneticFieldStrength",
         "PhaseEncodingDirection",
     )
-    workflow = toml.get("workflow", {})
-    settings = ("denoise_method", "unringing_method", "output_resolution")
+    settings = ("denoise_method", "unringing_method")
     return {
         "scanner": {k: meta.get(k) for k in keys},
         "raw_voxel_mm": [_num(qc.get(f"raw_voxel_size_{a}")) for a in "xyz"],
         "bvals": [round(b, 1) for b in bvals],
         "shells": dict(Counter(str(int(round(b, -2))) for b in bvals)),
         "qsiprep": {
-            "version": toml.get("environment", {}).get("version"),
+            "version": version,
             "command": command.group(1).strip() if command else None,
             **{k: workflow.get(k) for k in settings},
+            "output_resolution": _output_resolution(workflow),
             # QSIPrep 26.1 renamed it hmc_method.
             "hmc_model": workflow.get("hmc_method", workflow.get("hmc_model")),
         },
@@ -467,6 +561,15 @@ def motion(qsiprep_sub: Path) -> dict:
 
 
 # ── advisories ─────────────────────────────────────────────────────────────
+
+
+def version_checked(version: str | None) -> bool:
+    """Whether QSIPrep *version* is recorded and no newer than the newest one checked."""
+    from tit.reporting.qc_rules import value
+
+    release = qsiprep_release(version)
+    newest = qsiprep_release(value("dti", "qsiprep_version_checked"))
+    return release is not None and release <= newest
 
 
 def advisories(
@@ -492,6 +595,15 @@ def advisories(
             f"≤ {voxel:g} mm (1 DWI voxel)",
             "warn" if worst > voxel else "pass",
             worst,
+        )
+    if "qsiprep" in acq:
+        newest = RULES["dti"]["qsiprep_version_checked"]["value"]
+        version = acq["qsiprep"].get("version")
+        rows["qsiprep_version_checked"] = (
+            str(version or "not recorded"),
+            f"up to {newest}",
+            "pass" if version_checked(version) else "warn",
+            None,
         )
     if tracts := metrics.get("tracts"):
         floor = RULES["dti"]["tract_frac_expected"]["value"]

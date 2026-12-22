@@ -13,6 +13,7 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -36,6 +37,16 @@ _NIFTI2_HEADER_SIZE = 540
 _SHORT_DWI_VOLUMES = 16
 
 
+def qsiprep_release(version: str | None) -> tuple[int, int] | None:
+    """``(major, minor)`` of a QSIPrep version or image tag.
+
+    ``None`` when it names none (``latest``, not recorded); callers then assume the
+    current QSIPrep.
+    """
+    found = re.match(r"(\d+)\.(\d+)", version or "")
+    return (int(found[1]), int(found[2])) if found else None
+
+
 def check_image_exists(image: str, tag: str) -> bool:
     """
     Check if a Docker image exists locally.
@@ -45,7 +56,7 @@ def check_image_exists(image: str, tag: str) -> bool:
     image : str
         Docker image name (e.g., 'pennlinc/qsiprep').
     tag : str
-        Image tag (e.g., '26.1.1').
+        Image tag (e.g., '26.2.0').
 
     Returns
     -------

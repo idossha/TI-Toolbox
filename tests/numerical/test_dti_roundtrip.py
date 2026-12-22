@@ -9,6 +9,9 @@ Pins (2026-09-27, DECISIONS "DTI via DIPY on QSIPrep output"):
   1 mm oblique RAS m2m grid through the chain with V1 within 3 deg (median) of the
   analytic field, and ``max|G - G_true| < 1e-6``. The ACPC tensors are evaluated from
   the analytic field, not produced by the resampler under test.
+* (2026-12-22) ``extract_dti_tensor`` on files written as QSIPrep 26.0, 26.1 and 26.2 write them
+  for a T1w tilted by about 4 deg returns the analytic field; with the wrong
+  version recorded it refuses; with none recorded it reads the output as a current one.
 * What is stored is read back by SimNIBS's ``correct_FSL`` (pasted verbatim) as the
   world tensor.
 * With DIPY installed, the WLS fit on world-frame gradients returns the world tensor.
@@ -146,7 +149,7 @@ def chain_case(tmp_path_factory):
     x_written = raw_to_acpc @ anat_to_raw
     _write_itk_euler(xfm, x_written)
     x_read = read_itk_transform(xfm)
-    g = tm.acpc_to_t1_world(raw_affine, RAW_SHAPE, x_read)
+    g = tm.acpc_to_t1_world(raw_affine, RAW_SHAPE, x_read, header_deobliqued=True)
     return raw_affine, raw_to_acpc, g_true, g, x_written, x_read
 
 
@@ -241,3 +244,137 @@ def test_dipy_wls_fit_returns_world_tensor(tmp_path):
     assert mask.all()
     # Noise-free signal: only the b <= 1500 shells are used and the fit is exact.
     assert np.abs(fitted - truth).max() < 1e-8
+
+
+def _t1_at(world: np.ndarray) -> np.ndarray:
+    """An analytic textured head (zero outside a 34 x 40 x 32 mm ellipsoid) at world points."""
+    x, y, z = np.moveaxis(world, -1, 0)
+    texture = np.sin(x / 4.0) + np.sin(y / 5.0 + 1) + np.sin(z / 4.5 + x / 9.0)
+    return np.where(_in_head(world), 100 + 25 * texture, 0).astype(np.float32)
+
+
+def _in_head(world: np.ndarray, scale: float = 1.0) -> np.ndarray:
+    return np.linalg.norm(world / (scale * np.array([34.0, 40, 32])), axis=-1) < 1
+
+
+def _qsiprep_project(root, conform: str, version: str | None, res: str = ""):
+    """A project whose raw T1w is tilted, with QSIPrep output written from the analytic head.
+
+    *conform* is how that QSIPrep straightens the T1w: ``"header"`` zeroes the tilt in the
+    affine (its anat points are then not scanner points), ``"grid"`` resamples (they are).
+    """
+    import nibabel as nib
+
+    def save(data, affine, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        nib.save(nib.Nifti1Image(data, affine), str(path))
+
+    affine, shape = np.eye(4), (80, 92, 76)
+    affine[:3, :3] = _rotation([3.0, -1.5, 2.0])
+    affine[:3, 3] = affine[:3, :3] @ [-40.0, -46, -38]
+    world = _world_of(affine, shape)
+    m2m = root / "derivatives" / "SimNIBS" / "sub-001" / "m2m_001"
+    save(_t1_at(world), affine, m2m / "T1.nii.gz")
+    save(_t1_at(world), affine, root / "sub-001" / "anat" / "sub-001_T1w.nii.gz")
+    labels = np.where(_in_head(world, 0.6), 1, np.where(_in_head(world, 0.9), 2, 0))
+    save(labels.astype(np.uint8), affine, m2m / "final_tissues.nii.gz")
+
+    raw_to_acpc = _rigid([12.0, -4.0, 6.0], [2.0, -5.0, 4.0])
+    to_raw = np.linalg.inv(raw_to_acpc)
+    a_lps, a_anat = _nibabel_anat_affines(affine, shape)
+    moved = a_lps @ np.linalg.inv(a_anat) if conform == "header" else np.eye(4)
+    sub = root / "derivatives" / "qsiprep" / "sub-001"
+
+    def acpc_points(mm):
+        grid = np.diag([-mm, -mm, mm, 1.0])
+        grid[:3, 3] = [52, 52, -52]
+        q = _world_of(grid, (int(104 / mm) + 1,) * 3)
+        return grid, q @ to_raw[:3, :3].T + to_raw[:3, 3]
+
+    grid, p = acpc_points(1.0)
+    save(_t1_at(p), grid, sub / "anat" / "sub-001_space-ACPC_desc-preproc_T1w.nii.gz")
+    head = _in_head(p, 0.95).astype(np.uint8)
+    save(head, grid, sub / "anat" / "sub-001_space-ACPC_desc-brain_mask.nii.gz")
+    _write_itk_euler(
+        sub / "anat" / "sub-001_from-ACPC_to-anat_mode-image_xfm.mat",
+        raw_to_acpc @ moved,
+    )
+
+    grid, p = acpc_points(2.0)
+    dirs = np.random.default_rng(3).normal(size=(30, 3))
+    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+    bvecs, bvals = np.vstack([np.zeros((1, 3)), dirs]), np.r_[0, [1000.0] * 30]
+    tensors = tm.rotate(_tensor_at(p), raw_to_acpc[:3, :3])
+    signal = 1000 * np.exp(
+        -bvals * np.einsum("vi,...ij,vj->...v", bvecs, tensors, bvecs)
+    )
+    stem = f"sub-001_space-ACPC_{res}desc"
+    save(signal.astype(np.float32), grid, sub / "dwi" / f"{stem}-preproc_dwi.nii.gz")
+    np.savetxt(sub / "dwi" / f"{stem}-preproc_dwi.b", np.column_stack([bvecs, bvals]))
+    mask = _in_head(p, 1.05).astype(np.uint8)
+    save(mask, grid, sub / "dwi" / f"{stem}-brain_mask.nii.gz")
+    if version:
+        log = sub / "log" / "run" / "qsiprep.toml"
+        log.parent.mkdir(parents=True)
+        log.write_text(f'[environment]\nversion = "{version}"\n')
+    return m2m, to_raw
+
+
+def _extract(root, monkeypatch):
+    import logging
+
+    from tit.paths import reset_path_manager
+    from tit.pre.qsi import dti_extractor as dx
+    from tit.reporting.generators import dti_qc as gen
+
+    monkeypatch.setattr(dx, "record_advisories", lambda *a, **k: None)
+    monkeypatch.setattr(gen, "create_dti_qc_report", lambda *a, **k: None)
+    reset_path_manager()
+    try:
+        dx.extract_dti_tensor(str(root), "001", logger=logging.getLogger("test"))
+    finally:
+        reset_path_manager()
+
+
+@pytest.mark.parametrize(
+    "conform,version,res",
+    [
+        ("header", "26.0.0", ""),
+        ("grid", "26.1.1", ""),
+        ("grid", "26.2.0", "res-2mm_"),
+        ("grid", None, "res-2mm_"),
+    ],
+)
+def test_oblique_t1w_from_each_qsiprep_version(
+    tmp_path, monkeypatch, conform, version, res
+):
+    pytest.importorskip("dipy", reason="skipping: dipy is not installed here")
+    import json
+
+    import nibabel as nib
+
+    m2m, g_true = _qsiprep_project(tmp_path, conform, version, res)
+    _extract(tmp_path, monkeypatch)
+    qc = json.loads((m2m / "DTI_coregT1_qc.json").read_text())
+    assert np.abs(np.array(qc["acpc_to_t1"]) - g_true).max() < 1e-5
+
+    img = nib.load(str(m2m / "DTI_coregT1_tensor.nii.gz"))
+    wm = np.asanyarray(nib.load(str(m2m / "final_tissues.nii.gz")).dataobj) == 1
+    tensors = _simnibs_reads(np.asanyarray(img.dataobj)[wm].astype(float), img.affine)
+    _, vecs = tm.eig_desc(tensors)
+    cos = np.abs((vecs[:, :, 0] * _fibre_dir(_world_of(img.affine, wm.shape)[wm])).sum(-1))
+    assert np.degrees(np.arccos(np.clip(np.median(cos), 0, 1))) < 1.0
+
+
+@pytest.mark.parametrize(
+    "conform,version", [("grid", "26.0.0"), ("header", "27.0.0"), ("header", None)]
+)
+def test_output_unlike_its_version_is_refused(tmp_path, monkeypatch, conform, version):
+    pytest.importorskip("dipy", reason="skipping: dipy is not installed here")
+    from tit.pre.utils import PreprocessError
+
+    m2m, _ = _qsiprep_project(tmp_path, conform, version)
+    recorded = f"QSIPrep version: {version or 'not recorded'}"
+    with pytest.raises(PreprocessError, match=f"chain_vs_ncc_mm.*{recorded}"):
+        _extract(tmp_path, monkeypatch)
+    assert not (m2m / "DTI_coregT1_tensor.nii.gz").exists()

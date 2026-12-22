@@ -72,7 +72,7 @@
     },
     "qsiprep_config": {
       "denoise_method": "dwidenoise",
-      "image_tag": "26.1.1",
+      "image_tag": "26.2.0",
       "mni_normalization": false,
       "output_resolution": null,
       "skip_bids_validation": true,

@@ -121,9 +121,9 @@ def _axis_codes(affine: np.ndarray) -> list[tuple[int, int]]:
 def qsiprep_anat_affines(
     affine_raw: np.ndarray, shape
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Reproduce QSIPrep's ``Conform(deoblique_header=True)``: ``(A_lps, A_anat)``.
+    """``(A_lps, A_anat)`` of QSIPrep's ``Conform(deoblique_header=True)`` before 26.1.
 
-    QSIPrep reorients the input T1w to LPS (``A_lps``), then *replaces* an oblique
+    Up to 26.0 QSIPrep reorients the input T1w to LPS (``A_lps``), then *replaces* an oblique
     affine with ``diag(zooms * sign(diag))`` keeping the translation column
     (``A_anat``). The voxel array is unchanged, so
     ``raw world = A_lps @ inv(A_anat) @ anat world``. No transform file records this
@@ -146,14 +146,37 @@ def qsiprep_anat_affines(
     return a_lps, a_anat
 
 
-def acpc_to_t1_world(affine_raw: np.ndarray, shape, acpc_to_anat_ras) -> np.ndarray:
+def acpc_to_t1_world(
+    affine_raw: np.ndarray, shape, acpc_to_anat_ras, *, header_deobliqued: bool
+) -> np.ndarray:
     """4x4 map from QSIPrep ACPC world to raw-T1 (= charm m2m T1) world.
 
-    ``G = A_lps @ inv(A_anat) @ inv(X)``, where *acpc_to_anat_ras* is ``X``, the RAS
-    form of QSIPrep's ``from-ACPC_to-anat`` transform (it maps anat points to ACPC).
+    *acpc_to_anat_ras* is ``X``, the RAS form of QSIPrep's ``from-ACPC_to-anat``
+    transform (it maps anat points to ACPC). From 26.1 QSIPrep resamples an oblique T1w
+    and keeps world coordinates, so the map is ``inv(X)``. Up to 26.0
+    (*header_deobliqued*) it dropped the tilt from the header, which moves the anatomy
+    (:func:`qsiprep_anat_affines`), so the map is ``A_lps @ inv(A_anat) @ inv(X)``.
+
+    The two agree for a T1w that is not oblique. There is no default: the wrong one is
+    off by about 3 mm per degree of tilt.
     """
+    inverse = np.linalg.inv(acpc_to_anat_ras)
+    if not header_deobliqued:
+        return inverse
     a_lps, a_anat = qsiprep_anat_affines(affine_raw, shape)
-    return a_lps @ np.linalg.inv(a_anat) @ np.linalg.inv(acpc_to_anat_ras)
+    return a_lps @ np.linalg.inv(a_anat) @ inverse
+
+
+def tilt_deg(affine: np.ndarray) -> float:
+    """Largest angle between a voxel axis and the world axis it runs along, in degrees."""
+    lin = np.asarray(affine, dtype=np.float64)[:3, :3]
+    lin = lin / np.linalg.norm(lin, axis=0)
+    # arctan2 of the off-axis part: arccos cannot resolve very small angles.
+    off = [
+        np.degrees(np.arctan2(np.linalg.norm(np.delete(lin[:, j], w)), abs(lin[w, j])))
+        for j, (w, _) in enumerate(_axis_codes(affine))
+    ]
+    return float(max(off))
 
 
 def polar_rotation(matrix: np.ndarray) -> np.ndarray:

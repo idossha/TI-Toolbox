@@ -255,3 +255,39 @@ def test_registration_panels_of_an_anisotropic_grid_are_to_scale(zooms, monkeypa
             checked += 1
     assert checked >= 12
     assert len(_report(images, t6w, labels).encode()) < gen.SIZE_BUDGET
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_direction_sticks_show_the_side_a_fibre_leans_to(flip, monkeypatch):
+    """(2026-12-22) Fibres running to the right and front (45 deg), on a grid turned 20 deg about z:
+    the axial sticks rise to the right at 45 - 20 deg. With x mirrored, which leaves DEC unchanged,
+    they fall to the right instead (45 + 20 deg the other way)."""
+    pytest.importorskip("PIL")
+    collections = pytest.importorskip("matplotlib.collections")
+    from tit.pre.qsi.dti_advisories import DtiVolumes
+    from tit.plotting.dti_qc import render_all
+
+    c, s = np.cos(np.radians(20)), np.sin(np.radians(20))
+    affine = np.eye(4)
+    affine[:3, :3] = [[c, -s, 0], [s, c, 0], [0, 0, 1]]
+    shape = (90, 100, 90)
+    affine[:3, 3] = affine[:3, :3] @ [-45.0, -50, -40]
+    mni = _world(shape, affine).astype(np.float32)
+    labels = (np.linalg.norm(mni, axis=-1) < 38).astype(np.uint8)
+    axis = np.array([-1.0 if flip else 1.0, 1.0, 0.0])
+    t6w = np.where((labels > 0)[..., None], tm.unsym(_prolate(axis)), 0).astype(np.float32)
+    vols = DtiVolumes.from_arrays(affine, labels.astype(np.float32), labels, t6w, mni)
+
+    drawn, real = [], collections.LineCollection
+
+    def record(segments, *a, **k):
+        drawn.append(np.asarray(segments))
+        return real(segments, *a, **k)
+
+    monkeypatch.setattr(collections, "LineCollection", record)
+    render_all(vols)
+    assert len(drawn) == 6 and all(len(d) for d in drawn[:2])  # whole and zoomed, three planes
+    d = np.concatenate(drawn[:2])
+    dx, dy = (d[:, 1] - d[:, 0]).T
+    angle = np.degrees(np.arctan2(-dy, dx)) % 180  # image rows run down
+    assert np.allclose(angle, 115 if flip else 25, atol=0.5)

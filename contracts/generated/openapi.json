@@ -14914,7 +14914,7 @@
             "$ref": "#/components/schemas/ResourceConfig"
           },
           "image_tag": {
-            "default": "26.1.1",
+            "default": "26.2.0",
             "title": "Image Tag",
             "type": "string"
           },
@@ -17749,7 +17749,7 @@
             "type": "integer"
           },
           "image_tag": {
-            "default": "26.1.1",
+            "default": "26.2.0",
             "title": "Image Tag",
             "type": "string"
           },

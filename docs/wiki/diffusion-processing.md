@@ -37,7 +37,7 @@ DTI_coregT1_tensor.nii.gz + DTI_coregT1_qc.json  -->  SimNIBS anisotropic simula
 
 ## Stage 1: QSIPrep
 
-TI-Toolbox runs QSIPrep 26.1.1 with defaults chosen from your data, so most users never open the settings:
+TI-Toolbox runs QSIPrep 26.2.0 with defaults chosen from your data, so most users never open the settings:
 
 | Setting | Default | Why |
 |---|---|---|
@@ -65,7 +65,7 @@ The chosen mode is written to the preprocessing log (`Distortion correction: ...
 
 ### Advanced options
 
-**Configure QSIPrep** keeps every option: output resolution (leave empty for native), denoising, unringing, BIDS validation, image tag and MNI normalization. A tag older than 26.1 gets the command line that version understands, so a study started on it can finish on it; settings you saved keep their tag until you change it. CPU, memory and OpenMP threads live in [Pre-processing settings]({{ site.baseurl }}/wiki/pre-processing/#pre-processing-settings).
+**Configure QSIPrep** keeps every option: output resolution (leave empty for native), denoising, unringing, BIDS validation, image tag and MNI normalization. An older tag gets the command line that version understands, so a study started on it can finish on it; settings you saved keep their tag until you change it. CPU, memory and OpenMP threads live in [Pre-processing settings]({{ site.baseurl }}/wiki/pre-processing/#pre-processing-settings).
 
 ### Running eddy on the GPU
 
@@ -80,21 +80,23 @@ derivatives/qsiprep/sub-{id}/
 │   ├── sub-{id}_space-ACPC_desc-preproc_T1w.nii.gz
 │   └── sub-{id}_space-ACPC_desc-brain_mask.nii.gz
 └── dwi/
-    ├── sub-{id}_space-ACPC_desc-preproc_dwi.nii.gz
-    ├── sub-{id}_space-ACPC_desc-preproc_dwi.b          # gradient table, scanner RAS
-    └── sub-{id}_space-ACPC_desc-brain_mask.nii.gz
+    ├── sub-{id}_space-ACPC_res-1p7mm_desc-preproc_dwi.nii.gz
+    ├── sub-{id}_space-ACPC_res-1p7mm_desc-preproc_dwi.b    # gradient table, scanner RAS
+    └── sub-{id}_space-ACPC_res-1p7mm_desc-brain_mask.nii.gz
 ```
+
+`res-1p7mm` is the output resolution, here 1.7 mm. QSIPrep before 26.2 leaves that part out; both forms are read. Keep one preprocessed DWI per subject: with two in the folder the DTI step stops.
 
 **Using QSIPrep's gradients in other tools.** QSIPrep's preprocessed DWI is LPS+, and the `.bval`/`.bvec` beside it give directions along the image axes, not in FSL's convention. TI-Toolbox reads only the `.b`. Elsewhere:
 
-- MRtrix3: use the `.b` (`mrconvert -grad sub-{id}_space-ACPC_desc-preproc_dwi.b`), not `-fslgrad` with the `.bvec`.
+- MRtrix3: use the `.b` (`mrconvert -grad sub-{id}_space-ACPC_res-1p7mm_desc-preproc_dwi.b`), not `-fslgrad` with the `.bvec`.
 - FSL (`dtifit`, `bedpostx`): negate the first (x) row of the `.bvec` first. Read as it is, the table is mirrored left–right, although QSIPrep's documentation says FSL reads it correctly ([PennLINC/qsiprep#592](https://github.com/PennLINC/qsiprep/issues/592)).
 - DIPY with the image's voxel axes, and DSI Studio's `.b_table.txt`, read QSIPrep's tables as written.
 
 ## Stage 2: the DTI step
 
 1. **Fit.** DIPY `TensorModel`, weighted least squares, on the shells with b ≤ 1500 s/mm² (the diffusion tensor model holds there; higher shells bias it). QSIPrep's `.b` table is in scanner coordinates, so the fitted tensors are already in world orientation. At least six diffusion-weighted volumes are required.
-2. **Transform chain.** The ACPC → T1 map is composed exactly from QSIPrep's files: its reorientation of the T1w to LPS and removal of any oblique rotation (a step no transform file records), then the inverse of `from-ACPC_to-anat`. A rigid NCC registration of QSIPrep's ACPC T1 to the m2m T1 is run only as a check.
+2. **Transform chain.** The ACPC → T1 map is composed exactly from QSIPrep's files. For QSIPrep 26.1 and later it is the inverse of `from-ACPC_to-anat`. Up to 26.0, QSIPrep straightened a tilted T1w by rewriting its header, a step no transform file records, so that step is undone as well. The version is read from QSIPrep's own log; without one, the output is read as 26.1 or later. A rigid NCC registration of QSIPrep's ACPC T1 to the m2m T1 is run only as a check.
 3. **Resampling.** Tensor components are interpolated trilinearly onto the m2m `T1.nii.gz` grid, normalised by the interpolated brain mask so edge voxels are not dragged towards zero, and every tensor is rotated with the transform. Voxels outside white matter, grey matter and CSF (charm labels 1–3, with white and grey matter dilated by two voxels) are zeroed.
 4. **SimNIBS frame.** SimNIBS rotates stored tensors by $$M = A_{3\times3} / \lVert \text{columns} \rVert$$ (x flipped when $$\det M > 0$$) when it reads them. The file stores $$M^{-1} T_{\text{world}} M^{-\mathsf{T}}$$, so SimNIBS reads back exactly $$T_{\text{world}}$$.
 
@@ -113,6 +115,20 @@ The tensor is written only if every check passes; otherwise the step fails with 
 
 The step also refuses to run when the m2m `T1.nii.gz` is not on the grid of the raw T1w QSIPrep used (charm must have run on the same file), because the transform chain would not apply.
 
+### Orientation checks
+
+The report warns, without blocking the tensor, when QSIPrep is newer than 26.2 or its version is not recorded. Look at the registration and fibre-orientation figures before you use the tensor.
+
+`DTI_coregT1_qc.json` also lists, under `frames`, the axis directions, voxel size and tilt of each image on the way, as the report's **Orientation and frames** table does: raw T1w, head-model T1, raw DWI, QSIPrep's T1w and DWI, and the tensor.
+
+What to look for in the report, on the SimNIBS example subject ernie. First, QSIPrep's T1w against the head model's outlines, aligned (top) and misplaced (bottom, a 4.5° tilt handled the wrong way):
+
+<img style="display: block; margin: 0 auto; width: 100%; height: auto; max-width: 640px;" src="{{ site.baseurl }}/assets/imgs/dti-orientation/t1-alignment.webp" alt="Three axial T1w slices with white and grey matter outlines: on the outlines in the top row, rotated and shifted off them in the bottom row">
+
+Second, the fibre directions, correct (top) and with left and right flipped (bottom):
+
+<img style="display: block; margin: 0 auto; width: 100%; height: auto; max-width: 640px;" src="{{ site.baseurl }}/assets/imgs/dti-orientation/fibre-lines-flip.webp" alt="Coronal T1w slice with fibre directions as lines: along the arch of the corpus callosum in the top row, cutting across it in the bottom row">
+
 ### Output
 
 ```
@@ -121,7 +137,7 @@ derivatives/SimNIBS/sub-{id}/m2m_{id}/
 └── DTI_coregT1_qc.json         # QC gate record
 ```
 
-A QC report is written alongside, to `derivatives/ti-toolbox/reports/sub-<id>/dti_qc_<timestamp>.html`, and shown under **Results ▸ sub-… ▸ DTI QC report**. It holds FA on the T1, principal direction coloured on **world** axes (red = left-right, green = anterior-posterior, blue = superior-inferior), tensor statistics and the QC gate table. It is written even when the gate fails, so you can see why.
+A QC report is written alongside, to `derivatives/ti-toolbox/reports/sub-<id>/dti_qc_<timestamp>.html`, and shown under **Results ▸ sub-… ▸ DTI QC report**. It holds the orientation of every image, QSIPrep's T1w against the head-model T1, FA on the T1, principal direction coloured on **world** axes (red = left-right, green = anterior-posterior, blue = superior-inferior) and drawn as lines, tensor statistics and the QC gate table. When you switch between the two T1 images only the brightness should change, and the lines should run along the bundles: a flipped axis makes them cross, while the colours stay the same. It is written even when the gate fails, so you can see why.
 
 ## Stage 3 (optional): QSIRecon
 
