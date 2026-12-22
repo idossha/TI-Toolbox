@@ -13,8 +13,8 @@ search/search.json
 .jekyll-cache/
 .jekyll-metadata
 
-# Bundle
-vendor/
+# Bundle (the gems here in docs/, not the pinned scripts of assets/vendor/)
+/vendor/
 .bundle/
 Gemfile.lock
 
