@@ -12,6 +12,7 @@
 //   pipeline  the diagram of the toolbox's steps
 //   home    the home page
 //   bays    where the home page and the lessons stop
+//   explorer  the Montage explorer, last: it changes parts of the ones above for itself
 // =============================================================================
 
 @import "tokens";
@@ -37,6 +38,6 @@ html {
 @import "home";
 @import "learn";
 @import "lab";
-@import "explorer";
 @import "tissue";
 @import "bays";
+@import "explorer";
