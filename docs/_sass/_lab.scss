@@ -52,15 +52,15 @@
 .lab .lab__segment {
   display: inline-flex;
   gap: 2px;
-  padding: 2px;
+  padding: 1px;
   border-radius: 8px;
   background: var(--color-surface-2);
   button {
     flex: 1 0 auto;
-    min-height: calc(2rem - 4px);
+    min-height: calc(2rem - 2px); // 30 px, the least that check_learn.py takes
     margin: 0;
     padding-block: 0;
-    border-radius: 6px;
+    border-radius: 7px;
     border-color: transparent;
     background: none;
     color: var(--color-text-muted);

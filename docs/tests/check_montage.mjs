@@ -487,7 +487,7 @@ await page.click('[data-layout="grid"]');
 await page.click('[data-reset]');
 await settled(page);
 // Another head: the same montage, currents, view, threshold, place in MNI space and region; and back.
-const ERNIE = JSON.parse(readFileSync(new URL(`../assets/explorer/${HEADS[1].base}manifest.json`, import.meta.url)));
+const ERNIE = await fetch(HOST + `assets/explorer/${HEADS[1].base}manifest.json`).then((a) => a.json());
 const idOf = (list, name) => list.flatMap((a) => a.regions).find((g) => g.name.toLowerCase() === name).id;
 await show('subcortex');
 await page.selectOption('[data-regions]', String(idOf(atlases, 'left thalamus')));
