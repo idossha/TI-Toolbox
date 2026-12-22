@@ -1283,15 +1283,20 @@ APPROVED = {
 
 
 def check_approved(home: Home) -> None:
-    """Up to 1920 x 1080 the home page has the sizes it had when the maintainer approved it, within 3 px."""
+    """Up to 1920 x 1080 the home page has the sizes it had when the maintainer approved it, within 3 px,
+    in this machine's own font and in the one a Linux reader gets (_tokens.scss; Verdana, as wide as
+    DejaVu Sans, where that font is lost)."""
     page = home.page
-    for (width, height), want in APPROVED.items():
-        page.set_viewport_size({"width": width, "height": height})
-        settle(page)
-        got = page.evaluate(SIZES_READ)
-        for name, g, w in zip(SIZES_NAMES, got, want):
-            if abs(g - w) > 3:
-                home.faults.append(f"at {width}x{height} {name} is {g:.0f} px, {w} px when approved")
+    for font in ("", "in a Linux reader's font, "):
+        if font:
+            page.add_style_tag(content=':root { --font-ui: "Arial fitted", Verdana, "DejaVu Sans" !important; }')
+        for (width, height), want in APPROVED.items():
+            page.set_viewport_size({"width": width, "height": height})
+            settle(page)
+            got = page.evaluate(SIZES_READ)
+            for name, g, w in zip(SIZES_NAMES, got, want):
+                if abs(g - w) > 3:
+                    home.faults.append(f"{font}at {width}x{height} {name} is {g:.0f} px, {w} px when approved")
 
 
 # Every part of a bay that is drawn, as [what, top, bottom], with the header's bottom, the window's

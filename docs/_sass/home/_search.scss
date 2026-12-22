@@ -118,6 +118,8 @@
 .search > .fine { max-width: 62em; }
 
 @media (max-width: 900px) { .search__view { grid-template-columns: minmax(0, 1fr); } }
+// "Ratio to the grey-matter mean" just misses one line here: two lines' room in any font, or the plot beside it shrinks.
+@media (min-width: 901px) and (min-height: 741px) { .search__result dt { min-height: 2lh; } }
 // The bay stands whole under the header with 2rem to spare: the slice, and so the result and the plot
 // beside it, is as tall as the window leaves (32.5rem: header, words, bar, numbers, padding and spare).
 @media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
