@@ -16,6 +16,7 @@ from __future__ import annotations
 import gzip
 import sys
 import tempfile
+import types
 import unittest
 import urllib.error
 import urllib.request
@@ -117,6 +118,24 @@ class PagesRules(unittest.TestCase):
     def test_only_listed_third_parties_may_fail(self):
         self.assertEqual(check_pages.absent_host("https://cdn.jsdelivr.net/npm/katex"), "cdn.jsdelivr.net")
         self.assertIsNone(check_pages.absent_host("https://example.org/x.js"))
+
+    def test_a_failed_request_is_a_fault_unless_the_browser_cancelled_it(self):
+        on, faults = {}, []
+        check_pages.watch(types.SimpleNamespace(on=on.__setitem__), faults)
+
+        def fails(url: str, why: str) -> str:
+            faults.clear()
+            on["requestfailed"](types.SimpleNamespace(url=url, failure=why))
+            return " ".join(faults)
+
+        own = "blob:http://127.0.0.1:4000/43e2d3fa"
+        # WebKit's words, on macOS and on Linux, for a part of a video it no longer needs
+        self.assertEqual(fails(own, "cancelled") + fails(own, "Load request cancelled"), "")
+        # and for an address the page gave up too early
+        self.assertIn("request failed: blob:", fails(own, "The operation couldn\u2019t be completed. (WebKitBlobResource error 1.)"))
+        self.assertIn("unexpected host", fails("blob:https://example.org/43e2d3fa", "cancelled"))
+        self.assertIn("unexpected host", fails("https://example.org/x.js", "cancelled"))
+        self.assertIn("request failed: http", fails("http://127.0.0.1:4000/x.js", "cancelled"))
 
     def test_canvas_pixels_are_read_back(self):
         try:

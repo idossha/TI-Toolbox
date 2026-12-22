@@ -444,7 +444,9 @@ def watch(page, faults: list[str]) -> None:
     def failed(r):
         if absent_host(r.url) or "ERR_ABORTED" in (r.failure or ""):
             return  # the browser cancelled it: a video has what it shows, or the check moved on
-        if r.url.startswith("http://127.0.0.1"):
+        if r.url.startswith("blob:http://127.0.0.1") and "cancelled" in (r.failure or ""):
+            return  # the same in WebKit, which asks for a video's own bytes in parts: "cancelled", on Linux "Load request cancelled"
+        if r.url.removeprefix("blob:").startswith("http://127.0.0.1"):
             faults.append(f"request failed: {r.url} ({r.failure})")
         elif "//idossha.github.io/TI-Toolbox/" in r.url:
             faults.append(f"names the published site by its full address, so it shows only what is already public: {r.url}")
