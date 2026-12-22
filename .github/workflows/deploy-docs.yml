@@ -40,10 +40,10 @@ jobs:
   build:
     name: Build Site
     runs-on: ubuntu-latest
-    # A clean run takes about 12 minutes (MkDocs 1, Jekyll 1, browser install 1 to 2, and the three browser
-    # checks 8 to 10 in software rendering, as timed in a four-processor Linux container on 2026-12-16);
-    # twice that means something hangs, and a hung browser should not hold a runner for 6 hours.
-    timeout-minutes: 30
+    # A run took 19 minutes up to the lessons on 2026-12-22 (building 2, every page 3.5, the bays 6, the home
+    # page's scenes 8), and the lessons add about 10. Past 45 something hangs, and a hung browser should not
+    # hold a runner for 6 hours.
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -157,13 +157,13 @@ jobs:
         run: python docs/tests/check_home.py ./_site --skip '^bays'
 
       # The same for the page that teaches temporal interference, against docs/assets/demo/learn-expected.json;
-      # the Field vectors lab at every window size and example, its longest check, runs beside the others.
-      # Twelve means a lesson never settles.
+      # the Field vectors lab within its limits, two thirds of the time (7 of 11 minutes on a Mac), runs beside
+      # the others. Fifteen means a lesson never settles.
       - name: Check the live lessons of the learning page
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: |
-          python docs/tests/check_learn.py ./_site --only '^field vectors, in one view$' & lab=$!
-          python docs/tests/check_learn.py ./_site --skip '^field vectors, in one view$' & lessons=$!
+          python docs/tests/check_learn.py ./_site --only '^field vectors, within its limits$' & lab=$!
+          python docs/tests/check_learn.py ./_site --skip '^field vectors, within its limits$' & lessons=$!
           wait $lab && lab=0 || lab=1
           wait $lessons && lessons=0 || lessons=1
           exit $((lab + lessons))
