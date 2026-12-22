@@ -227,7 +227,25 @@ class TestArm64HostRefused:
     def test_aarch64_refused_with_reason(self, tmp_path):
         ok, message = self._run(tmp_path, "aarch64")
         assert ok is False
-        assert "x86-64" in message and "AVX" in message
+        assert "26.1 or later" in message and "AVX" in message
+
+    @pytest.mark.parametrize(
+        "tag, needs_x86",
+        [("26.0.0", True), ("26.1.1", False), ("26.2.0", False), ("latest", False)],
+    )
+    def test_only_versions_before_26_1_need_x86(self, tmp_path, tag, needs_x86):
+        from tit.pre.qsi.qsiprep import run_qsiprep
+        from tit.pre.utils import PreprocessError
+
+        with (
+            patch(
+                "tit.pre.qsi.qsiprep.validate_dood_environment",
+                return_value=(False, "stop here"),
+            ) as check,
+            pytest.raises(PreprocessError, match="stop here"),
+        ):
+            run_qsiprep(str(tmp_path), "001", logger=MagicMock(), image_tag=tag)
+        assert check.call_args.kwargs["require_x86_64"] is needs_x86
 
     def test_x86_64_accepted(self, tmp_path):
         assert self._run(tmp_path, "x86_64") == (True, None)
