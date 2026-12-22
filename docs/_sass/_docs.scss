@@ -73,7 +73,7 @@
 
 // Quiet: no boxes and no icons but the chevron. A group's label is small, uppercase and letter-spaced,
 // muted until it is open; an open group's pages stand behind a thin line; the current page has a soft
-// background and an accent bar at its left (cues from fluxsci.org's documentation).
+// background, rounded alike on every side as in the header's menu (cues from fluxsci.org's documentation).
 .sidebar-nav {
   font-size: 0.92rem;
   ul { margin: 0; padding: 0; list-style: none; }
@@ -81,14 +81,13 @@
   a, .sidebar-nav__toggle {
     display: block;
     width: 100%;
-    padding: 5px 10px;
-    border-left: 2px solid transparent;
-    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 5px 10px 5px 12px;
+    border-radius: var(--radius);
     line-height: 1.4;
     color: var(--color-text-muted);
     &:hover { color: var(--color-text); background: var(--color-hover); text-decoration: none; }
   }
-  a.is-active, a.is-active:hover { border-left-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+  a.is-active, a.is-active:hover { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
   :focus-visible { outline-offset: -2px; }
 }
 
@@ -97,9 +96,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border-top: 0;
-  border-right: 0;
-  border-bottom: 0;
+  border: 0;
   background: none;
   font: inherit;
   text-align: left;
@@ -108,7 +105,7 @@
 .sidebar-nav__chev { flex: none; margin-right: 2px; transition: transform 0.15s; }
 .sidebar-nav .is-open > .sidebar-nav__toggle .sidebar-nav__chev { transform: rotate(90deg); }
 .sidebar-nav__parent.contains-active > .sidebar-nav__toggle { color: var(--color-text); }
-.sidebar-nav .sidebar-nav__children { margin: 2px 0 6px 10px; border-left: 1px solid var(--color-border); a { margin-left: -1px; padding-left: 14px; } }
+.sidebar-nav .sidebar-nav__children { margin: 2px 0 6px 10px; border-left: 1px solid var(--color-border); padding-left: 4px; a { padding-left: 11px; } }
 // Collapsed only once JS is running; without JS every group renders open.
 .js .sidebar-nav__parent:not(.is-open) > .sidebar-nav__children { display: none; }
 
@@ -132,8 +129,9 @@
   min-height: 0;
   overflow: hidden;
   transition: margin-bottom 0.15s ease-out;
-  .sidebar-nav & { margin: 0 0 8px 10px; border-left: 1px solid var(--color-border); }
-  > li > a, > li > .sidebar-nav__toggle { margin-left: -1px; padding-left: 14px; }
+  // Their boxes keep 4 px from the line, so that the current page's is whole.
+  .sidebar-nav & { margin: 0 0 8px 10px; padding-left: 4px; border-left: 1px solid var(--color-border); }
+  > li > a, > li > .sidebar-nav__toggle { padding-left: 11px; }
 }
 .js .sidebar-nav__group:not(.is-open) > .sidebar-nav__fold { grid-template-rows: 0fr; visibility: hidden; }
 .js .sidebar-nav .sidebar-nav__group:not(.is-open) .sidebar-nav__pages { margin-bottom: 0; }
