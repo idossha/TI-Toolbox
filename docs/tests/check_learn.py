@@ -360,8 +360,10 @@ def check_ways(visit: Visit) -> None:
 
 
 def check_controls(visit: Visit) -> None:
-    """Each control changes both its picture and its sentence."""
+    """Each control changes both its picture and its words: its sentence, or in the beat lesson, whose sentence
+    says only the place and the fields there, the frequency that the control sets."""
     page = visit.page
+    words = lambda lesson: '#beat [data-says="second"]' if lesson == "beat" else f"#{lesson} [data-now]"
     moves = {
         "slow": lambda: slide(page, "#slow-time", 120),
         "deep": lambda: slide(page, "#deep-turn", 5),
@@ -374,13 +376,13 @@ def check_controls(visit: Visit) -> None:
     page.add_style_tag(content=".lesson__stage figcaption, .lesson__stage .scale { visibility: hidden !important }")
     for lesson, move in moves.items():
         visit.near(lesson)
-        before = visit.picture(f"#{lesson} .lesson__stage"), visit.text(f"#{lesson} [data-now]")
+        before = visit.picture(f"#{lesson} .lesson__stage"), visit.text(words(lesson))
         move()
-        after = visit.picture(f"#{lesson} .lesson__stage"), visit.text(f"#{lesson} [data-now]")
+        after = visit.picture(f"#{lesson} .lesson__stage"), visit.text(words(lesson))
         if before[0] == after[0]:
             visit.faults.append(f"{lesson}: its control does not change the picture")
         if before[1] == after[1] or not after[1]:
-            visit.faults.append(f"{lesson}: its control does not change the sentence ({after[1]!r})")
+            visit.faults.append(f"{lesson}: its control does not change its words ({after[1]!r})")
         try:
             page.wait_for_function(
                 "(id) => { const l = document.getElementById(id); return l.querySelector('[aria-live=polite]')?.textContent === l.querySelector('[data-now]').textContent; }",
