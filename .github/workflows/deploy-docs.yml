@@ -168,6 +168,22 @@ jobs:
           wait $lessons && lessons=0 || lessons=1
           exit $((lab + lessons))
 
+      # The Montage explorer's data is not in the repository (docs/README.md, "The Montage explorer's data"). What
+      # the page says without it is always checked; its numbers and pictures only where the site holds the data.
+      - name: Check what the Montage explorer says without its data
+        run: python docs/tests/check_montage.py ./_site --lost
+
+      # In software rendering, at a laptop's, a desktop's, a tablet's and a phone's window; the other sizes are for a
+      # person's machine. Twelve means a picture never comes to rest.
+      - name: Check the Montage explorer's numbers and pictures
+        if: hashFiles('_site/assets/explorer/heads.json') != ''
+        timeout-minutes: 12
+        run: python docs/tests/check_montage.py ./_site --sizes '[[1288, 626], [1440, 900], [768, 1024], [390, 844]]'
+
+      - name: Say that the Montage explorer's numbers and pictures were not checked
+        if: hashFiles('_site/assets/explorer/heads.json') == ''
+        run: echo "::warning title=Montage explorer not checked::Its data is not in the site, so its numbers and pictures were not checked."
+
       - name: Upload artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3

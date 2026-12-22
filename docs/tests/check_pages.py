@@ -88,6 +88,10 @@ EXPECTED_ABSENT = {
     "api.github.com": "the stars and forks beside the GitHub link (the icon stands alone without them)",
 }
 
+# The one file of the site that may be missing: the list of the Montage explorer's heads, whose data is not in the
+# repository (docs/README.md). The page asks for it as it opens and says so when it is needed (check_montage.py).
+MAY_BE_MISSING = "/assets/explorer/heads.json"
+
 # Bytes the first view (1440 px, light, nothing cached) may download, by page type, with every lazy
 # picture, which MEASURE makes load. Measured 2026-12-15 after optimize_images.py: guide pages
 # 0.10-1.3 MB except Brain atlases (4.5 MB of volumes, a fault), installation 0.10-0.13 MB, releases
@@ -351,7 +355,9 @@ MEASURE = """async () => {
   }
   // headings stand out from the text
   const text = parseFloat(getComputedStyle(document.body).fontSize);
-  for (const [tag, times] of [['h1', 1.7], ['h2', 1.1]]) for (const e of document.querySelectorAll(tag)) {
+  // The Montage explorer is a tool that fills the window: its name stands in the row of its buttons, not over a text.
+  const tool = document.querySelector('.page__inner > .explorer');
+  for (const [tag, times] of [['h1', tool ? 1 : 1.7], ['h2', 1.1]]) for (const e of document.querySelectorAll(tag)) {
     const size = parseFloat(getComputedStyle(e).fontSize);
     if (shown(e) && size < times * text) out.faults.push(`<${tag}> "${e.textContent.trim().slice(0, 40)}" is only ${size} px high`);
   }
@@ -431,7 +437,7 @@ def watch(page, faults: list[str]) -> None:
     """Record console errors, uncaught errors and failed requests, except EXPECTED_ABSENT hosts."""
 
     def console(m):
-        if m.type == "error" and not absent_host(m.location.get("url", "")) and not absent_host(m.text) \
+        if m.type == "error" and MAY_BE_MISSING not in m.location.get("url", "") and not absent_host(m.location.get("url", "")) and not absent_host(m.text) \
                 and not m.text.startswith("Failed to load resource: net::ERR_NAME_NOT_RESOLVED"):  # reported as its request
             faults.append(f"console: {m.text[:200]}")
 
@@ -446,7 +452,7 @@ def watch(page, faults: list[str]) -> None:
             faults.append(f"request to an unexpected host, which never answers here: {r.url}")
 
     def response(r):
-        if r.status >= 400 and not absent_host(r.url):
+        if r.status >= 400 and MAY_BE_MISSING not in r.url and not absent_host(r.url):
             faults.append(f"{r.status} {r.url}")
 
     page.on("console", console)
