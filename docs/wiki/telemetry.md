@@ -103,8 +103,8 @@ location under its GA4 processing. See Google's
 [Measurement Protocol documentation](https://developers.google.com/analytics/devguides/collection/protocol/ga4)
 for that service's processing terms.
 
-GA4 keeps event data for 14 months. Events are also exported daily to a BigQuery dataset located in
-the US, whose tables follow that project's own retention policy rather than GA4's.
+GA4 keeps event data for 14 months. Events are also exported to a BigQuery dataset located in the US
+and to private backup copies of it, which are kept without an expiry date.
 
 ## Delivery behavior
 
