@@ -26,7 +26,7 @@ import math
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from tit.constants import get_field_names
+from tit.constants import SURFACE_FIELDS, get_field_names
 from tit.paths import validate_name
 
 
@@ -106,6 +106,31 @@ class AnalyzerCoordinateSpace(StrEnum):
     MNI = "mni"
 
 
+def check_measurable(space: str, tissue_type: str | None, field: str | None) -> str:
+    """The tissue an analysis measures (``"GM"``, ``"WM"`` or ``"BOTH"``), or ``ValueError``.
+
+    A mesh analysis is measured on the grey-matter surface and a surface field exists only
+    there: asking either space for what it does not hold is refused, never answered with
+    another tissue or field.
+    """
+    tissue = str(tissue_type or "GM").strip().upper()
+    if tissue not in ("GM", "WM", "BOTH"):
+        raise ValueError(
+            f"tissue_type {tissue_type!r} must be one of 'GM', 'WM' or 'both'"
+        )
+    if space == "mesh" and tissue != "GM":
+        raise ValueError(
+            f"tissue_type {tissue_type!r} is measured in voxel space only: a mesh analysis "
+            "reads the grey-matter surface. Choose voxel space, or 'GM'."
+        )
+    if space == "voxel" and field in SURFACE_FIELDS:
+        raise ValueError(
+            f"field {field!r} lives on the cortical surface and has no volume: choose "
+            "mesh space to analyze it."
+        )
+    return tissue
+
+
 @dataclass
 class AnalyzerConfig:
     """Configuration for one analyzer run (single subject or group).
@@ -125,7 +150,7 @@ class AnalyzerConfig:
     space : AnalyzerSpace
         ``"mesh"`` or ``"voxel"``.
     tissue_type : str
-        ``"GM"``, ``"WM"``, or ``"both"`` (voxel space only).
+        ``"GM"``, ``"WM"``, or ``"both"``; the last two in voxel space only.
     analysis_type : AnalysisType
         ROI shape; see :class:`AnalysisType`.
     field : str or None
@@ -212,6 +237,7 @@ class AnalyzerConfig:
                 f"{', '.join(get_field_names())}, or leave it unset (null) for the "
                 "TI_max/mTI_max envelope"
             )
+        check_measurable(self.space, self.tissue_type, self.field)
         if self.analysis_type is AnalysisType.SPHERICAL:
             if self.center is None or self.radius is None:
                 raise ValueError(

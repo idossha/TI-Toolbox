@@ -145,7 +145,7 @@ def test_analyzer_plans_follow_the_documented_folder_grammar(
         "subcortical_tissue": f"{thalamus}/Voxel/subcortical_Left-Thalamus_aparc_a2009s_aseg_both",
         "whole_head": f"{thalamus}/Mesh/whole_head_DK40",
         "sphere_rounding": f"{thalamus}/Voxel/sphere_x0.12_y-1.38_z2.50_r7.5_MNI_WM",
-        "mesh_ignores_tissue": f"{thalamus}/Mesh/sphere_x1.00_y2.00_z3.00_r5.0_subject",
+        "mesh_sphere": f"{thalamus}/Mesh/sphere_x1.00_y2.00_z3.00_r5.0_subject",
         "explicit_output_dir": "/mnt/example/derivatives/custom/insula_run",
         "mask": f"{thalamus}/Voxel/cortical_mask_roi_subject_{mask_digest}_unknown_atlas",
     }

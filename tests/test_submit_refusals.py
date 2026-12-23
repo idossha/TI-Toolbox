@@ -9,6 +9,7 @@ wrong, so a refusal here is about that value and not about the rest of the form.
 from __future__ import annotations
 
 import copy
+import re
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,8 @@ from tests.test_submit_strict import (  # noqa: E402, F401
     manager,
     project,
 )
+from tit.analyzer.analyzer import Analyzer  # noqa: E402
+from tit.analyzer.config import AnalyzerConfig  # noqa: E402
 from tit.jobs.preflight import preflight  # noqa: E402
 from tit.opt.config import FlexConfig  # noqa: E402
 from tit.opt.flex.flex import _validate_flex_inputs  # noqa: E402
@@ -164,3 +167,52 @@ def test_a_script_is_refused_an_anisotropic_model_without_a_tensor(
 def test_a_misspelled_anisotropy_type_is_refused() -> None:
     with pytest.raises(ValueError, match="anisotropy_type 'nv'"):
         flex_config(anisotropy_type="nv")
+
+
+# -- analyzer: what a space can measure ------------------------------------------------------
+
+
+def analyzer_config(**overrides) -> dict:
+    return {
+        "mode": "single",
+        "subject_id": "101",
+        "simulation": "sim",
+        "analysis_type": "spherical",
+        "center": [0.0, 0.0, 0.0],
+        "radius": 5.0,
+        **overrides,
+    }
+
+
+@pytest.mark.parametrize(
+    "asked, sentence",
+    [
+        # Before: grey matter was measured and recorded for both.
+        ({"space": "mesh", "tissue_type": "WM"}, "tissue_type 'WM'.*voxel"),
+        ({"space": "mesh", "tissue_type": "both"}, "tissue_type 'both'.*voxel"),
+        ({"space": "voxel", "tissue_type": "CSF"}, "tissue_type 'CSF'"),
+        ({"space": "voxel", "field": "TI_normal"}, "TI_normal.*mesh"),
+        ({"space": "voxel", "field": "TI_mix_normal"}, "TI_mix_normal.*mesh"),
+    ],
+)
+def test_an_analysis_its_space_cannot_measure_is_refused(
+    asked: dict, sentence: str, client, project: Path
+) -> None:
+    head_models(project, "101")
+    submitted = submit(client, "analyzer", analyzer_config(**asked), ["101"])
+    assert submitted.status_code == 422, submitted.text
+    plan = client.post(
+        "/api/plan/analyzer", json={"config": analyzer_config(**asked)}, headers=BEARER
+    )
+    assert plan.status_code == 422 and re.search(sentence, plan.json()["detail"])
+    with pytest.raises(ValueError, match=sentence):
+        Analyzer("101", "sim", **asked)
+
+
+def test_the_analyses_a_space_can_measure_are_accepted() -> None:
+    for asked in (
+        {"space": "mesh"},
+        {"space": "mesh", "tissue_type": "gm", "field": "TI_normal"},
+        *({"space": "voxel", "tissue_type": t} for t in ("GM", "WM", "both")),
+    ):
+        AnalyzerConfig(**analyzer_config(**asked))

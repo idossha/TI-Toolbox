@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 
 from tit import constants as const
+from tit.analyzer.config import check_measurable
 from tit.analyzer.field_selector import default_field, select_field_file
 from tit.analyzer.masks import analysis_region_key
 from tit.atlas.segstats import compute_segstats, resolve_lut_for_atlas
@@ -307,8 +308,8 @@ class Analyzer:
     space : str, optional
         ``"mesh"`` or ``"voxel"``. Default ``"mesh"``.
     tissue_type : str, optional
-        ``"GM"``, ``"WM"``, or ``"both"``. Only affects voxel analyses;
-        mesh analyses always use the GM cortical surface. Default ``"GM"``.
+        ``"GM"`` (default), ``"WM"`` or ``"both"``. A mesh analysis measures
+        the grey-matter surface and takes ``"GM"`` only.
     output_dir : str or None, optional
         Override output directory. If ``None``, derived from PathManager.
     field : str or None, optional
@@ -348,8 +349,9 @@ class Analyzer:
         cannot be produced (:class:`tit.volume_fields.FieldUnavailableError`,
         naming what is missing).
     ValueError
-        If *space* is not ``"mesh"``/``"voxel"`` or *field* is not a known
-        field name.
+        If *space* is not ``"mesh"``/``"voxel"``, *field* is not a known
+        field name, or *space* cannot measure *tissue_type* or *field*
+        (:func:`tit.analyzer.config.check_measurable`).
 
     Examples
     --------
@@ -390,9 +392,7 @@ class Analyzer:
         self.subject_id = subject_id
         self.simulation = simulation
         self.space = space
-        self.tissue_type = self._normalize_tissue_type(tissue_type)
-        if self.space == "mesh":
-            self.tissue_type = "GM"
+        self.tissue_type = check_measurable(space, tissue_type, field)
 
         pm = get_path_manager()
         self.m2m_path = pm.m2m(subject_id)
@@ -1888,15 +1888,6 @@ class Analyzer:
         if arr.ndim == 4:
             return arr[:, :, :, 0]
         return arr
-
-    @staticmethod
-    def _normalize_tissue_type(tissue_type: str) -> str:
-        normalized = str(tissue_type or "GM").strip().upper()
-        if normalized not in {"GM", "WM", "BOTH"}:
-            raise ValueError(
-                f"Unsupported tissue_type: {tissue_type!r} (expected 'GM', 'WM', or 'both')"
-            )
-        return normalized
 
     def _tissue_type_list(self) -> list[str]:
         """Return tissue selection as a list of tissue names."""

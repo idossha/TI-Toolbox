@@ -261,7 +261,7 @@
       ]
     },
     {
-      "id": "mesh_ignores_tissue",
+      "id": "mesh_sphere",
       "subject_ids": [
         "ernie"
       ],
@@ -270,7 +270,7 @@
         "subject_id": "ernie",
         "simulation": "Thalamus",
         "space": "mesh",
-        "tissue_type": "WM",
+        "tissue_type": "GM",
         "analysis_type": "spherical",
         "center": [
           1,
