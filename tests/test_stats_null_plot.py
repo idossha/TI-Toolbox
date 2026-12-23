@@ -5,8 +5,8 @@ Pins:
 * observed clusters sit at their *oriented* statistic -- the scale the null is built on
   (``|mass|`` two-sided, ``-mass`` for ``"less"``, ``mass`` for ``"greater"``, size as is) -- so a
   significant negative cluster lands to the right of the null, not at ``x < 0``;
-* a cluster is drawn significant when ``p < alpha`` for the configured alpha, and the legend
-  says that alpha (v3.1.x hard-coded 0.05: alpha 0.01 with p 0.03 was drawn green);
+* a cluster is drawn significant when ``p < alpha`` for the configured alpha, and the
+  threshold label says that alpha (v3.1.x hard-coded 0.05: alpha 0.01 with p 0.03 was drawn green);
 * with no candidate cluster (empty null) no figure is written, and the summary says why --
   for the group comparison and the correlation runner alike, and ``result.cluster_threshold``
   is NaN rather than a 0.0 nobody computed;
@@ -20,7 +20,6 @@ Run: ``.venv/bin/python -m pytest tests/test_stats_null_plot.py -q -p no:cachepr
 """
 
 import math
-import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -90,15 +89,15 @@ def test_without_p_values_significance_is_oriented_stat_above_threshold():
     np.testing.assert_array_equal(series["significant"], [True, False])
 
 
-def test_figure_lines_and_legend_follow_alpha(monkeypatch, tmp_path):
+def test_figure_marks_and_threshold_label_follow_alpha(monkeypatch, tmp_path):
     """What ``plot_permutation_null_distribution`` hands to matplotlib."""
     import matplotlib.pyplot as plt
 
     from tit.plotting.stats import plot_permutation_null_distribution
 
     fig, ax = MagicMock(), MagicMock()
+    ax.hist.return_value = (np.array([1.0, 2.0]), None, None)
     monkeypatch.setattr(plt, "subplots", MagicMock(return_value=(fig, ax)))
-    monkeypatch.setitem(sys.modules, "seaborn", MagicMock())
 
     plot_permutation_null_distribution(
         np.array([5.0, 40.0, 100.0]),
@@ -110,13 +109,14 @@ def test_figure_lines_and_legend_follow_alpha(monkeypatch, tmp_path):
         alternative="two-sided",
     )
 
-    threshold_call, *cluster_calls = ax.axvline.call_args_list
+    (threshold_call,) = ax.axvline.call_args_list
     assert threshold_call.args[0] == 100.0
-    assert "p<0.01" in threshold_call.kwargs["label"]
-    drawn = [(c.args[0], c.kwargs["color"], c.kwargs["label"]) for c in cluster_calls]
+    texts = [c.args[0] for c in ax.annotate.call_args_list]
+    assert "1 % threshold\n100.00" in texts
+    drawn = [(c.args[0], c.kwargs["label"]) for c in ax.scatter.call_args_list]
     assert drawn == [
-        (120.0, "green", "Significant Clusters (p<0.01)"),
-        (80.0, "orange", "Non-significant Clusters (p≥0.01)"),
+        ([80.0], "observed cluster, not significant"),
+        ([120.0], "observed cluster, significant"),
     ]
 
 

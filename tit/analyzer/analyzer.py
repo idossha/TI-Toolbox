@@ -1671,7 +1671,7 @@ class Analyzer:
             roi_weights=roi_areas,
             roi_mean=result.roi_mean,
             region_name=result.region_name,
-            unit_label="Area (mm\u00b2)",
+            measure="area",
             field_name=self.field_name,
         )
 
@@ -1721,7 +1721,8 @@ class Analyzer:
             roi_weights=np.full(roi_values.shape, voxel_vol),
             roi_mean=result.roi_mean,
             region_name=result.region_name,
-            unit_label="Volume (mm\u00b3)",
+            measure="volume",
+            tissue="+".join(self._tissue_type_list()),
             field_name=self.field_name,
         )
 

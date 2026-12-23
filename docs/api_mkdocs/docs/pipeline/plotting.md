@@ -21,7 +21,7 @@ graph LR
 
 ### save_histogram
 
-Writes the whole-head field distribution with each bin coloured by its ROI contribution, focality cutoff lines, an optional ROI mean marker, and summary statistics.
+Writes the field distribution in the target over that of the analysed tissue, each as a share of its own volume or area, with a line at each mean.
 
 ```python
 from pathlib import Path
@@ -35,35 +35,19 @@ output_path = save_histogram(
     roi_weights=roi_sizes,       # supply both weight arrays or neither
     roi_mean=0.152,
     region_name="M1",
-    unit_label="Volume (mm³)",
-    n_bins=100,
+    measure="volume",  # or "area" on a surface
+    tissue="GM",       # "GM", "WM" or "GM+WM"
     dpi=150,
 )
 ```
 
 Returns the path to `histogram.png`, or `None` if either input is empty. This replaces the removed `tit.plotting.plot_whole_head_roi_histogram` API.
 
-## TI Metric Distributions
-
-### plot_montage_distributions
-
-Creates three side-by-side histograms showing TImax, TImean, and Focality distributions across montages.
-
-```python
-from tit.plotting import plot_montage_distributions
-
-output_path = plot_montage_distributions(
-    timax_values=[0.21, 0.34, 0.18],
-    timean_values=[0.12, 0.19, 0.09],
-    focality_values=[0.85, 0.72, 0.91],
-    output_file="/data/output/montage_distributions.png",
-    dpi=300,
-)
-```
+## TI Metrics Plot
 
 ### plot_intensity_vs_focality
 
-Scatter plot of intensity versus focality, optionally colored by a composite index.
+Scatter plot of the mean field in the ROI against focality, one dot per montage. A black line joins the Pareto front; a red ring marks the largest strength × focality, named by its entry in `labels`.
 
 ```python
 from tit.plotting import plot_intensity_vs_focality
@@ -71,7 +55,7 @@ from tit.plotting import plot_intensity_vs_focality
 output_path = plot_intensity_vs_focality(
     intensity=[0.12, 0.19, 0.09, 0.25],
     focality=[0.85, 0.72, 0.91, 0.68],
-    composite=[0.48, 0.55, 0.41, 0.60],  # or None
+    labels=["A", "B", "C", "D"],  # optional
     output_file="/data/output/intensity_vs_focality.png",
     dpi=300,
 )
@@ -174,10 +158,6 @@ path = savefig_close(
       show_root_heading: true
 
 ### TI Metrics
-
-::: tit.plotting.ti_metrics.plot_montage_distributions
-    options:
-      show_root_heading: true
 
 ::: tit.plotting.ti_metrics.plot_intensity_vs_focality
     options:

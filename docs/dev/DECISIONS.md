@@ -5194,3 +5194,11 @@ An external user reported the DTI step failing its registration gate on QSIPrep 
 **Alternatives rejected.** Keeping only the new map: 26.0 output on disk is still valid input and would be misplaced. Choosing the map by image fit, always or only without a recorded version, or measuring both to name the better one: a check that picks its own answer cannot report that QSIPrep changed, and the gate already stops a wrong map (20 mm off at 4.5° of tilt, 1.7 mm at 0.37°, limit 1 mm). Staying on 26.1.1: 26.2.0 has the same geometry, and its command line has to be supported either way. `res-native`, which keeps the old file names: it can be anisotropic, which QSIRecon rejects.
 
 Verified by `tests/test_pre_qsi_sdc.py` (`TestQsiprepFlags`), `tests/test_pre_qsi_tensor_math.py`, `tests/test_pre_qsi_dti.py`, `tests/test_tract_inputs.py` and `tests/numerical/test_dti_roundtrip.py`.
+
+## 2026-12-22 — The analyzer histogram compares two shapes; ex-search draws no distributions (amends 2026-09-18, "An analysis folder is data, one histogram and one scene")
+
+**Decision.** `histogram.png` draws the target's and the analysed tissue's field distributions, each as a share of its own volume or area, and names the tissue. A thin line marks each mean, whose value is in the legend. The bars coloured by ROI contribution, the focality cutoffs, the counts and the statistics box are gone; `results.csv` has the cutoffs' areas and the maxima. The axis ends just above the tissue's 99.9th percentile, or at the target's maximum when that is higher. `montage_distributions.png` is no longer written. `valid_skin_region.png` is a shaded surface, painted back to front from the triangles.
+
+**Why.** The old title said "Whole-Head" for grey-matter data, its legend covered the tallest bars, and a 1.6 cm³ target in 724 cm³ of grey matter could only be seen through a rainbow scale. The distributions showed nothing `final_output.csv` and the scatter do not.
+
+Verified by `tests/numerical/test_histogram_figure.py`, `tests/numerical/test_skin_region_figure.py`, `tests/test_plotting.py` and `tests/test_stats_null_plot.py`.

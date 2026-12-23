@@ -49,27 +49,20 @@ def _make_config(roi="region"):
 @pytest.mark.unit
 class TestGeneratePlots:
     @patch("tit.plotting.ti_metrics.plot_intensity_vs_focality")
-    @patch("tit.plotting.ti_metrics.plot_montage_distributions")
-    def test_generates_two_plots(self, mock_hist, mock_scatter, tmp_path):
-        mock_hist.return_value = str(tmp_path / "hist.png")
+    def test_draws_the_scatter_and_no_histogram(self, mock_scatter, tmp_path):
         mock_scatter.return_value = str(tmp_path / "scatter.png")
 
         results = _make_results()
         logger = MagicMock()
-        timax = [0.5, 0.6, 0.7]
-        timean = [0.3, 0.35, 0.4]
-        foc = [0.8, 0.7, 0.6]
 
-        paths = generate_plots(
-            results, "region", str(tmp_path), logger, timax, timean, foc
-        )
-        assert len(paths) == 2
-        mock_hist.assert_called_once()
+        paths = generate_plots(results, "region", str(tmp_path), logger)
+        assert paths == [str(tmp_path / "scatter.png")]
         mock_scatter.assert_called_once()
+        assert not (tmp_path / "montage_distributions.png").exists()
 
     def test_empty_values_returns_empty(self, tmp_path):
         logger = MagicMock()
-        paths = generate_plots({}, "region", str(tmp_path), logger, [], [], [])
+        paths = generate_plots({}, "region", str(tmp_path), logger)
         assert paths == []
 
 

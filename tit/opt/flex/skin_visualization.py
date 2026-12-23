@@ -16,6 +16,7 @@ from scipy.spatial import cKDTree
 
 from tit.opt.config import FlexConfig
 from tit.opt.flex.utils import eeg_net_csv_path
+from tit.plotting._common import FIGURE_RC
 from tit.tools.map_electrodes import read_csv_positions
 
 
@@ -106,11 +107,12 @@ def create_valid_skin_region_visualization(
         png_path = output_path / "valid_skin_region.png"
         _plot_skin_region(
             plot_points=plot_points,
+            con=con,
             mask=mask,
             out_png=png_path,
-            guard_mask=guard_mask,
             guard_boundary_mask=guard_boundary_mask,
             electrodes=electrodes,
+            margin_mm=float(config.skin_region_margin_mm or 0),
         )
         logger.info(f"Valid skin region visualization saved to: {png_path}")
     except Exception as exc:
@@ -292,116 +294,137 @@ def _load_electrodes(net_csv, points, mask, frame, logger):
             "positions": positions,
             "labels": np.array(labels, dtype=object),
             "valid_mask": mask[nearest_idx],
+            "nearest": nearest_idx,
         }
     except Exception as exc:
         logger.warning(f"Error loading skin visualization electrodes: {exc}")
         return None
 
 
+#: (name, right on the page, up on the page, towards the viewer), in RAS.
+_VIEWS = (
+    ("Top", (1, 0, 0), (0, 1, 0), (0, 0, 1)),
+    ("Front", (-1, 0, 0), (0, 0, 1), (0, 1, 0)),
+    ("Right", (0, 1, 0), (0, 0, 1), (1, 0, 0)),
+    ("Left", (0, -1, 0), (0, 0, 1), (-1, 0, 0)),
+)
+_ALLOWED, _NOT_ALLOWED, _EXCLUDED = "#40a873", "#d6d4d1", "#c62828"
+
+
+def _outward_normals(points, con):
+    """Unit normals of the triangles, pointing out of the head."""
+    corners = points[con]
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True) + 1e-12
+    outward = ((corners.mean(axis=1) - points.mean(axis=0)) * normals).sum(axis=1)
+    return -normals if outward.mean() < 0 else normals
+
+
 def _plot_skin_region(
     plot_points,
+    con,
     mask,
     out_png,
-    guard_mask=None,
     guard_boundary_mask=None,
     electrodes=None,
+    margin_mm=0.0,
 ):
-    views = [
-        ("top x/y", 0, 1, np.ones(plot_points.shape[0], dtype=bool), False),
-        ("front x/z", 0, 2, plot_points[:, 1] >= 0, False),
-        ("right y/z", 1, 2, plot_points[:, 0] >= 0, False),
-        ("left y/z", 1, 2, plot_points[:, 0] <= 0, True),
+    """Draw the scalp from four sides, shaded, with the allowed region in green.
+
+    ``con`` holds the surface's triangles (0-based). A triangle is allowed when its
+    three nodes are. The outline of the exclusion zones round the eyes and ears
+    (``guard_boundary_mask``, nodes) is drawn in red.
+    """
+    from matplotlib.collections import PolyCollection
+    from matplotlib.colors import to_rgb
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    normals = _outward_normals(plot_points, con)
+    node_normals = np.zeros_like(plot_points)
+    for corner in range(3):
+        np.add.at(node_normals, con[:, corner], normals)
+    centres = plot_points[con].mean(axis=1)
+    colors = np.where(
+        mask[con].all(axis=1)[:, None], to_rgb(_ALLOWED), to_rgb(_NOT_ALLOWED)
+    )
+    handles = [
+        Patch(color=_ALLOWED, label="allowed"),
+        Patch(color=_NOT_ALLOWED, label="not allowed"),
     ]
-    fig, axes = plt.subplots(2, 2, figsize=(15, 10))
-    for idx, (title, x_idx, y_idx, view_mask, invert_x) in enumerate(views):
-        ax = axes[idx // 2, idx % 2]
-        invalid_view = (~mask) & view_mask
-        valid_view = mask & view_mask
-        if invalid_view.any():
-            ax.scatter(
-                plot_points[invalid_view, x_idx],
-                plot_points[invalid_view, y_idx],
-                c="#c7c7c7",
-                alpha=0.45,
-                s=0.35,
-                label="Invalid",
-                rasterized=True,
-            )
-        if valid_view.any():
-            ax.scatter(
-                plot_points[valid_view, x_idx],
-                plot_points[valid_view, y_idx],
-                c="#178c36",
-                alpha=0.95,
-                s=0.35,
-                label="Valid",
-                rasterized=True,
-            )
-        if guard_mask is not None and guard_mask.any():
-            guard_view = guard_mask & view_mask
-            ax.scatter(
-                plot_points[guard_view, x_idx],
-                plot_points[guard_view, y_idx],
-                c="#c7c7c7",
-                alpha=0.45,
-                s=0.35,
-                rasterized=True,
-            )
-        if guard_boundary_mask is not None and guard_boundary_mask.any():
-            boundary_view = guard_boundary_mask & view_mask
-            ax.scatter(
-                plot_points[boundary_view, x_idx],
-                plot_points[boundary_view, y_idx],
-                c="#c62828",
-                alpha=0.9,
-                s=1.2,
-                label="Eye/ear exclusion",
-                rasterized=True,
-            )
-        if electrodes is not None:
-            elec_pos = electrodes["positions"]
-            elec_valid = electrodes["valid_mask"]
-            electrode_size = 36
-            if elec_valid.any():
-                ax.scatter(
-                    elec_pos[elec_valid, x_idx],
-                    elec_pos[elec_valid, y_idx],
-                    c="#2b5db8",
-                    s=electrode_size,
-                    marker="o",
-                    label="Valid electrodes",
-                    edgecolors="white",
-                    linewidth=0.7,
-                    zorder=10,
-                )
-            invalid_elec = ~elec_valid
-            if invalid_elec.any():
-                ax.scatter(
-                    elec_pos[invalid_elec, x_idx],
-                    elec_pos[invalid_elec, y_idx],
-                    c="#c62828",
-                    s=electrode_size,
-                    marker="o",
-                    label="Invalid electrodes",
-                    edgecolors="white",
-                    linewidth=0.7,
-                    zorder=10,
-                )
-        ax.set_title(title)
-        ax.axis("equal")
-        ax.set_xticks([])
-        ax.set_yticks([])
-        for spine in ax.spines.values():
-            spine.set_visible(False)
-        ax.legend(
-            loc="upper right",
-            fontsize=10,
-            markerscale=1.5,
-            handletextpad=0.6,
-            frameon=False,
+
+    def marker(color, label):
+        return Line2D(
+            [], [], ls="", marker="o", color=color, markeredgecolor="white", label=label
         )
-        if invert_x:
-            ax.invert_xaxis()
-    fig.tight_layout()
-    fig.savefig(out_png, dpi=300, bbox_inches="tight")
-    plt.close(fig)
+
+    with plt.rc_context(FIGURE_RC):
+        fig, axes = plt.subplots(1, 4, figsize=(8.4, 2.9))
+        for ax, (name, *frame) in zip(axes, _VIEWS):
+            right, up, toward = np.array(frame, dtype=float)
+            # The painter's algorithm: triangles facing the viewer, farthest first.
+            front = np.flatnonzero(normals @ toward > 0)
+            front = front[np.argsort(centres[front] @ toward)]
+            light = toward + 0.35 * up - 0.3 * right
+            shade = 0.45 + 0.6 * np.clip(
+                normals[front] @ (light / np.linalg.norm(light)), 0, 1
+            )
+            faces = np.clip(colors[front] * shade[:, None], 0, 1)
+            flat = np.stack([plot_points @ right, plot_points @ up], axis=-1)
+            ax.add_collection(
+                PolyCollection(
+                    flat[con[front]],
+                    facecolors=faces,
+                    edgecolors=faces,
+                    linewidths=0.25,
+                    rasterized=True,
+                )
+            )
+            if guard_boundary_mask is not None and guard_boundary_mask.any():
+                seen = guard_boundary_mask & (node_normals @ toward > 0)
+                ax.scatter(*flat[seen].T, c=_EXCLUDED, s=1.2, linewidths=0, zorder=5)
+            if electrodes is not None:
+                seen = node_normals[electrodes["nearest"]] @ toward > 0
+                at = electrodes["positions"]
+                at = np.stack([at @ right, at @ up], axis=-1)
+                valid = electrodes["valid_mask"]
+                for chosen, color in ((valid, "#2b5db8"), (~valid, _EXCLUDED)):
+                    ax.scatter(
+                        *at[chosen & seen].T,
+                        c=color,
+                        s=14,
+                        edgecolors="white",
+                        linewidths=0.5,
+                        zorder=10,
+                    )
+            ax.autoscale_view()
+            ax.set_aspect("equal")
+            ax.axis("off")
+            ax.set_title(name, fontsize=9.5, color="#5a6473", pad=3)
+        if guard_boundary_mask is not None and guard_boundary_mask.any():
+            handles.append(Line2D([], [], color=_EXCLUDED, label="eye and ear zones"))
+        if electrodes is not None:
+            handles.append(marker("#2b5db8", "net electrode, allowed"))
+            handles.append(marker(_EXCLUDED, "net electrode, not allowed"))
+        fig.subplots_adjust(left=0.01, right=0.99, bottom=0.12, top=0.8, wspace=0.03)
+        fig.text(
+            0.015,
+            0.99,
+            "Where flex-search may place electrodes",
+            weight="bold",
+            size=12,
+        )
+        fig.text(
+            0.015, 0.92, f"Region margin {margin_mm:g} mm", size=9.5, color="#5a6473"
+        )
+        fig.legend(
+            handles=handles,
+            loc="upper center",
+            bbox_to_anchor=(0.5, 0.1),
+            ncols=len(handles),
+            fontsize=9,
+            handlelength=1.2,
+            columnspacing=1.6,
+        )
+        fig.savefig(out_png, dpi=300, bbox_inches="tight", facecolor="white")
+        plt.close(fig)

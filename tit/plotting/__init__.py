@@ -16,7 +16,6 @@ from .stats import (
 from .ti_metrics import (
     plot_electrode_score_heatmap,
     plot_intensity_vs_focality,
-    plot_montage_distributions,
     plot_montage_score_map,
 )
 
@@ -26,7 +25,6 @@ __all__ = [
     "savefig_close",
     "plot_permutation_null_distribution",
     "plot_cluster_size_mass_correlation",
-    "plot_montage_distributions",
     "plot_intensity_vs_focality",
     "plot_montage_score_map",
     "plot_electrode_score_heatmap",

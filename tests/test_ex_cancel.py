@@ -97,7 +97,6 @@ sys.modules["simnibs.utils.TI_utils"] = ti
 # The summary PNGs need a real matplotlib, which the host venv lacks; they are not under test.
 import tit.plotting.ti_metrics as ti_metrics
 
-ti_metrics.plot_montage_distributions = lambda **kw: kw["output_file"]
 ti_metrics.plot_intensity_vs_focality = lambda **kw: kw["output_file"]
 
 if kind == "mex":

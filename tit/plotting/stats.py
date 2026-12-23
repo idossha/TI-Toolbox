@@ -9,7 +9,13 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
-from ._common import SaveFigOptions, ensure_headless_matplotlib_backend, savefig_close
+from ._common import (
+    FIGURE_RC,
+    SaveFigOptions,
+    ensure_headless_matplotlib_backend,
+    savefig_close,
+    set_titles,
+)
 
 
 def null_plot_series(
@@ -96,74 +102,62 @@ def plot_permutation_null_distribution(
     )
     ensure_headless_matplotlib_backend()
     import matplotlib.pyplot as plt
-    import seaborn as sns
 
-    sns.set_style("whitegrid")
-    sns.set_context("notebook", font_scale=1.0)
+    null = series["null"]
+    # Bins follow the data (Freedman-Diaconis), within limits that keep a picture.
+    n_bins = min(60, max(10, len(np.histogram_bin_edges(null, "fd")) - 1))
+    observed = list(zip(map(float, series["observed_x"]), series["significant"]))
 
-    fig, ax = plt.subplots(figsize=(10, 6))
-
-    # Labels based on cluster statistic
-    x_label = series["x_label"]
-    if cluster_stat == "size":
-        title = "Permutation Null Distribution of Maximum Cluster Sizes"
-        threshold_label = f"Discrete Threshold (p<{alpha}): {threshold:.1f} voxels"
-    else:
-        title = "Permutation Null Distribution of Maximum Cluster Mass"
-        threshold_label = f"Discrete Threshold (p<{alpha}): {threshold:.2f}"
-    null_distribution = series["null"]
-
-    # Histogram
-    if sns is not None:
-        sns.histplot(
-            null_distribution,
-            bins=200,
-            alpha=0.7,
-            color="gray",
-            edgecolor="black",
-            label="Null Distribution",
-            ax=ax,
+    with plt.rc_context(FIGURE_RC):
+        fig, ax = plt.subplots(figsize=(7.2, 4.0))
+        counts, _, _ = ax.hist(
+            null, bins=n_bins, color="#aeb6c2", edgecolor="white", linewidth=0.8
         )
-    else:
-        ax.hist(
-            null_distribution,
-            bins=200,
-            alpha=0.7,
-            color="gray",
-            edgecolor="black",
-            label="Null Distribution",
+        height = float(np.max(counts)) * 1.2
+        ax.set_ylim(0, height)
+        ax.axvline(threshold, color="#15181d", linewidth=1.2, linestyle=(0, (4, 3)))
+        value = (
+            f"{threshold:,.0f} voxels" if cluster_stat == "size" else f"{threshold:.2f}"
+        )
+        ax.annotate(
+            f"{alpha * 100:g} % threshold\n{value}",
+            (threshold, height),
+            xytext=(4, 0),
+            textcoords="offset points",
+            fontsize=9,
+            va="top",
         )
 
-    # Threshold line
-    ax.axvline(
-        threshold, color="red", linestyle="--", linewidth=2, label=threshold_label
-    )
-
-    # Observed clusters
-    sig_plotted = False
-    nonsig_plotted = False
-    for x, is_significant in zip(series["observed_x"], series["significant"]):
-        color = "green" if is_significant else "orange"
-        label = None
-        if is_significant and not sig_plotted:
-            label = f"Significant Clusters (p<{alpha})"
-            sig_plotted = True
-        elif (not is_significant) and (not nonsig_plotted):
-            label = f"Non-significant Clusters (p≥{alpha})"
-            nonsig_plotted = True
-
-        ax.axvline(
-            float(x), color=color, linestyle="-", linewidth=2, alpha=0.7, label=label
+        for significant, color, label in (
+            (False, "#5a6473", "observed cluster, not significant"),
+            (True, "#3b5ba9", "observed cluster, significant"),
+        ):
+            group = [x for x, flag in observed if flag == significant]
+            if group:
+                ax.scatter(
+                    group,
+                    [height * 0.03] * len(group),
+                    marker="v",
+                    s=70,
+                    color=color,
+                    edgecolors="white",
+                    linewidths=0.6,
+                    zorder=5,
+                    label=label,
+                )
+        if observed:
+            ax.legend(
+                loc="upper center", bbox_to_anchor=(0.5, -0.15), ncols=2, fontsize=9
+            )
+        ax.set_xlabel(series["x_label"])
+        ax.set_ylabel("Permutations")
+        set_titles(
+            ax,
+            "Observed clusters against chance",
+            f"{len(null):,} permutations"
+            + ("" if observed else "; no observed cluster"),
         )
-
-    ax.set_xlabel(x_label, fontsize=12)
-    ax.set_ylabel("Frequency", fontsize=12)
-    ax.set_title(title, fontsize=14, fontweight="bold")
-    ax.legend(loc="upper right", fontsize=10)
-    ax.grid(True, alpha=0.3)
-    fig.tight_layout()
-
-    return savefig_close(fig, output_file, fmt="pdf", opts=SaveFigOptions(dpi=dpi))
+        return savefig_close(fig, output_file, fmt="pdf", opts=SaveFigOptions(dpi=dpi))
 
 
 def plot_cluster_size_mass_correlation(

@@ -14,6 +14,7 @@ tit.analyzer.analyzer : Analyzer class that calls these helpers.
 import csv
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -197,7 +198,32 @@ def save_nifti_roi_overlay(
 # ---------------------------------------------------------------------------
 
 
+def _region_title(region_name: str) -> str:
+    """The region's name for a reader; one sphere's folder key becomes a sentence."""
+    number = r"(-?[\d.]+)"
+    match = re.fullmatch(
+        rf"sphere_x{number}_y{number}_z{number}_r{number}", region_name
+    )
+    if match:
+        x, y, z, r = (f"{float(v):g}".replace("-", "\u2212") for v in match.groups())
+        return f"Sphere at {x}, {y}, {z}, radius {r} mm"
+    return region_name if len(region_name) <= 60 else region_name[:59] + "\u2026"
+
+
+def _short(value: float) -> str:
+    """Two decimals, or two significant digits below 0.1."""
+    return f"{value:.2g}" if 0 < abs(value) < 0.1 else f"{value:,.2f}"
+
+
+_TISSUE_NAMES = {
+    "GM": "grey matter",
+    "WM": "white matter",
+    "GM+WM": "grey and white matter",
+}
+
+
 def save_histogram(
+    *,
     whole_head_values: np.ndarray,
     roi_values: np.ndarray,
     output_dir: Path,
@@ -205,43 +231,46 @@ def save_histogram(
     roi_weights: np.ndarray | None = None,
     roi_mean: float | None = None,
     region_name: str | None = None,
-    unit_label: str = "Area (mm\u00b2)",
-    n_bins: int = 100,
+    measure: str = "volume",
+    tissue: str = "GM",
+    n_bins: int = 60,
     dpi: int = 150,
     field_name: str | None = None,
 ) -> Path | None:
-    """Write ``histogram.png``: the whole-head field distribution with the ROI's contribution.
+    """Draw the target's field distribution over the analysed tissue's.
 
-    One weighted histogram of the whole grey matter (area- or volume-weighted),
-    each bar coloured by the fraction of it that lies inside the ROI (rainbow,
-    blue -> red, with a colour bar), the ROI mean and the focality cutoffs
-    (50/75/90/95 % of the GM 99.9th percentile) as vertical lines, and a stats
-    box.  One PNG at *dpi*.
+    Each distribution is a share of its own region's volume (or area), so a small
+    target stays visible beside the whole tissue. A thin line marks each mean, whose
+    value is in the legend. The axis ends just above the tissue's 99.9th percentile, or
+    at the target's maximum when that is higher; the tissue's highest 0.1 % can lie
+    beyond it. The maxima and the focality cutoffs are in ``results.csv``.
 
     Parameters
     ----------
     whole_head_values : numpy.ndarray
-        Field values over the whole grey matter surface / volume.
+        Field values of the whole analysed tissue.
     roi_values : numpy.ndarray
         Field values inside the ROI.
     output_dir : pathlib.Path
         Directory the PNG is written to.
     whole_head_weights, roi_weights : numpy.ndarray or None, optional
         Per-node areas (mm^2) or per-voxel volumes (mm^3).  Both or neither;
-        without them the histogram counts elements.
+        without them every element counts the same.
     roi_mean : float or None, optional
         Drawn as a vertical line.
     region_name : str or None, optional
-        Named in the title.
-    unit_label : str, optional
-        The y-axis label when weights are given.
+        Named under the title.
+    measure : str, optional
+        What the weights are: ``"volume"`` (default) or ``"area"``.
+    tissue : str, optional
+        The analysed tissue: ``"GM"`` (default), ``"WM"`` or ``"GM+WM"``.
     n_bins : int, optional
-        Bins over the whole-GM range (default 100).
+        Bins over the drawn range (default 60).
     dpi : int, optional
         Output resolution (default 150).
     field_name : str or None, optional
-        The analysed field; its :func:`field_unit` labels the x axis, the cutoffs and
-        the stats box (``None``: the V/m of the envelope).
+        The analysed field; its :func:`field_unit` labels the x axis and the values
+        (``None``: the V/m of the envelope).
 
     Returns
     -------
@@ -249,24 +278,28 @@ def save_histogram(
         ``<output_dir>/histogram.png``, or ``None`` when either input is empty.
     """
     from tit.plotting._common import (
+        FIGURE_RC,
         SaveFigOptions,
         ensure_headless_matplotlib_backend,
         savefig_close,
+        set_titles,
     )
 
     gm = np.asarray(whole_head_values, dtype=float).ravel()
     roi = np.asarray(roi_values, dtype=float).ravel()
     gm_ok = np.isfinite(gm)
     roi_ok = np.isfinite(roi)
-    gm_w = roi_w = None
-    if whole_head_weights is not None and roi_weights is not None:
+    weighted = whole_head_weights is not None and roi_weights is not None
+    if weighted:
         gm_w = np.broadcast_to(np.asarray(whole_head_weights, float), gm.shape)[gm_ok]
         roi_w = np.broadcast_to(np.asarray(roi_weights, float), roi.shape)[roi_ok]
     gm = gm[gm_ok]
     roi = roi[roi_ok]
     if gm.size == 0 or roi.size == 0:
-        logger.warning("Histogram skipped: empty ROI or grey-matter distribution")
+        logger.warning("Histogram skipped: empty ROI or tissue distribution")
         return None
+    if not weighted:
+        gm_w, roi_w = np.ones_like(gm), np.ones_like(roi)
 
     ensure_headless_matplotlib_backend()
     import matplotlib.pyplot as plt
@@ -274,118 +307,49 @@ def save_histogram(
     from tit.analyzer.analyzer import weighted_percentiles
 
     unit = field_unit(field_name)
-    weighted = gm_w is not None
-    y_label = unit_label if weighted else "Elements"
-    gm_hist, edges = np.histogram(gm, bins=n_bins, weights=gm_w)
-    roi_hist, _ = np.histogram(roi, bins=edges, weights=roi_w)
-    centers = (edges[:-1] + edges[1:]) / 2
-    width = float(edges[1] - edges[0])
+    tissue_name = _TISSUE_NAMES[tissue]
+    # Weighted, as results.csv reports it.
+    p999 = float(weighted_percentiles(gm, gm_w, (99.9,))[0])
+    low = min(0.0, float(gm.min()))
+    top = max(p999 * 1.02, float(roi.max()))
+    if top <= low:
+        top = low + 1.0
+    edges = np.linspace(low, top, n_bins + 1)
 
-    # Fraction of each bar that lies in the ROI; the colour scale tops out at the
-    # 95th percentile of the non-zero fractions so a few pure-ROI bins do not
-    # wash the rest out.
-    roi_fraction = np.divide(
-        roi_hist, gm_hist, out=np.zeros_like(gm_hist, dtype=float), where=gm_hist > 0
-    )
-    non_zero = roi_fraction[roi_fraction > 0]
-    max_fraction = (
-        float(max(np.percentile(non_zero, 95), 0.01)) if non_zero.size else 0.01
-    )
-    normalized = np.clip(roi_fraction / max_fraction, 0, 1)
-
-    rc = {
-        "font.family": "sans-serif",
-        "font.sans-serif": ["DejaVu Sans", "Liberation Sans", "sans-serif"],
-        "text.usetex": False,
-    }
-    with plt.rc_context(rc):
-        fig, ax = plt.subplots(figsize=(14, 10))
-        cmap = plt.get_cmap("rainbow")
-        colors = cmap(normalized)
-        colors[:, 3] = 0.7
-        ax.bar(centers, gm_hist, width=width, color=colors, edgecolor="black")
-
-        # Focality cutoffs: one legend entry each, the threshold and the number of
-        # elements at or above it. The "of GM 99.9th pct" is said once, in the
-        # legend title, not on every line. The 99.9th percentile is the weighted one
-        # results.csv reports (focality_*_area is measured against it); an unweighted
-        # np.percentile drew the lines elsewhere wherever node areas differ.
-        p999 = weighted_percentiles(
-            gm, gm_w if weighted else np.ones_like(gm), (99.9,)
-        )[0]
-        for frac, color in zip(
-            (0.5, 0.75, 0.9, 0.95), ("red", "darkred", "crimson", "maroon")
+    with plt.rc_context(FIGURE_RC):
+        fig, ax = plt.subplots(figsize=(7.8, 4.4))
+        for values, weights, mean, color, alpha, name in (
+            (gm, gm_w, np.average(gm, weights=gm_w), "#aeb6c2", 0.75, tissue_name),
+            (roi, roi_w, roi_mean, "#3b5ba9", 0.6, "target"),
         ):
-            t = frac * p999
-            if edges[0] <= t <= edges[-1]:
-                count = int(np.count_nonzero(gm >= t))
-                ax.axvline(
-                    t,
-                    color=color,
-                    linestyle="--",
-                    linewidth=2,
-                    label=f"{int(frac * 100)}%: {t:.2f} {unit}, {count:,} elements",
-                )
-        if roi_mean is not None and edges[0] <= float(roi_mean) <= edges[-1]:
-            ax.axvline(
-                float(roi_mean),
-                color="green",
-                linewidth=3,
-                label=f"ROI mean: {float(roi_mean):.2f} {unit}",
+            share, _ = np.histogram(values, bins=edges, weights=weights / weights.sum())
+            label = name if mean is None else f"{name}, mean {_short(mean)} {unit}"
+            ax.stairs(
+                share, edges, fill=True, color=color, alpha=alpha, lw=0, label=label
             )
-        if ax.get_legend_handles_labels()[0]:
-            ax.legend(
-                loc="upper left",
-                bbox_to_anchor=(0.02, 0.98),
-                frameon=True,
-                fontsize=11,
-                title="Cutoffs (% of GM 99.9th percentile)",
-                title_fontsize=11,
-            )
-
-        ax.set_xlabel(f"{field_name or 'Field strength'} ({unit})", fontsize=14)
-        ax.set_ylabel(y_label, fontsize=14)
-        ax.tick_params(axis="both", which="major", labelsize=12)
-        title = "Whole-Head Field Distribution with ROI Contribution"
-        if region_name:
-            title += f"\nROI: {region_name}"
-        ax.set_title(title, fontsize=14)
-        ax.grid(True, alpha=0.3)
-
-        sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(0, 1))
-        sm.set_array([])
-        cbar = fig.colorbar(sm, ax=ax, shrink=0.7, pad=0.02, aspect=25)
-        cbar.set_label(
-            f"ROI Contribution Fraction\n(Blue->Green->Red, max={max_fraction:.3f})",
-            fontsize=12,
+            if mean is not None:
+                line = "#5a6473" if name == tissue_name else color
+                ax.axvline(float(mean), color=line, linewidth=1.2)
+        ax.set_xlim(low, top)
+        ax.set_ylim(bottom=0)
+        ax.set_xlabel(f"{field_name or 'Field strength'} ({unit})")
+        ax.set_ylabel(f"Share of each region's {measure if weighted else 'elements'}")
+        ax.yaxis.set_major_formatter(
+            plt.FuncFormatter(lambda share, _: f"{100 * share:g}%")
         )
-
-        stats = (
-            "Whole Head:\n"
-            f"Max: {float(gm.max()):.2f} {unit}\n"
-            f"Mean: {float(np.average(gm, weights=gm_w)):.2f} {unit}\n"
-            f"99.9%ile: {p999:.2f} {unit}\n"
-            f"Elements: {gm.size:,}\n\n"
-            "ROI:\n"
-            f"Mean: {float(np.average(roi, weights=roi_w)):.2f} {unit}\n"
-            f"Max: {float(roi.max()):.2f} {unit}\n"
-            f"Elements: {roi.size:,}"
+        ax.yaxis.set_major_locator(plt.MaxNLocator(4))
+        set_titles(
+            ax,
+            f"Field in the target and in {tissue_name}",
+            _region_title(region_name) if region_name else "",
         )
-        ax.text(
-            0.98,
-            0.98,
-            stats,
-            transform=ax.transAxes,
-            fontsize=11,
-            verticalalignment="top",
-            horizontalalignment="right",
-            bbox=dict(boxstyle="square", facecolor="lightyellow"),
+        ax.legend(
+            loc="upper center", bbox_to_anchor=(0.5, -0.14), ncols=2, fontsize=9.5
         )
 
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         out_path = output_dir / "histogram.png"
-        fig.tight_layout()
         savefig_close(fig, str(out_path), fmt="png", opts=SaveFigOptions(dpi=dpi))
 
     logger.info("Saved histogram: %s", out_path)
