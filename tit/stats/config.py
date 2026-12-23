@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from tit.constants import FSAVG_FIELD_NAMES, FSAVG_NOT_PROJECTED
+from tit.paths import validate_name, validate_subject_id
 
 #: Cell texts a participants CSV uses for "no value" (pandas' common ``na_values``).
 _MISSING_CELLS = frozenset({"", "nan", "na", "n/a", "null", "none"})
@@ -381,6 +382,10 @@ class GroupComparisonConfig:
         simulation_name: str
         response: int
 
+        def __post_init__(self) -> None:
+            validate_subject_id(self.subject_id)
+            validate_name(self.simulation_name, "simulation")
+
     # ── Fields ────────────────────────────────────────────────────────
     analysis_name: str
     subjects: list[Subject]
@@ -600,6 +605,10 @@ class CorrelationConfig:
         simulation_name: str
         effect_size: float
         weight: float = 1.0
+
+        def __post_init__(self) -> None:
+            validate_subject_id(self.subject_id)
+            validate_name(self.simulation_name, "simulation")
 
     # ── Fields ────────────────────────────────────────────────────────
     analysis_name: str

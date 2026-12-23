@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from tit.constants import FSAVG_FIELD_NAMES
+from tit.paths import validate_name, validate_subject_id
 
 #: Field quantities that :func:`tit.source.fsaverage.project_fields_to_fsaverage`
 #: knows how to compute on the subject central surface before morphing.
@@ -146,6 +147,10 @@ class SourcePair:
 
     subject_id: str
     simulation: str
+
+    def __post_init__(self) -> None:
+        validate_subject_id(self.subject_id)
+        validate_name(self.simulation, "simulation")
 
 
 @dataclass

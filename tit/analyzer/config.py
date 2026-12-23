@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from tit.constants import get_field_names
+from tit.paths import validate_name
 
 
 def _finite_number(value) -> bool:
@@ -199,6 +200,8 @@ class AnalyzerConfig:
             raise ValueError("subject_id is required when mode='single'")
         if self.mode is AnalysisMode.GROUP and not self.subject_ids:
             raise ValueError("subject_ids must be non-empty when mode='group'")
+        if self.simulation:
+            validate_name(self.simulation, "simulation")
         # The runner's field selector reads only registered names
         # (tit.analyzer.field_selector.select_field_file); refuse any other here,
         # before a job is queued. The message avoids other field names, so the

@@ -28,7 +28,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from tit.paths import PathManager, get_path_manager, has_real_entries
+from tit.paths import PathManager, get_path_manager, has_real_entries, validate_name
 from tit.tools.montage_visualizer import placed_by_coordinates
 
 
@@ -556,9 +556,7 @@ def _check_leadfield(pm: PathManager, config: dict[str, Any]) -> list[MissingInp
 
 
 def _check_analyzer(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
-    sim = config.get("simulation")
-    if not isinstance(sim, str) or not sim:
-        return []
+    sim = validate_name(config.get("simulation"), "simulation")
     space = config.get("space", "mesh")
     analysis_type = config.get("analysis_type", "spherical")
     missing: list[MissingInput] = []

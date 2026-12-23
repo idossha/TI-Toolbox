@@ -174,6 +174,14 @@ def _check_freesurfer_inputs(
         )
 
 
+def _preflight(kind: str, config: dict[str, Any], project_dir: str) -> list[Any]:
+    """:func:`tit.jobs.preflight.preflight`; a name or id no path can have is HTTP 422."""
+    try:
+        return preflight(kind, config, project_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 def _missing_inputs(
     manager: JobManager, jobs: list[tuple[str, dict[str, Any], list[str]]]
 ) -> JSONResponse | None:
@@ -190,7 +198,7 @@ def _missing_inputs(
     for kind, config, subject_ids in jobs:
         if kind == "pre" and subject_ids and not config.get("subject_ids"):
             config = {**config, "subject_ids": subject_ids}
-        for item in preflight(kind, config, manager.project_dir):
+        for item in _preflight(kind, config, manager.project_dir):
             if item not in missing:
                 missing.append(item)
     if not missing:
@@ -220,7 +228,7 @@ def preflight_job(request: Request, body: dict[str, Any] = Body(...)) -> dict[st
         config = with_app_defaults(kind, config)
     if kind == "pre" and subject_ids and not config.get("subject_ids"):
         config = {**config, "subject_ids": subject_ids}
-    found = preflight(kind, config, _manager(request).project_dir)
+    found = _preflight(kind, config, _manager(request).project_dir)
     return {"missing": [m.to_dict() for m in found]}
 
 

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from tit.paths import validate_name
+from tit.paths import validate_name, validate_subject_id
 
 
 @dataclass
@@ -31,6 +31,10 @@ class NilearnSubjectSimulation:
 
     subject_id: str
     simulation_name: str
+
+    def __post_init__(self) -> None:
+        validate_subject_id(self.subject_id)
+        validate_name(self.simulation_name, "simulation")
 
 
 @dataclass

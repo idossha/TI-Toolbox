@@ -131,7 +131,10 @@ def test_a_single_frame_4d_envelope_reads_like_its_3d_twin(tmp_path):
 
 
 def test_glob_characters_in_the_simulation_name(tmp_path):
-    d = write_run(tmp_path, _ti("a[1]"))
+    # A folder named so by hand: SimulationConfig itself refuses the name.
+    d = write_run(tmp_path, _ti("a1")).rename(tmp_path / "a[1]")
+    record = d / "documentation" / "config.json"
+    record.write_text(record.read_text().replace('"a1"', '"a[1]"'))
     rec = _with_volumes(
         d, {"TI/niftis/grey_a[1]_TI_subject_TI_max.nii.gz": _grey((0, 2, 1), 0.4)}
     )
@@ -205,8 +208,9 @@ def test_a_grey_only_nifti_is_voxelised_again_with_white_matter(tmp_path):
         "g.nii.gz": SimpleNamespace(dataobj=_grey(), affine=AFFINE),
         "w.nii.gz": SimpleNamespace(dataobj=_grey(), affine=AFFINE),
     }
-    with patch.object(sim, "_voxelised_envelope", return_value=voxelised) as vox, patch(
-        "nibabel.load", side_effect=lambda p: imgs[Path(p).name]
+    with (
+        patch.object(sim, "_voxelised_envelope", return_value=voxelised) as vox,
+        patch("nibabel.load", side_effect=lambda p: imgs[Path(p).name]),
     ):
         rec = sim.collect(d, m2m=tmp_path, scratch=tmp_path / "scratch")
     vox.assert_called_once()

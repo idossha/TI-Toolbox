@@ -29,6 +29,7 @@ import math
 from numbers import Real
 
 from tit import constants as const
+from tit.paths import validate_name
 
 
 class SimulationMode(Enum):
@@ -620,7 +621,7 @@ class SimulationConfig:
         # the default 2 intensities -> "requires 4 current intensities; got 2"). Anything that
         # needs the filesystem (the m2m directory, the EEG-net CSV) stays in utils, which is
         # why this is a split and not a move.
-        names = [montage.name for montage in self.montages]
+        names = [validate_name(m.name, "simulation") for m in self.montages]
         repeated = sorted({name for name in names if names.count(name) > 1})
         if repeated:
             raise ValueError(
