@@ -440,7 +440,8 @@ def _plan_flex(
     jobs: list[PlanJob] = []
     for sid in subjects:
         if config.output_folder:
-            output_dir = config.output_folder
+            # A bare run name is a folder under flex-search/, as run_flex_search resolves it.
+            output_dir = os.path.join(pm.flex_search(sid), config.output_folder)
             exists = _dir_exists(output_dir)
         else:
             flex_root = pm.flex_search(sid)

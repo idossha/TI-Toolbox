@@ -216,3 +216,21 @@ def test_the_analyses_a_space_can_measure_are_accepted() -> None:
         *({"space": "voxel", "tissue_type": t} for t in ("GM", "WM", "both")),
     ):
         AnalyzerConfig(**analyzer_config(**asked))
+
+
+def test_a_bare_flex_run_name_is_a_folder_under_flex_search(
+    client, project: Path
+) -> None:
+    config, _ = _corpus_configs(project)["flex"]
+    sid = config["subject_id"]
+    run = Path(get_path_manager(str(project)).flex_search_run(sid, "my_run"))
+
+    def plan(folder: str) -> dict:
+        body = {"config": {**config, "output_folder": folder}}
+        answer = client.post("/api/plan/flex", json=body, headers=BEARER)
+        assert answer.status_code == 200, answer.text
+        return answer.json()["jobs"][0]
+
+    assert (plan("my_run")["output_dir"], plan("my_run")["exists"]) == (str(run), False)
+    run.mkdir(parents=True)
+    assert plan("my_run")["exists"] and plan(str(run)) == plan("my_run")
