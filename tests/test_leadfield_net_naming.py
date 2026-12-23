@@ -173,9 +173,7 @@ def test_generate_returns_the_file_simnibs_wrote_for_this_cap(
     assert Path(other).is_file()  # the other net's leadfield is left alone
 
 
-def test_a_cap_given_with_csv_generates_the_same_leadfield(
-    tmp_path, monkeypatch
-):
+def test_a_cap_given_with_csv_generates_the_same_leadfield(tmp_path, monkeypatch):
     """``x.csv`` is cap ``x``: SimNIBS gets ``x.csv`` (it was ``x.csv.csv``, a file no head
     model has) and writes ``<sid>_leadfield_x.hdf5``."""
     pm = _project(tmp_path, "E")
