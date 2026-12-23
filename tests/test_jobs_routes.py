@@ -354,6 +354,7 @@ def test_an_agents_config_gets_the_run_pages_defaults(
     allow_agent_submissions(client)
     body = {"kind": "sim", "subject_ids": ["001"], "overwrite": True}
     config = {**_sim_config("001"), "conductivity": "vn"}
+    (Path(get_path_manager().m2m("001")) / "DTI_coregT1_tensor.nii.gz").touch()
     agent = client.post(
         route, headers=BEARER, json={**body, "config": config, "created_by": "agent"}
     )

@@ -251,6 +251,17 @@ def eeg_net_file(net: str) -> str:
     return net if net.lower().endswith(".csv") else f"{net}.csv"
 
 
+def missing_dti_tensor(m2m_dir: str, conductivity: object) -> str | None:
+    """The DTI tensor path if model *conductivity* reads one and *m2m_dir* has none.
+
+    SimNIBS stops at the first solve without it, after the job has started.
+    """
+    if conductivity not in const.CONDUCTIVITY_MODELS[1:]:
+        return None
+    tensor = os.path.join(m2m_dir, const.FILE_DTI_TENSOR)
+    return None if os.path.isfile(tensor) else tensor
+
+
 def resolve_under(root: str, *parts: str) -> str:
     """Join *parts* under *root* and return the path, or raise if it escapes *root*.
 

@@ -59,6 +59,13 @@ FILE_MONTAGE_LIST = "montage_list.json"
 # NIfTI files
 FILE_T1 = "T1.nii.gz"
 FILE_DTI_TENSOR = "DTI_coregT1_tensor.nii.gz"
+#: SimNIBS's conductivity models (``anisotropy_type``); all but ``scalar`` read the tensor.
+CONDUCTIVITY_MODELS = ("scalar", "vn", "dir", "mc")
+#: How to answer an anisotropic model on a subject without :data:`FILE_DTI_TENSOR`.
+DTI_TENSOR_FIX = (
+    "Run Extract DTI tensor for this subject first (Pre-processing page, Diffusion; it needs "
+    "a DWI scan and QSIPrep), or choose the isotropic model 'scalar'."
+)
 FILE_DTI_QC = "DTI_coregT1_qc.json"
 # Tissue analysis, in PathManager.tissue_analysis_output(sid); the record is written last
 FILE_TISSUE_RECORD = "tissue_analysis.json"

@@ -23,7 +23,12 @@ from tests.test_submit_strict import (  # noqa: E402, F401
     manager,
     project,
 )
+from tit.jobs.preflight import preflight  # noqa: E402
+from tit.opt.config import FlexConfig  # noqa: E402
+from tit.opt.flex.flex import _validate_flex_inputs  # noqa: E402
 from tit.paths import get_path_manager  # noqa: E402
+from tit.sim.config import Montage, MontageMode, SimulationConfig  # noqa: E402
+from tit.sim.utils import _validate_simulation_inputs  # noqa: E402
 
 
 def submit(client, kind: str, config: dict, subject_ids: list[str]):
@@ -99,3 +104,63 @@ def test_a_simulation_name_no_folder_can_have_is_a_422(
     plan = client.post(f"/api/plan/{kind}", json={"config": config}, headers=BEARER)
     assert plan.status_code == 422, plan.text
     assert "simulation" in plan.json()["detail"]
+
+
+# -- anisotropic conductivity ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("model", ["vn", "dir", "mc"])
+@pytest.mark.parametrize(
+    "kind, key", [("sim", "conductivity"), ("flex", "anisotropy_type")]
+)
+def test_an_anisotropic_model_needs_the_subjects_tensor(
+    kind: str, key: str, model: str, project: Path
+) -> None:
+    """SimNIBS 4.6 (``cond2elmdata`` -> ``_get_vol_info``) stops a started job without it."""
+    head_models(project, "101")
+    pm = get_path_manager()
+    config = {"subject_id": "101", key: model, "avoid_landmark_regions": False}
+    tensor = Path(pm.m2m("101")) / "DTI_coregT1_tensor.nii.gz"
+
+    [found] = preflight(kind, config, str(project))
+    assert found.expected_path == str(tensor)
+    assert "Extract DTI tensor" in found.how_to_fix and "scalar" in found.how_to_fix
+    assert preflight(kind, {**config, key: "scalar"}, str(project)) == []
+    tensor.write_text("")
+    assert preflight(kind, config, str(project)) == []
+
+
+def flex_config(**overrides) -> FlexConfig:
+    return FlexConfig(
+        **{
+            "subject_id": "101",
+            "goal": "mean",
+            "postproc": "max_TI",
+            "current_mA": 1.0,
+            "electrode": FlexConfig.ElectrodeConfig(),
+            "roi": FlexConfig.SphericalROI(x=0, y=0, z=0, radius=5),
+            "avoid_landmark_regions": False,
+            **overrides,
+        }
+    )
+
+
+def test_a_script_is_refused_an_anisotropic_model_without_a_tensor(
+    project: Path,
+) -> None:
+    head_models(project, "101")
+    cap = Path(get_path_manager().eeg_positions("101")) / "cap.csv"
+    cap.parent.mkdir()
+    cap.write_text("")
+    montage = Montage("m", MontageMode.NET, [["a", "b"], ["c", "d"]], eeg_net="cap")
+    with pytest.raises(ValueError, match="DTI_coregT1_tensor.nii.gz"):
+        _validate_simulation_inputs(
+            SimulationConfig("101", [montage], conductivity="dir")
+        )
+    with pytest.raises(ValueError, match="DTI_coregT1_tensor.nii.gz"):
+        _validate_flex_inputs(flex_config(anisotropy_type="vn"))
+
+
+def test_a_misspelled_anisotropy_type_is_refused() -> None:
+    with pytest.raises(ValueError, match="anisotropy_type 'nv'"):
+        flex_config(anisotropy_type="nv")

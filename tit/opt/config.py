@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
 
+from tit import constants as const
 from tit.paths import eeg_net_file, is_valid_name
 
 
@@ -235,7 +236,8 @@ class FlexConfig:
     roi : SphericalROI or AtlasROI or SubcorticalROI
         Target region of interest.
     anisotropy_type : str
-        Conductivity tensor type (``"scalar"`` or ``"vn"``).  Default
+        Conductivity model (``"scalar"``, ``"vn"``, ``"dir"`` or ``"mc"``);
+        all but ``"scalar"`` need the subject's DTI tensor.  Default
         ``"scalar"``.
     aniso_maxratio : float
         Maximum anisotropy eigenvalue ratio.  Default ``10.0``.
@@ -906,6 +908,11 @@ class FlexConfig:
         if isinstance(self.multi_threshold, dict):
             self.multi_threshold = FlexConfig.MultiThresholdConfig(
                 **self.multi_threshold
+            )
+        if self.anisotropy_type not in const.CONDUCTIVITY_MODELS:
+            raise ValueError(
+                f"anisotropy_type {self.anisotropy_type!r}: must be one of "
+                f"{const.CONDUCTIVITY_MODELS}"
             )
         if self.eeg_net:
             self.eeg_net = eeg_net_file(self.eeg_net)

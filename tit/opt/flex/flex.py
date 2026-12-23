@@ -25,10 +25,17 @@ from pathlib import Path
 
 import numpy as np
 
+from tit import constants as const
 from tit.cpu import job_cpus
 from tit.opt.config import FlexConfig, FlexResult, _as_list
 from tit.logger import add_file_handler, stage_heartbeat
-from tit.paths import eeg_net_stem, get_path_manager, is_junk, iter_real
+from tit.paths import (
+    eeg_net_stem,
+    get_path_manager,
+    is_junk,
+    iter_real,
+    missing_dti_tensor,
+)
 from . import builder, utils
 from .skin_visualization import create_valid_skin_region_visualization
 
@@ -204,6 +211,12 @@ def _validate_flex_inputs(config: FlexConfig) -> None:
         raise ValueError(
             f"SimNIBS m2m directory not found for subject {config.subject_id}: {m2m_dir}. "
             "Run preprocessing/CHARM before flex-search."
+        )
+    tensor = missing_dti_tensor(str(m2m_dir), config.anisotropy_type)
+    if tensor:
+        raise ValueError(
+            f"anisotropy_type {config.anisotropy_type!r} needs the subject's DTI tensor "
+            f"{tensor}, which does not exist. {const.DTI_TENSOR_FIX}"
         )
     _require_file(
         m2m_dir / f"{config.subject_id}.msh",

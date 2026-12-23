@@ -49,7 +49,13 @@ import csv
 from datetime import datetime
 from typing import Callable
 
-from tit.paths import PathManager, eeg_net_file, eeg_net_stem, get_path_manager
+from tit.paths import (
+    PathManager,
+    eeg_net_file,
+    eeg_net_stem,
+    get_path_manager,
+    missing_dti_tensor,
+)
 from tit import constants as const
 from tit.sim.config import (
     Montage,
@@ -934,6 +940,12 @@ def _validate_simulation_inputs(config: SimulationConfig) -> None:
         raise ValueError(
             f"SimNIBS m2m directory not found for subject {config.subject_id}: {m2m_dir}. "
             "Run preprocessing/CHARM before simulation."
+        )
+    tensor = missing_dti_tensor(m2m_dir, config.conductivity)
+    if tensor:
+        raise ValueError(
+            f"conductivity {config.conductivity!r} needs the subject's DTI tensor {tensor}, "
+            f"which does not exist. {const.DTI_TENSOR_FIX}"
         )
 
     for montage in config.montages:

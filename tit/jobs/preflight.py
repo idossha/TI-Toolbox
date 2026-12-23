@@ -28,11 +28,13 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from tit import constants as const
 from tit.paths import (
     PathManager,
     eeg_net_file,
     get_path_manager,
     has_real_entries,
+    missing_dti_tensor,
     validate_name,
 )
 from tit.tools.montage_visualizer import placed_by_coordinates
@@ -99,6 +101,15 @@ def _head_model(pm: PathManager, sid: str) -> list[MissingInput]:
             )
         ]
     return []
+
+
+def _dti_tensor(pm: PathManager, sid: str, conductivity: Any) -> list[MissingInput]:
+    """The DTI tensor an anisotropic *conductivity* model reads, when sub-<sid> has none."""
+    tensor = missing_dti_tensor(pm.m2m(sid), conductivity)
+    if not tensor:
+        return []
+    what = f"DTI tensor for sub-{sid} (conductivity {conductivity!r} reads it)"
+    return [MissingInput(what, tensor, const.DTI_TENSOR_FIX)]
 
 
 def _eeg_net_missing(
@@ -289,6 +300,7 @@ def _check_sim(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
     missing = _head_model(pm, sid)
     if missing:
         return missing  # everything else lives under the head model
+    missing = _dti_tensor(pm, sid, config.get("conductivity"))
     checked_nets: set[Path] = set()  # one collapse finding per net, not per montage
     for montage in config.get("montages") or []:
         if not isinstance(montage, dict):
@@ -354,6 +366,7 @@ def _check_flex(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
     missing = _head_model(pm, sid)
     if missing:
         return missing  # everything else lives under the head model
+    missing = _dti_tensor(pm, sid, config.get("anisotropy_type"))
     # Both nets are names in the subject's eeg_positions, resolved by
     # tit.opt.flex.utils.eeg_net_csv_path's rule (not imported: tit.opt pulls SimNIBS in
     # at import time).
@@ -599,7 +612,6 @@ def _analyzer_field(
     the finding. Carrier fields are not checked: an analysis without them still runs, with
     the reason in ``carrier_note``.
     """
-    from tit import constants as const
     from tit.analyzer.analyzer import Analyzer
     from tit.analyzer.field_selector import (
         default_field,

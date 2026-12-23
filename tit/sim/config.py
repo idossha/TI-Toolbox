@@ -277,8 +277,6 @@ class Montage:
         return len(self.electrode_pairs)
 
 
-_VALID_CONDUCTIVITIES = {"scalar", "vn", "dir", "mc"}
-
 #: Two electrodes closer than this are one point: SimNIBS would place both pads on the same
 #: patch of scalp. Mirrors the desktop's ``MIN_ELECTRODE_SEPARATION_MM``
 #: (``desktop/src/renderer/pages/simulator/types.ts``); real montages measure 11.5-127 mm.
@@ -578,10 +576,10 @@ class SimulationConfig:
     carrier_only: bool = False
 
     def __post_init__(self):
-        if self.conductivity not in _VALID_CONDUCTIVITIES:
+        if self.conductivity not in const.CONDUCTIVITY_MODELS:
             raise ValueError(
                 f"Invalid conductivity {self.conductivity!r}, "
-                f"must be one of {_VALID_CONDUCTIVITIES}"
+                f"must be one of {const.CONDUCTIVITY_MODELS}"
             )
         if self.electrode_shape not in ("ellipse", "rect"):
             raise ValueError(
