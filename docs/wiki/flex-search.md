@@ -149,7 +149,7 @@ Several runs explore different starting populations; each run's best value is li
 
 Electrodes are only placed on the valid skin region. To see which electrodes of a net fall outside it, turn on **Solver ▸ Skin visualization ▸ Plot EEG net electrodes** and choose the net.
 
-{% include figure.html src="/assets/imgs/flex-search/valid_skin.png" alt="The scalp mesh from four sides: valid skin in green, EEG-net electrodes inside it in blue and outside it in red" caption="Green is the valid skin; red marks are EEG-net electrodes outside it, low on the head and around the face and ears." class="figure--paper" width="480" %}
+{% include figure.html src="/assets/imgs/flex-search/valid_skin.png" alt="A head from the top, front, right and left: allowed skin in green, EEG-net electrodes on it in blue, and those outside it in red" caption="Green is the valid skin. Red dots are EEG-net electrodes outside it, low on the head and around the face and ears." class="figure--wide figure--paper" %}
 
 **Solver ▸ Skin region margin** (mm, default 0) grows (positive) or shrinks (negative) the SimNIBS valid region. With a positive margin, **Landmark exclusion ▸ Avoid eye/ear landmarks** (on by default) keeps zones around the fiducials (`Nz`, `LPA`, `RPA`) invalid. If the target needs positions outside the region, adjust the margin or use ex-search, which is not limited by it.
 

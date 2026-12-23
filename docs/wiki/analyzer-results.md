@@ -19,7 +19,7 @@ What one [Analyzer]({{ site.baseurl }}/wiki/analyzer/) run reports and writes, a
 | Carrier focality | The same focality on [`hf_peak`]({{ site.baseurl }}/wiki/field-definitions/#safety-metrics) and `hf_rms` | ratio |
 | TI selectivity | Focality ÷ `hf_peak` focality ([how to read it]({{ site.baseurl }}/wiki/field-definitions/#carrier-focality)) | ratio |
 
-{% include figure.html src="/assets/imgs/analyzer/analyzer_lh.insula_whole_head_roi_histogram.png" alt="Histogram of the field over the whole grey matter for a left-insula analysis, bars coloured by the share of each that lies in the target, with the target mean and hot-spot cutoffs drawn as vertical lines" caption="The field over the whole grey matter, each bar coloured by how much of it lies in the target. The green line is the target mean, the red dashed lines the hot-spot cutoffs; the target's share grows toward the strong end." class="figure--paper" width="620" %}
+{% include figure.html src="/assets/imgs/analyzer/analyzer_lh.insula_whole_head_roi_histogram.png" alt="Two histograms of TI_max on one axis: the whole grey matter in grey and the left insula in blue, further right, with a thin line at each mean" caption="The field in the target (blue) and in the whole grey matter (grey), each as a share of its own area. The thin lines are the two means." class="figure--paper" width="620" %}
 
 Units follow the analysed field: `hf_power_density` gives W/m³.
 

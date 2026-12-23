@@ -79,7 +79,7 @@ To paint the effect map and the significant clusters on the inflated cortex as P
 `tit.plotting.nilearn.render_surface_stats_result("…/surface_stats.msh", out_dir)` under
 `simnibs_python`; it returns the paths it wrote.
 
-{% include figure.html src="/assets/imgs/stats/stats_permutation_null_dist.png" alt="Histogram of the maximum cluster mass over all permutations, with the 5 % threshold as a red dashed line, two observed clusters as green lines beyond it and one as an orange line before it" caption="The largest cluster mass in each permutation (grey). The red dashed line is the 5 % threshold (92.84). The solid lines are the observed clusters: the two green ones lie beyond it and are significant, the orange one does not reach it." class="figure--paper" width="620" %}
+{% include figure.html src="/assets/imgs/stats/stats_permutation_null_dist.png" alt="Histogram of the maximum cluster mass over 1,000 permutations, with the 5 % threshold as a dashed line, one observed cluster marked before it and two beyond it" caption="The largest cluster mass in each permutation (grey) and the 5 % threshold (92.84, dashed). Triangles are the observed clusters: the two blue ones lie beyond the threshold and are significant, the grey one does not reach it." class="figure--paper" width="620" %}
 
 ### Example MNI-space output
 

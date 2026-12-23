@@ -152,10 +152,10 @@ Each run writes to `derivatives/SimNIBS/sub-{id}/ex-search/{run_name}/`:
 
 - `run_config.json` — provenance snapshot of the search configuration (`min_electrode_distance_mm` is the minimum electrode distance, 0 when off).
 - `final_output.csv` — one row per evaluation. The `Montage` column carries the current split as a suffix (e.g. `F7_CP5 <> AF7_P3_I1-1.0mA_I2-1.0mA`); currents are written with as many decimals as they need (up to 10), so a 0.25 mA step appears as 0.25/0.75/1.25/1.75.
-- Five PNG figures: `montage_distributions.png` (histograms of TImax, TImean, focality), `intensity_vs_focality_scatter.png`, and three EEG-map figures — `electrode_score_heatmap.png` (electrode participation across the top-50 montages: colour = summed Composite Index, size = frequency), `montage_strength_map.png` and `montage_focality_map.png` (the top-150 montages drawn as arcs on the cap, coloured by `TImean_ROI` / `Focality`, best montage highlighted). The maps need the net's EEG-position CSV (resolved like `symmetry_eeg_csv`) and are skipped with a log line otherwise; regenerate them for an existing run with `simnibs_python -m tit.opt.ex.results <run_dir> [--eeg-csv CSV]`.
+- Four PNG figures: `intensity_vs_focality_scatter.png` (every evaluation, the Pareto front in black, the largest strength × focality ringed in red) and three EEG-map figures — `electrode_score_heatmap.png` (electrode participation across the top-50 montages: colour = summed Composite Index, size = frequency), `montage_strength_map.png` and `montage_focality_map.png` (the top-150 montages drawn as arcs on the cap, coloured by `TImean_ROI` / `Focality`, best montage highlighted). The maps need the net's EEG-position CSV (resolved like `symmetry_eeg_csv`) and are skipped with a log line otherwise; regenerate them for an existing run with `simnibs_python -m tit.opt.ex.results <run_dir> [--eeg-csv CSV]`.
 
 <div class="figures">
-{% include figure.html src="/assets/imgs/ex-search/electrode_score_heatmap.png" alt="An EEG cap diagram with the electrodes that recur in the best montages drawn larger and brighter" caption="`electrode_score_heatmap.png` of a 16,807-evaluation run: F3, F7 and TP9 recur." class="figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/electrode_score_heatmap.png" alt="An EEG cap diagram with the electrodes that recur in the best montages drawn larger and brighter" caption="`electrode_score_heatmap.png` of a 16,807-evaluation run: F7, T7 and AF3 recur." class="figure--paper" %}
 {% include figure.html src="/assets/imgs/ex-search/montage_strength_map.png" alt="An EEG cap diagram with the 150 best montages drawn as arcs between their electrodes, coloured by ROI strength" caption="`montage_strength_map.png`." class="figure--paper" %}
 </div>
 
@@ -163,9 +163,7 @@ Each run writes to `derivatives/SimNIBS/sub-{id}/ex-search/{run_name}/`:
 
 A bucketed search on ernie: 7 candidate electrodes for each of the four positions of the EEG10-10 Jurak net, at 7 current splits of 2 mA, make 16,807 evaluations. The target is a 5 mm sphere at MNI (−38, 5, 0), in the left insula.
 
-{% include figure.html src="/assets/imgs/ex-search/ex-search_distribution.png" alt="Three histograms: TImax, TImean and focality across all evaluations" caption="`montage_distributions.png` of this run." class="figure--wide figure--paper" %}
-
-{% include figure.html src="/assets/imgs/ex-search/intensity_vs_focality_scatter.png" alt="A scatter plot of focality against mean ROI intensity for every evaluation, coloured by composite index" caption="`intensity_vs_focality_scatter.png`, coloured by `Composite_Index`. The best trade-offs lie along the upper-right edge: beyond it no montage gains intensity without losing focality. Equal 1.0/1.0 mA splits fill the high-intensity end; strongly unequal splits (0.2/1.8) fall to the low-intensity cluster on the left." class="figure--paper" width="520" %}
+{% include figure.html src="/assets/imgs/ex-search/intensity_vs_focality_scatter.png" alt="Focality against the mean field in the target, one dot per evaluation, with a black line along the upper-right edge and a red ring on F7–TP7 with AF3–P3" caption="`intensity_vs_focality_scatter.png`. The black line is the Pareto front: beyond it no evaluation gains strength without losing focality. The red ring is the highest `Composite_Index`. Equal 1.0/1.0 mA splits reach 0.25 V/m; the most unequal ones (0.25/1.75) stay below 0.08 V/m." class="figure--paper" width="620" %}
 
 ### Symmetric example
 
@@ -173,7 +171,7 @@ The same target with `within_pairs`: 7 bilateral candidates for each channel at 
 
 <div class="figures">
 {% include figure.html src="/assets/imgs/ex-search/symmetric_montage_strength_map.png" alt="An EEG cap diagram with the best bilateral montages drawn as arcs across the head" caption="The best bilateral montages by ROI strength: every arc joins mirrored sites." class="figure--paper" %}
-{% include figure.html src="/assets/imgs/ex-search/symmetric_scatter.png" alt="A scatter plot of focality against mean ROI intensity for 343 evaluations" caption="Focality against ROI intensity." class="figure--paper" %}
+{% include figure.html src="/assets/imgs/ex-search/symmetric_scatter.png" alt="A scatter plot of focality against mean ROI intensity for 343 evaluations" caption="Strength against focality for the 343 evaluations." class="figure--paper" %}
 </div>
 
 ## Scene pane

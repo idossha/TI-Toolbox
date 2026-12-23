@@ -755,8 +755,8 @@ def analyzer_figure(args, work: Path, numbers: dict, dest: Path):
     ``analyze_subcortical`` on FastSurfer's Left- and Right-Thalamus-Proper, ``visualize=True``,
     written to ``<work>/analyzer``), and the arrays it hands ``save_histogram`` are caught on the
     way: the field and voxel volumes of the whole grey matter and of the ROI, and the ROI mean.
-    ``save_histogram`` fixes its own colours, size and text (rainbow bars on a 14 x 10 inch page),
-    so it cannot be restyled; this draws the same 100 bins as two shares of volume, grey for the
+    ``save_histogram`` fixes its own colours, size and text, so it cannot be restyled for a dark
+    page; this draws 100 bins as two shares of volume, grey for the
     whole grey matter and the field's orange for the thalami, with both means, on a transparent
     ground in a grey that reads on the dark and the light page.
     """
