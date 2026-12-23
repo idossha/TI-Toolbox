@@ -128,6 +128,17 @@ class TestSimulation:
         assert log["tensor"].endswith("DTI_coregT1_tensor.nii.gz") and log["solver"] == "hypre"
         assert log["simnibs"] == "4.6.0" and log["calibration_error_pct"] == [3.4]
 
+    def test_a_calibration_error_above_ten_percent_is_read_too(self):
+        # Both lines verbatim from SimNIBS 4.6 (one real run, 2026-12-23): above 10 % the
+        # wording changes, and the report showed only the channel below it.
+        text = (
+            "[ simnibs 4.6.0 - 2026-12-23 00:24:24,503 - 1925 ]INFO: "
+            "Estimated current calibration error: 7.2%\n"
+            "[ simnibs 4.6.0 - 2026-12-23 00:25:48,269 - 1925 ]WARNING: The current "
+            "calibration error exceeded 10%! Estimated error value: 15.73%\n"
+        )
+        assert sim.parse_log(text)["calibration_error_pct"] == [7.2, 15.73]
+
     def test_page_structure_and_grey_matter_headline(self, tmp_path):
         rec = _with_envelope(sim.collect(_sim_dir(tmp_path)))
         with patch(CAP, return_value=FAKE):
