@@ -77,4 +77,6 @@ include = ["tit*"]
 [tool.setuptools.dynamic]
 version = {attr = "tit.__version__"}
 
-
+# Unused imports and variables, undefined names. CI runs `ruff check tit` (.circleci/config.yml).
+[tool.ruff.lint]
+select = ["F"]

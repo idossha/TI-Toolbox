@@ -10,7 +10,6 @@ using the Docker-out-of-Docker (DooD) pattern.
 
 import json
 import logging
-import os
 from pathlib import Path
 
 from tit import constants as const

@@ -55,7 +55,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
-from tit.atlas import MNI_ATLAS_DIR, MNI_TEMPLATE, VoxelAtlasManager
+from tit.atlas import MNI_TEMPLATE, VoxelAtlasManager
 from tit.catalog import (
     SIM_NIFTI_FIELDS,
     VIEW_ATTACHMENT_KINDS,

@@ -268,6 +268,12 @@ jobs:
             /tmp/tit-ci-venv/bin/python -m pip install -e '.[test]'
 
       - run:
+          name: No unused or undefined Python names
+          command: |
+            /tmp/tit-ci-venv/bin/python -m pip install ruff==0.17.8
+            /tmp/tit-ci-venv/bin/python -m ruff check tit
+
+      - run:
           name: Self-test the contract guard
           command: /tmp/tit-ci-venv/bin/python -m pytest tests/test_contracts_check_unit.py -q -p no:cacheprovider
 

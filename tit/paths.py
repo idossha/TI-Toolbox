@@ -36,8 +36,12 @@ import hashlib
 import logging
 import os
 import re
+from typing import TYPE_CHECKING
 
 from . import constants as const
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _log = logging.getLogger(__name__)
 
@@ -192,7 +196,7 @@ def is_junk(name: str) -> bool:
     return name.startswith((".", "~$")) or name.lower() in _JUNK_NAMES
 
 
-def iter_real(directory: str | os.PathLike[str]) -> list["Path"]:
+def iter_real(directory: str | os.PathLike[str]) -> "list[Path]":
     """The entries of *directory* that are not :func:`is_junk`, sorted by name."""
     from pathlib import Path
 

@@ -2157,7 +2157,6 @@ class Analyzer:
             return None
 
         import nibabel as nib
-        from nibabel.processing import resample_from_to
 
         try:
             arr = np.asanyarray(nib.load(str(cached_path)).dataobj)

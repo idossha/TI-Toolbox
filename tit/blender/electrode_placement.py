@@ -23,7 +23,7 @@ tit.blender.scene_setup : Lighting, camera, and material helpers
 
 import os
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -446,7 +446,6 @@ class ElectrodePlacer:
         color_map: dict[str, tuple],
     ) -> bool:
         """Place a single electrode on the scalp surface."""
-        bpy = self.bpy
         Vector = self.Vector
 
         world_pos = Vector((x, y, z)) * self.config.scale_factor

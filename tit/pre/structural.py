@@ -50,7 +50,6 @@ from .preflight import (
 )
 from .utils import (
     CommandRunner,
-    PreprocessCancelled,
     PreprocessError,
     build_logger,
     ensure_bidsignore,

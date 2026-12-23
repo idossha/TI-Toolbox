@@ -151,7 +151,7 @@ review feedback and required checks before merge. A PR does not itself authorize
 
 Python uses type hints, Google-style public API docstrings, exception types defined beside the code that raises them (`LaunchError` in `tit/launch.py`,
 `PreprocessError` in `tit/pre/utils.py`)
-and module loggers. Run `black` on changed Python files. Scientific logic stays in `tit`; paths go
+and module loggers. Run `black` on changed Python files and `ruff check tit`; CI refuses unused or undefined names. Scientific logic stays in `tit`; paths go
 through PathManager. Use existing shared frontend controls and strict TypeScript.
 
 Changes to `tit/stats`, `tit/analyzer`, `tit/calc` or `tit/sim` require real-library
