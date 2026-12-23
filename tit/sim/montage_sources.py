@@ -42,7 +42,7 @@ import re
 from typing import Any
 
 from tit import constants as const
-from tit.paths import PathManager, is_junk, resolve_within
+from tit.paths import PathManager, eeg_net_file, eeg_net_stem, is_junk, resolve_within
 from tit.sim.config import Montage
 
 __all__ = [
@@ -195,11 +195,11 @@ def resolve_flex_montage(
     if not eeg_net:
         raise ValueError("eeg_net is required when electrode_type='mapped'")
 
-    eeg_net = _source_name(eeg_net, "eeg_net")
+    eeg_net = eeg_net_file(_source_name(eeg_net, "eeg_net"))
     mapping_file = _source_path(
         pm,
         os.path.join(
-            flex_search_dir, f'electrode_mapping_{eeg_net.replace(".csv", "")}.json'
+            flex_search_dir, f"electrode_mapping_{eeg_net_stem(eeg_net)}.json"
         ),
     )
     mapping = catalog.read_flex_mapping(mapping_file)
@@ -208,7 +208,7 @@ def resolve_flex_montage(
         legacy = catalog.read_flex_mapping(
             _source_path(pm, os.path.join(flex_search_dir, catalog.LEGACY_FLEX_MAPPING))
         )
-        if legacy is not None and _net_stem(legacy["eeg_net"]) == _net_stem(eeg_net):
+        if legacy is not None and legacy["eeg_net"] == eeg_net:
             mapping = legacy
     if mapping is None:
         require_positions()
@@ -244,10 +244,6 @@ def resolve_flex_montage(
         eeg_net=eeg_net,
         display_name=display_name,
     )
-
-
-def _net_stem(name: str) -> str:
-    return name[:-4] if name.lower().endswith(".csv") else name
 
 
 def flex_currents(manifest: dict[str, Any], num_pairs: int) -> tuple[list[float], str]:
@@ -315,7 +311,7 @@ def resolve_flex_simulation(
     # cached beside the run), else the first net the run is mapped to, else the optimised XYZ.
     mappings = run.get("mappings") or []
     if eeg_net:
-        net = f"{_net_stem(eeg_net)}.csv"
+        net = eeg_net_file(eeg_net)
     elif mappings:
         net = mappings[0]["eeg_net"]
     else:

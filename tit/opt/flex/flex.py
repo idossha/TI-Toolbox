@@ -28,7 +28,7 @@ import numpy as np
 from tit.cpu import job_cpus
 from tit.opt.config import FlexConfig, FlexResult, _as_list
 from tit.logger import add_file_handler, stage_heartbeat
-from tit.paths import get_path_manager, is_junk, iter_real
+from tit.paths import eeg_net_stem, get_path_manager, is_junk, iter_real
 from . import builder, utils
 from .skin_visualization import create_valid_skin_region_visualization
 
@@ -420,7 +420,7 @@ def _run_flex_search_inner(config: FlexConfig, report: bool = True) -> FlexResul
     # Simulator and `resolve_flex_montage` read `electrode_mapping_<net>.json`.
     mapping = os.path.join(base_folder, "electrode_mapping.json")
     if config.eeg_net and os.path.isfile(mapping):
-        net = config.eeg_net.removesuffix(".csv")
+        net = eeg_net_stem(config.eeg_net)
         os.replace(mapping, os.path.join(base_folder, f"electrode_mapping_{net}.json"))
 
     # -- Clean up the "Goal:" line in summary.txt --

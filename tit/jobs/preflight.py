@@ -28,7 +28,13 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from tit.paths import PathManager, get_path_manager, has_real_entries, validate_name
+from tit.paths import (
+    PathManager,
+    eeg_net_file,
+    get_path_manager,
+    has_real_entries,
+    validate_name,
+)
 from tit.tools.montage_visualizer import placed_by_coordinates
 
 
@@ -302,7 +308,7 @@ def _check_sim(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
                 )
             )
             continue
-        csv_path = Path(pm.eeg_positions(sid)) / net
+        csv_path = Path(pm.eeg_positions(sid)) / eeg_net_file(net)
         if not csv_path.is_file():
             missing.append(
                 _eeg_net_missing(
@@ -350,17 +356,14 @@ def _check_flex(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
         return missing  # everything else lives under the head model
     # Both nets are names in the subject's eeg_positions, resolved by
     # tit.opt.flex.utils.eeg_net_csv_path's rule (not imported: tit.opt pulls SimNIBS in
-    # at import time): the base name, with ".csv" appended when absent.
+    # at import time).
     nets = [("skin visualization EEG net", config.get("skin_visualization_net"))]
     if config.get("enable_mapping"):
         nets.insert(0, ("mapped EEG net", config.get("eeg_net")))
     for what, net in nets:
         if not isinstance(net, str) or not Path(net).name:
             continue
-        filename = Path(net).name
-        if Path(filename).suffix.lower() != ".csv":
-            filename = f"{filename}.csv"
-        csv_path = Path(pm.eeg_positions(sid)) / filename
+        csv_path = Path(pm.eeg_positions(sid)) / eeg_net_file(Path(net).name)
         if not csv_path.is_file():
             missing.append(_eeg_net_missing(pm, sid, csv_path, f"{what} {net!r}"))
         elif what == "mapped EEG net":
@@ -543,8 +546,7 @@ def _check_leadfield(pm: PathManager, config: dict[str, Any]) -> list[MissingInp
         return missing  # everything else lives under the head model
     net = config.get("eeg_net", "GSN-HydroCel-185")
     if isinstance(net, str) and net:
-        # tit.opt.leadfield.LeadfieldGenerator: eeg_positions/<cap>.csv (name without .csv).
-        csv_path = Path(pm.eeg_positions(sid)) / f"{net}.csv"
+        csv_path = Path(pm.eeg_positions(sid)) / eeg_net_file(net)
         if not csv_path.is_file():
             missing.append(_eeg_net_missing(pm, sid, csv_path, f"EEG net {net!r}"))
         else:
@@ -880,7 +882,7 @@ def _check_source(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]
             missing.extend(head)
             if not head and isinstance(net, str) and net:
                 # tit.source.forward._read_simnibs_montage: m2m/eeg_positions/<net>.csv
-                csv_path = Path(pm.eeg_positions(sid)) / f"{net}.csv"
+                csv_path = Path(pm.eeg_positions(sid)) / eeg_net_file(net)
                 if not csv_path.is_file():
                     missing.append(
                         _eeg_net_missing(pm, sid, csv_path, f"EEG net {net!r}")

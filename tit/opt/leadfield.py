@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from tit.opt.leadfield_config import LeadfieldConfig
-from tit.paths import get_path_manager, iter_real
+from tit.paths import eeg_net_stem, get_path_manager, iter_real
 
 log = logging.getLogger(__name__)
 
@@ -205,7 +205,7 @@ class LeadfieldGenerator:
         termination_flag: Callable[[], bool] | None = None,
     ) -> None:
         self.subject_id = subject_id
-        self.electrode_cap = electrode_cap
+        self.electrode_cap = eeg_net_stem(electrode_cap)
         self._progress_callback = progress_callback
         self._termination_flag = termination_flag
         self.pm = get_path_manager()

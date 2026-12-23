@@ -32,6 +32,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
 
+from tit.paths import eeg_net_file, is_valid_name
+
 
 def _as_list(value) -> list:
     """Wrap a scalar in a single-element list; pass lists/tuples through.
@@ -905,6 +907,10 @@ class FlexConfig:
             self.multi_threshold = FlexConfig.MultiThresholdConfig(
                 **self.multi_threshold
             )
+        if self.eeg_net:
+            self.eeg_net = eeg_net_file(self.eeg_net)
+        if self.skin_visualization_net:
+            self.skin_visualization_net = eeg_net_file(self.skin_visualization_net)
         if self.mode is not FlexConfig.Mode.FLEX:
             if self.goal is not FlexConfig.OptGoal.FOCALITY:
                 raise ValueError(
@@ -1003,8 +1009,6 @@ class FlexConfig:
         if self.cpus is not None:
             self.cpus = _count(self.cpus, "cpus")
         if self.output_folder is not None:
-            from tit.paths import is_valid_name
-
             # The folder name becomes a run name every catalog listing validates
             # (tit.paths.NAME_RE); one that fails it hides the subject's runs.
             run_name = os.path.basename(os.path.normpath(str(self.output_folder)))

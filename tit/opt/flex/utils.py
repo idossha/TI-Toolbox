@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 
 from tit.logger import stage_heartbeat
 from tit.opt.config import FlexConfig, _as_list
+from tit.paths import eeg_net_file
 
 _VOLUME_MASK_SPACES = {"subject", "mni"}
 
@@ -77,9 +78,7 @@ def eeg_net_csv_path(eeg_positions_dir: str, eeg_net: str) -> Path:
     filename = Path(eeg_net).name
     if not filename:
         raise ValueError("enable_mapping requires an EEG net name.")
-    if Path(filename).suffix.lower() != ".csv":
-        filename = f"{filename}.csv"
-    return Path(eeg_positions_dir) / filename
+    return Path(eeg_positions_dir) / eeg_net_file(filename)
 
 
 # ---------------------------------------------------------------------------

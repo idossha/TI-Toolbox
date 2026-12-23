@@ -238,6 +238,19 @@ def validate_name(value: object, what: str = "name") -> str:
     return value  # type: ignore[return-value]
 
 
+def eeg_net_stem(net: str) -> str:
+    """EEG net *net* without ``.csv``: the form leadfield and mapping file names carry."""
+    return net[:-4] if net.lower().endswith(".csv") else net
+
+
+def eeg_net_file(net: str) -> str:
+    """EEG net *net* with ``.csv``: its file name in ``eeg_positions/``.
+
+    The one rule by which every config takes a net with or without the suffix.
+    """
+    return net if net.lower().endswith(".csv") else f"{net}.csv"
+
+
 def resolve_under(root: str, *parts: str) -> str:
     """Join *parts* under *root* and return the path, or raise if it escapes *root*.
 

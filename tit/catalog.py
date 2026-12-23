@@ -48,6 +48,7 @@ from tit.constants import (
 from tit.tools.msh_fields import msh_field_names
 from tit.paths import (
     PathManager,
+    eeg_net_file,
     has_real_entries,
     is_junk,
     is_valid_subject_id,
@@ -1999,9 +2000,9 @@ def read_flex_mapping(path: str) -> dict | None:
         stem = os.path.basename(path).removeprefix("electrode_mapping_")
         if stem == os.path.basename(path):  # no net in the name or the file: unusable
             return None
-        net = stem.removesuffix(".json") + ".csv"
+        net = stem.removesuffix(".json")
     mapping = {
-        "eeg_net": net,
+        "eeg_net": eeg_net_file(net),
         "pairs": pair_by_channel(labels, data.get("channel_array_indices")),
     }
     distances = data.get("distances")

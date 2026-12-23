@@ -248,8 +248,9 @@ def electrode_count(subject_id: str | None, eeg_net: str | None) -> int | None:
         from tit.catalog import _read_cap_electrode_labels
 
         pm = get_path_manager()
-        name = eeg_net if eeg_net.lower().endswith(".csv") else f"{eeg_net}.csv"
-        from tit.paths import resolve_within, validate_name
+        from tit.paths import eeg_net_file, resolve_within, validate_name
+
+        name = eeg_net_file(eeg_net)
 
         path = resolve_within(
             pm.project_dir,

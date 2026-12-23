@@ -8,7 +8,7 @@ import json
 import math
 from pathlib import Path
 
-from tit.paths import resolve_within
+from tit.paths import eeg_net_file, resolve_within
 
 _FIELDS = {
     "roi_mean": "roi_mean",
@@ -558,6 +558,7 @@ def candidate_mapping(
 
     if not eeg_net or Path(eeg_net).name != eeg_net or "\\" in eeg_net:
         raise ValueError("EEG net must be a filename.")
+    eeg_net = eeg_net_file(eeg_net)
     detail = candidate_detail(pm, subject, "flex", run, candidate_id)
     pairs = detail["simulation_config"]["montages"][0]["electrode_pairs"]
     positions = np.asarray([point for pair in pairs for point in pair], dtype=float)

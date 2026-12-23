@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from tit.constants import FSAVG_FIELD_NAMES
-from tit.paths import validate_name, validate_subject_id
+from tit.paths import eeg_net_stem, validate_name, validate_subject_id
 
 #: Field quantities that :func:`tit.source.fsaverage.project_fields_to_fsaverage`
 #: knows how to compute on the subject central surface before morphing.
@@ -52,8 +52,8 @@ class ForwardConfig:
     Attributes
     ----------
     eeg_net : str
-        EEG cap name **without** the ``.csv`` suffix, as found in the subject's
-        ``m2m_<id>/eeg_positions/`` directory (e.g. ``"GSN-HydroCel-185"``).
+        EEG cap name, as found in the subject's ``m2m_<id>/eeg_positions/``
+        directory (e.g. ``"GSN-HydroCel-185"``).  A ``.csv`` suffix is dropped.
     fsaverage_spacing : int
         fsaverage subdivision factor (5, 6, or 7) for the morph target.
     cpus : int
@@ -69,6 +69,7 @@ class ForwardConfig:
     overwrite: bool = False
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "eeg_net", eeg_net_stem(self.eeg_net))  # frozen
         if self.fsaverage_spacing not in VALID_FSAVG_SPACINGS:
             raise ValueError(
                 f"fsaverage_spacing must be one of {VALID_FSAVG_SPACINGS}, "
