@@ -665,7 +665,7 @@ function VisualExporterPanel() {
                       <Field label="Seed" htmlFor="ve-seed">
                         <NumberInput id="ve-seed" value={seed} onValueChange={setSeed} min={0} max={1000000} step={1} />
                       </Field>
-                      <Field label="Sample count" htmlFor="ve-count" help={allNodes ? "Ignored while every node is exported." : undefined}>
+                      <Field label="Sample count" htmlFor="ve-count" help={allNodes ? "Ignored while every node is exported: about a million arrows, 4 GB per file." : undefined}>
                         <NumberInput id="ve-count" value={count} onValueChange={setCount} min={1} max={2000000} step={1000} disabled={allNodes} />
                       </Field>
                     </div>
