@@ -41,9 +41,8 @@ sim              one TI montage (2 pairs): 00:50:33 -> 00:56:10 =      0.8 + 1.7
                  5.6 min (2 solves at ~5.8 s; meshing the pads and
                  the post-processing dominate)
 ex               ``docs_ex_large``, 16 807 combinations: ~14 min       2.0 min + 7.1e-4/eval
-mex              no measured run; ex's constants with the per-candidate 2.0 min + 2.6e-3/eval
-                 cost scaled by the measured 3.6x slowdown of the
-                 exact mTI maximum (BENCHMARKS.md)
+mex              sub-101, 16 and 630 four-channel combinations at 8    2.0 min + 0.067/eval
+                 workers: both 0.25 per second (2026-12-23)
 flex             ``VAL_rthal_flex_focality``, n_multistart=2: ~25 min  1.0 + 12.0/multistart
                                                                        at the default budget
 pre              the per-stage figures the renderer's step table       charm 15, FastSurfer 30,
@@ -196,10 +195,8 @@ PER_UNIT_MIN: dict[str, float] = {
     "sim": 1.7 / EMULATION_FACTOR,
     #: per candidate evaluation of the exhaustive sweep.
     "ex": 7.1e-4 / EMULATION_FACTOR,
-    #: ex's cost times the exact mTI maximum's slowdown: 0.71-0.74 s against 0.18-0.22 s per
-    #: 200,000-element mex candidate, all numba threads (docs/dev/BENCHMARKS.md, "K>=2 envelope
-    #: maximum", 2026-10-26), i.e. 0.725 / 0.20 = 3.6x.
-    "mex": 7.1e-4 * (0.725 / 0.20) / EMULATION_FACTOR,
+    #: 4.0 s per candidate: the exact mTI maximum on every grey-matter element of the head.
+    "mex": 4.0 / 60 / EMULATION_FACTOR,
     #: per multistart run at the default DE budget (see FLEX_REFERENCE_EVALS).
     "flex": 12.0 / EMULATION_FACTOR,
     "flex_adaptive": 12.0 / EMULATION_FACTOR,
@@ -273,6 +270,18 @@ def _sim_pairs(config: dict[str, Any]) -> int:
         pairs = montage.get("electrode_pairs") if isinstance(montage, dict) else None
         total += len(_as_list(pairs)) or 2
     return total or 2
+
+
+def _flex_stages(config: dict[str, Any]) -> int:
+    """Searches the job runs: adaptive thresholds add a Mean TImax calibration run, and the
+    multi-threshold search that run and one per ROI x non-ROI pair."""
+    grid = config.get("multi_threshold")
+    if isinstance(grid, dict):
+        pairs = len(_as_list(grid.get("roi_pcts")) or [80]) * len(
+            _as_list(grid.get("nonroi_pcts")) or [20, 30, 40]
+        )
+        return 1 + pairs
+    return 2 if config.get("adaptive") else 1
 
 
 def _flex_units(config: dict[str, Any]) -> float:
@@ -385,6 +394,7 @@ def eta_minutes(
         per_job = FIXED_MIN[kind] + PER_UNIT_MIN[kind] * combos
     elif kind in ("flex", "flex_adaptive", "flex_multi_threshold"):
         per_job = FIXED_MIN[kind] + PER_UNIT_MIN[kind] * _flex_units(config)
+        per_job *= _flex_stages(config)
     else:
         return None
 

@@ -72,6 +72,7 @@ settings.
 - **Changed: a threshold-based focality search says when its best montage is no better than no field** — with thresholds the target cannot reach, common for deep targets with the default 20 % / 80 %, the search can settle on electrodes that nearly touch and a very weak target field, and it was reported as a plain success. The job log, `summary.txt`, the report, **Results** and the Simulator row now say so, with the target's mean field and what to change; a multi-threshold run marks each such pair. Scores, defaults and the selected montage are unchanged. In a run you already have, a `best_value` of about -41.4 or higher in `flex_meta.json` means the same.
 - **Fixed: a target made of thousands of separate pieces no longer stalls a search before it starts** — a fragmented mask could hold a run for 10 minutes or more while its ROI scene was written; it now takes seconds. Results never depended on it.
 - **Fixed: switching between Subject and MNI space no longer warns about regions you never selected.**
+- **Fixed: the assistant's time estimate for long searches** — a proposal counted an adaptive or multi-threshold flex-search as one run, and an mEx-search at about a tenth of its real time.
 
 #### 3-D view
 
