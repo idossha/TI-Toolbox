@@ -106,7 +106,7 @@ export interface SelectionItem {
 }
 
 /** Case-insensitive substring match over `search` (or the id + a string label). One box, no syntax. */
-export function itemText(item: SelectionItem): string {
+function itemText(item: SelectionItem): string {
   if (item.search !== undefined) return item.search;
   return typeof item.label === "string" ? `${item.id} ${item.label}` : item.id;
 }

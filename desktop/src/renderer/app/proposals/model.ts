@@ -41,7 +41,7 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const base = (p: unknown): string => (typeof p === "string" ? (p.split("/").pop() ?? p) : "");
 
 /** A FlexConfig ROI object as one line, for a step the server has not named (`plan.target`): what it is, which atlas or where. */
-export function roiLabel(roi: unknown): string {
+function roiLabel(roi: unknown): string {
   if (!roi || typeof roi !== "object") return "—";
   const r = roi as Config;
   const labels = list(r.label).join(", ");

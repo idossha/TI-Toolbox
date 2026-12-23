@@ -53,7 +53,7 @@ const TISSUE_OPTIONS = [
   { value: "both", label: "GM + WM (both)" },
 ];
 
-export const SPACE_OPTIONS = [
+const SPACE_OPTIONS = [
   { value: "subject", label: "Subject" },
   { value: "mni", label: "MNI" },
 ];

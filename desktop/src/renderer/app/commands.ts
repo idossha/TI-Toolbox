@@ -77,7 +77,7 @@ export function usePageCommandList(): Command[] {
 // ---------------------------------------------------------------------------
 
 /** The three theme settings, in the order the palette lists them. */
-export const THEME_ORDER: ThemeSetting[] = ["system", "light", "dark"];
+const THEME_ORDER: ThemeSetting[] = ["system", "light", "dark"];
 
 /** The order sections appear in. "Page" first: what you can do here beats where you can go. */
 export const SECTION_ORDER: CommandSection[] = ["Page", "Pages", "Subjects", "Jobs", "Actions"];

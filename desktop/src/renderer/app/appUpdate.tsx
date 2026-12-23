@@ -20,7 +20,7 @@ import { Chip, StatusDot } from "../ui/Status";
 const UPDATE_KEY = ["app-update"];
 const canCheck = () => typeof window.tit?.checkAppUpdate === "function";
 
-export function useAppUpdate() {
+function useAppUpdate() {
   return useQuery({
     queryKey: UPDATE_KEY,
     queryFn: () => window.tit!.checkAppUpdate!(false),

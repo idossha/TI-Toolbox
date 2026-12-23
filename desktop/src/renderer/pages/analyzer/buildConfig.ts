@@ -16,7 +16,7 @@ export type AnalysisType = "spherical" | "cortical" | "subcortical" | "mask";
 export const AUTO_FIELD = "__auto__";
 
 /** Extracts AnalyzerConfig's plain `atlas`/`region` fields from a cortical/subcortical RoiValue. */
-export function roiToAnalyzerFields(value: RoiValue): {
+function roiToAnalyzerFields(value: RoiValue): {
   atlas: string | null;
   region: string | string[] | null;
 } {

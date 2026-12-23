@@ -229,7 +229,7 @@ export interface AtlasLookup {
   path: string;
 }
 
-export function atlasPathForHemi(atlas: AtlasLookup, hemi: "lh" | "rh"): string {
+function atlasPathForHemi(atlas: AtlasLookup, hemi: "lh" | "rh"): string {
   return atlas.path.replace(/(^|\/)lh\./, `$1${hemi}.`);
 }
 

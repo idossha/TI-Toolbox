@@ -117,7 +117,7 @@ export function roiFromConfig(roi: unknown, atlases: CatalogAtlas[]): RoiValue |
 }
 
 /** An `ExConfig`/`MExConfig` target as the picker's value (the inverse of `exTargets`). */
-export function exRoiFromConfig(c: Config, atlases: CatalogAtlas[]): RoiValue | null {
+function exRoiFromConfig(c: Config, atlases: CatalogAtlas[]): RoiValue | null {
   const names = c.roi_names;
   const s = space(c.roi_coordinate_space);
   const radius = num(c.roi_radius, 3);

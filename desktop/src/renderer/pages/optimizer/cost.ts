@@ -67,7 +67,7 @@ export function currentSplits(totalCurrent: number, currentStep: number, channel
  * `tit.opt.ex.logic.ratios_mirror_symmetric` on the descending sweep: the last channel-1 value
  * equals the first channel-2 value.
  */
-export function splitsMirrorSymmetric(totalCurrent: number, currentStep: number, channelLimit: number | null): boolean {
+function splitsMirrorSymmetric(totalCurrent: number, currentStep: number, channelLimit: number | null): boolean {
   const count = currentSplits(totalCurrent, currentStep, channelLimit);
   if (count === 0 || channelLimit === null) return true;
   const first = Math.min(channelLimit, totalCurrent - currentStep);

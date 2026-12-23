@@ -38,7 +38,7 @@ export const GOAL_OPTIONS = [
 
 const GOAL_HELP = "Mean TImax maximizes average TImax in the ROI. Max TImax maximizes the 99.9th percentile in the ROI. Threshold-free focality maximizes mean ROI / mean non-ROI TImax, weighted by your intensity preference. Threshold-based focality balances ROI coverage above a threshold against non-ROI exposure above a threshold.";
 
-export const POSTPROC_OPTIONS = [
+const POSTPROC_OPTIONS = [
   { value: "max_TI", label: "max_TI" },
   { value: "dir_TI_normal", label: "dir_TI_normal" },
   { value: "dir_TI_tangential", label: "dir_TI_tangential" },

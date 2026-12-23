@@ -47,7 +47,7 @@
  * | `glScene.ts` | the only file that touches WebGL | the offscreen Electron run |
  * | `SceneCanvas.tsx` | the React surface, `window.__scene` | `tests/e2e/scene.spec.ts` |
  */
-export { SceneCanvas, SCENE_DEBUG, type SceneCanvasProps, type SceneDebugHandle } from "./SceneCanvas";
+export { SceneCanvas, SCENE_DEBUG } from "./SceneCanvas";
 export {
   DEFAULT_FOV_Y,
   FIT_FILL,
@@ -61,10 +61,8 @@ export {
   depthRange,
   fitDistance,
   fitDistanceToPoints,
-  frameDistance,
   lookAt,
   dominantAxis,
-  multiply,
   orbitBy,
   panBy,
   perspective,
@@ -81,29 +79,21 @@ export {
   type AnatomicalAxis,
   type Bounds,
   type CameraPreset,
-  type Mat4,
   type OrbitCamera,
-  type Ray,
   type Vec3,
-  type ViewAngles,
 } from "./camera";
 export { computeBounds, computeVertexNormals, unionBounds } from "./normals";
-export { parseTvsl1, type Tvsl1 } from "./tvsl";
+export { parseTvsl1 } from "./tvsl";
 export {
-  TVSC_FLAG_LABELS,
   TVSC_HEADER_BYTES,
-  TVSC_MAGIC,
-  TVSC_VERSION,
   TvscError,
   encodeTvsc1,
   parseTvsc1,
   tvscByteLength,
-  type Tvsc1,
 } from "./tvsc";
 export {
   PICK_INDEX_MAX,
   PICK_KIND_MARKER,
-  PICK_KIND_NONE,
   PICK_KIND_REGION,
   PICK_KIND_EDGE,
   decodePickId,
@@ -112,7 +102,6 @@ export {
   pickIdToRgb,
   rgbToPickId,
   samePickTarget,
-  type PickKind,
   type PickTarget,
 } from "./pickId";
 export {
@@ -121,10 +110,7 @@ export {
   isPickable,
   isSelected,
   selectionReducer,
-  type SceneMode,
   type SceneSelection,
-  type SelectionAction,
-  type SelectionRules,
 } from "./selection";
 export {
   DEFAULT_OPACITY,
@@ -133,16 +119,10 @@ export {
   SCENE_PALETTE,
   categoricalColor,
   rgbToHex,
-  type ScenePalette,
 } from "./palette";
 export {
   buildLabelStates,
   buildLabelColors,
   labelSwatchColor,
-  createGlScene,
-  decodePackedDepth,
-  type GlScene,
-  type PickOptions,
-  type PickResult,
 } from "./glScene";
-export type { LegendEntry, Rgb, SceneLines, ScenePart, SceneMarker, ScenePick, SceneStats } from "./types";
+export type { LegendEntry, Rgb, SceneLines, ScenePart, SceneMarker, ScenePick } from "./types";

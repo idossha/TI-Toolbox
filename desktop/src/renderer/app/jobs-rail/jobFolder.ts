@@ -53,7 +53,7 @@ function jobRecordFolder(logPath: string | null | undefined): string | null {
  * The folder the button opens for `job`, given the server's `output_dir` (null when it named none
  * or has not been asked yet), or null when there is nothing to open.
  */
-export function folderTarget(job: Pick<JobStatus, "log_path">, outputDir: string | null | undefined): FolderTarget | null {
+function folderTarget(job: Pick<JobStatus, "log_path">, outputDir: string | null | undefined): FolderTarget | null {
   if (isOpenable(outputDir)) return { path: outputDir, kind: "output", label: OUTPUT_LABEL };
   const folder = jobRecordFolder(job.log_path);
   return folder ? { path: folder, kind: "job", label: JOB_LABEL } : null;

@@ -22,8 +22,8 @@ type EntityValue = string | number | (string | number)[] | null;
 export type BidsFilter = Record<string, EntityValue>;
 export type BidsFilters = Partial<Record<"t1w" | "t2w", BidsFilter>>;
 
-export const SCAN_TYPES: ScanType[] = ["T1w", "T2w"];
-export const filterKey = (scan: ScanType) => (scan === "T1w" ? "t1w" : "t2w");
+const SCAN_TYPES: ScanType[] = ["T1w", "T2w"];
+const filterKey = (scan: ScanType) => (scan === "T1w" ? "t1w" : "t2w");
 
 /** BIDS filename order and short keys for the entities a scan's name can carry. */
 const ENTITY_SHORT: [string, string][] = [

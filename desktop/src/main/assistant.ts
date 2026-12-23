@@ -26,8 +26,8 @@ export function isAssistantCli(value: unknown): value is TitAssistantCli {
  * `-c model_reasoning_effort=<level>` with low, medium, high, xhigh, max in its model catalog
  * (`codex debug models`). The menu stops at high; `/effort` inside the session reaches the rest.
  */
-export const EFFORTS: readonly TitAssistantEffort[] = ["low", "medium", "high", "default"];
-export const MODELS: Record<TitAssistantCli, readonly TitAssistantModel[]> = {
+const EFFORTS: readonly TitAssistantEffort[] = ["low", "medium", "high", "default"];
+const MODELS: Record<TitAssistantCli, readonly TitAssistantModel[]> = {
   claude: ["default", "opus", "sonnet", "haiku", "fable"],
   codex: ["default"],
 };
@@ -54,11 +54,11 @@ const STATUS_ARGS: Record<TitAssistantCli, string[]> = { claude: ["auth", "statu
 const PATH_MARK = "__TIT_PATH__";
 
 /** `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` for Assistant sessions (code.claude.com/docs/en/mcp, "Automatic backgrounding"). */
-export const CLAUDE_MCP_BACKGROUND_MS = 5000;
+const CLAUDE_MCP_BACKGROUND_MS = 5000;
 
 type Run = (file: string, args: string[], options: { env: NodeJS.ProcessEnv; timeout: number; shell?: boolean }) => Promise<{ code: number; stdout: string }>;
 
-export const runFile: Run = (file, args, options) =>
+const runFile: Run = (file, args, options) =>
   new Promise((resolve) => {
     execFile(file, args, { ...options, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout) => {
       const code = error ? (typeof (error as { code?: unknown }).code === "number" ? (error as { code: number }).code : -1) : 0;

@@ -14,7 +14,7 @@ import { waitForHealth } from "./health";
 import { log } from "./log";
 import { createStackManager, type StackHost } from "./stack";
 
-export const electronStackHost: StackHost = {
+const electronStackHost: StackHost = {
   // Getters, not captured values: `app.isPackaged`/`getAppPath()` are only meaningful once the app
   // object exists, and this module is imported at the top of `index.ts`, before `whenReady`.
   get isPackaged() {

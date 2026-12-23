@@ -3,7 +3,7 @@ import type { ContainerCreateBody } from "../../shared/composeFile";
 import type { DockerEngineClient } from "./engine";
 import type { StackApi } from "./stackApi";
 
-export const CUDA_PROBE = "import torch; assert torch.cuda.is_available(); x=torch.ones((32,32),device='cuda'); y=x@x; torch.cuda.synchronize(); assert y[0,0].item()==32";
+const CUDA_PROBE = "import torch; assert torch.cuda.is_available(); x=torch.ones((32,32),device='cuda'); y=x@x; torch.cuda.synchronize(); assert y[0,0].item()==32";
 export const GPU_REQUEST = { Driver: "nvidia", Count: -1, Capabilities: [["gpu"]] };
 
 /**

@@ -155,7 +155,7 @@ export function stageIdOf(kind: PlanKind, result: PlanResult, i: number): string
   return job ? normalizeStageId(basename(job.output_dir), job.subject) : `stage-${i}`;
 }
 
-export function stageLabelOf(kind: PlanKind, id: string): string {
+function stageLabelOf(kind: PlanKind, id: string): string {
   if (kind === "pre") return PRE_STAGE_LABELS[id] ?? id;
   return id;
 }

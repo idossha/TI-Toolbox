@@ -30,7 +30,7 @@ export type Representation =
  * Richest first. `text/plain` is last on purpose: it is the representation
  * every kernel always includes, so anything above it is a deliberate upgrade.
  */
-export const MIME_PRIORITY = [
+const MIME_PRIORITY = [
   // Interactive plots first. A kernel that sends one ALSO sends a static
   // png and a text repr as fallbacks, and preferring the fallback would
   // silently turn every plotly figure in the notebook into a picture.

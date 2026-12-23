@@ -23,12 +23,12 @@
 import type { Vec3 } from "./camera";
 
 /** Radius of the skin patch an electrode's normal and contact plane are averaged over. */
-export const ELECTRODE_PATCH_MM = 5;
+const ELECTRODE_PATCH_MM = 5;
 /** The cap marker's fit: its own 3 mm radius plus a margin. */
 const CAP_FIT_MM = 8;
 /** A pad's fit: the half-diagonal of a 50 x 30 mm pad (29 mm) plus a margin. A larger pad's rim
  *  extrapolates the quadric, which on a head stays within a millimetre for another ~10 mm. */
-export const PAD_FIT_MM = 32;
+const PAD_FIT_MM = 32;
 
 /**
  * An electrode's physical size, from the simulation config (`SimulationConfig`): footprint

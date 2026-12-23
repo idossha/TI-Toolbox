@@ -39,7 +39,7 @@ const REASON: Record<ConnectionStatus, string | null> = {
   unauthenticated: "The server rejected the session. Sign in again to queue work.",
 };
 
-export function connectionStatus(streamStatus: string, unauthenticated: boolean): ConnectionStatus {
+function connectionStatus(streamStatus: string, unauthenticated: boolean): ConnectionStatus {
   if (unauthenticated) return "unauthenticated";
   if (streamStatus === "open") return "connected";
   if (streamStatus === "reconnecting") return "reconnecting";

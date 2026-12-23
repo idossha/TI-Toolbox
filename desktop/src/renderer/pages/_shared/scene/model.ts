@@ -26,7 +26,7 @@ type Vec3 = Rgb;
  */
 export type { Rgb as Vec3, SceneMarker } from "../../../scene/types";
 export type { SceneSelection } from "../../../scene/selection";
-export { SCENE_PALETTE, DEFAULT_OPACITY, type ScenePalette } from "../../../scene/palette";
+export { SCENE_PALETTE, DEFAULT_OPACITY } from "../../../scene/palette";
 
 /** A region as the ROI picker holds it (`pages/_shared/roi/types.ts`'s `RoiRegion`). */
 export interface SceneRegionRef {
@@ -87,7 +87,7 @@ export function regionsFromWireLabels(legend: SceneLegendRow[], labels: number[]
 export type Pair = [string, string];
 
 /** Flattened slot index -> `pairs[Math.floor(i / 2)][i % 2]`. */
-export function slotCount(pairs: Pair[]): number {
+function slotCount(pairs: Pair[]): number {
   return pairs.length * 2;
 }
 

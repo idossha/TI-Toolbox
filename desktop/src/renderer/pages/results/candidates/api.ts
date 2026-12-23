@@ -16,7 +16,7 @@ export function getCandidate(run: CandidateRun, id: string): Promise<CandidateDe
 }
 
 /** Bound SVG/geometry memory; the UI explicitly reports any incomplete history. */
-export const HISTORY_LIMIT = 10_000;
+const HISTORY_LIMIT = 10_000;
 export async function getCandidateHistory(run: CandidateRun, sort: string, descending: boolean, signal?: AbortSignal): Promise<CandidatePage> {
   const candidates: CandidatePage["candidates"] = [];
   let total: number, legacy: boolean;

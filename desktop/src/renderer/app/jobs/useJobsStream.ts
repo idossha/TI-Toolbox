@@ -29,11 +29,11 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function getJobsState(): JobsStreamState {
+function getJobsState(): JobsStreamState {
   return shared ? shared.getState() : IDLE;
 }
 
-export function acquireJobsStream(): void {
+function acquireJobsStream(): void {
   users += 1;
   if (!shared) {
     shared = new JobsStream({ url: wsUrl("/ws/jobs"), seed: seedJobs });
@@ -43,7 +43,7 @@ export function acquireJobsStream(): void {
   }
 }
 
-export function releaseJobsStream(): void {
+function releaseJobsStream(): void {
   users = Math.max(0, users - 1);
   if (users === 0 && shared) {
     shared.stop();

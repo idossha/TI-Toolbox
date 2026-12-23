@@ -109,7 +109,7 @@ export function toggleBucketElectrode(view: BucketView, key: string, name: strin
 }
 
 /** The bucket a fresh row starts on: E1+, or the pool when that is all there is. */
-export function defaultBucketKey(view: BucketView): string {
+function defaultBucketKey(view: BucketView): string {
   return view.keys[0] ?? POOL_KEY;
 }
 

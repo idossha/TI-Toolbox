@@ -41,7 +41,7 @@ const stat = (key: keyof Row, header: string): DataTableColumn<Row> => ({
 });
 const rank = (key: keyof Row, header: string): DataTableColumn<Row> => ({ id: key, header, numeric: true, accessorFn: (row) => row[key] });
 
-export const RANKING_COLUMNS: DataTableColumn<Row>[] = [
+const RANKING_COLUMNS: DataTableColumn<Row>[] = [
   { id: "montage", header: "Montage", accessorFn: (row) => row.montage.join(" ") },
   // First, so a 1440 px window shows them without scrolling past six wide statistics.
   rank("rank_by_ti_along", "Rank by ti_along"),

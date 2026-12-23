@@ -693,7 +693,7 @@ export async function importNotebook(name: string, content: Notebook): Promise<s
 }
 
 /** Every session that currently holds a notebook. */
-export function openSessions(): Session[] {
+function openSessions(): Session[] {
   return [...sessions.values()];
 }
 
