@@ -28,5 +28,7 @@ exists and **skips the row** rather than overwrite it (decision P6). Re-record t
 `AF3_PO10_and_AF4_Oz`, `flex.json` from ernie's DK40 annotation (its `m2m_ernie` has no
 `segmentation/`) to sub-101's, and `nifti_average.json` and `stats.json` from the `L_Insula` runs of
 101, ernie and MNI152 to 101 `L_Insula`, ernie `AF3_PO10_and_AF4_Oz` and CHN
-`left_insula_mean`; only those subject and simulation names changed, every other field is as
+`left_insula_mean`. On 2026-12-23 the runs lost since then were replaced again: ernie's
+`AF3_PO10_and_AF4_Oz` by `TImix_validation`, 101 `L_Insula` by `candidate_63ab7e4f106c07f3`, and CHN by
+ernie `L_Insula`. Only those subject and simulation names changed, every other field is as
 recorded.

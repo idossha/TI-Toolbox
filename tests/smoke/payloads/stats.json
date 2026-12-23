@@ -16,17 +16,17 @@
     "subjects": [
       {
         "subject_id": "101",
-        "simulation_name": "L_Insula",
+        "simulation_name": "candidate_63ab7e4f106c07f3",
         "response": 1
       },
       {
         "subject_id": "ernie",
-        "simulation_name": "AF3_PO10_and_AF4_Oz",
+        "simulation_name": "TImix_validation",
         "response": 0
       },
       {
-        "subject_id": "CHN",
-        "simulation_name": "left_insula_mean",
+        "subject_id": "ernie",
+        "simulation_name": "L_Insula",
         "response": 1
       }
     ],
@@ -38,7 +38,6 @@
   },
   "subject_ids": [
     "101",
-    "ernie",
-    "CHN"
+    "ernie"
   ]
 }

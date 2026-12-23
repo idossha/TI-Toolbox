@@ -4,7 +4,7 @@
     "mode": "single",
     "subject_id": "ernie",
     "subject_ids": [],
-    "simulation": "AF3_PO10_and_AF4_Oz",
+    "simulation": "TImix_validation",
     "space": "mesh",
     "tissue_type": "GM",
     "analysis_type": "spherical",

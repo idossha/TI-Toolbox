@@ -321,16 +321,17 @@ def _analyzer_submission(
     )
 
 
-#: ernie's one simulation in Dataset 000 (its Thalamus, L_Insula and docs_example runs are gone).
-_ERNIE_SIM = "AF3_PO10_and_AF4_Oz"
+#: ernie's simulation on an EEG net with subject-space NIfTIs in Dataset 000.
+_ERNIE_SIM = "TImix_validation"
 
-#: Three subjects' TI runs. None saved an MNI NIfTI; each keeps its field mesh, run record and
+#: Three TI runs of the two subjects that still have any. None saved an MNI NIfTI; each keeps its
+#: field mesh, run record and
 #: channel meshes, so the group job produces the MNI volume it reads (submission preflight
 #: accepts a producible NIfTI).
 _STATS_SUBJECTS = [
-    {"subject_id": "101", "simulation_name": "L_Insula"},
+    {"subject_id": "101", "simulation_name": "candidate_63ab7e4f106c07f3"},
     {"subject_id": "ernie", "simulation_name": _ERNIE_SIM},
-    {"subject_id": "CHN", "simulation_name": "left_insula_mean"},
+    {"subject_id": "ernie", "simulation_name": "L_Insula"},
 ]
 
 
@@ -515,18 +516,20 @@ ROWS: tuple[Row, ...] = (
         id="pre_tissue",
         kind="pre",
         behaviour=COMPLETED,
-        subject="LA",
-        why_subject="sub-LA has m2m_LA/segmentation/labeling.nii.gz (the only input tissue "
+        subject="Colin27",
+        why_subject="sub-Colin27 has m2m_Colin27/segmentation/labeling.nii.gz (the only input tissue "
         "analysis needs) and no tissue_analysis output yet -- 101 and ernie already have one "
         "and would be overwritten (P6); m2m_MNI152 has no segmentation/ in Dataset 000. "
-        "Read-only on m2m_LA.",
-        build=lambda ctx: _pre_submission(ctx, "LA", "G3", run_tissue_analysis=True),
+        "Read-only on m2m_Colin27.",
+        build=lambda ctx: _pre_submission(
+            ctx, "Colin27", "G3", run_tissue_analysis=True
+        ),
         group_tag="G3",
         budget_s=600.0,
         banner=(r"^Tissue analysis$", r"Tissue analysis: Started"),
-        creates=lambda ctx: [ctx.ti_toolbox("tissue_analysis", "sub-LA")],
+        creates=lambda ctx: [ctx.ti_toolbox("tissue_analysis", "sub-Colin27")],
         expect_files=lambda ctx: [
-            ctx.ti_toolbox("tissue_analysis", "sub-LA", "tissue_analysis.json")
+            ctx.ti_toolbox("tissue_analysis", "sub-Colin27", "tissue_analysis.json")
         ],
     ),
     Row(
@@ -534,8 +537,7 @@ ROWS: tuple[Row, ...] = (
         kind="pre",
         behaviour=REFUSED_AT_SUBMIT,
         subject="101",
-        why_subject="sub-101 has no DWI (its dwi/ folder is empty; sub-CHN is the subject with "
-        "DWI) and its BIDS tree is otherwise complete, so the only thing that can fail is the "
+        why_subject="sub-101 has no DWI (its dwi/ folder is empty) and its BIDS tree is otherwise complete, so the only thing that can fail is the "
         "DWI preflight.",
         build=lambda ctx: _pre_submission(ctx, "101", "G4", run_qsiprep=True),
         group_tag="G4",
@@ -708,7 +710,7 @@ ROWS: tuple[Row, ...] = (
         kind="analyzer",
         behaviour=COMPLETED,
         subject="ernie",
-        why_subject="Simulation `AF3_PO10_and_AF4_Oz` is the ernie run with a full TI mesh + "
+        why_subject="Simulation `TImix_validation` is the ernie run with a full TI mesh + "
         "surfaces tree (Dataset 000 no longer has ernie's `Thalamus`); the sphere is the "
         "maintainer's own succeeded analyzer job (02a18de1d3d047e3).",
         build=lambda ctx: _analyzer_submission(ctx, _ERNIE_SIM, "mesh", "mesh"),
@@ -738,9 +740,9 @@ ROWS: tuple[Row, ...] = (
         kind="analyzer",
         behaviour=COMPLETED,
         subject="ernie",
-        why_subject="Simulation `AF3_PO10_and_AF4_Oz` is the ernie run with subject-space NIfTIs "
-        "(TI/niftis/AF3_PO10_and_AF4_Oz_TI_subject_TI_max.nii.gz), which is what voxel space "
-        "reads (Dataset 000 no longer has ernie's `L_Insula`).",
+        why_subject="Simulation `TImix_validation` is the ernie run with subject-space NIfTIs "
+        "(TI/niftis/TImix_validation_TI_subject_TI_max.nii.gz), which is what voxel space "
+        "reads.",
         build=lambda ctx: _analyzer_submission(ctx, _ERNIE_SIM, "voxel", "voxel"),
         budget_s=600.0,
         banner=(r"Starting single analysis", r"Analyzer initialised"),
@@ -831,10 +833,9 @@ ROWS: tuple[Row, ...] = (
         id="nifti_average",
         kind="nifti_average",
         behaviour=COMPLETED,
-        subject="101,ernie,CHN",
-        why_subject="Three subjects' TI runs (_STATS_SUBJECTS): the job produces each MNI-space "
-        "TI_max NIfTI it averages from the run's field mesh (none was saved; sub-MNI152 and "
-        "ernie's L_Insula, which had one, are gone from Dataset 000).",
+        subject="101,ernie",
+        why_subject="Three TI runs (_STATS_SUBJECTS): the job produces each MNI-space "
+        "TI_max NIfTI it averages from the run's field mesh (none was saved).",
         build=lambda ctx: Submission(
             kind="nifti_average",
             config={
@@ -859,7 +860,7 @@ ROWS: tuple[Row, ...] = (
         id="stats_group",
         kind="stats",
         behaviour=COMPLETED,
-        subject="101,ernie,CHN",
+        subject="101,ernie",
         why_subject="The same three runs in MNI space; two responders vs one non-responder is "
         "the largest unpaired design Dataset 000 can express.",
         build=lambda ctx: Submission(
@@ -926,7 +927,7 @@ ROWS: tuple[Row, ...] = (
         kind="blender",
         behaviour=COMPLETED,
         subject="ernie",
-        why_subject="`AF3_PO10_and_AF4_Oz` is the ernie simulation on an EEG net "
+        why_subject="`TImix_validation` is the ernie simulation on an EEG net "
         "(EEG10-10_UI_Jurak_2007) with a TI mesh the montage exporter cuts the scalp from "
         "(`docs_example` is gone from Dataset 000). §3 assumed bpy under emulation would need "
         "started-then-cancel; measured, the montage export finishes in ~110 s (job "
@@ -951,7 +952,7 @@ ROWS: tuple[Row, ...] = (
         kind="tools",
         behaviour=COMPLETED,
         subject="ernie",
-        why_subject="Simulations/AF3_PO10_and_AF4_Oz/documentation/config.json is a real saved "
+        why_subject="Simulations/TImix_validation/documentation/config.json is a real saved "
         "sim config with label electrode pairs, its grey-matter TI_max NIfTI is the reference "
         "grid, and m2m_ernie/eeg_positions holds the net CSV it needs.",
         plannable=False,
