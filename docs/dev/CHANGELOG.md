@@ -53,6 +53,7 @@ settings.
 - **Changed (breaking for scripts): the tissue analyzer writes a record, a table, one figure and a thickness map** — `tissue_analysis.json`, `tissue_analysis.csv` (one row per tissue, so subjects stack into one table), `tissue_thickness.png` and `tissue_thickness.nii.gz` in `derivatives/ti-toolbox/tissue_analysis/sub-<id>/` replace the folder per tissue with its text report and PDFs. The method and numbers are the same, and **Results ▸ Head model ▸ Tissue analysis** now shows them. Older folders stay as they are; for the new files run the step again with **Replace**, which deletes the old folder. A script that read `<tissue>_analysis.txt` should read the CSV or JSON.
 - **Fixed: hidden and system files are no longer read as data** — `.DS_Store`, `._<name>`, `Thumbs.db`, `desktop.ini`, `__MACOSX/` and similar files no longer appear as ROIs, leadfields, atlases, subjects, analyses or outputs, and are no longer read as scans or saved placements. A folder holding nothing else counts as empty, so it no longer blocks charm or QSIPrep, shows as "will overwrite", or appears as a simulation.
 - **Fixed: Run asks about outputs that a run just finished** — pressing **Run** again after a conversion or head model finished skipped every finished step and reported success without asking. An empty `sub-<id>/dwi/` folder also no longer shows the **dwi** tag.
+- **Fixed: converting scans no longer leaves an empty `derivatives/SimNIBS/sub-<id>/`** — the folder is made when the head model is.
 
 #### Simulator
 
@@ -85,6 +86,7 @@ settings.
 - **Fixed: scripts may write an EEG net with or without `.csv`** — some configs needed `GSN-HydroCel-185.csv`, others only `GSN-HydroCel-185`, and a flex mapping saved under one was refused by the simulator. Output names are unchanged.
 - **Changed: a subject id is written without `sub-`** — `sub-101` was accepted, then looked up as `sub-sub-101`. It is now refused with "write '101'".
 - **Fixed: `output_folder` of a flex-search submitted through the server may be a run name** — it becomes a folder under the subject's `flex-search/`, as in the Python API; it was refused with advice to use a run name.
+- **Changed: a mask analysis is saved as `mask_<file>_<space>_<id>`** — it was `cortical_mask_…_unknown_atlas`, though a mask is neither cortical nor from an atlas. Folders you already have keep their names and still open; running the same analysis again writes a new folder beside the old one.
 
 #### Figures and reports
 
@@ -94,6 +96,7 @@ settings.
 - **Changed (breaking for scripts): Nilearn visuals' slice PDF shows eight large slices where the field is, without atlas outlines** — `_multiple_views.pdf` drew 21 small slices at fixed positions, many without field. The panel's **Atlas selection** and **Region selection** are gone, with `NilearnVisualizer` and `atlas_name` and `selected_regions` in `NilearnConfig`; a script or config that still names either field is refused, so delete those keys.
 - **Removed: two figures that added nothing** — ex-search's `montage_distributions.png` (with `tit.plotting.plot_montage_distributions`), whose values are all in `final_output.csv`, and flex-search's `electrode_channel_*_array_*.png`, which showed only the electrode size you had set.
 - **Fixed: exporting a montage scene of a free-hand plan job explains why it cannot** — it stopped with "EEG net CSV not found: …/freehand"; it now says to export cortical regions or field vectors instead. **Visual exporter ▸ Montage**.
+- **Fixed: an exported cortical region has no stray point and keeps the field at its border** — `<region>.ply` held one vertex far from the region, attached to no face, and showed the vertices along its border as 0 instead of their own field value (about 5 % of an insula's vertices). `whole_gm.ply` and the STL surfaces were not affected. Export a region again to use its border values. **Visual exporter ▸ Regions**.
 
 #### App
 

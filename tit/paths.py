@@ -1405,8 +1405,8 @@ class PathManager:
             Analysis space (``"mesh"`` or ``"voxel"``).
         analysis_type : str
             ``"spherical"``, ``"cortical"`` or ``"subcortical"`` (named like
-            cortical, with a ``subcortical_`` prefix); anything else is named
-            like cortical.
+            cortical, with a ``subcortical_`` prefix) or ``"mask"`` (named by
+            *region* alone: a mask belongs to no atlas).
         coordinates : sequence of float or None, optional
             ``(x, y, z)`` centre for spherical analysis.
         radius : float or None, optional
@@ -1464,6 +1464,9 @@ class PathManager:
                 float(radius),
                 coordinate_space,
             )
+        elif at == "mask":
+            # tit.analyzer.masks.mask_region_name: "mask_<file>_<space>_<digest>"
+            name = _NAME_UNSAFE.sub("_", str(region))
         else:
             name = self.cortical_analysis_name(
                 whole_head=bool(whole_head),

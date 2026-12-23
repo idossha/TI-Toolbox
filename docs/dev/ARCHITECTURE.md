@@ -620,7 +620,7 @@ lists, or a shipped MNI atlas id with `coordinate_space="mni"`) and region names
 label name wins over a longer name containing it. The labels, islands removed, become one binary
 mask in the atlas's own space that goes through the mask path above, so an MNI atlas gets the same
 registration and a deep structure in mesh space fails with "does not overlap the gray-matter
-surface". Output folders are `subcortical_<region>_<atlas>`;
+surface". Output folders are `subcortical_<region>_<atlas>`, and `mask_<file>_<space>_<digest>` for a mask;
 `tests/numerical/test_analyzer_subcortical.py` pins label membership.
 
 **A network target adds lines, not a viewer.** The Optimizer's `network` ROI mode draws the subject's
