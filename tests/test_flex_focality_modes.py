@@ -11,8 +11,8 @@ driver dispatch and the real :func:`tit.opt.flex.builder.build_optimization`. On
 optimisation object) and the optimisation run itself are faked, plus the sweep's
 plot (matplotlib is mocked on the host).
 
-Expected thresholds are the percentages the form shows (``app_defaults``: adaptive 80/20,
-multi-threshold ROI 80 x non-ROI 20/30/40) of the mean run's achievable ROI intensity, which the
+Expected thresholds are the percentages the form shows (``app_defaults``: adaptive 70/30,
+multi-threshold ROI 70 x non-ROI 20/30/40) of the mean run's achievable ROI intensity, which the
 fake mean run reports as 4 V/m (``best_value=-4``: SimNIBS stores the negated mean). SimNIBS's
 ``TESoptimize.threshold`` order is ``[non-ROI, ROI]`` in V/m.
 
@@ -166,26 +166,26 @@ def test_multi_threshold_defaults_give_every_focality_run_a_threshold(tmp_path):
     runs = _run_desktop_job("flex_multi_threshold", tmp_path)
     assert runs == [
         ("mean", None),
-        ("focality", _expected(20, 80)),
-        ("focality", _expected(30, 80)),
-        ("focality", _expected(40, 80)),
+        ("focality", _expected(20, 70)),
+        ("focality", _expected(30, 70)),
+        ("focality", _expected(40, 70)),
     ]
 
 
 @pytest.mark.unit
 def test_adaptive_defaults_give_the_focality_run_a_threshold(tmp_path):
     runs = _run_desktop_job("flex_adaptive", tmp_path)
-    assert runs == [("mean", None), ("focality", _expected(20, 80))]
+    assert runs == [("mean", None), ("focality", _expected(30, 70))]
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("kind", "focality_runs"),
     [
-        ("flex_adaptive", [_expected(20, 80)]),
+        ("flex_adaptive", [_expected(30, 70)]),
         (
             "flex_multi_threshold",
-            [_expected(20, 80), _expected(30, 80), _expected(40, 80)],
+            [_expected(20, 70), _expected(30, 70), _expected(40, 70)],
         ),
     ],
 )

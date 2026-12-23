@@ -84,7 +84,7 @@ def test_an_adaptive_run_says_it_in_log_manifest_summary_and_report(
     warning = _meta(folder)["result"]["warning"]
     assert warning == (
         "No montage in this search scored clearly better than no field at all with "
-        "thresholds 0.08 / 0.32 V/m. The selected montage has a mean ROI field of "
+        "thresholds 0.12 / 0.28 V/m. The selected montage has a mean ROI field of "
         "41.421 V/m; the calibration run reached 0.400 V/m. Raise the non-ROI threshold, "
         "lower the ROI threshold, or use Threshold-free focality."
     )

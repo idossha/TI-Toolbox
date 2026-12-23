@@ -277,7 +277,7 @@ def _flex_stages(config: dict[str, Any]) -> int:
     multi-threshold search that run and one per ROI x non-ROI pair."""
     grid = config.get("multi_threshold")
     if isinstance(grid, dict):
-        pairs = len(_as_list(grid.get("roi_pcts")) or [80]) * len(
+        pairs = len(_as_list(grid.get("roi_pcts")) or [70]) * len(
             _as_list(grid.get("nonroi_pcts")) or [20, 30, 40]
         )
         return 1 + pairs

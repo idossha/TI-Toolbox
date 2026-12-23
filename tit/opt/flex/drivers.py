@@ -156,7 +156,7 @@ def run_adaptive_focality(config: FlexConfig) -> FlexResult:
         ``config.mode`` should be ``"flex_adaptive"`` and ``config.goal``
         must be ``"focality"`` (enforced by
         :meth:`FlexConfig.__post_init__`); ``config.adaptive`` supplies
-        *roi_percentage*/*nonroi_percentage* (defaulted to 80/20 if
+        *roi_percentage*/*nonroi_percentage* (defaulted to 70/30 if
         ``None``).
 
     Both steps write into the job's one run folder (``config.output_folder``

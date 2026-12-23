@@ -536,8 +536,8 @@ class FlexConfig:
             *nonroi_percentage* is not strictly less than *roi_percentage*.
         """
 
-        roi_percentage: float = 80.0
-        nonroi_percentage: float = 20.0
+        roi_percentage: float = 70.0
+        nonroi_percentage: float = 30.0
 
         def __post_init__(self):
             self.roi_percentage = float(self.roi_percentage)
@@ -580,7 +580,7 @@ class FlexConfig:
             ``nonroi_pct >= roi_pct``.
         """
 
-        roi_pcts: list[float] = field(default_factory=lambda: [80.0])
+        roi_pcts: list[float] = field(default_factory=lambda: [70.0])
         nonroi_pcts: list[float] = field(default_factory=lambda: [20.0, 30.0, 40.0])
 
         def __post_init__(self):

@@ -437,8 +437,8 @@ class TestFlexConfigAdaptiveFocalityConfig:
 
     def test_defaults(self):
         cfg = FlexConfig.AdaptiveFocalityConfig()
-        assert cfg.roi_percentage == 80.0
-        assert cfg.nonroi_percentage == 20.0
+        assert cfg.roi_percentage == 70.0
+        assert cfg.nonroi_percentage == 30.0
 
     @pytest.mark.parametrize("value", [0.0, -1.0, 100.0, 101.0])
     def test_out_of_range_rejected(self, value):
@@ -458,7 +458,7 @@ class TestFlexConfigMultiThresholdConfig:
 
     def test_defaults(self):
         cfg = FlexConfig.MultiThresholdConfig()
-        assert cfg.roi_pcts == [80.0]
+        assert cfg.roi_pcts == [70.0]
         assert cfg.nonroi_pcts == [20.0, 30.0, 40.0]
 
     def test_empty_list_rejected(self):

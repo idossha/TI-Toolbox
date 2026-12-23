@@ -17097,12 +17097,12 @@
         "description": "Thresholds for :func:`tit.opt.flex.drivers.run_adaptive_focality`.\n\nBoth percentages are applied to the achievable mean ROI intensity found by\nthe driver's own step-1 ``\"mean\"`` optimization run -- never to a value the\ncaller supplies directly, since that intensity is subject- and ROI-specific\nand cannot be known ahead of time.\n\nAttributes\n----------\nroi_percentage : float\n    ROI focality threshold, as a percentage (0-100 exclusive) of the\n    achievable mean ROI intensity.\nnonroi_percentage : float\n    Non-ROI focality threshold, as a percentage (0-100 exclusive) of the\n    same achievable intensity. Must be strictly less than\n    *roi_percentage*.\n\nRaises\n------\nValueError\n    If either percentage is outside ``(0, 100)``, or if\n    *nonroi_percentage* is not strictly less than *roi_percentage*.",
         "properties": {
           "roi_percentage": {
-            "default": 80.0,
+            "default": 70.0,
             "title": "Roi Percentage",
             "type": "number"
           },
           "nonroi_percentage": {
-            "default": 20.0,
+            "default": 30.0,
             "title": "Nonroi Percentage",
             "type": "number"
           }

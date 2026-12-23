@@ -5270,3 +5270,20 @@ Verified by `tests/test_pre_fastsurfer.py`, `tests/test_native_fastsurfer.py` an
 **Alternatives rejected.** An exact comparison: it misses the rounded score and passes a winner that reaches a sliver of the ROI. Failing the job: the montage and history are valid output. New default thresholds: they change every existing workflow, and no pair suits every target.
 
 Verified by `tests/test_flex_no_field_warning.py` and `tests/numerical/test_flex_no_field_roc.py`.
+
+## 2026-12-23 — Adaptive focality thresholds default to 30/70 %, not 20/80 %
+
+**Decision.** `FlexConfig.AdaptiveFocalityConfig` and the app default to a non-ROI threshold of 30 % and an ROI threshold of 70 % of the achievable ROI mean; the multi-threshold grid defaults to ROI 70 %, non-ROI 20, 30 and 40 %. This replaces "default thresholds do not change" in the entry above; its warning stays.
+
+**Why.** 30,000 random 1 mA montages on sub-101's 75-electrode leadfield, scored with the same ROC distance for each of five left cortical targets (insula, rostral middle frontal, precentral, superior parietal, parahippocampal). Share that beats "no field" (-41.42), and the best score:
+
+| Non-ROI / ROI | Share, range over targets | Best score, range over targets |
+|---|---|---|
+| 20 / 80 % | 0.0 to 0.8 % | -41.4 to -71.9 |
+| 30 / 70 % | 2.2 to 6.8 % | -68.0 to -102.0 |
+| 40 / 60 % | 16.0 to 28.8 % | -95.4 to -121.8 |
+| 50 / 50 % | 36.2 to 61.1 % | -126.2 to -133.4 |
+
+At 20/80 the parahippocampal optimum was "no field"; at 30/70 every target has a real optimum, with a mean ROI field 66 to 87 % of the achievable one. Scores of different pairs are not comparable with each other: a wider pair is easier to satisfy. One head; no deep target was measured.
+
+**Alternatives rejected.** 40/60 and 50/50 are easier to search but ask for little contrast between target and rest.

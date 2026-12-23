@@ -10855,12 +10855,12 @@ export interface components {
         AdaptiveFocalityConfig: {
             /**
              * Roi Percentage
-             * @default 80
+             * @default 70
              */
             roi_percentage: number;
             /**
              * Nonroi Percentage
-             * @default 20
+             * @default 30
              */
             nonroi_percentage: number;
         };

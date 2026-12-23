@@ -67,7 +67,7 @@ class TestRunAdaptiveFocality:
     def test_two_step_sequence_and_thresholds(self):
         config = _make_config(mode="flex_adaptive")
         assert config.adaptive == FlexConfig.AdaptiveFocalityConfig(
-            roi_percentage=80.0, nonroi_percentage=20.0
+            roi_percentage=70.0, nonroi_percentage=30.0
         )
 
         mean_result = _flex_result(best_value=-4.0, output_folder="/mean_out")
@@ -89,10 +89,10 @@ class TestRunAdaptiveFocality:
         assert focality_call_config.goal is FlexConfig.OptGoal.FOCALITY
 
         # achievable intensity = abs(mean best_value) = 4.0; thresholds are
-        # "<nonroi>,<roi>" = 20%/80% of that.
+        # "<nonroi>,<roi>" = 30%/70% of that.
         nonroi_str, roi_str = focality_call_config.thresholds.split(",")
-        assert float(nonroi_str) == pytest.approx(0.8)
-        assert float(roi_str) == pytest.approx(3.2)
+        assert float(nonroi_str) == pytest.approx(1.2)
+        assert float(roi_str) == pytest.approx(2.8)
 
     def test_custom_percentages_used(self):
         config = _make_config(
