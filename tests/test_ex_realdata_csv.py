@@ -10,7 +10,9 @@ that has a ``run_config.json``, read-only:
   one of its 3 pairings, each pair at its current -- each appearing equally often: once since
   pool mode evaluates each physical montage once (``tit/opt/ex/logic.py``), 8 times in runs
   written before that, which listed both polarities of both pairs in both channel orders).
-  Every electrode sits in the bucket its position demands.
+  Every electrode sits in the bucket its position demands. A run with a
+  ``min_electrode_distance_mm`` holds exactly the montages with no two of their four electrodes
+  closer than that (docs/wiki/ex-search.md), by the positions in the subject's own cap CSV.
 * Currents. Ch1 + Ch2 = the recorded total, each in [step, channel limit] and equal to the
   currents in the montage name (ex); every channel at ``current_mA`` (mEx).
 * Metric identities. ``0 <= TImean_ROI <= TImax_ROI``; ``Focality = TImean_ROI / TImean_GM`` and
@@ -42,7 +44,7 @@ import json
 import os
 from collections import Counter, defaultdict
 from itertools import combinations, permutations, product
-from math import comb
+from math import comb, dist
 from pathlib import Path
 
 import pytest
@@ -64,6 +66,25 @@ def _run_dirs() -> list[Path]:
         base.glob("sub-*/m-ex-search/*/run_config.json")
     )
     return [p.parent for p in found]
+
+
+def _far_apart(run: Path, cfg: dict):
+    """Whether a set of electrodes keeps the run's minimum distance (mm, centre to centre)."""
+    limit = cfg.get("min_electrode_distance_mm") or 0
+    if not limit:
+        return lambda electrodes: True
+    subject = run.parent.parent
+    net = Path(cfg["leadfield_hdf"]).stem.split("_leadfield_", 1)[1]
+    m2m = subject / subject.name.replace("sub-", "m2m_", 1)
+    with open(m2m / "eeg_positions" / f"{net}.csv", newline="") as f:
+        centres = {
+            r[4].strip(): tuple(map(float, r[1:4]))
+            for r in csv.reader(f)
+            if r and r[0] in ("Electrode", "ReferenceElectrode")
+        }
+    return lambda electrodes: all(
+        dist(centres[a], centres[b]) >= limit for a, b in combinations(electrodes, 2)
+    )
 
 
 def _parse_montage(name: str, n_pairs: int) -> tuple[list[str], list[float] | None]:
@@ -177,6 +198,7 @@ def test_row_counts_and_enumeration_match_the_recorded_search(runs):
             )
             assert splits, where
         electrodes = cfg["electrodes"]
+        far_apart = _far_apart(where, cfg)
         if cfg["electrode_mode"] == "bucket":
             keys = [
                 f"e{k}_{s}" for k in range(1, n_pairs + 1) for s in ("plus", "minus")
@@ -192,7 +214,9 @@ def test_row_counts_and_enumeration_match_the_recorded_search(runs):
             assert max(got.values()) == 1, where
             if cfg.get("symmetric_bucket"):
                 continue  # a mirrored subset of the product; membership checked above
-            quads = [q for q in product(*buckets) if len(set(q)) == len(q)]
+            quads = [
+                q for q in product(*buckets) if len(set(q)) == len(q) and far_apart(q)
+            ]
             if run["kind"] == "ex":
                 expected = {(q, s) for q in quads for s in splits}
             else:
@@ -204,7 +228,7 @@ def test_row_counts_and_enumeration_match_the_recorded_search(runs):
             for r in rows:
                 assert set(r["electrodes"]) <= set(pool), where
             expected = set()
-            for a, b, c, d in combinations(pool, 4):
+            for a, b, c, d in filter(far_apart, combinations(pool, 4)):
                 for p, q in (((a, b), (c, d)), ((a, c), (b, d)), ((a, d), (b, c))):
                     for i1, i2 in splits:
                         for x, y in ((p, q), (q, p)):
@@ -298,21 +322,17 @@ def test_the_grey_matter_mean_is_the_same_whatever_the_roi(runs):
         by_leadfield[(cfg["subject_id"], Path(cfg["leadfield_hdf"]).name)].append(run)
     compared = 0
     for group in by_leadfield.values():
-        per_run = []
+        seen = defaultdict(dict)  # montage -> {run: its GM means}
         for run in group:
-            values = defaultdict(list)
             for r in run["rows"]:
-                values[_class_key(r)].append(r["TImean_GM"])
-            per_run.append(values)
-        if len(per_run) < 2:
-            continue
-        for key in set.intersection(*(set(v) for v in per_run)):
-            seen = [gm for values in per_run for gm in values[key]]
-            assert max(seen) - min(seen) <= 2 * HALF + 1e-12, key
+                seen[_class_key(r)].setdefault(run["dir"], []).append(r["TImean_GM"])
+        for key, by_run in seen.items():
+            if len(by_run) < 2:
+                continue
+            means = [gm for values in by_run.values() for gm in values]
+            assert max(means) - min(means) <= 2 * HALF + 1e-12, (key, list(by_run))
             compared += 1
     if not compared:
-        # Dataset 000 since 2026-11-04: sub-101 has two ex runs on one leadfield, but their
-        # electrode sets give no montage in common.
         runs_by_leadfield = "; ".join(
             f"sub-{sid} {leadfield}: {', '.join(Path(r['dir']).name for r in group)}"
             for (sid, leadfield), group in sorted(by_leadfield.items())

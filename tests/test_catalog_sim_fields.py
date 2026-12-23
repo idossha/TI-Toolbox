@@ -31,13 +31,16 @@ from __future__ import annotations
 
 import json
 import logging
+import mmap
 import os
+import re
 from pathlib import Path
 
 import pytest
 
 from tests.test_sim_output_naming_contract import (
     CONDUCTIVITIES,
+    OPT_IN_FIELDS,
     TISSUE_PREFIX,
     VOLUME_FIELDS,
     carrier_labels,
@@ -269,51 +272,61 @@ def _mtimes(root: Path) -> dict:
 
 
 @needs_dataset
-def test_dataset_000_fields_are_registry_names_and_vn_carriers_are_listed():
+def test_dataset_000_fields_are_registry_names_and_carriers_are_listed():
+    """Each real run lists the fields its mesh holds and its NIfTIs carry, and its carriers.
+
+    Read here without ``tit``: the field names from the bytes of ``<sim>_<mode>.msh``, the
+    carriers by the conductivity token of the run's own config.
+    """
     root = Path(_DATASET)
-    sims = root / "derivatives" / "SimNIBS"
-    watched = [
-        sims / "sub-ernie" / "Simulations" / "AF3_PO10_and_AF4_Oz",
-        sims / "sub-CHN" / "Simulations" / "posterior_timax",
-        sims / "sub-CHN" / "Simulations" / "left_insula_mean",
-    ]
-    before = {w: _mtimes(w) for w in watched}
     pm = get_path_manager(str(root))
-
-    # ernie ran with conductivity "vn" (documentation/config.json); its two carrier magnE
-    # volumes are ernie_TDCS_{1,2}_vn_subject_magnE.nii.gz.
-    ernie = catalog.simulation_detail(pm, "ernie", "AF3_PO10_and_AF4_Oz")
-    on_disk = sorted(
-        str(p)
-        for p in (watched[0] / "high_Frequency" / "niftis").glob(
-            "ernie_TDCS_*_vn_*magnE.nii.gz"
+    with_carriers = without_niftis = 0
+    for config_path in sorted(
+        (root / "derivatives" / "SimNIBS").glob(
+            "sub-*/Simulations/*/documentation/config.json"
         )
-    )
-    assert len(on_disk) == 2
-    assert (
-        sorted(n["path"] for n in ernie["niftis"] if n["field"] == "magnE") == on_disk
-    )
-    assert ernie["fields"] == ["TI_max", "magnE"]
+    ):
+        sim_dir = config_path.parents[1]
+        sid, sim = sim_dir.parents[1].name.removeprefix("sub-"), sim_dir.name
+        config = json.loads(config_path.read_text())
+        mode = config["simulation_mode"]
+        before = _mtimes(sim_dir)
+        detail = catalog.simulation_detail(pm, sid, sim)
 
-    # CHN ran with conductivity "scalar"; its carriers are CHN_TDCS_{1,2}_scalar_subject_magnE.
-    chn = catalog.simulation_detail(pm, "CHN", "left_insula_mean")
-    on_disk = sorted(
-        str(p)
-        for p in (watched[2] / "high_Frequency" / "niftis").glob(
-            "CHN_TDCS_*_scalar_*magnE.nii.gz"
+        carriers = sorted(
+            str(p)
+            for p in (sim_dir / "high_Frequency" / "niftis").glob(
+                f"{sid}_TDCS_*_{config['conductivity']}_*magnE.nii.gz"
+            )
         )
-    )
-    assert len(on_disk) == 2
-    assert sorted(n["path"] for n in chn["niftis"] if n["field"] == "magnE") == on_disk
-    assert chn["fields"] == ["TI_max", "magnE"]
-    assert chn["space"] == ["subject"]
+        listed = sorted(n["path"] for n in detail["niftis"] if n["field"] == "magnE")
+        assert listed == carriers, sim_dir
+        with_carriers += bool(carriers)
 
-    # CHN/posterior_timax saved no NIfTIs: it offers the fields its config asked for, which its
-    # field mesh carries, in no volume space.
-    timax = catalog.simulation_detail(pm, "CHN", "posterior_timax")
-    config = json.loads((watched[1] / "documentation" / "config.json").read_text())
-    assert set(config["output_fields"]) == {"TI_max"}
-    assert set(timax["fields"]) == set(config["output_fields"])
-    assert timax["niftis"] == [] and timax["space"] == []
+        envelopes = [p.name for p in (sim_dir / mode / "niftis").glob("*.nii.gz")]
+        names = envelopes + [Path(p).name for p in carriers]
+        spaces = {"mni" if "_MNI_MNI_" in n else "subject" for n in names}
+        assert set(detail["space"]) == spaces, sim_dir
+        without_niftis += not names
 
-    assert {w: _mtimes(w) for w in watched} == before
+        in_mesh = _mesh_fields(sim_dir / mode / "mesh" / f"{sim}_{mode}.msh")
+        # A field added later (on demand) joins the ones the config asked for.
+        known = set(VOLUME_FIELDS[mode] + OPT_IN_FIELDS[mode])
+        assert set(config["output_fields"]) <= in_mesh <= known, sim_dir
+        in_niftis = {re.split("_subject_|_MNI_MNI_", n)[1][:-7] for n in names}
+        assert set(detail["fields"]) == in_mesh | in_niftis, sim_dir
+        assert _mtimes(sim_dir) == before
+    # 2026-12-23: ernie TI_mix_demo has carriers, L_Insula has no NIfTI at all. No run of
+    # another conductivity than "scalar" is left; the synthetic tests above pin those.
+    if not (with_carriers and without_niftis):
+        pytest.skip(
+            "skipping: Dataset 000 no longer has both a simulation with carrier NIfTIs and "
+            "one without NIfTIs"
+        )
+
+
+def _mesh_fields(path: Path) -> set[str]:
+    """The element fields of a gmsh file, from its ``$ElementData`` headers."""
+    with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        found = re.findall(rb'\$ElementData\s+\d+\s+"([^"]+)"', m)
+    return {name.decode() for name in found}

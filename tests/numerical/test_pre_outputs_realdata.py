@@ -4,8 +4,8 @@ Gated on ``TIT_DATASET_000`` (a Dataset 000 copy; mount it ``:ro`` in the image)
 is written: every file the sweep reads is listed with its mtime before and after.
 
 1. Every ``m2m_<id>`` holds ``<id>.msh``, ``T1.nii.gz`` and ``final_tissues.nii.gz`` on the
-   T1 grid, and the preflight calls it complete. For sub-CHN the m2m T1 grid is the BIDS
-   T1w grid: the precondition of the DTI transform chain.
+   T1 grid, and the preflight calls it complete. For every subject with a DWI the m2m T1
+   grid is the BIDS T1w grid: the precondition of the DTI transform chain.
 2. FastSurfer sub-ernie: the ``.nii.gz`` copy is voxel-identical to the ``.mgz`` (integer,
    same affine); the labels sidecar lists exactly ``np.unique(seg) - {0}`` with the counted
    voxels and FreeSurferColorLUT names. sub-101's interrupted run (no segmentation) is
@@ -56,7 +56,7 @@ def _m2m_dirs() -> dict[str, Path]:
 
 def _listing() -> dict[str, int]:
     """mtime of every file the sweep reads, plus the trees it walks."""
-    paths = [ROOT, *ROOT.iterdir(), *(ROOT / "sub-CHN").rglob("*")]
+    paths = [ROOT, *ROOT.iterdir(), *ROOT.glob("sub-*/**/*")]
     if FASTSURFER.is_dir():
         paths += [FASTSURFER, *FASTSURFER.rglob("*")]
     for m2m in _m2m_dirs().values():
@@ -94,7 +94,7 @@ def test_every_head_model_is_complete_and_on_its_t1_grid(project):
     from tit.pre.preflight import STEP_CHARM, step_output_complete
 
     m2m_dirs = _m2m_dirs()
-    assert {"101", "CHN", "ernie"} <= set(m2m_dirs)
+    assert {"101", "ernie"} <= set(m2m_dirs)
     for sid, m2m in m2m_dirs.items():
         for name in (f"{sid}.msh", "T1.nii.gz", "final_tissues.nii.gz"):
             assert (m2m / name).is_file(), (sid, name)
@@ -104,10 +104,19 @@ def test_every_head_model_is_complete_and_on_its_t1_grid(project):
         assert step_output_complete(project, sid, STEP_CHARM) is True, sid
 
 
-def test_chn_head_model_kept_the_bids_t1w_grid(project):
-    m2m_t1 = _grid(SIMNIBS / "sub-CHN" / "m2m_CHN" / "T1.nii.gz")
-    bids_t1 = _grid(ROOT / "sub-CHN" / "anat" / "sub-CHN_T1w.nii.gz")
-    assert _same_grid(m2m_t1, bids_t1)
+def test_head_models_of_dwi_subjects_kept_the_bids_t1w_grid(project):
+    with_dwi = {
+        sid: m2m
+        for sid, m2m in _m2m_dirs().items()
+        if any((ROOT / f"sub-{sid}" / "dwi").glob("*_dwi.nii.gz"))
+    }
+    if not with_dwi:
+        pytest.skip(
+            "skipping: Dataset 000 no longer has a head model of a subject with a DWI"
+        )
+    for sid, m2m in with_dwi.items():
+        bids_t1 = _grid(ROOT / f"sub-{sid}" / "anat" / f"sub-{sid}_T1w.nii.gz")
+        assert _same_grid(_grid(m2m / "T1.nii.gz"), bids_t1), sid
 
 
 # -- 2. FastSurfer ------------------------------------------------------------------------
