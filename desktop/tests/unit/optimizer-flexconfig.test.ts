@@ -94,12 +94,12 @@ describe("flex-search config building", () => {
     expect(jobKindFor({ ...form, goal: "focality_tf" })).toBe("flex");
     expect(jobKindFor({ ...form, goal: "focality", focalityMode: "manual" })).toBe("flex");
     expect(jobKindFor({ ...form, goal: "focality", focalityMode: "adaptive" })).toBe("flex_adaptive");
-    expect(jobKindFor({ ...form, goal: "focality", focalityMode: "pareto" })).toBe("flex_pareto");
+    expect(jobKindFor({ ...form, goal: "focality", focalityMode: "multi_threshold" })).toBe("flex_multi_threshold");
   });
 
   it("counts multi-threshold sweep combinations as the cartesian product of the two lists", () => {
-    const form = { ...defaultFlexFormState(), paretoRoiPcts: "80,70", paretoNonRoiPcts: "20,30,40" };
-    expect(parsePctList(form.paretoRoiPcts)).toEqual([80, 70]);
+    const form = { ...defaultFlexFormState(), multiThresholdRoiPcts: "80,70", multiThresholdNonRoiPcts: "20,30,40" };
+    expect(parsePctList(form.multiThresholdRoiPcts)).toEqual([80, 70]);
     expect(sweepCombinationCount(form)).toBe(6);
   });
 
@@ -133,14 +133,14 @@ describe("flex-search config building", () => {
     ["focality_tf", "adaptive", "flex"],
     ["focality", "manual", "flex"],
     ["focality", "adaptive", "flex_adaptive"],
-    ["focality", "pareto", "flex_pareto"],
+    ["focality", "multi_threshold", "flex_multi_threshold"],
   ] as const)("serializes %s / %s for %s without schema errors", async (goal, focalityMode, mode) => {
-    const form = { ...defaultFlexFormState(), goal, focalityMode, manualThresholds: "0.1,0.3", adaptiveRoiPct: 73, adaptiveNonRoiPct: 17, paretoRoiPcts: "70,80", paretoNonRoiPcts: "10,20" };
+    const form = { ...defaultFlexFormState(), goal, focalityMode, manualThresholds: "0.1,0.3", adaptiveRoiPct: 73, adaptiveNonRoiPct: 17, multiThresholdRoiPcts: "70,80", multiThresholdNonRoiPcts: "10,20" };
     const config = buildFlexConfig("ernie", form, roiToConfig(emptySphericalWithOneRow(), () => undefined)!, undefined);
     expect(jobKindFor(form)).toBe(mode);
     expect(config.goal).toBe(goal);
     if (mode === "flex_adaptive") expect(config.adaptive).toEqual({ roi_percentage: 73, nonroi_percentage: 17 });
-    if (mode === "flex_pareto") expect(config.pareto).toEqual({ roi_pcts: [70, 80], nonroi_pcts: [10, 20] });
+    if (mode === "flex_multi_threshold") expect(config.multi_threshold).toEqual({ roi_pcts: [70, 80], nonroi_pcts: [10, 20] });
     if (goal === "focality" && focalityMode === "manual") expect(config.thresholds).toBe("0.1,0.3");
     const result = await createAjvResolver("FlexConfig")({ ...config, mode } as never, undefined, { shouldUseNativeValidation: false, fields: {} } as never);
     expect(result.errors).toEqual({});

@@ -44,6 +44,7 @@ from dataclasses import asdict, fields, is_dataclass
 from enum import Enum
 from typing import Any
 
+from tit.jobs.spec import current_names
 from tit.opt.config import ExConfig, FlexConfig, MExConfig
 from tit.sim.config import Montage
 
@@ -348,6 +349,9 @@ def deserialize_config(cls: type, data: dict[str, Any], *, strict: bool = False)
     """
     if not is_dataclass(cls):
         raise TypeError(f"{cls!r} is not a dataclass")
+
+    if cls is FlexConfig and not strict:  # a config file saved under the former names
+        data = current_names(data)
 
     type_tag = data.get("_type")
     if type_tag is not None:

@@ -261,11 +261,11 @@ MINIMAL: dict[str, dict] = {
         "non_roi_method": "everything_else",
         "mode": "flex_adaptive",
     },
-    "flex_pareto": {
+    "flex_multi_threshold": {
         "subject_id": "001",
         "roi": _ROI,
         "non_roi_method": "everything_else",
-        "mode": "flex_pareto",
+        "mode": "flex_multi_threshold",
     },
     "leadfield": {"subject_id": "001"},
     "ex": {

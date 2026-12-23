@@ -6884,7 +6884,7 @@ export interface components {
             mappings?: components["schemas"]["FlexMapping"][];
             /** @description The run's free XYZ electrode pairs (Montage mode flex_free), from electrode_positions.json; null when the run wrote no usable positions. */
             optimized?: number[][][] | null;
-            /** @description run outputs (Pareto-front/convergence PNGs, CSVs, manifests) to list, not just reveal-in-folder */
+            /** @description run outputs (figures, CSVs, manifests) to list, not just reveal-in-folder */
             artifacts: components["schemas"]["Artifact"][];
         };
         FlexMapping: {
@@ -7104,7 +7104,7 @@ export interface components {
             totals: components["schemas"]["OverviewTotals"];
         };
         /** @enum {string} */
-        PipelineKind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_pareto" | "ex" | "mex" | "leadfield" | "analyzer" | "stats" | "source" | "tract" | "blender" | "nifti_average" | "nilearn";
+        PipelineKind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_multi_threshold" | "ex" | "mex" | "leadfield" | "analyzer" | "stats" | "source" | "tract" | "blender" | "nifti_average" | "nilearn";
         ValidateError: {
             path: string;
             message: string;
@@ -7206,7 +7206,7 @@ export interface components {
             resolved?: components["schemas"]["PlanResolved"] | null;
         };
         /** @enum {string} */
-        JobKind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_pareto" | "ex" | "mex" | "leadfield" | "analyzer" | "stats" | "source" | "tract" | "blender" | "nifti_average" | "nilearn" | "project_init" | "tools";
+        JobKind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_multi_threshold" | "ex" | "mex" | "leadfield" | "analyzer" | "stats" | "source" | "tract" | "blender" | "nifti_average" | "nilearn" | "project_init" | "tools";
         /** @enum {string} */
         JobState: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "skipped" | "lost";
         JobProgress: {
@@ -7308,7 +7308,7 @@ export interface components {
              * @description Every kind that runs one independent job per subject. The whole group is created queued and runs one job at a time: the scheduler runs one job per product (Preprocess, Simulator, Optimizer, Analyzer) whatever was submitted. A `parallel_subjects` field sent by an older client is ignored. `pre` expands into the per-subject G1-G6 stage DAG (tit.jobs.plans.plan_preprocessing) -- the charm and DTI reports are written by their own stage jobs, never a job of their own; the others expand into one job per (subject, config) entry (tit.jobs.plans.plan_per_subject). Cohort kinds (a grouped `analyzer` run, `stats`) are one job over the whole selection and are submitted through POST /api/jobs instead.
              * @enum {string}
              */
-            kind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_pareto" | "ex" | "mex" | "tract";
+            kind: "pre" | "sim" | "flex" | "flex_adaptive" | "flex_multi_threshold" | "ex" | "mex" | "tract";
             config: components["schemas"]["PipelineConfig"];
             subject_ids: string[];
             /** @description Optional per-subject configs, for a workflow whose config depends on the subject (an ROI resolved against that subject's own atlas, a subject-specific leadfield path) or that runs several jobs for one subject (the Simulator's one job per (subject, montage)). Entries are matched to subject_ids by subject_id; a subject with no entry uses `config`. Whatever is sent, the server forces each generated config's subject_id to its own subject, so a config can never carry another subject's id. */
@@ -8071,7 +8071,7 @@ export interface components {
          *         ``None`` and the placeholders ``""``, ``"dynamic"``, ``"auto"`` mean
          *         unset and are stored as ``None``.  A single ``"focality"`` run
          *         requires them -- SimNIBS has no default -- while ``mode="flex_adaptive"`` /
-         *         ``"flex_pareto"`` (or a config carrying *adaptive* / *pareto*
+         *         ``"flex_multi_threshold"`` (or a config carrying *adaptive* / *multi_threshold*
          *         settings, whose mode the job kind supplies) derive them per step.
          *     intensity_weight : float
          *         Weight ``w`` in ``[0, 1]`` trading ROI intensity against focality
@@ -8168,15 +8168,15 @@ export interface components {
          *     mode : Mode
          *         Which driver runs this config: a single run (``"flex"``, the
          *         default), :func:`tit.opt.flex.drivers.run_adaptive_focality`
-         *         (``"flex_adaptive"``), or :func:`tit.opt.flex.drivers.run_pareto_sweep`
-         *         (``"flex_pareto"``). Set by the job kind
+         *         (``"flex_adaptive"``), or :func:`tit.opt.flex.drivers.run_multi_threshold`
+         *         (``"flex_multi_threshold"``). Set by the job kind
          *         (``tit.jobs.kinds.MODULE_FOR_KIND``); ``tit.opt.flex.__main__``
          *         dispatches on it.
          *     adaptive : AdaptiveFocalityConfig or None
          *         Threshold percentages for ``mode="flex_adaptive"``. Defaulted when
          *         left ``None`` under that mode.
-         *     pareto : ParetoSweepConfig or None
-         *         Threshold percentage grid for ``mode="flex_pareto"``. Defaulted
+         *     multi_threshold : MultiThresholdConfig or None
+         *         Threshold percentage grid for ``mode="flex_multi_threshold"``. Defaulted
          *         when left ``None`` under that mode.
          *
          *     Raises
@@ -8199,7 +8199,7 @@ export interface components {
          *         *detailed_results* is combined with a callable-goal configuration
          *         (``goal="focality_tf"``, *optimize_current_ratio* or
          *         *observe_background*), or if *mode* is
-         *         ``"flex_adaptive"``/``"flex_pareto"`` while *goal* is not
+         *         ``"flex_adaptive"``/``"flex_multi_threshold"`` while *goal* is not
          *         ``"focality"``.
          *
          *     Examples
@@ -8394,7 +8394,7 @@ export interface components {
             /** @default null */
             adaptive: components["schemas"]["AdaptiveFocalityConfig"] | null;
             /** @default null */
-            pareto: components["schemas"]["ParetoSweepConfig"] | null;
+            multi_threshold: components["schemas"]["MultiThresholdConfig"] | null;
         };
         /**
          * ExConfig
@@ -10499,11 +10499,6 @@ export interface components {
          *     max_cutoff : float or None, optional
          *         Maximum threshold; ``None`` (the default) uses the 99.9th
          *         percentile of the averaged data.
-         *     atlas_name : str, optional
-         *         Atlas used for region contours on the slice PDF: a key of
-         *         :data:`tit.plotting.nilearn.atlases.ATLASES`, the atlases the image bundles.
-         *     selected_regions : list of int or None, optional
-         *         0-indexed region indices to include; ``None`` includes all.
          *     subdir_name : str, optional
          *         Output subdirectory under
          *         ``derivatives/ti-toolbox/nilearn_visuals/``.
@@ -10511,15 +10506,15 @@ export interface components {
          *         Interpret *min_cutoff*\/*max_cutoff* as percentiles (0-100) of the
          *         averaged data's non-zero voxels rather than absolute V/m values.
          *     create_glass_brain : bool, optional
-         *         Also render a glass-brain PDF alongside the multi-slice one.
+         *         Also render a glass-brain PDF alongside the slice PDF.
          *     glass_brain_cmap : str, optional
          *         Colormap for the glass-brain render.
          *
          *     Raises
          *     ------
          *     ValueError
-         *         If *subject_simulation_pairs* is empty, *use_percentiles* is set
-         *         with a cutoff outside ``[0, 100]``, or *atlas_name* is not a bundled atlas.
+         *         If *subject_simulation_pairs* is empty, or *use_percentiles* is set
+         *         with a cutoff outside ``[0, 100]``.
          *
          *     See Also
          *     --------
@@ -10541,16 +10536,6 @@ export interface components {
              * @default null
              */
             max_cutoff: number | null;
-            /**
-             * Atlas Name
-             * @default harvard_oxford_sub
-             */
-            atlas_name: string;
-            /**
-             * Selected Regions
-             * @default null
-             */
-            selected_regions: number[] | null;
             /**
              * Subdir Name
              * @default nilearn_visuals
@@ -10973,7 +10958,7 @@ export interface components {
         /**
          * Mode
          * @description Which flex-search driver runs this config (``tit.jobs.kinds.MODULE_FOR_KIND``
-         *     maps ``flex``/``flex_adaptive``/``flex_pareto`` job kinds to this same module;
+         *     maps ``flex``/``flex_adaptive``/``flex_multi_threshold`` job kinds to this same module;
          *     ``tit.opt.flex.__main__`` dispatches on this field to pick the driver).
          *
          *     Attributes
@@ -10984,13 +10969,43 @@ export interface components {
          *         Two-step adaptive focality: a ``"mean"`` run to find the achievable ROI
          *         intensity, then a ``"focality"`` run with thresholds derived from
          *         :attr:`FlexConfig.adaptive`. Requires ``goal="focality"``.
-         *     FLEX_PARETO : str
+         *     FLEX_MULTI_THRESHOLD : str
          *         A ``"mean"`` calibration run followed by a grid of ``"focality"`` runs
-         *         over :attr:`FlexConfig.pareto`'s threshold percentages. Requires
+         *         over :attr:`FlexConfig.multi_threshold`'s threshold percentages. Requires
          *         ``goal="focality"``.
          * @enum {string}
          */
-        Mode: "flex" | "flex_adaptive" | "flex_pareto";
+        Mode: "flex" | "flex_adaptive" | "flex_multi_threshold";
+        /**
+         * MultiThresholdConfig
+         * @description Threshold grid for :func:`tit.opt.flex.drivers.run_multi_threshold`.
+         *
+         *     The driver runs one ``"focality"`` optimization per (roi_pct, nonroi_pct)
+         *     combination in the Cartesian product of *roi_pcts* and *nonroi_pcts| --
+         *     ``len(roi_pcts) * len(nonroi_pcts)`` runs total, in addition to the single
+         *     step-1 ``"mean"`` calibration run. See
+         *     :func:`tit.opt.flex.multi_threshold.compute_sweep_grid`.
+         *
+         *     Attributes
+         *     ----------
+         *     roi_pcts : list of float
+         *         ROI threshold percentages to sweep (each in ``(0, 100)``).
+         *     nonroi_pcts : list of float
+         *         Non-ROI threshold percentages to sweep (each in ``(0, 100)``).
+         *
+         *     Raises
+         *     ------
+         *     ValueError
+         *         If either list is empty, if any value falls outside ``(0, 100)``,
+         *         or if any ``(roi_pct, nonroi_pct)`` combination has
+         *         ``nonroi_pct >= roi_pct``.
+         */
+        MultiThresholdConfig: {
+            /** Roi Pcts */
+            roi_pcts?: number[];
+            /** Nonroi Pcts */
+            nonroi_pcts?: number[];
+        };
         /**
          * NonROIMethod
          * @description Non-ROI specification method for focality optimization.
@@ -11028,36 +11043,6 @@ export interface components {
          * @enum {string}
          */
         OptGoal: "mean" | "max" | "focality" | "focality_tf";
-        /**
-         * ParetoSweepConfig
-         * @description Threshold grid for :func:`tit.opt.flex.drivers.run_pareto_sweep`.
-         *
-         *     The driver runs one ``"focality"`` optimization per (roi_pct, nonroi_pct)
-         *     combination in the Cartesian product of *roi_pcts* and *nonroi_pcts| --
-         *     ``len(roi_pcts) * len(nonroi_pcts)`` runs total, in addition to the single
-         *     step-1 ``"mean"`` calibration run. See
-         *     :func:`tit.opt.flex.pareto.compute_sweep_grid`.
-         *
-         *     Attributes
-         *     ----------
-         *     roi_pcts : list of float
-         *         ROI threshold percentages to sweep (each in ``(0, 100)``).
-         *     nonroi_pcts : list of float
-         *         Non-ROI threshold percentages to sweep (each in ``(0, 100)``).
-         *
-         *     Raises
-         *     ------
-         *     ValueError
-         *         If either list is empty, if any value falls outside ``(0, 100)``,
-         *         or if any ``(roi_pct, nonroi_pct)`` combination has
-         *         ``nonroi_pct >= roi_pct``.
-         */
-        ParetoSweepConfig: {
-            /** Roi Pcts */
-            roi_pcts?: number[];
-            /** Nonroi Pcts */
-            nonroi_pcts?: number[];
-        };
         /**
          * SphericalROI
          * @description Spherical region of interest defined by center and radius.

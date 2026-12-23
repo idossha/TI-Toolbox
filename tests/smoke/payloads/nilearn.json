@@ -11,8 +11,6 @@
     "use_percentiles": false,
     "min_cutoff": null,
     "max_cutoff": null,
-    "atlas_name": "harvard_oxford_sub",
-    "selected_regions": null,
     "create_glass_brain": true,
     "glass_brain_cmap": "hot"
   },

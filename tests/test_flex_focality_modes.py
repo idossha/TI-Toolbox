@@ -5,7 +5,7 @@ default left alone, fails with SimNIBS's ``ValueError: Please define TESoptimize
 focallity optimization!``.
 
 Pins the whole path the desktop drives: the config it submits for kind ``flex_adaptive`` /
-``flex_pareto`` (``thresholds: null`` and no ``mode`` -- the kind carries the mode), through the
+``flex_multi_threshold`` (``thresholds: null`` and no ``mode`` -- the kind carries the mode), through the
 server's defaults and the job manager's runner ``config.json``, into ``tit.opt.flex.__main__``'s
 driver dispatch and the real :func:`tit.opt.flex.builder.build_optimization`. Only SimNIBS (the
 optimisation object) and the optimisation run itself are faked, plus the sweep's
@@ -143,7 +143,7 @@ def _run_desktop_job(
         patch("tit.opt.flex.flex.run_flex_search", fake_run_flex_search),
         patch("tit.logger.add_stream_handler"),
         # The sweep's JSON + plot; matplotlib is mocked on the host.
-        patch("tit.opt.flex.pareto.save_results", return_value=("r.json", "r.png")),
+        patch("tit.opt.flex.multi_threshold.save_results", return_value="r.json"),
         patch.object(sys, "argv", ["prog", config_path]),
         pytest.raises(SystemExit) as exit_info,
     ):
@@ -155,7 +155,7 @@ def _run_desktop_job(
 @pytest.mark.unit
 def test_runner_config_carries_the_mode_its_kind_names(tmp_path):
     manager = JobManager(str(tmp_path), budget=Cost(cpus=1, mem_gb=1))
-    for kind in ("flex", "flex_adaptive", "flex_pareto"):
+    for kind in ("flex", "flex_adaptive", "flex_multi_threshold"):
         job = manager.submit(kind, with_app_defaults(kind, DESKTOP_FOCALITY_CONFIG), [])
         with open(manager._runner_config_path(manager._specs[job["id"]])) as f:
             assert json.load(f)["mode"] == kind
@@ -163,7 +163,7 @@ def test_runner_config_carries_the_mode_its_kind_names(tmp_path):
 
 @pytest.mark.unit
 def test_multi_threshold_defaults_give_every_focality_run_a_threshold(tmp_path):
-    runs = _run_desktop_job("flex_pareto", tmp_path)
+    runs = _run_desktop_job("flex_multi_threshold", tmp_path)
     assert runs == [
         ("mean", None),
         ("focality", _expected(20, 80)),
@@ -183,7 +183,10 @@ def test_adaptive_defaults_give_the_focality_run_a_threshold(tmp_path):
     ("kind", "focality_runs"),
     [
         ("flex_adaptive", [_expected(20, 80)]),
-        ("flex_pareto", [_expected(20, 80), _expected(30, 80), _expected(40, 80)]),
+        (
+            "flex_multi_threshold",
+            [_expected(20, 80), _expected(30, 80), _expected(40, 80)],
+        ),
     ],
 )
 def test_derived_threshold_modes_run_with_the_current_ratio_search(
@@ -210,7 +213,7 @@ def test_derived_threshold_modes_run_with_the_current_ratio_search(
 @pytest.mark.unit
 def test_submit_guard_validates_the_mode_the_kind_names():
     """kind=flex_adaptive runs FlexConfig(mode='flex_adaptive'); a goal that mode cannot run
-    (FlexConfig: mode flex_adaptive/flex_pareto requires goal 'focality') is refused at submit.
+    (FlexConfig: mode flex_adaptive/flex_multi_threshold requires goal 'focality') is refused at submit.
     """
     config = with_app_defaults(
         "flex_adaptive", {**DESKTOP_FOCALITY_CONFIG, "goal": "focality_tf"}

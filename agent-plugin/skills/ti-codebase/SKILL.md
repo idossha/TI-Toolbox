@@ -83,7 +83,7 @@ v3 application layer
 `kinds.py` maps a kind to a module; every job is
 `simnibs_python -m <module> <spec_path>`.
 
-Kinds: `pre sim flex flex_adaptive flex_pareto ex mex leadfield analyzer stats
+Kinds: `pre sim flex flex_adaptive flex_multi_threshold ex mex leadfield analyzer stats
 source tract blender nifti_average nilearn tools project_init`.
 States: `queued running succeeded failed cancelled skipped lost`.
 

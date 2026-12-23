@@ -70,6 +70,6 @@
       null
     ]
   },
-  "pareto": null,
+  "multi_threshold": null,
   "label": "label-focality_tf_specific_nonroi"
 }

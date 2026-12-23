@@ -18,7 +18,7 @@ export const RECENT_JOBS_LIMIT = 8;
  * inputs or side effects rather than a result Results lists, so its row opens the Jobs page — a
  * destination that always has something to show — instead of a subject with no entry for it.
  */
-export const RESULTS_KINDS = new Set(["sim", "flex", "flex_adaptive", "flex_pareto", "ex", "mex", "analyzer"]);
+export const RESULTS_KINDS = new Set(["sim", "flex", "flex_adaptive", "flex_multi_threshold", "ex", "mex", "analyzer"]);
 
 /**
  * Job kinds whose outputs Results lists only under its `Group` pseudo-subject — the group catalog's

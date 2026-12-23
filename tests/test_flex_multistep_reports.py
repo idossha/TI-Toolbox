@@ -1,15 +1,15 @@
-"""Adaptive and Pareto flex jobs: one run folder, one report, a self-describing manifest.
+"""Adaptive and multi-threshold flex jobs: one run folder, one report, a self-describing manifest.
 
 Pins (2026-10-22, package p12; spec: "one self-contained HTML record per flex-search run",
 ``tit/reporting/generators/flex_search.py``):
-* a Pareto (multi-threshold) job leaves exactly one report, about its sweep folder, which exists
+* a multi-threshold job leaves exactly one report, about its sweep folder, which exists
   after the job; no point folder remains; the mean calibration is nested in
   ``<sweep>/mean_calibration`` so the catalog lists one run, whose manifest carries the sweep
-  (``pareto``: one entry per point, thresholds = pct/100 x the calibration's achievable mean);
+  (``multi_threshold``: one entry per point, thresholds = pct/100 x the calibration's achievable mean);
 * an adaptive job leaves one report and one catalog entry (focality run, with the calibration in
   ``mean_calibration/``), also when the job names no output folder;
 * a focality (ROC) report states the score and both thresholds in V/m;
-* an adaptive re-run clears the folder's previous run before calibrating (as the Pareto driver
+* an adaptive re-run clears the folder's previous run before calibrating (as the multi-threshold driver
   does), so a failed calibration leaves no earlier complete run beside ``mean_calibration/``.
 
 The drivers, ``run_flex_search``, the manifest writer, the recorder and the report generator are
@@ -38,20 +38,14 @@ from tit.opt.config import FlexConfig
 ACHIEVABLE = 0.25 * 1.6  # V/m, the calibration run's roi_mean
 
 
-@pytest.fixture(autouse=True)
-def _no_plot(monkeypatch):
-    """matplotlib is a stub on the host (tests/conftest.py); the scatter plot is not pinned here."""
-    monkeypatch.setattr("tit.opt.flex.pareto.generate_pareto_plot", lambda *a: None)
-
-
 def _named_run(page: Path) -> str:
     """The run folder name a report is about (its masthead reads ``sub-001, <run>``)."""
     return re.search(r"<h1>sub-001, ([^<]+)</h1>", page.read_text()).group(1)
 
 
-def test_a_pareto_job_writes_one_report_about_its_sweep_folder(flex_project):
+def test_a_multi_threshold_job_writes_one_report_about_its_sweep_folder(flex_project):
     from tit.catalog import flex_runs
-    from tit.opt.flex.drivers import run_pareto_sweep
+    from tit.opt.flex.drivers import run_multi_threshold
 
     pm, scales = flex_project
     scales[:] = [1.6, 200.0, 280.0, 240.0]  # calibration, then the three points
@@ -59,13 +53,13 @@ def test_a_pareto_job_writes_one_report_about_its_sweep_folder(flex_project):
     config = flex_config(
         str(sweep),
         goal="focality",
-        mode="flex_pareto",
-        pareto=FlexConfig.ParetoSweepConfig(
+        mode="flex_multi_threshold",
+        multi_threshold=FlexConfig.MultiThresholdConfig(
             roi_pcts=[80.0], nonroi_pcts=[20.0, 30.0, 40.0]
         ),
     )
 
-    result = run_pareto_sweep(config)
+    result = run_multi_threshold(config)
 
     assert result.success and result.best_value == pytest.approx(-70.0)
     (page,) = reports(pm)  # one report for the job
@@ -89,7 +83,7 @@ def test_a_pareto_job_writes_one_report_about_its_sweep_folder(flex_project):
     assert entry["name"] == "sweep"
 
     # The base manifest identifies itself as the sweep it is.
-    sweep_meta = entry["manifest"]["pareto"]
+    sweep_meta = entry["manifest"]["multi_threshold"]
     assert sweep_meta["achievable_roi_mean_vm"] == pytest.approx(ACHIEVABLE)
     assert [p["nonroi_threshold_vm"] for p in sweep_meta["points"]] == pytest.approx(
         [0.2 * ACHIEVABLE, 0.3 * ACHIEVABLE, 0.4 * ACHIEVABLE]
@@ -107,7 +101,7 @@ def test_a_pareto_job_writes_one_report_about_its_sweep_folder(flex_project):
         == f"{0.3 * ACHIEVABLE:.4f},{0.8 * ACHIEVABLE:.4f}"
     )
     assert entry["manifest"]["result"]["best_value"] == pytest.approx(-70.0)
-    results = json.loads((sweep / "pareto_results.json").read_text())
+    results = json.loads((sweep / "multi_threshold_results.json").read_text())
     assert len(results["points"]) == 3
 
     html = page.read_text()
@@ -117,32 +111,34 @@ def test_a_pareto_job_writes_one_report_about_its_sweep_folder(flex_project):
     assert "done (promoted)" in html
 
 
-def test_a_pareto_rerun_into_the_same_folder_replaces_the_sweep(flex_project):
-    from tit.opt.flex.drivers import run_pareto_sweep
+def test_a_multi_threshold_rerun_into_the_same_folder_replaces_the_sweep(flex_project):
+    from tit.opt.flex.drivers import run_multi_threshold
 
     pm, scales = flex_project
     sweep = Path(pm.flex_search("001")) / "sweep"
-    grid = dict(goal="focality", mode="flex_pareto")
+    grid = dict(goal="focality", mode="flex_multi_threshold")
     scales[:] = [1.6, 200.0, 280.0, 240.0, 1.6, 300.0]
-    run_pareto_sweep(
+    run_multi_threshold(
         flex_config(
             str(sweep),
-            pareto=FlexConfig.ParetoSweepConfig(
+            multi_threshold=FlexConfig.MultiThresholdConfig(
                 roi_pcts=[80.0], nonroi_pcts=[20.0, 30.0, 40.0]
             ),
             **grid,
         )
     )
-    run_pareto_sweep(
+    run_multi_threshold(
         flex_config(
             str(sweep),
-            pareto=FlexConfig.ParetoSweepConfig(roi_pcts=[80.0], nonroi_pcts=[20.0]),
+            multi_threshold=FlexConfig.MultiThresholdConfig(
+                roi_pcts=[80.0], nonroi_pcts=[20.0]
+            ),
             **grid,
         )
     )
     assert [p.name for p in (sweep / "candidate_history").iterdir()] == ["point_000"]
     meta = json.loads((sweep / "flex_meta.json").read_text())
-    assert len(meta["pareto"]["points"]) == 1
+    assert len(meta["multi_threshold"]["points"]) == 1
     assert meta["result"]["best_value"] == pytest.approx(-75.0)
 
 
@@ -193,7 +189,7 @@ def test_a_failed_calibration_still_leaves_the_jobs_one_report(flex_project):
 
 def test_an_adaptive_rerun_clears_the_previous_run_before_calibrating(flex_project):
     """A re-run whose calibration fails leaves no earlier complete run in the folder: the
-    folder holds the new failed calibration only, as after a Pareto re-run."""
+    folder holds the new failed calibration only, as after a multi-threshold re-run."""
     from tit.catalog import flex_runs
     from tit.opt.flex.drivers import run_adaptive_focality
 

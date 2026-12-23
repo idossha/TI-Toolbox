@@ -86,7 +86,7 @@ output_path = plot_permutation_null_distribution(
 
 ### plot_cluster_size_mass_correlation
 
-Scatter plot with regression line showing the correlation between cluster size and cluster mass from permutation testing. Annotates Pearson r and p-value.
+Scatter plot of the size of each permutation's largest cluster against the magnitude of its mass, with a fitted line and Pearson r.
 
 ```python
 from tit.plotting import plot_cluster_size_mass_correlation
@@ -99,7 +99,7 @@ output_path = plot_cluster_size_mass_correlation(
 )
 ```
 
-Returns `None` if fewer than 2 non-zero data points are available.
+Returns `None` if fewer than two permutations formed a cluster.
 
 ## Helpers
 

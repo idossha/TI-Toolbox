@@ -604,7 +604,7 @@ function regionsFor(atlasId, hemi) {
 }
 
 // -------------------------------------------------------------------------- validate / plan
-const PER_SUBJECT_KINDS = new Set(["pre", "sim", "flex", "flex_adaptive", "flex_pareto", "ex", "mex", "leadfield", "analyzer", "source", "blender", "tract"]);
+const PER_SUBJECT_KINDS = new Set(["pre", "sim", "flex", "flex_adaptive", "flex_multi_threshold", "ex", "mex", "leadfield", "analyzer", "source", "blender", "tract"]);
 function validateConfig(kind, config) {
   const cfg = config && typeof config === "object" ? config : {};
   const errors = [];
@@ -623,7 +623,7 @@ function validateConfig(kind, config) {
   if ((kind === "ex" || kind === "mex") && !cfg.leadfield_hdf) {
     errors.push({ path: "leadfield_hdf", message: "leadfield_hdf is required" });
   }
-  if ((kind === "flex" || kind === "flex_adaptive" || kind === "flex_pareto") && !cfg.roi) {
+  if ((kind === "flex" || kind === "flex_adaptive" || kind === "flex_multi_threshold") && !cfg.roi) {
     errors.push({ path: "roi", message: "roi is required" });
   }
   if (kind === "sim" && !(Array.isArray(cfg.montages) && cfg.montages.length)) {
@@ -720,7 +720,7 @@ function outputDirFor(kind, subject, config) {
       return `${base}/Simulations/${(cfg.montages && cfg.montages[0] && (cfg.montages[0].name || cfg.montages[0].id)) || name}`;
     case "flex":
     case "flex_adaptive":
-    case "flex_pareto":
+    case "flex_multi_threshold":
       return cfg.output_folder || `${base}/flex-search/${name}`;
     case "ex":
       return `${base}/ex-search/${name}`;
@@ -834,7 +834,7 @@ function existsForFixture(kind, subject, config) {
   const name = cfg.name || cfg.run_name;
   if (!name) return false;
   if (kind === "sim") return (simulations[subject] ?? []).some((s) => s.name === name);
-  if (kind === "flex" || kind === "flex_adaptive" || kind === "flex_pareto") return (flexRuns[subject] ?? []).some((r) => r.name === name);
+  if (kind === "flex" || kind === "flex_adaptive" || kind === "flex_multi_threshold") return (flexRuns[subject] ?? []).some((r) => r.name === name);
   if (kind === "ex") return (exRuns[subject]?.ex ?? []).some((r) => r.run_name === name);
   if (kind === "mex") return (exRuns[subject]?.mex ?? []).some((r) => r.run_name === name);
   return false;
@@ -844,7 +844,7 @@ const COST_TABLE = {
   sim: { cpus: 4, mem_gb: 8 },
   flex: { cpus: 8, mem_gb: 16 },
   flex_adaptive: { cpus: 8, mem_gb: 16 },
-  flex_pareto: { cpus: 8, mem_gb: 16 },
+  flex_multi_threshold: { cpus: 8, mem_gb: 16 },
   ex: { cpus: 8, mem_gb: 12 },
   mex: { cpus: 12, mem_gb: 16 },
   leadfield: { cpus: 8, mem_gb: 24 },
@@ -875,7 +875,7 @@ function etaFor(kind, n, cfg) {
     return Math.round((2.2 + 1.7 * pairs) * count * 10) / 10;
   }
   if (kind === "ex" || kind === "mex") return 14.0 * count;
-  if (kind === "flex" || kind === "flex_adaptive" || kind === "flex_pareto") return 25.0 * count;
+  if (kind === "flex" || kind === "flex_adaptive" || kind === "flex_multi_threshold") return 25.0 * count;
   if (kind === "pre") return 50.0 * count;
   return null;
 }
@@ -937,7 +937,7 @@ function resolvedFor(kind, config, montageSources, ids) {
     const montages = [...(Array.isArray(cfg.montages) ? cfg.montages : []), ...resolveMontageSources(montageSources, ids)];
     return montages.length ? { montages } : null;
   }
-  if (["flex", "flex_adaptive", "flex_pareto"].includes(kind)) {
+  if (["flex", "flex_adaptive", "flex_multi_threshold"].includes(kind)) {
     return { montages: Array.isArray(cfg.montages) && cfg.montages.length ? cfg.montages : [{ source: "flex", note: "resolved at run time from the flex-search DE result" }] };
   }
   if (kind === "ex") return { search_space: exSearchSpace(cfg) };
@@ -1562,7 +1562,7 @@ function stagesFor(kind) {
       return ["mesh", "fem_solve", "combine", "report"];
     case "flex":
     case "flex_adaptive":
-    case "flex_pareto":
+    case "flex_multi_threshold":
       return ["init", "evaluate", "converge"];
     case "ex":
     case "mex":
@@ -1596,7 +1596,7 @@ const LOGGER_FOR = {
   sim: "tit.sim.simulator",
   flex: "tit.opt.flex.flex",
   flex_adaptive: "tit.opt.flex.flex",
-  flex_pareto: "tit.opt.flex.flex",
+  flex_multi_threshold: "tit.opt.flex.flex",
   ex: "tit.opt.ex.ex_search",
   mex: "tit.opt.mex.mex",
   leadfield: "tit.opt.leadfield",
@@ -1634,7 +1634,7 @@ function buildArtifacts(job) {
       ];
     case "flex":
     case "flex_adaptive":
-    case "flex_pareto":
+    case "flex_multi_threshold":
       return [{ path: `${base}/flex-search/mock_${id}/manifest.json`, kind: "manifest", label: "Flex-search manifest" }];
     case "ex":
     case "mex":
@@ -1854,7 +1854,7 @@ const PRODUCT_OF = {
   sim: "simulator",
   flex: "optimizer",
   flex_adaptive: "optimizer",
-  flex_pareto: "optimizer",
+  flex_multi_threshold: "optimizer",
   ex: "optimizer",
   mex: "optimizer",
   leadfield: "optimizer",
@@ -2046,7 +2046,7 @@ function forceJob(job) {
  * unknown until it reports -- else the directory of the first registered file. The mock has no
  * filesystem, so a planned folder always "exists".
  */
-const RUN_FOLDER_FIELD = { flex: "output_folder", flex_adaptive: "output_folder", flex_pareto: "output_folder", ex: "run_name", mex: "run_name" };
+const RUN_FOLDER_FIELD = { flex: "output_folder", flex_adaptive: "output_folder", flex_multi_threshold: "output_folder", ex: "run_name", mex: "run_name" };
 function mockOutputDir(job) {
   const { kind, config, subject_ids } = job.spec;
   const registered = job.status.artifacts.filter((a) => a.path);
@@ -2092,7 +2092,7 @@ const SCHEMA_DEF_FOR_KIND = {
   sim: "SimulationConfig",
   flex: "FlexConfig",
   flex_adaptive: "FlexConfig",
-  flex_pareto: "FlexConfig",
+  flex_multi_threshold: "FlexConfig",
   ex: "ExConfig",
   mex: "MExConfig",
   tract: "TractConfig",
@@ -4101,7 +4101,7 @@ function planPreprocessingStages(config) {
 }
 // Every kind `JobGroupRequest.kind` accepts (contracts/openapi.yaml, R3). `pre` expands into
 // the per-subject stage DAG above; the rest are one job per (subject, config) entry.
-const GROUP_KINDS = ["pre", "sim", "flex", "flex_adaptive", "flex_pareto", "ex", "mex", "tract"];
+const GROUP_KINDS = ["pre", "sim", "flex", "flex_adaptive", "flex_multi_threshold", "ex", "mex", "tract"];
 
 route("POST", "/api/jobs/groups", async (ctx) => {
   const body = await ctx.body();

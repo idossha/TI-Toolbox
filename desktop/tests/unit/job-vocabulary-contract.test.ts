@@ -163,7 +163,7 @@ describe("the config keys a notification names exist in each kind's config class
   });
 
   it("flex (all three kinds): the output folder's name", () => {
-    for (const kind of ["flex", "flex_adaptive", "flex_pareto"]) {
+    for (const kind of ["flex", "flex_adaptive", "flex_multi_threshold"]) {
       expect(props(classOf(kind))).toContain("output_folder");
       expect(jobTarget(kind, { output_folder: "/mnt/p/derivatives/SimNIBS/sub-1/flex-search/run1/" })).toBe("run1");
     }

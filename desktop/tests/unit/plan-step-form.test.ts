@@ -248,7 +248,7 @@ describe("Pre-processing and routing", () => {
   });
 
   it("sends each kind to the page that builds it", () => {
-    expect(["pre", "sim", "sim_from_flex", "flex", "flex_adaptive", "flex_pareto", "ex", "mex", "leadfield"].map(stepRoute)).toEqual([
+    expect(["pre", "sim", "sim_from_flex", "flex", "flex_adaptive", "flex_multi_threshold", "ex", "mex", "leadfield"].map(stepRoute)).toEqual([
       "/preprocess", "/simulator", "/simulator", "/optimizer", "/optimizer", "/optimizer", "/optimizer", "/optimizer", null,
     ]);
     const p = { id: "p1", title: "T", steps: [{ id: "opt", kind: "flex", config: { output_folder: "/abs/runs/r1" }, subject_ids: ["101"], overwrite: false }, { id: "sim", kind: "sim_from_flex", config: { flex_step: "opt" }, subject_ids: ["101"], overwrite: true }] } as unknown as Proposal;

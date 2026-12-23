@@ -64,6 +64,8 @@ def test_a_mapped_search_leaves_its_mapping_under_the_net_name(
         Path(opt.output_folder, "electrode_mapping.json").write_text(
             json.dumps(SIMNIBS_MAPPING)
         )
+        # SimNIBS also draws every electrode's outline; the run folder leaves those out.
+        Path(opt.output_folder, "electrode_channel_0_array_1.png").touch()
 
     opt.run.side_effect = simnibs_run
     mock_builder.build_optimization.return_value = opt
@@ -86,6 +88,7 @@ def test_a_mapped_search_leaves_its_mapping_under_the_net_name(
     assert run_flex_search(config).success is True
 
     assert not (run_dir / "electrode_mapping.json").exists()
+    assert not list(run_dir.rglob("electrode_channel_*"))
     assert (run_dir / "electrode_mapping_GSN-HydroCel-185.json").is_file()
     assert catalog._flex_mappings(str(run_dir)) == [{"eeg_net": NET, "pairs": PAIRS}]
 

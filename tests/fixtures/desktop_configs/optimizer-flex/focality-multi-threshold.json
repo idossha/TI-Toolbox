@@ -1,7 +1,7 @@
 {
-  "id": "optimizer-flex/focality-pareto-ratio",
+  "id": "optimizer-flex/focality-multi-threshold",
   "page": "optimizer-flex",
-  "title": "Focality, multi-threshold sweep, ratio optimised",
+  "title": "Focality, multi-threshold sweep",
   "jobs": [
     {
       "config": {
@@ -26,13 +26,7 @@
         "intensity_weight": 0,
         "max_iterations": 500,
         "min_electrode_distance": 5,
-        "mutation": "0.01,0.5",
-        "n_multistart": 1,
-        "non_roi": null,
-        "non_roi_method": "everything_else",
-        "optimize_current_ratio": true,
-        "output_folder": "/corpus/project/derivatives/SimNIBS/sub-001/flex-search/20261022_120000_000_focality-pareto-ratio",
-        "pareto": {
+        "multi_threshold": {
           "nonroi_pcts": [
             20,
             30,
@@ -42,6 +36,12 @@
             80
           ]
         },
+        "mutation": "0.01,0.5",
+        "n_multistart": 1,
+        "non_roi": null,
+        "non_roi_method": "everything_else",
+        "optimize_current_ratio": false,
+        "output_folder": "/corpus/project/derivatives/SimNIBS/sub-001/flex-search/20261022_120000_000_focality-multi-threshold",
         "population_size": 13,
         "postproc": "max_TI",
         "ratio_levels": 21,
@@ -73,7 +73,7 @@
         "tolerance": 0.1,
         "visualize_valid_skin_region": true
       },
-      "kind": "flex_pareto",
+      "kind": "flex_multi_threshold",
       "subject_ids": [
         "001"
       ]
@@ -84,7 +84,7 @@
     "reason": null
   },
   "expect": {
-    "flex_mode": "flex_pareto",
+    "flex_mode": "flex_multi_threshold",
     "goal": "focality",
     "roi_type": "spherical"
   }

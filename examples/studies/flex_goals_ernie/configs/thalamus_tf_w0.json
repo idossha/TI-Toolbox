@@ -52,6 +52,6 @@
   "avoid_landmark_regions": true,
   "mode": "flex",
   "adaptive": null,
-  "pareto": null,
+  "multi_threshold": null,
   "project_dir": "/mnt/000"
 }

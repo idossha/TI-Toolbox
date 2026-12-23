@@ -71,7 +71,6 @@ _IMAGE_ONLY = {
     "mathutils": "Blender's own module; the Blender exporters run inside Blender's Python",
     "dipy": "the DTI extraction (tit/pre/qsi) and tractography (tit/tract) run in the image",
     "jupyter_client": "notebook kernels are started by the server in the image",
-    "seaborn": "statistics figures are drawn in the image; host tests stub the plot",
     "stl": "numpy-stl writes nifti_to_mesh's STL output in the image",
     "threadpoolctl": "caps BLAS threads in ex-search workers, under an import guard",
 }

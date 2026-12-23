@@ -282,7 +282,7 @@ def test_flex_mapping_net_and_atlas_paths(project: Path) -> None:
         "eeg_net": "GSN-HydroCel-185",
         "roi": {"_type": "SphericalROI", "center": [0, 0, 0], "radius": 5},
     }
-    for kind in ("flex", "flex_adaptive", "flex_pareto"):
+    for kind in ("flex", "flex_adaptive", "flex_multi_threshold"):
         assert preflight(kind, cfg, str(project)) == []
     cfg["eeg_net"] = "EGI256"
     found = preflight("flex", cfg, str(project))

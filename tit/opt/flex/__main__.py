@@ -1,10 +1,10 @@
 """Entry point: simnibs_python -m tit.opt.flex config.json
 
-``FlexConfig.mode`` (``"flex"``, ``"flex_adaptive"``, or ``"flex_pareto"`` -- set by the
+``FlexConfig.mode`` (``"flex"``, ``"flex_adaptive"``, or ``"flex_multi_threshold"`` -- set by the
 submitting job's kind, ``tit.jobs.kinds.MODULE_FOR_KIND`` maps all three to this module)
 selects which of :func:`~tit.opt.flex.flex.run_flex_search`,
 :func:`~tit.opt.flex.drivers.run_adaptive_focality`, or
-:func:`~tit.opt.flex.drivers.run_pareto_sweep` actually runs.
+:func:`~tit.opt.flex.drivers.run_multi_threshold` actually runs.
 """
 
 import json
@@ -14,7 +14,7 @@ from tit.config_io import deserialize_config
 from tit.jobs import locks
 from tit.opt.config import FlexConfig
 from tit.opt.flex.flex import run_flex_search
-from tit.opt.flex.drivers import run_adaptive_focality, run_pareto_sweep
+from tit.opt.flex.drivers import run_adaptive_focality, run_multi_threshold
 
 
 def main() -> None:
@@ -39,7 +39,7 @@ def main() -> None:
     driver = {
         FlexConfig.Mode.FLEX: run_flex_search,
         FlexConfig.Mode.FLEX_ADAPTIVE: run_adaptive_focality,
-        FlexConfig.Mode.FLEX_PARETO: run_pareto_sweep,
+        FlexConfig.Mode.FLEX_MULTI_THRESHOLD: run_multi_threshold,
     }[config.mode]
 
     exit_code = 1

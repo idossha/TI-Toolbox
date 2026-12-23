@@ -168,88 +168,32 @@ def plot_cluster_size_mass_correlation(
     dpi: int = 300,
 ) -> str | None:
     """
-    Plot correlation between cluster size and cluster mass from permutation null distribution.
+    Plot the size of each permutation's largest cluster against its mass.
+
+    Masses are signed, so their magnitude is drawn: a two-sided or ``"less"`` test
+    has negative clusters too. A permutation that formed no cluster (size 0) is left
+    out. Returns ``None`` when fewer than two permutations formed one.
     """
-    from scipy.stats import pearsonr
+    formed = np.asarray(cluster_sizes) > 0
+    sizes = np.asarray(cluster_sizes, dtype=float)[formed]
+    masses = np.abs(np.asarray(cluster_masses, dtype=float)[formed])
+    if len(sizes) < 2:
+        return None
 
     ensure_headless_matplotlib_backend()
     import matplotlib.pyplot as plt
 
-    import seaborn as sns
-
-    sns.set_style("whitegrid")
-    sns.set_context("notebook", font_scale=1.0)
-
-    # Remove zeros
-    mask = (cluster_sizes > 0) & (cluster_masses > 0)
-    sizes_nonzero = cluster_sizes[mask]
-    masses_nonzero = cluster_masses[mask]
-    if len(sizes_nonzero) < 2:
-        return None
-
-    r_value, p_value = pearsonr(sizes_nonzero, masses_nonzero)
-
-    fig, ax = plt.subplots(figsize=(10, 8))
-
-    if sns is not None:
-        sns.regplot(
-            x=sizes_nonzero,
-            y=masses_nonzero,
-            ax=ax,
-            scatter_kws={
-                "alpha": 0.6,
-                "s": 50,
-                "color": "steelblue",
-                "edgecolors": "black",
-                "linewidths": 0.5,
-            },
-            line_kws={"color": "red", "linewidth": 2},
-        )
-    else:
-        ax.scatter(
-            sizes_nonzero,
-            masses_nonzero,
-            alpha=0.6,
-            s=50,
-            c="steelblue",
-            edgecolors="black",
-            linewidths=0.5,
-        )
-        z = np.polyfit(sizes_nonzero, masses_nonzero, 1)
-        xs = np.linspace(
-            float(np.min(sizes_nonzero)), float(np.max(sizes_nonzero)), 100
-        )
-        ax.plot(xs, z[0] * xs + z[1], color="red", linewidth=2)
-
-    z = np.polyfit(sizes_nonzero, masses_nonzero, 1)
-    ax.set_xlabel("Maximum Cluster Size (voxels)", fontsize=12, fontweight="bold")
-    ax.set_ylabel(
-        "Maximum Cluster Mass (sum of t-statistics)", fontsize=12, fontweight="bold"
-    )
-    ax.set_title(
-        f"Cluster Size vs Cluster Mass Correlation\nPearson r = {r_value:.3f} (p = {p_value:.2e})",
-        fontsize=14,
-        fontweight="bold",
-    )
-
-    textstr = (
-        f"n = {len(sizes_nonzero)} permutations\n"
-        f"r = {r_value:.3f}\n"
-        f"p = {p_value:.2e}\n"
-        f"Linear fit: y = {z[0]:.2f}x + {z[1]:.2f}"
-    )
-    props = dict(boxstyle="round", facecolor="wheat", alpha=0.8)
-    ax.text(
-        0.05,
-        0.95,
-        textstr,
-        transform=ax.transAxes,
-        fontsize=11,
-        verticalalignment="top",
-        bbox=props,
-    )
-
-    ax.grid(True, alpha=0.3)
-    fig.tight_layout()
-
-    return savefig_close(fig, output_file, fmt="pdf", opts=SaveFigOptions(dpi=dpi))
+    subtitle = f"Largest cluster in each of {len(sizes):,} permutations"
+    with plt.rc_context(FIGURE_RC):
+        fig, ax = plt.subplots(figsize=(6.2, 4.4))
+        ax.scatter(sizes, masses, s=12, color="#3b5ba9", alpha=0.35, linewidths=0)
+        # A line and r need sizes and masses that vary.
+        if np.ptp(sizes) > 0 and np.ptp(masses) > 0:
+            ends = np.array([sizes.min(), sizes.max()])
+            fit = np.polyval(np.polyfit(sizes, masses, 1), ends)
+            ax.plot(ends, fit, color="#15181d", linewidth=1)
+            subtitle += f", Pearson r = {np.corrcoef(sizes, masses)[0, 1]:.3f}"
+        ax.set_xlabel("Cluster size (voxels)")
+        ax.set_ylabel("Cluster mass (|sum of t|)")
+        set_titles(ax, "Cluster size against cluster mass", subtitle)
+        return savefig_close(fig, output_file, fmt="pdf", opts=SaveFigOptions(dpi=dpi))

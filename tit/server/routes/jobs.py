@@ -3,7 +3,7 @@
 Every rule that decides *whether* a job can run (dependencies, locks, budget) lives in
 :mod:`tit.jobs`; this module only translates HTTP into :class:`~tit.jobs.manager.JobManager`
 calls, plus the group/DAG seam into :mod:`tit.jobs.plans`. ``/api/jobs/groups`` covers every
-per-subject kind (``pre``, ``sim``, ``flex``, ``flex_adaptive``, ``flex_pareto``, ``ex``, ``mex``);
+per-subject kind (``pre``, ``sim``, ``flex``, ``flex_adaptive``, ``flex_multi_threshold``, ``ex``, ``mex``);
 the concurrency cap it carries is enforced by the scheduler, never by client-side POST timing.
 """
 
@@ -288,7 +288,7 @@ def submit_group(request: Request, body: dict[str, Any] = Body(...)) -> dict[str
     """Submit a per-subject job group (R3).
 
     ``kind=pre`` expands into ``tit.jobs.plans.plan_preprocessing``'s G1-G6/report DAG;
-    ``sim``/``flex``/``flex_adaptive``/``flex_pareto``/``ex``/``mex`` expand into one independent
+    ``sim``/``flex``/``flex_adaptive``/``flex_multi_threshold``/``ex``/``mex`` expand into one independent
     job per ``(subject, config)`` entry via ``tit.jobs.plans.plan_per_subject``.
 
     The whole group is created queued in this one request; tit.jobs.scheduler.evaluate() runs one

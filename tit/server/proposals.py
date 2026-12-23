@@ -41,6 +41,7 @@ from tit.jobs.spec import (
     CREATED_BY_VALUES,
     JOB_KINDS,
     TERMINAL_STATES,
+    current_names,
     new_job_id,
     utcnow_iso,
 )
@@ -51,7 +52,7 @@ logger = logging.getLogger(__name__)
 
 SIM_FROM_FLEX = "sim_from_flex"
 STEP_KINDS: tuple[str, ...] = (*JOB_KINDS, SIM_FROM_FLEX)
-FLEX_KINDS = ("flex", "flex_adaptive", "flex_pareto")
+FLEX_KINDS = ("flex", "flex_adaptive", "flex_multi_threshold")
 #: Keys of a ``sim_from_flex`` config that are not ``SimulationConfig`` fields.
 FLEX_SOURCE_KEYS = ("flex_step", "flex_run", "eeg_net")
 FAILED_STATES = frozenset({"failed", "cancelled", "skipped", "lost"})
@@ -86,11 +87,14 @@ def _path(project_dir: str, proposal_id: str) -> str:
 def _load(project_dir: str, proposal_id: str) -> dict[str, Any]:
     try:
         with open(_path(project_dir, proposal_id), encoding="utf-8") as fh:
-            return json.load(fh)
+            record = json.load(fh)
     except (OSError, json.JSONDecodeError) as exc:
         raise HTTPException(
             status_code=404, detail=f"unknown proposal: {proposal_id}"
         ) from exc
+    for steps in ("steps", "proposed_steps"):
+        record[steps] = [current_names(step) for step in record.get(steps, [])]
+    return record
 
 
 def _save(project_dir: str, record: dict[str, Any]) -> None:

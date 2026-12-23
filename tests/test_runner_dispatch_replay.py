@@ -221,8 +221,8 @@ def _science_patches(kind: str, rec: Recorder) -> list:
                 _flex_target(rec, "run_adaptive_focality"),
             ),
             patch(
-                "tit.opt.flex.__main__.run_pareto_sweep",
-                _flex_target(rec, "run_pareto_sweep"),
+                "tit.opt.flex.__main__.run_multi_threshold",
+                _flex_target(rec, "run_multi_threshold"),
             ),
         ]
     if kind == "ex":
@@ -310,9 +310,8 @@ def _science_patches(kind: str, rec: Recorder) -> list:
             output_dir,
             min_cutoff,
             max_cutoff,
-            atlas_name,
-            selected_regions,
-            output_callback=None,
+            *,
+            n_fields,
         ):
             rec.renders.append(
                 {
@@ -320,8 +319,7 @@ def _science_patches(kind: str, rec: Recorder) -> list:
                     "output_dir": output_dir,
                     "min": min_cutoff,
                     "max": max_cutoff,
-                    "atlas_name": atlas_name,
-                    "selected_regions": selected_regions,
+                    "n_fields": n_fields,
                 }
             )
             return "slices.pdf"
@@ -406,7 +404,7 @@ EXPECTED_TARGET = {
     "sim": lambda c: "run_simulation",
     "flex": lambda c: "run_flex_search",
     "flex_adaptive": lambda c: "run_adaptive_focality",
-    "flex_pareto": lambda c: "run_pareto_sweep",
+    "flex_multi_threshold": lambda c: "run_multi_threshold",
     "ex": lambda c: "run_ex_search",
     "mex": lambda c: "run_m_ex_search",
     "stats": lambda c: (
@@ -736,8 +734,7 @@ def _assert_nilearn_dispatch(config: dict, rec: Recorder) -> None:
     for render in slices + glass:
         assert render["output_dir"] == out
         assert render["min"] == pytest.approx(lo) and render["max"] == pytest.approx(hi)
-    assert slices[0]["atlas_name"] == config["atlas_name"]
-    assert slices[0]["selected_regions"] == config["selected_regions"]
+    assert slices[0]["n_fields"] == len(config["subject_simulation_pairs"])
     if glass:
         assert glass[0]["cmap"] == config["glass_brain_cmap"]
 
@@ -929,7 +926,7 @@ def _check_expect(case: dict, recs: list[tuple[dict, Recorder]]) -> None:
         assert [list(p) for p in calls[0][1]] == exp["pairs"]
         (slices,) = [r for r in recs[0][1].renders if r["kind"] == "slices"]
         assert Path(slices["output_dir"]).name == exp["subdir"]
-        assert slices["selected_regions"] == exp["selected_regions"]
+        assert slices["n_fields"] == len(exp["pairs"])
         pct = exp["use_percentiles"]
         assert slices["min"] == pytest.approx(
             _nilearn_cutoff(pct, exp["min_cutoff"], 95.0)

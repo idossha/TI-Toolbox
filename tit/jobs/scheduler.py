@@ -76,7 +76,7 @@ PRODUCT_OF: dict[str, str] = {
     "sim": "simulator",
     "flex": "optimizer",
     "flex_adaptive": "optimizer",
-    "flex_pareto": "optimizer",
+    "flex_multi_threshold": "optimizer",
     "ex": "optimizer",
     "mex": "optimizer",
     "leadfield": "optimizer",

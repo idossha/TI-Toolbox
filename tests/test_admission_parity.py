@@ -5,17 +5,17 @@ What this pins
 The three doors a config reaches a runner through must agree: a config ``POST /api/validate``
 calls fine is planned (``POST /api/plan`` is not 422) and submitted (``POST /api/jobs`` is 201),
 and a config one of them refuses is refused by all three. Before this file, ``validate`` and
-``plan`` read a ``flex_adaptive``/``flex_pareto`` config without the ``mode`` the job manager
-writes into the runner's ``config.json`` (``JobManager._runner_config_path``), so a pareto sweep
+``plan`` read a ``flex_adaptive``/``flex_multi_threshold`` config without the ``mode`` the job manager
+writes into the runner's ``config.json`` (``JobManager._runner_config_path``), so a multi-threshold sweep
 with ``goal='mean'`` was "ok" at validate and planned, then refused at submit by
-``check_job_config`` ("mode='flex_pareto' requires goal='focality'"); and an ex-search pool of
+``check_job_config`` ("mode='flex_multi_threshold' requires goal='focality'"); and an ex-search pool of
 three electrodes (the page: "Add at least four electrodes to the pool.") was accepted by all
 three and only refused by the runner, with no montage to evaluate.
 
 Configs: every job of every case in ``tests/fixtures/desktop_configs/<page>/`` (written by the
 real desktop builders), each in its own tmp project where the files the case names exist
 (``tests/test_desktop_config_corpus.py::make_project``), plus planted variants of corpus cases
-(flex_pareto/flex_adaptive with ``goal='mean'``, a single flex run carrying pareto settings in
+(flex_multi_threshold/flex_adaptive with ``goal='mean'``, a single flex run carrying multi-threshold settings in
 place of thresholds, an ex pool of three and of four entries with three labels, an ex bucket
 left empty, an mEx pool of seven, an mEx bucket left empty, analyzer fields no simulation has).
 
@@ -192,14 +192,14 @@ def _refused_everywhere(found: dict[str, str | None], *needles: str) -> None:
             assert needle in text, f"{door} refused without {needle!r}: {text}"
 
 
-@pytest.mark.parametrize("kind", ["flex_pareto", "flex_adaptive"])
+@pytest.mark.parametrize("kind", ["flex_multi_threshold", "flex_adaptive"])
 def test_a_driver_sweep_with_goal_mean_is_refused_at_every_door(
     kind: str, client: TestClient, tmp_path: Path
 ) -> None:
-    job = _corpus_job("optimizer-flex/focality-pareto", tmp_path)
+    job = _corpus_job("optimizer-flex/focality-multi-threshold", tmp_path)
     config = {**job["config"], "goal": "mean"}
     if kind == "flex_adaptive":
-        config["pareto"] = None
+        config["multi_threshold"] = None
     found = verdicts(client, kind, config, job["subject_ids"])
     _refused_everywhere(found, f"mode='{kind}' requires goal='focality'")
 
@@ -208,17 +208,17 @@ def test_a_driver_sweep_with_goal_focality_is_accepted_at_every_door(
     client: TestClient, tmp_path: Path
 ) -> None:
     """The control for the planted goal: the corpus sweep itself passes every door."""
-    job = _corpus_job("optimizer-flex/focality-pareto", tmp_path)
-    found = verdicts(client, "flex_pareto", job["config"], job["subject_ids"])
+    job = _corpus_job("optimizer-flex/focality-multi-threshold", tmp_path)
+    found = verdicts(client, "flex_multi_threshold", job["config"], job["subject_ids"])
     assert found == {"validate": None, "plan": None, "submit": None}
 
 
 def test_a_single_flex_run_cannot_lean_on_sweep_settings_for_its_thresholds(
     client: TestClient, tmp_path: Path
 ) -> None:
-    """``kind='flex'`` runs one ROC search: the pareto grid it carries sets no threshold."""
-    job = _corpus_job("optimizer-flex/focality-pareto", tmp_path)
-    assert job["config"]["thresholds"] is None and job["config"]["pareto"]
+    """``kind='flex'`` runs one ROC search: the threshold grid it carries sets no threshold."""
+    job = _corpus_job("optimizer-flex/focality-multi-threshold", tmp_path)
+    assert job["config"]["thresholds"] is None and job["config"]["multi_threshold"]
     found = verdicts(client, "flex", job["config"], job["subject_ids"])
     _refused_everywhere(found, "requires thresholds")
 

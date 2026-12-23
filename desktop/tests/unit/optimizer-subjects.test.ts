@@ -74,9 +74,9 @@ describe("jobsForRow — one row, its own subject's paths", () => {
 
   it("dispatches each threshold mode to its existing runner", () => {
     const base = flexRow("ernie");
-    for (const mode of ["manual", "adaptive", "pareto"] as const) {
+    for (const mode of ["manual", "adaptive", "multi_threshold"] as const) {
       const row = { ...base, flex: { ...base.flex, goal: "focality" as const, focalityMode: mode } };
-      expect(jobsForRow(row, resolve)[0]?.kind).toBe(mode === "manual" ? "flex" : mode === "adaptive" ? "flex_adaptive" : "flex_pareto");
+      expect(jobsForRow(row, resolve)[0]?.kind).toBe(mode === "manual" ? "flex" : mode === "adaptive" ? "flex_adaptive" : "flex_multi_threshold");
       expect(row.flex.focalityMode).toBe(mode);
     }
   });
@@ -165,7 +165,7 @@ describe("rowFormReason — the per-row half of the disabled-Run sentence", () =
 
   it("allows all threshold modes", () => {
     const row = flexRow("ernie");
-    for (const focalityMode of ["manual", "adaptive", "pareto"] as const) {
+    for (const focalityMode of ["manual", "adaptive", "multi_threshold"] as const) {
       // Fixed thresholds need a value (a single SimNIBS focality run has no default; the blank
       // box is refused in tests/unit/flex-form-gates.test.ts), so the manual row carries one.
       expect(rowFormReason({ ...row, flex: { ...row.flex, goal: "focality", focalityMode, manualThresholds: "0.1,0.3" } })).toBeNull();

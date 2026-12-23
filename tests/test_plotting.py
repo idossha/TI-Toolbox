@@ -16,8 +16,8 @@ from unittest.mock import MagicMock, patch, call
 import numpy as np
 import pytest
 
-# Ensure seaborn is mocked before any tit.plotting imports (not in conftest)
-for _mod in ("seaborn", "scipy.ndimage", "scipy.stats"):
+# Mocked before any tit.plotting import (not in conftest)
+for _mod in ("scipy.ndimage", "scipy.stats"):
     sys.modules.setdefault(_mod, MagicMock())
 
 
@@ -320,7 +320,7 @@ class TestPlotPermutationNullDistribution:
 
 @pytest.mark.unit
 class TestPlotClusterSizeMassCorrelation:
-    """Tests for plot_cluster_size_mass_correlation."""
+    """No figure without two clusters; drawing is in numerical/test_size_mass_figure.py."""
 
     def test_returns_none_when_insufficient_data(self, tmp_path):
         from tit.plotting.stats import plot_cluster_size_mass_correlation
@@ -342,48 +342,6 @@ class TestPlotClusterSizeMassCorrelation:
 
         result = plot_cluster_size_mass_correlation(sizes, masses, output_file)
         assert result is None
-
-    def test_basic_correlation_plot(self, tmp_path):
-        import matplotlib.pyplot as plt
-        import seaborn as sns
-
-        from tit.plotting.stats import plot_cluster_size_mass_correlation
-
-        mock_fig = MagicMock()
-        mock_ax = MagicMock()
-        plt.subplots.return_value = (mock_fig, mock_ax)
-
-        sizes = np.array([10, 20, 30, 40, 50], dtype=float)
-        masses = np.array([15, 25, 35, 45, 55], dtype=float)
-        output_file = str(tmp_path / "corr.pdf")
-
-        with patch("scipy.stats.pearsonr", return_value=(0.95, 0.001)):
-            result = plot_cluster_size_mass_correlation(
-                sizes, masses, output_file, dpi=150
-            )
-
-        assert result == output_file
-        mock_fig.savefig.assert_called_once()
-
-    def test_zeros_filtered_out(self, tmp_path):
-        import matplotlib.pyplot as plt
-        import seaborn as sns
-
-        from tit.plotting.stats import plot_cluster_size_mass_correlation
-
-        mock_fig = MagicMock()
-        mock_ax = MagicMock()
-        plt.subplots.return_value = (mock_fig, mock_ax)
-
-        # Includes zeros that should be filtered
-        sizes = np.array([0, 10, 0, 20, 30], dtype=float)
-        masses = np.array([0, 15, 0, 25, 35], dtype=float)
-        output_file = str(tmp_path / "corr_filtered.pdf")
-
-        with patch("scipy.stats.pearsonr", return_value=(0.8, 0.05)):
-            result = plot_cluster_size_mass_correlation(sizes, masses, output_file)
-
-        assert result == output_file
 
 
 # ============================================================================

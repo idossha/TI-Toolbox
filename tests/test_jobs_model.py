@@ -872,7 +872,7 @@ def test_plan_per_subject_forces_each_config_to_its_own_subject(tmp_path):
     assert all(p.tags == ["sim-batch"] for p in planned)
 
 
-@pytest.mark.parametrize("kind", ["flex_adaptive", "flex_pareto"])
+@pytest.mark.parametrize("kind", ["flex_adaptive", "flex_multi_threshold"])
 def test_plan_per_subject_judges_a_flex_config_as_its_kinds_mode(tmp_path, kind):
     """A flex group member is judged as the runner reads it -- with ``mode`` = its kind
     (``runner_view``), exactly as a single job is (``check_job_config``): a config the single

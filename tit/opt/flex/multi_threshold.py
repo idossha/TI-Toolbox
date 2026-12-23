@@ -1,10 +1,12 @@
-"""Pareto sweep module for focality threshold grid optimization.
+"""Multi-threshold sweep: one focality optimization per pair of thresholds.
 
 Provides data structures and functions for running a Cartesian-product
 sweep over (ROI%, non-ROI%) threshold combinations for TI stimulation
 focality optimization.  After all combinations are run, the results are
-saved as JSON and a PNG scatter plot, and the best point's outputs are
-promoted into the sweep folder.
+saved as JSON, and the best point's outputs are promoted into the sweep folder.
+
+Each pair's score is measured against its own thresholds, so scores of different pairs
+are not directly comparable.
 
 All thresholds are expressed as percentages of ``achievable_ROI_mean``
 -- the mean field in the target ROI at the mean-optimal electrode
@@ -14,25 +16,21 @@ Public API
 ----------
 SweepPoint
     One (roi_pct, nonroi_pct) combination in the sweep grid.
-ParetoSweepConfig
-    Configuration for a full Pareto threshold sweep.
-ParetoSweepResult
+MultiThresholdResult
     Result container for a completed sweep.
 compute_sweep_grid
     Build the Cartesian product of threshold percentages.
 build_focality_config
     Produce a :class:`~tit.opt.config.FlexConfig` for one sweep point.
-build_pareto_manifest_data
-    Build the ``pareto`` section for ``flex_meta.json``.
-generate_pareto_plot
-    Save a Pareto trade-off scatter plot as PNG.
+build_multi_threshold_manifest_data
+    Build the ``multi_threshold`` section for ``flex_meta.json``.
 save_results
-    Persist sweep results to disk (JSON + PNG + best-run promotion).
+    Persist sweep results to disk (JSON + best-run promotion).
 
 See Also
 --------
 tit.opt.flex.flex.run_flex_search : Called once per sweep point.
-tit.opt.flex.drivers.run_pareto_sweep : The driver that runs the sweep.
+tit.opt.flex.drivers.run_multi_threshold : The driver that runs the sweep.
 """
 
 import copy
@@ -41,12 +39,6 @@ import os
 import shutil
 from dataclasses import dataclass, field
 from itertools import product
-
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import numpy as np
 
 from tit.opt.config import FlexConfig
 from tit.paths import is_junk, iter_real
@@ -94,37 +86,17 @@ class SweepPoint:
 
 
 @dataclass
-class ParetoSweepConfig:
-    """Configuration for a full Pareto threshold sweep.
-
-    Attributes
-    ----------
-    roi_pcts : list of float
-        ROI% values to sweep (e.g. ``[80.0, 70.0]``).
-    nonroi_pcts : list of float
-        Non-ROI% values to sweep (e.g. ``[20.0, 30.0, 40.0]``).
-    achievable_roi_mean : float
-        Mean field strength in V/m from step-1 mean optimization.
-    base_output_folder : str
-        Parent directory for all sweep run subdirectories.
-    """
-
-    roi_pcts: list
-    nonroi_pcts: list
-    achievable_roi_mean: float
-    base_output_folder: str
-
-
-@dataclass
-class ParetoSweepResult:
-    """Result container for a completed (or in-progress) Pareto sweep.
+class MultiThresholdResult:
+    """Result container for a completed (or in-progress) sweep.
 
     Attributes:
-        config: The configuration used for this sweep.
+        config: The threshold percentages swept.
+        achievable_roi_mean: Mean field strength in V/m from step-1 mean optimization.
         points: Ordered list of :class:`SweepPoint` objects (one per combo).
     """
 
-    config: ParetoSweepConfig
+    config: FlexConfig.MultiThresholdConfig
+    achievable_roi_mean: float
     points: list
 
 
@@ -144,7 +116,7 @@ def compute_sweep_grid(
     Ordering: ``roi_pcts`` outer loop, ``nonroi_pcts`` inner loop.
 
     Invalid combinations (``nonroi_pct >= roi_pct``) are not filtered here:
-    :class:`~tit.opt.config.FlexConfig.ParetoSweepConfig` rejects them when
+    :class:`~tit.opt.config.FlexConfig.MultiThresholdConfig` rejects them when
     the configuration is built, before any run starts.
 
     Args:
@@ -191,7 +163,7 @@ def build_focality_config(base_config: FlexConfig, point: SweepPoint) -> FlexCon
     - ``mode`` to ``"flex"`` (one run, so ``run_flex_search`` does not
       dispatch back to the sweep)
 
-    This decouples the Pareto sweep from subprocess command-line building
+    This decouples the sweep from subprocess command-line building
     and allows calling ``run_flex_search()`` directly.
 
     Args:
@@ -214,14 +186,14 @@ def build_focality_config(base_config: FlexConfig, point: SweepPoint) -> FlexCon
 # ---------------------------------------------------------------------------
 
 
-def build_pareto_manifest_data(result: ParetoSweepResult) -> dict:
-    """Build the pareto section for flex_meta.json from a sweep result.
+def build_multi_threshold_manifest_data(result: MultiThresholdResult) -> dict:
+    """Build the ``multi_threshold`` section for flex_meta.json from a sweep result.
 
     Args:
-        result: Completed pareto sweep result.
+        result: Completed sweep result.
 
     Returns:
-        The ``pareto`` section :func:`save_results` writes into the promoted
+        The ``multi_threshold`` section :func:`save_results` writes into the promoted
         ``flex_meta.json``.
     """
     done = [
@@ -240,7 +212,7 @@ def build_pareto_manifest_data(result: ParetoSweepResult) -> dict:
     return {
         "roi_pcts": result.config.roi_pcts,
         "nonroi_pcts": result.config.nonroi_pcts,
-        "achievable_roi_mean_vm": result.config.achievable_roi_mean,
+        "achievable_roi_mean_vm": result.achievable_roi_mean,
         "best_point": best_point,
         "points": [
             {
@@ -258,60 +230,11 @@ def build_pareto_manifest_data(result: ParetoSweepResult) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Output generation
+# Output
 # ---------------------------------------------------------------------------
 
 
-def generate_pareto_plot(result: ParetoSweepResult, output_path: str) -> None:
-    """Save a Pareto trade-off scatter plot as a PNG.
-
-    - x-axis: non-ROI threshold as % of achievable ROI mean
-    - y-axis: objective value (optim_funvalue; lower = better within a threshold pair)
-    - One line/series per unique ROI% value, coloured by series
-    - Each point labelled with ``(roi%, nonroi%)``
-    - Points with ``status != "done"`` are skipped
-
-    Args:
-        result: The sweep result containing all :class:`SweepPoint` objects.
-        output_path: Absolute path where the PNG should be written.
-    """
-    fig, ax = plt.subplots(figsize=(8, 5))
-    roi_pcts_unique = sorted(set(p.roi_pct for p in result.points))
-    colors = plt.cm.tab10.colors  # type: ignore[attr-defined]
-
-    for ci, rp in enumerate(roi_pcts_unique):
-        pts = [p for p in result.points if p.roi_pct == rp and p.status == "done"]
-        if not pts:
-            continue
-        xs = [p.nonroi_pct for p in pts]
-        ys = [p.focality_score for p in pts]
-        ax.plot(
-            xs,
-            ys,
-            marker="o",
-            color=colors[ci % len(colors)],
-            label=f"ROI {int(rp)}%",
-            linewidth=1.5,
-        )
-        for p in pts:
-            ax.annotate(
-                f"({int(p.roi_pct)}%,{int(p.nonroi_pct)}%)",
-                xy=(p.nonroi_pct, p.focality_score),
-                fontsize=7,
-                ha="left",
-                va="bottom",
-            )
-
-    ax.set_xlabel("Non-ROI threshold (% of achievable ROI mean)")
-    ax.set_ylabel("Objective (lower = better within each threshold pair)")
-    ax.set_title("Focality\u2013Threshold Trade-off Sweep")
-    ax.legend()
-    fig.tight_layout()
-    fig.savefig(output_path, dpi=150)
-    plt.close(fig)
-
-
-def _promote_best_run(result: ParetoSweepResult, base_folder: str) -> str | None:
+def _promote_best_run(result: MultiThresholdResult, base_folder: str) -> str | None:
     """Copy the best run's optimizer output into *base_folder* and delete numbered subdirs.
 
     The "best" run is the one with the most negative ``focality_score`` (i.e.
@@ -321,12 +244,12 @@ def _promote_best_run(result: ParetoSweepResult, base_folder: str) -> str | None
     beside the promoted one rather than calling it best in an absolute sense.
 
     Every point's ``candidate_history`` is kept as ``candidate_history/point_NNN`` (NNN =
-    ``run_index``), which the base manifest's ``pareto.best_point.run_index`` names for the
+    ``run_index``), which the base manifest's ``multi_threshold.best_point.run_index`` names for the
     promoted point.
 
     Args:
         result: The completed sweep result.
-        base_folder: The parent pareto-sweep directory.
+        base_folder: The parent sweep directory.
 
     Returns:
         Absolute path of the best point's temporary ``output_folder``, or
@@ -374,21 +297,21 @@ def _promote_best_run(result: ParetoSweepResult, base_folder: str) -> str | None
     return best_folder
 
 
-def save_results(result: ParetoSweepResult, output_folder: str) -> tuple:
+def save_results(result: MultiThresholdResult, output_folder: str) -> str:
     """Persist the sweep results to disk and promote the best run's output.
 
     Steps:
 
     1. Copy the best run's optimizer output files into *output_folder*.
     2. Delete all numbered sweep subdirectories.
-    3. Write ``pareto_results.json`` and ``pareto_sweep_plot.png``.
+    3. Write ``multi_threshold_results.json``.
 
     Args:
         result: The completed (or partially completed) sweep result.
-        output_folder: Parent pareto-sweep directory (created if necessary).
+        output_folder: Parent sweep directory (created if necessary).
 
     Returns:
-        ``(json_path, plot_path)`` -- absolute paths to the two written files.
+        Absolute path of the JSON file.
     """
     os.makedirs(output_folder, exist_ok=True)
 
@@ -403,12 +326,11 @@ def save_results(result: ParetoSweepResult, output_folder: str) -> tuple:
 
         with open(meta_path) as f:
             meta = json.load(f)
-        meta["pareto"] = build_pareto_manifest_data(result)
+        meta["multi_threshold"] = build_multi_threshold_manifest_data(result)
         with open(meta_path, "w") as f:
             json.dump(json_finite(meta), f, indent=2, allow_nan=False)
 
-    json_path = os.path.join(output_folder, "pareto_results.json")
-    plot_path = os.path.join(output_folder, "pareto_sweep_plot.png")
+    json_path = os.path.join(output_folder, "multi_threshold_results.json")
 
     done = [
         p for p in result.points if p.status == "done" and p.focality_score is not None
@@ -423,7 +345,7 @@ def save_results(result: ParetoSweepResult, output_folder: str) -> tuple:
         }
 
     data = {
-        "achievable_roi_mean_vm": result.config.achievable_roi_mean,
+        "achievable_roi_mean_vm": result.achievable_roi_mean,
         "roi_pcts": result.config.roi_pcts,
         "nonroi_pcts": result.config.nonroi_pcts,
         "best_run": best_run,
@@ -442,6 +364,4 @@ def save_results(result: ParetoSweepResult, output_folder: str) -> tuple:
     with open(json_path, "w") as f:
         json.dump(data, f, indent=2)
 
-    generate_pareto_plot(result, plot_path)
-
-    return json_path, plot_path
+    return json_path

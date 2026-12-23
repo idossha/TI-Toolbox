@@ -1,7 +1,6 @@
 """Nilearn figures label a weak field's display range legibly, not "0.01-0.01" (p35).
 
-What this pins, 2026-10-22: the multi-slice PDF's colourbar end ticks and title, and the
-glass-brain PDF's title, print the two cutoffs (V/m) with three significant figures: each
+What this pins, 2026-10-22: the glass-brain PDF's title prints the two cutoffs (V/m) with three significant figures: each
 label reads back within 0.5 % of the number it stands for (half a unit in the third
 figure), and the two labels differ. The spec is relative precision, which does not depend
 on the field's scale. A low-current montage averages to a weak field (peak 0.012 V/m, p95
@@ -17,7 +16,8 @@ figures fails here even when the data-driven pair happens to round exactly. nile
 calls are captured, so the strings checked are exactly the ones handed to matplotlib.
 
 Reproduce: ``.venv/bin/python -m pytest tests/test_nilearn_colorbar_precision.py -q -p no:cacheprovider``.
-Deliberately elsewhere: real rendering on Dataset 000 (``tests/numerical/test_nilearn_render_realdata.py``).
+Deliberately elsewhere: the slice PDF's colour bar (``tests/numerical/test_nilearn_slices.py``) and real
+rendering on Dataset 000 (``tests/numerical/test_nilearn_render_realdata.py``).
 """
 
 from __future__ import annotations
@@ -72,46 +72,6 @@ def test_the_synthetic_field_has_the_weak_shape_the_spec_names():
     assert WEAK.max() == pytest.approx(0.012)
     assert P95 == pytest.approx(0.006, rel=0.1)
     assert P999 == pytest.approx(0.011, rel=0.05)
-
-
-@pytest.mark.parametrize("cutoffs", CUTOFFS)
-def test_slice_pdf_colourbar_ticks_and_title_tell_the_two_cutoffs_apart(
-    init_pm, tmp_path, monkeypatch, cutoffs
-):
-    (min_cutoff, max_cutoff), expected = CUTOFFS[cutoffs]
-    from tit.plotting.nilearn import visualizer
-
-    fig = MagicMock(name="figure")
-    axes = np.empty((3, 7), dtype=object)
-    for idx in np.ndindex(axes.shape):
-        axes[idx] = MagicMock(name=f"axes{idx}")
-    plt = MagicMock(name="pyplot")
-    plt.subplots.return_value = (fig, axes)
-    monkeypatch.setattr(visualizer, "plt", plt)
-    monkeypatch.setattr(visualizer, "plotting", MagicMock(name="nilearn.plotting"))
-    monkeypatch.setattr(visualizer, "threshold_img", MagicMock(name="threshold_img"))
-    for mod in ("matplotlib.cm", "matplotlib.colors"):
-        monkeypatch.setitem(sys.modules, mod, MagicMock(name=mod))
-
-    out = visualizer.NilearnVisualizer().create_pdf_visualization_group(
-        _Field(WEAK),
-        "group",
-        str(tmp_path),
-        min_cutoff=min_cutoff,
-        max_cutoff=max_cutoff,
-        atlas_name="no_such_atlas",
-    )
-
-    assert out == str(tmp_path / "group_multiple_views.pdf")
-    cbar = fig.colorbar.return_value
-    ticks = cbar.set_ticks.call_args.args[0]
-    assert ticks == pytest.approx(list(expected))
-    labels = cbar.set_ticklabels.call_args.args[0]
-    _assert_labels(*labels, expected)
-
-    title = fig.suptitle.call_args.args[0]
-    lo_text, hi_text = re.search(r"\n(\S+)-(\S+) V/m Range$", title).groups()
-    _assert_labels(lo_text, hi_text, expected)
 
 
 @pytest.mark.parametrize("cutoffs", CUTOFFS)

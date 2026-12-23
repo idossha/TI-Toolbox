@@ -50,6 +50,6 @@
       -0.21
     ]
   },
-  "pareto": null,
+  "multi_threshold": null,
   "label": "label-sphere_desktop"
 }

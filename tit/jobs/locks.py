@@ -410,7 +410,7 @@ def keys_for(
                 name = montage.get("name") if isinstance(montage, dict) else None
                 if name:
                     requests.append(LockRequest(f"subject:{sid}:sim:{name}"))
-        elif kind in ("flex", "flex_adaptive", "flex_pareto"):
+        elif kind in ("flex", "flex_adaptive", "flex_multi_threshold"):
             requests.append(LockRequest(f"subject:{sid}:m2m", mode="read"))
         elif kind in ("ex", "mex"):
             run_name = config.get("run_name") or "default"

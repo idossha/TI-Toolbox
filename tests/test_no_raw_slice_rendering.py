@@ -42,6 +42,10 @@ ALLOWED = {
         "_draw_figure",
     ): "draws mosaics of panels oriented() already put to scale",
     (
+        "tit/plotting/nilearn/img_slices.py",
+        "_draw",
+    ): "lays out panels oriented() already put to scale",
+    (
         "tit/plotting/tract_connectome.py",
         "plot_connectome",
     ): "a region-by-region connectome matrix, not a volume",

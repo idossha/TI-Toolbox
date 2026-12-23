@@ -1338,7 +1338,7 @@ _CHECKERS: dict[str, Checker] = {
     "sim": _check_sim,
     "flex": _check_flex,
     "flex_adaptive": _check_flex,
-    "flex_pareto": _check_flex,
+    "flex_multi_threshold": _check_flex,
     "ex": _check_ex,
     "mex": _check_ex,
     "leadfield": _check_leadfield,

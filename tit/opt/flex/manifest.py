@@ -24,6 +24,7 @@ import json
 import os
 from datetime import datetime
 
+from tit.jobs.spec import current_names
 from tit.logger import json_finite
 from tit.opt.config import FlexConfig, FlexResult
 
@@ -112,9 +113,9 @@ def write_manifest(
             "best_run_index": result.best_run_index,
             "all_values": result.function_values,
         },
-        # A Pareto sweep fills this in on the promoted copy
-        # (tit.opt.flex.pareto.save_results); a single run has none.
-        "pareto": None,
+        # A multi-threshold sweep fills this in on the promoted copy
+        # (tit.opt.flex.multi_threshold.save_results); a single run has none.
+        "multi_threshold": None,
         "label": label,
     }
 
@@ -148,7 +149,7 @@ def read_manifest(output_folder: str) -> dict | None:
         return None
     try:
         with open(path) as f:
-            return json.load(f)
+            return current_names(json.load(f))
     except (json.JSONDecodeError, OSError):
         return None
 

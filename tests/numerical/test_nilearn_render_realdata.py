@@ -12,22 +12,9 @@ blocked. Then:
 3. the parameters file's cutoff line is the 95th / 99.9th percentile of that independent
    mean's non-zero voxels (the config's documented data-driven default), and
    p95 < p99.9 <= peak;
-4. the slice figure is not blank where the data says it cannot be: for each of its 21 panels,
-   the panel's own cut (``display.cut_coords``, mapped to a voxel index through the inverse
-   affine) is checked against the mean. A panel whose slice -- and both neighbours, so
-   nilearn's rounding of the cut cannot matter -- holds voxels in the middle of the colour
-   range (35-75 % between the cutoffs, where matplotlib's ``hot`` is pure red to yellow) must
-   draw "hot" pixels (R > 200, B < 80); a panel with no voxel at or above the minimum cutoff
-   in those slices must draw none. At least one panel of each kind is required.
-   The hot band is read off matplotlib's ``hot`` segment data (R reaches 1 at 0.365, B starts
-   at 0.746) -- the test's own arithmetic, not the renderer's;
-5. the glass-brain PDF is larger than a blank baseline: the same call with both cutoffs above
+4. the glass-brain PDF is larger than a blank baseline: the same call with both cutoffs above
    the field's peak;
-6. a ``min_cutoff`` above the peak logs the blank-figure warning naming the peak;
-7. the atlas outlines draw, offline, from the label volume TI-Toolbox ships
-   (``resources/atlas/HarvardOxford-sub-maxprob-thr25-1mm.nii.gz``, the default atlas): the
-   log reports no skipped contours, and every panel whose slice -- and both neighbours --
-   holds atlas labels (read here with nibabel) carries contour lines.
+5. a ``min_cutoff`` above the peak logs the blank-figure warning naming the peak.
 
 The dataset is never written: the mtimes of the files read are compared before and after.
 
@@ -36,7 +23,7 @@ interpreter, and real nilearn imports real pandas. Swapping pandas in and out of
 ``sys.modules`` here broke every later module that imports real pandas
 (``test_stats_csv_loaders.py``: "the dtype str is not supported for parsing", from a second
 import of its C extensions). So the job runs in ``simnibs_python -c`` (``_SCRIPT``), which
-writes the slice figure's raw pixels, each panel's cut and axes boxes, and its log; this
+writes its result and its log; this
 module computes every expected value itself (nibabel and numpy only) and asserts on those.
 
 Real libraries (nilearn, matplotlib, nibabel), so this runs in the image only:
@@ -44,7 +31,8 @@ Real libraries (nilearn, matplotlib, nibabel), so this runs in the image only:
 -e TIT_DATASET_000=/data/000 idossha/ti-toolbox:<tag> -lc 'simnibs_python -m pytest
 tests/numerical/test_nilearn_render_realdata.py -q -p no:cacheprovider'``.
 Deliberately elsewhere: averaging on synthetic grids (``test_nilearn_group_average.py``), the
-colourbar label precision (``tests/test_nilearn_colorbar_precision.py``).
+slice figure's panels (``test_nilearn_slices.py``), the glass-brain label precision
+(``tests/test_nilearn_colorbar_precision.py``).
 """
 
 from __future__ import annotations
@@ -89,9 +77,6 @@ pytestmark = pytest.mark.skipif(
     "grey_L_Insula_TI_MNI_MNI_TI_max.nii.gz",
 )
 
-#: matplotlib's ``hot``: red reaches 1 at 0.365079, blue starts rising at 0.746032.
-_HOT_BAND = (0.35, 0.75)
-
 #: Runs one phase of the job with the real stack, network blocked. argv: phase, facts.json,
 #: then the phase's own arguments. Prints the job's log; writes the facts as JSON.
 _SCRIPT = r"""
@@ -123,50 +108,7 @@ def run_main(config_path):
 
 facts = {}
 if phase == "run":
-    from tit.plotting.nilearn import visualizer
-    figures, displays = [], []
-    real_subplots = visualizer.plt.subplots
-    real_plot_stat_map = visualizer.plotting.plot_stat_map
-
-    def subplots(*a, **k):
-        fig, axes = real_subplots(*a, **k)
-        figures.append(fig)
-        return fig, axes
-
-    def plot_stat_map(*a, **k):
-        display = real_plot_stat_map(*a, **k)
-        displays.append(display)
-        return display
-
-    visualizer.plt.subplots = subplots
-    visualizer.plt.close = lambda *a, **k: None  # keep the slice figure to read it back
-    visualizer.plotting.plot_stat_map = plot_stat_map
     facts["code"] = run_main(args[0])
-    facts["figures"] = len(figures)
-    facts["panels"] = []
-    if figures:
-        fig = figures[0]
-        fig.canvas.draw()
-        rgb = np.asarray(fig.canvas.buffer_rgba())[..., :3].copy()
-        np.save(str(facts_path.with_suffix(".npy")), rgb)
-        for display in displays:
-            from matplotlib.contour import ContourSet
-            boxes, contour_vertices = [], 0
-            for cut_axes in display.axes.values():
-                box = cut_axes.ax.get_window_extent()
-                boxes.append([float(box.x0), float(box.y0), float(box.x1), float(box.y1)])
-                contour_vertices += sum(
-                    len(path.vertices)
-                    for artist in cut_axes.ax.collections
-                    if isinstance(artist, ContourSet)
-                    for path in artist.get_paths()
-                )
-            facts["panels"].append({
-                "slicer": type(display).__name__,
-                "cut_coords": [float(c) for c in display.cut_coords],
-                "boxes": boxes,
-                "contour_vertices": contour_vertices,
-            })
 elif phase == "glass_blank":
     import nibabel as nib
     from tit.plotting.nilearn.img_glass import create_glass_brain_entry_point_group
@@ -259,7 +201,7 @@ def _write_config(tmp: Path, project: Path, config: dict) -> str:
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
-    """One real run of the Nilearn Visuals job, with its slice figure and log captured."""
+    """One real run of the Nilearn Visuals job, with its log captured."""
     probe = subprocess.run(
         [sys.executable, "-c", "import nilearn.plotting, matplotlib"],
         capture_output=True,
@@ -294,7 +236,6 @@ def run(tmp_path_factory):
     return {
         **facts,
         "log": log,
-        "rgb": tmp / "run.npy",
         "written": written,
         "planned_dir": Path(planned.output_dir),
         "before_mtimes": before_mtimes,
@@ -355,60 +296,6 @@ def test_the_parameters_file_states_the_data_driven_cutoffs(run, mean):
     assert "101: L_Insula" in text and "LA: L_Insula" in text
 
 
-def _hot_pixels(rgb: np.ndarray, boxes: list[list[float]]) -> int:
-    """Pixels inside *boxes* (display coordinates) that ``hot`` paints red to yellow."""
-    height = rgb.shape[0]
-    total = 0
-    for x0, y0, x1, y1 in boxes:
-        rows = slice(max(0, int(height - y1)), int(np.ceil(height - y0)))
-        cols = slice(max(0, int(x0)), int(np.ceil(x1)))
-        crop = rgb[rows, cols].astype(int)
-        total += int(np.count_nonzero((crop[..., 0] > 200) & (crop[..., 2] < 80)))
-    return total
-
-
-def _slab(data: np.ndarray, affine: np.ndarray, mode: str, coord: float) -> np.ndarray:
-    """The voxels of the slice nearest *coord* (MNI mm) and both neighbours."""
-    axis = "xyz".index(mode)
-    point = np.zeros(4)
-    point[axis], point[3] = coord, 1.0
-    index = int(round((np.linalg.inv(affine) @ point)[axis]))
-    lo, hi = max(0, index - 1), min(data.shape[axis], index + 2)
-    if lo >= hi:
-        return np.zeros((3, 0))
-    return np.moveaxis(np.take(data, range(lo, hi), axis=axis), axis, 0)
-
-
-def test_every_panel_draws_the_field_where_the_data_has_it(run, mean):
-    data, affine = mean
-    data = data.reshape(data.shape[:3])
-    p95, p999, _ = _cutoffs(data)
-    band = (p95 + _HOT_BAND[0] * (p999 - p95), p95 + _HOT_BAND[1] * (p999 - p95))
-    assert run["figures"] == 1, run["log"][-3000:]
-    panels = run["panels"]
-    assert len(panels) == 21
-    rgb = np.load(run["rgb"])
-
-    lit, dark = [], []
-    for panel in panels:
-        mode = panel["slicer"][0].lower()  # XSlicer / YSlicer / ZSlicer
-        assert mode in "xyz", panel["slicer"]
-        [coord] = panel["cut_coords"]
-        slab = _slab(data, affine, mode, coord)
-        hot = _hot_pixels(rgb, panel["boxes"])
-        in_band = [
-            bool(((s >= band[0]) & (s <= band[1])).any()) for s in slab
-        ]  # one per slice of the slab
-        if len(in_band) == 3 and all(in_band):
-            lit.append((mode, coord))
-            assert hot > 0, f"{mode}={coord}: field in the hot band but no hot pixels"
-        elif not (slab >= p95).any():
-            dark.append((mode, coord))
-            assert hot == 0, f"{mode}={coord}: {hot} hot pixels with no voxel >= min"
-    assert lit, "no panel has field in the hot band: nothing was checked"
-    assert dark, "no panel is outside the field: the blank side was not checked"
-
-
 def test_the_glass_brain_shows_more_than_a_blank_render(run, mean):
     _, _, peak = _cutoffs(mean[0])
     out_dir = run["tmp"] / "glass_blank"
@@ -447,25 +334,3 @@ def test_a_min_cutoff_above_the_peak_logs_the_blank_figure_warning(run, mean, tm
     assert warning, log[-2000:]
     assert float(warning.group(1)) == pytest.approx(config["min_cutoff"], abs=5e-5)
     assert float(warning.group(2)) == pytest.approx(peak, abs=5e-5)
-
-
-def test_the_shipped_atlas_outlines_draw_offline(run):
-    import nibabel as nib
-
-    from tit.plotting.nilearn.atlases import atlas_path
-
-    assert "Atlas contours skipped" not in run["log"]
-    assert "Loading Harvard-Oxford subcortical atlas" in run["log"]
-    atlas = nib.load(atlas_path("harvard_oxford_sub"))
-    labels = np.asanyarray(atlas.dataobj)
-    outlined = 0
-    for panel in run["panels"]:
-        mode = panel["slicer"][0].lower()
-        [coord] = panel["cut_coords"]
-        slab = _slab(labels, atlas.affine, mode, coord)
-        if len(slab) == 3 and all((s > 0).any() for s in slab):
-            outlined += 1
-            assert (
-                panel["contour_vertices"] > 0
-            ), f"{mode}={coord}: labels but no outline"
-    assert outlined, "no panel cuts the atlas: no outline was checked"

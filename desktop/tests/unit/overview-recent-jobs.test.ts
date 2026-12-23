@@ -64,7 +64,7 @@ function job(patch: Partial<JobStatus> = {}): JobStatus {
 
 describe("destinationFor", () => {
   it("sends a finished job of a per-subject kind to Results, scoped to its subject", () => {
-    for (const kind of ["sim", "flex", "flex_adaptive", "flex_pareto", "ex", "mex", "analyzer"] as JobStatus["kind"][]) {
+    for (const kind of ["sim", "flex", "flex_adaptive", "flex_multi_threshold", "ex", "mex", "analyzer"] as JobStatus["kind"][]) {
       expect(destinationFor(job({ kind })), kind).toEqual({ page: "results", subject: "ernie" });
     }
   });

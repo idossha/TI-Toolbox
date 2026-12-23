@@ -20,7 +20,7 @@ describe("queriesAffectedBy", () => {
   });
 
   it("a finished flex search reaches the Simulator's montage sources and the search results", () => {
-    for (const kind of ["flex", "flex_adaptive", "flex_pareto"]) {
+    for (const kind of ["flex", "flex_adaptive", "flex_multi_threshold"]) {
       const keys = keysOf(kind);
       expect(keys).toContain(JSON.stringify(["flex-runs"]));
       expect(keys).toContain(JSON.stringify(["flex-mapping"]));

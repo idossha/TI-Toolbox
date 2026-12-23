@@ -17,8 +17,8 @@ builder
     SimNIBS object construction.
 manifest
     Read/write ``flex_meta.json`` run manifests.
-pareto
-    Pareto-front sweep over focality threshold grids.
+multi_threshold
+    Multi-threshold sweep over a grid of focality thresholds.
 utils
     ROI configuration, output naming, and log-line parsing.
 

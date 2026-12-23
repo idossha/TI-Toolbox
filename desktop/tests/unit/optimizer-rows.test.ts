@@ -68,10 +68,10 @@ describe("rowJobKind — the kind is derived, never chosen", () => {
     expect(rowJobKind(flex({ goal: "focality_tf" }))).toBe("flex");
     expect(rowJobKind(flex({ goal: "focality", focalityMode: "manual" }))).toBe("flex");
     expect(rowJobKind(flex({ goal: "focality", focalityMode: "adaptive" }))).toBe("flex_adaptive");
-    expect(rowJobKind(flex({ goal: "focality", focalityMode: "pareto" }))).toBe("flex_pareto");
-    // A mode only means something under the focality goal: `mean` with `pareto` left over from an
+    expect(rowJobKind(flex({ goal: "focality", focalityMode: "multi_threshold" }))).toBe("flex_multi_threshold");
+    // A mode only means something under the focality goal: `mean` with `multi_threshold` left over from an
     // earlier edit is still a plain flex search.
-    expect(rowJobKind(flex({ goal: "mean", focalityMode: "pareto" }))).toBe("flex");
+    expect(rowJobKind(flex({ goal: "mean", focalityMode: "multi_threshold" }))).toBe("flex");
   });
 
   it("reads an exhaustive row's kind off its electrode count — 4 is TI, 8 is mTI", () => {
@@ -80,7 +80,7 @@ describe("rowJobKind — the kind is derived, never chosen", () => {
   });
 
   it("plans the whole flex family under one kind, and ex/mEx under their own", () => {
-    expect(rowPlanKind(flex({ goal: "focality", focalityMode: "pareto" }))).toBe("flex");
+    expect(rowPlanKind(flex({ goal: "focality", focalityMode: "multi_threshold" }))).toBe("flex");
     expect(rowPlanKind(emptyOptimizerRow({ method: "ex", exPairs: 4 }))).toBe("mex");
     // The plan grid's three columns follow the same derivation.
     expect(rowStage(flex({ goal: "focality", focalityMode: "adaptive" }))).toBe("flex");
@@ -91,7 +91,7 @@ describe("rowJobKind — the kind is derived, never chosen", () => {
   it("states the derived variant in words, and says nothing for a plain flex search", () => {
     expect(rowVariantLabel(flex({ goal: "mean" }))).toBe("");
     expect(rowVariantLabel(flex({ goal: "focality", focalityMode: "adaptive" }))).toBe("adaptive");
-    expect(rowVariantLabel(flex({ goal: "focality", focalityMode: "pareto" }))).toBe("multi-threshold");
+    expect(rowVariantLabel(flex({ goal: "focality", focalityMode: "multi_threshold" }))).toBe("multi-threshold");
     expect(rowVariantLabel(emptyOptimizerRow({ method: "ex", exPairs: 2 }))).toBe("2 channels (TI)");
     expect(rowVariantLabel(emptyOptimizerRow({ method: "ex", exPairs: 4 }))).toBe("4 channels (mTI)");
   });
@@ -145,7 +145,7 @@ describe("what the row says about itself", () => {
     expect(optimizerMethodSummary({ ...flexRow, flex: { ...flexRow.flex, goal: "focality", focalityMode: "adaptive" } })).toBe(
       "goal focality (adaptive) · 2 channels · 1 mA · ratio 1:1",
     );
-    expect(optimizerMethodSummary({ ...flexRow, flex: { ...flexRow.flex, goal: "focality", focalityMode: "pareto" } })).toBe(
+    expect(optimizerMethodSummary({ ...flexRow, flex: { ...flexRow.flex, goal: "focality", focalityMode: "multi_threshold" } })).toBe(
       "goal focality (multi-threshold) · 2 channels · 1 mA · ratio 1:1",
     );
     expect(optimizerMethodSummary({ ...flexRow, flex: { ...flexRow.flex, optimizeCurrentRatio: true } })).toContain("ratio sweep 21");

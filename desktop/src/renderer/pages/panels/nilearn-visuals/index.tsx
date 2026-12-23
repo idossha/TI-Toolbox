@@ -23,12 +23,6 @@ import { ExistingOutputsDialog, isExistingOutputsConflict } from "../../_shared/
 import { createNilearnJob, getSimulationsFor, planNilearn, validateNilearn } from "./api";
 import { buildNilearnConfig, type NilearnPair } from "./config";
 
-const ATLAS_OPTIONS = [
-  { value: "harvard_oxford_sub", label: "Harvard-Oxford (subcortical)" },
-  { value: "harvard_oxford", label: "Harvard-Oxford (cortical)" },
-  { value: "schaefer_2018", label: "Schaefer 2018 (400 parcels)" },
-];
-const REGION_OPTIONS = [{ value: "__all__", label: "All regions" }];
 const CUTOFF_HELP =
   "Field values below the minimum are hidden; the colour scale tops out at the maximum. Leave a cutoff empty to take it from the averaged field: the 95th percentile (minimum) and 99.9th percentile (maximum) of its non-zero voxels.";
 
@@ -72,8 +66,6 @@ function NilearnVisualsPanel() {
   // V/m default cannot work: TI fields peak near 0.1–0.3 V/m, so the former 0.3 drew blank PDFs.
   const [minCutoff, setMinCutoff] = usePageSession<number | undefined>("minCutoff", undefined);
   const [maxCutoff, setMaxCutoff] = usePageSession<number | undefined>("maxCutoff", undefined);
-  const [atlas, setAtlas] = usePageSession("atlas", "harvard_oxford_sub");
-  const [region, setRegion] = usePageSession("region", "__all__");
   const [submitting, setSubmitting] = useState(false);
   const [existingOpen, setExistingOpen] = useState(false);
 
@@ -113,8 +105,6 @@ function NilearnVisualsPanel() {
           usePercentiles,
           minCutoff,
           maxCutoff,
-          atlasName: atlas,
-          selectedRegion: region,
         })
       : null;
   const subjectIds = [...new Set(validPairs.map((p) => p.subjectId))];
@@ -216,7 +206,7 @@ function NilearnVisualsPanel() {
               loading={subjectsQuery.isPending}
               help={
                 <>
-                  <HelpIcon title="Nilearn visuals" label="About this page" text="Averages the chosen simulations' MNI grey-matter fields (TI or mTI) and saves a multi-slice PDF with atlas outlines and a glass-brain PDF to derivatives/ti-toolbox/nilearn_visuals/{name}/." />
+                  <HelpIcon title="Nilearn visuals" label="About this page" text="Averages the chosen simulations' MNI grey-matter fields (TI or mTI) and saves a slice PDF and a glass-brain PDF to derivatives/ti-toolbox/nilearn_visuals/{name}/." />
                   <Button variant="ghost" size="sm" onClick={clearAll}>
                     Clear all
                   </Button>
@@ -271,14 +261,8 @@ function NilearnVisualsPanel() {
                   <Field label={usePercentiles ? "Minimum cutoff (%)" : "Minimum cutoff"} htmlFor="nilearn-min-cutoff" help={CUTOFF_HELP}>
                     <NumberInput id="nilearn-min-cutoff" value={minCutoff} onValueChange={setMinCutoff} placeholder="auto (p95)" min={0} max={usePercentiles ? 100 : 10} step={usePercentiles ? 1 : 0.01} unit={usePercentiles ? "%" : "V/m"} />
                   </Field>
-                  <Field label="Atlas selection" htmlFor="nilearn-atlas" help="Region outlines drawn over the field on the slice PDF. The atlases ship with TI-Toolbox, so no download is needed.">
-                    <Select id="nilearn-atlas" value={atlas} onValueChange={setAtlas} options={ATLAS_OPTIONS} />
-                  </Field>
                   <Field label={usePercentiles ? "Maximum cutoff (%)" : "Maximum cutoff"} htmlFor="nilearn-max-cutoff" help={CUTOFF_HELP}>
                     <NumberInput id="nilearn-max-cutoff" value={maxCutoff} onValueChange={setMaxCutoff} placeholder="auto (p99.9)" min={0} max={usePercentiles ? 100 : 10} step={usePercentiles ? 1 : 0.01} unit={usePercentiles ? "%" : "V/m"} />
-                  </Field>
-                  <Field label="Region selection" htmlFor="nilearn-region" help="Every region of the chosen atlas is outlined. Outlining only some regions is not available here yet.">
-                    <Select id="nilearn-region" value={region} onValueChange={setRegion} options={REGION_OPTIONS} />
                   </Field>
                 </div>
               </div>

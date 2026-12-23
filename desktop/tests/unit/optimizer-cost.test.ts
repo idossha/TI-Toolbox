@@ -164,13 +164,13 @@ describe("flexCost", () => {
     expect(flexCost({ ...defaultFlexFormState(), nMultistart: 3 }).solves).toBe(13 * 500 * 3);
   });
 
-  it("multiplies by the Pareto sweep's threshold combinations", () => {
+  it("multiplies by the multi-threshold sweep's combinations", () => {
     const form = {
       ...defaultFlexFormState(),
       goal: "focality" as const,
-      focalityMode: "pareto" as const,
-      paretoRoiPcts: "80,70",
-      paretoNonRoiPcts: "20,30,40",
+      focalityMode: "multi_threshold" as const,
+      multiThresholdRoiPcts: "80,70",
+      multiThresholdNonRoiPcts: "20,30,40",
     };
     expect(flexCost(form).solves).toBe(13 * 500 * 6);
   });

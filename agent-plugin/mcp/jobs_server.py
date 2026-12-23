@@ -58,12 +58,12 @@ GROUP_KINDS = (
     "sim",
     "flex",
     "flex_adaptive",
-    "flex_pareto",
+    "flex_multi_threshold",
     "ex",
     "mex",
     "tract",
 )
-FLEX_KINDS = ("flex", "flex_adaptive", "flex_pareto")
+FLEX_KINDS = ("flex", "flex_adaptive", "flex_multi_threshold")
 SUBJECT_ID_RE = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
 )  # tit.paths.SUBJECT_ID_RE
@@ -992,7 +992,7 @@ _SUBJECTS = {
 }
 _KIND = {
     "type": "string",
-    "description": "pre, sim, flex, flex_adaptive, flex_pareto, ex, mex, leadfield, analyzer, ...",
+    "description": "pre, sim, flex, flex_adaptive, flex_multi_threshold, ex, mex, leadfield, analyzer, ...",
 }
 
 TOOLS: List[Dict[str, Any]] = [

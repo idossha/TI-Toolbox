@@ -44,9 +44,9 @@ def run_flex_search(config: FlexConfig, *, report: bool = True) -> FlexResult:
     ``config.n_multistart``) are executed sequentially; the best run's
     output is promoted to the base output folder.
 
-    ``config.mode`` ``"flex_adaptive"`` or ``"flex_pareto"`` runs
+    ``config.mode`` ``"flex_adaptive"`` or ``"flex_multi_threshold"`` runs
     :func:`~tit.opt.flex.drivers.run_adaptive_focality` or
-    :func:`~tit.opt.flex.drivers.run_pareto_sweep` instead (they write
+    :func:`~tit.opt.flex.drivers.run_multi_threshold` instead (they write
     their own report; *report* applies to a single run).
 
     A relative ``output_folder`` names a run folder under the subject's
@@ -62,7 +62,7 @@ def run_flex_search(config: FlexConfig, *, report: bool = True) -> FlexResult:
         Fully specified optimization configuration including subject,
         ROI definition, electrode geometry, and DE hyperparameters.
     report : bool, optional
-        Write the flex-search report (default). The adaptive and Pareto
+        Write the flex-search report (default). The adaptive and multi-threshold
         drivers pass ``False`` for their intermediate steps and write one
         report for the job's own folder.
 
@@ -114,11 +114,11 @@ def run_flex_search(config: FlexConfig, *, report: bool = True) -> FlexResult:
     from tit.opt.masks import validate_mask_paths
 
     if config.mode is not FlexConfig.Mode.FLEX:
-        from .drivers import run_adaptive_focality, run_pareto_sweep
+        from .drivers import run_adaptive_focality, run_multi_threshold
 
         if config.mode is FlexConfig.Mode.FLEX_ADAPTIVE:
             return run_adaptive_focality(config)
-        return run_pareto_sweep(config)
+        return run_multi_threshold(config)
 
     validate_mask_paths(config)
     _validate_flex_inputs(config)
@@ -161,6 +161,8 @@ RUN_OUTPUTS = (
     "simnibs_optimization_*.log",
     "simnibs_simulation_*.mat",
     "final_sim_*",
+    "multi_threshold_results.json",
+    # Written for a multi-threshold sweep up to v3.1.3.
     "pareto_results.json",
     "pareto_sweep_plot.png",
     "[0-9]*_roi*_nonroi*",
@@ -400,6 +402,9 @@ def _run_flex_search_inner(config: FlexConfig, report: bool = True) -> FlexResul
     # -- Promote best to base folder --
     best_folder = folders[best_idx]
     for path in iter_real(best_folder):
+        # SimNIBS draws each electrode's outline, which only repeats the configured size.
+        if fnmatch.fnmatchcase(path.name, "electrode_channel_*_array_*.png"):
+            continue
         src, dst = str(path), os.path.join(base_folder, path.name)
         if os.path.isdir(src):
             if os.path.exists(dst):

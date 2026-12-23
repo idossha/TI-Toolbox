@@ -103,7 +103,7 @@ group_result = run_group_analysis(
 
 # group_result.subject_results: dict of per-subject AnalysisResult
 # group_result.summary_csv_path: path to group_summary.csv
-# group_result.comparison_plot_path: path to comparison bar chart PDF
+# group_result.comparison_plot_path: path to the PDF comparing the subjects
 ```
 
 ## Optimization

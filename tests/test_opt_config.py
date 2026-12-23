@@ -427,7 +427,7 @@ class TestFlexConfigDetailedResults:
 
 
 # ---------------------------------------------------------------------------
-# FlexConfig.mode / AdaptiveFocalityConfig / ParetoSweepConfig
+# FlexConfig.mode / AdaptiveFocalityConfig / MultiThresholdConfig
 # ---------------------------------------------------------------------------
 
 
@@ -453,41 +453,41 @@ class TestFlexConfigAdaptiveFocalityConfig:
 
 
 @pytest.mark.unit
-class TestFlexConfigParetoSweepConfig:
-    """FlexConfig.ParetoSweepConfig's grid validation."""
+class TestFlexConfigMultiThresholdConfig:
+    """FlexConfig.MultiThresholdConfig's grid validation."""
 
     def test_defaults(self):
-        cfg = FlexConfig.ParetoSweepConfig()
+        cfg = FlexConfig.MultiThresholdConfig()
         assert cfg.roi_pcts == [80.0]
         assert cfg.nonroi_pcts == [20.0, 30.0, 40.0]
 
     def test_empty_list_rejected(self):
         with pytest.raises(ValueError, match="must be non-empty"):
-            FlexConfig.ParetoSweepConfig(roi_pcts=[])
+            FlexConfig.MultiThresholdConfig(roi_pcts=[])
 
     def test_out_of_range_value_rejected(self):
         with pytest.raises(ValueError, match="out of range"):
-            FlexConfig.ParetoSweepConfig(roi_pcts=[150.0])
+            FlexConfig.MultiThresholdConfig(roi_pcts=[150.0])
 
     def test_invalid_pair_rejected(self):
         with pytest.raises(ValueError, match="invalid pairs"):
-            FlexConfig.ParetoSweepConfig(roi_pcts=[50.0], nonroi_pcts=[60.0])
+            FlexConfig.MultiThresholdConfig(roi_pcts=[50.0], nonroi_pcts=[60.0])
 
     def test_scalar_values_broadcast_to_lists(self):
-        cfg = FlexConfig.ParetoSweepConfig(roi_pcts=80.0, nonroi_pcts=20.0)
+        cfg = FlexConfig.MultiThresholdConfig(roi_pcts=80.0, nonroi_pcts=20.0)
         assert cfg.roi_pcts == [80.0]
         assert cfg.nonroi_pcts == [20.0]
 
 
 @pytest.mark.unit
 class TestFlexConfigMode:
-    """FlexConfig.mode dispatch field and its interaction with goal/adaptive/pareto."""
+    """FlexConfig.mode dispatch field and its interaction with goal/adaptive/multi_threshold."""
 
     def test_default_mode_is_flex(self):
         cfg = _make_flex_config()
         assert cfg.mode is FlexConfig.Mode.FLEX
         assert cfg.adaptive is None
-        assert cfg.pareto is None
+        assert cfg.multi_threshold is None
 
     def test_mode_coerced_from_string(self):
         cfg = _make_flex_config(goal="focality", mode="flex_adaptive", thresholds=None)
@@ -496,11 +496,11 @@ class TestFlexConfigMode:
     def test_flex_adaptive_defaults_adaptive_config_when_absent(self):
         cfg = _make_flex_config(goal="focality", mode="flex_adaptive")
         assert cfg.adaptive == FlexConfig.AdaptiveFocalityConfig()
-        assert cfg.pareto is None
+        assert cfg.multi_threshold is None
 
-    def test_flex_pareto_defaults_pareto_config_when_absent(self):
-        cfg = _make_flex_config(goal="focality", mode="flex_pareto")
-        assert cfg.pareto == FlexConfig.ParetoSweepConfig()
+    def test_flex_multi_threshold_defaults_multi_threshold_config_when_absent(self):
+        cfg = _make_flex_config(goal="focality", mode="flex_multi_threshold")
+        assert cfg.multi_threshold == FlexConfig.MultiThresholdConfig()
         assert cfg.adaptive is None
 
     def test_adaptive_dict_coerced_to_dataclass(self):
@@ -513,17 +513,17 @@ class TestFlexConfigMode:
             roi_percentage=90.0, nonroi_percentage=10.0
         )
 
-    def test_pareto_dict_coerced_to_dataclass(self):
+    def test_multi_threshold_dict_coerced_to_dataclass(self):
         cfg = _make_flex_config(
             goal="focality",
-            mode="flex_pareto",
-            pareto={"roi_pcts": [90.0], "nonroi_pcts": [10.0]},
+            mode="flex_multi_threshold",
+            multi_threshold={"roi_pcts": [90.0], "nonroi_pcts": [10.0]},
         )
-        assert cfg.pareto == FlexConfig.ParetoSweepConfig(
+        assert cfg.multi_threshold == FlexConfig.MultiThresholdConfig(
             roi_pcts=[90.0], nonroi_pcts=[10.0]
         )
 
-    @pytest.mark.parametrize("mode", ["flex_adaptive", "flex_pareto"])
+    @pytest.mark.parametrize("mode", ["flex_adaptive", "flex_multi_threshold"])
     def test_non_focality_goal_rejected(self, mode):
         with pytest.raises(ValueError, match="requires goal='focality'"):
             _make_flex_config(goal="mean", mode=mode)

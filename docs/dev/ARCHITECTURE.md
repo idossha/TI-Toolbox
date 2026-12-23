@@ -256,7 +256,7 @@ credentials; the user's own agent runs on the host instead.
 **App defaults: one table, served.** What the Pre-processing, Simulator and Optimizer pages start
 with, where it differs from or adds to the config class's own defaults, is
 [`tit/server/app_defaults.py`](../../tit/server/app_defaults.py) `APP_DEFAULTS` (per job kind:
-`pre`, `sim`, `flex`, `flex_adaptive`, `flex_pareto`, `ex`; `mex` starts at `MExConfig`'s own).
+`pre`, `sim`, `flex`, `flex_adaptive`, `flex_multi_threshold`, `ex`; `mex` starts at `MExConfig`'s own).
 `dev/build_schema.py` writes it into `config.schema.json` as `x-app-defaults`, which
 `GET /api/schema` serves; each run page renders once that document has loaded
 ([`forms/appDefaults.tsx`](../../desktop/src/renderer/forms/appDefaults.tsx)) and builds its form
@@ -799,7 +799,8 @@ electrode in the file name (SimNIBS names the file and every reader takes the ne
 SimNIBS's own HDF5 attributes (names, centres, cap and tissues; no geometry).
 Flex exposes Mean TImax, Max TImax (ROI 99.9th percentile), Threshold-free focality and
 Threshold-based focality. The latter retains fixed, adaptive and multi-threshold execution;
-“Multi-threshold” is a presentation label for the existing `pareto` strategy, not a new objective.
+Multi-threshold (`flex_multi_threshold`) runs the threshold-based objective once per pair of thresholds; it is
+not a new objective and computes no Pareto front.
 
 The fsaverage projection of a simulation is one SimNIBS surface mesh per spacing,
 `PathManager.sim_fsaverage_fields` (`<sim>/fsaverage/sub-<id>_sim-<sim>_space-fsaverage<N>_fields.msh`):

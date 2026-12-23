@@ -35,12 +35,12 @@ run_m_ex_search
     Run multipolar exhaustive grid search over four electrode pairs.
 run_adaptive_focality
     Flex-search mean calibration, then focality with thresholds from it.
-run_pareto_sweep
+run_multi_threshold
     Flex-search mean calibration, then a grid of focality thresholds.
 
 See Also
 --------
-tit.opt.flex : Flex-search subpackage with builder, manifest, and pareto utilities.
+tit.opt.flex : Flex-search subpackage with builder, manifest, and multi-threshold utilities.
 tit.opt.ex : Exhaustive-search subpackage with engine and result handling.
 tit.opt.mex : Multipolar exhaustive-search subpackage.
 tit.opt.leadfield : Leadfield matrix generation via SimNIBS.
@@ -77,7 +77,7 @@ from tit.opt.config import (
 
 if TYPE_CHECKING:  # static analysers see the lazily loaded runners for hover/completion
     from tit.opt.ex.ex import run_ex_search
-    from tit.opt.flex.drivers import run_adaptive_focality, run_pareto_sweep
+    from tit.opt.flex.drivers import run_adaptive_focality, run_multi_threshold
     from tit.opt.flex.flex import run_flex_search
     from tit.opt.mex.mex import run_m_ex_search
 
@@ -91,7 +91,7 @@ def __getattr__(name: str):
         "run_flex_search": "tit.opt.flex.flex",
         "run_m_ex_search": "tit.opt.mex.mex",
         "run_adaptive_focality": "tit.opt.flex.drivers",
-        "run_pareto_sweep": "tit.opt.flex.drivers",
+        "run_multi_threshold": "tit.opt.flex.drivers",
     }
     if name not in modules:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -113,5 +113,5 @@ __all__ = [
     "run_ex_search",
     "run_m_ex_search",
     "run_adaptive_focality",
-    "run_pareto_sweep",
+    "run_multi_threshold",
 ]

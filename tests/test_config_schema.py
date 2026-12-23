@@ -541,7 +541,7 @@ class TestStrictDeserialize:
             deserialize_config(FlexConfig, data, strict=True)
 
     def test_new_flex_driver_fields_round_trip_under_strict_mode(self):
-        """FlexConfig.mode/adaptive/pareto are real fields, not incidental extras."""
+        """FlexConfig.mode/adaptive/multi_threshold are real fields, not incidental extras."""
         config = FlexConfig(
             subject_id="001",
             goal="focality",
@@ -549,13 +549,13 @@ class TestStrictDeserialize:
             current_mA=1.0,
             electrode=FlexConfig.ElectrodeConfig(),
             roi=FlexConfig.SphericalROI(x=0, y=0, z=0),
-            mode="flex_pareto",
+            mode="flex_multi_threshold",
         )
         data = serialize_config(config)
         data.pop("project_dir", None)
         rebuilt = deserialize_config(FlexConfig, data, strict=True)
-        assert rebuilt.mode is FlexConfig.Mode.FLEX_PARETO
-        assert rebuilt.pareto == FlexConfig.ParetoSweepConfig()
+        assert rebuilt.mode is FlexConfig.Mode.FLEX_MULTI_THRESHOLD
+        assert rebuilt.multi_threshold == FlexConfig.MultiThresholdConfig()
 
 
 @pytest.mark.unit

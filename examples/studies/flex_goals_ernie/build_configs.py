@@ -15,7 +15,7 @@ required for config building, but `tit.config_io` imports through
 seconds and prefixes every output_folder with "smoke_" so the throwaway
 outputs cannot collide with real study output directories.
 
-Threshold-order note (see tit/opt/flex/pareto.py:231 and
+Threshold-order note (see build_focality_config in tit/opt/flex/multi_threshold.py and
 tit/opt/flex/drivers.py's adaptive step-2 call): the codebase's own
 convention for the SimNIBS ROC `thresholds` string is
 "<nonroi_threshold>,<roi_threshold>" (non-ROI first). This is the *opposite*

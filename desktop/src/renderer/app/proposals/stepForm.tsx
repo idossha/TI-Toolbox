@@ -34,7 +34,7 @@ export interface PlanStepTarget {
 export function stepRoute(kind: string): string | null {
   if (kind === "pre") return "/preprocess";
   if (kind === "sim" || kind === "sim_from_flex") return "/simulator";
-  if (["flex", "flex_adaptive", "flex_pareto", "ex", "mex"].includes(kind)) return "/optimizer";
+  if (["flex", "flex_adaptive", "flex_multi_threshold", "ex", "mex"].includes(kind)) return "/optimizer";
   return null;
 }
 

@@ -297,7 +297,7 @@ export function OptimizerJobRows({
                 data-subject={row.subjectId || undefined}
                 data-method={row.method}
                 /* The kind is DERIVED (`rowJobKind`), so the row states which one it resolved to —
-                   a spec, and a reader, can see `flex_pareto` without opening the editor. */
+                   a spec, and a reader, can see `flex_multi_threshold` without opening the editor. */
                 data-kind={rowJobKind(row)}
                 data-net={row.net ?? undefined}
                 data-target-ready={target === "Choose a target…" ? "false" : "true"}

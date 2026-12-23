@@ -1063,7 +1063,7 @@ def tool_get_quick_facts(_: Dict[str, Any]) -> Dict[str, Any]:
             "sim",
             "flex",
             "flex_adaptive",
-            "flex_pareto",
+            "flex_multi_threshold",
             "ex",
             "mex",
             "leadfield",

@@ -5202,3 +5202,31 @@ Verified by `tests/test_pre_qsi_sdc.py` (`TestQsiprepFlags`), `tests/test_pre_qs
 **Why.** The old title said "Whole-Head" for grey-matter data, its legend covered the tallest bars, and a 1.6 cm³ target in 724 cm³ of grey matter could only be seen through a rainbow scale. The distributions showed nothing `final_output.csv` and the scatter do not.
 
 Verified by `tests/numerical/test_histogram_figure.py`, `tests/numerical/test_skin_region_figure.py`, `tests/test_plotting.py` and `tests/test_stats_null_plot.py`.
+
+## 2026-12-22 — The group figure draws subjects as dots; size against mass uses magnitudes
+
+**Decision.** `group_comparison.pdf` draws one dot per subject, a line at the group mean and a band of ±1 standard deviation; its axes do not start at zero. `cluster_size_mass_correlation.pdf` draws |mass| for every permutation that formed a cluster and gives Pearson r without a p-value.
+
+**Why.** The bars faded subjects below the mean and used four colours without a meaning. The engine keeps the winning cluster's signed mass, and the plot's `mass > 0` filter dropped every negative one. Size and mass describe the same cluster, so testing their correlation says nothing.
+
+Verified by `tests/numerical/test_group_analysis_real.py`, `tests/numerical/test_size_mass_figure.py` and `tests/test_plotting.py`.
+
+## 2026-12-22 — Nilearn visuals draws its own slices, placed by the field, without atlas outlines (amends 2026-10-21, "Nilearn visuals: data-driven cutoffs by default")
+
+**Decision.** `tit/plotting/nilearn/img_slices.py` draws eight MNI slices with `tit.plotting.slices`: a panel sits where a set share of the field at or above the minimum cutoff lies below it along its axis. All panels share one scale. The atlas outlines, `atlases.py`, `atlas_name` and `selected_regions` are gone. Nilearn still supplies the MNI brain, the glass brain and the fsaverage maps.
+
+**Why.** Fixed positions left most of 21 small panels without field, and the outlines competed with it. The maintainer chose no outlines over one thin grey line.
+
+**Alternatives rejected.** Dropping Nilearn: it is about 24 MB in the image, and its brain projection and surfaces would have to be rebuilt and validated here. A minimum distance between slices: it pushed slices past a small field.
+
+Verified by `tests/numerical/test_nilearn_slices.py` and `tests/test_nilearn_config_cross_field.py`.
+
+## 2026-12-22 — The multi-threshold sweep drops the name Pareto everywhere, and its plot
+
+**Decision.** Labels, docs, the results file and the identifiers say multi-threshold: job kind and mode `flex_multi_threshold`, config and `flex_meta.json` key `multi_threshold`, `FlexConfig.MultiThresholdConfig`, `run_multi_threshold`, `tit/opt/flex/multi_threshold.py`. `pareto_sweep_plot.png` is gone. Files written under the former names still open: `tit.jobs.spec.current_names` translates them where they are read, which is job records, proposals, `flex_meta.json` and `deserialize_config(FlexConfig, ...)` when it is not strict. Validate and submit accept only the new names; a rerun sends the translated record. There are no Python aliases. The ex-search scatter keeps its Pareto front, which is one: the montages no other beats on both strength and focality.
+
+**Why.** The sweep computes no front. Each pair's score is measured against its own thresholds, so a line through the scores invites a comparison they do not support.
+
+**Alternatives rejected.** Renaming only what people read: the misleading name would stay in every script, config and job record. Accepting both names on submit: new records would carry the old one.
+
+Verified by `tests/test_flex_former_names.py`, `tests/test_opt_multi_threshold.py` and `tests/test_flex_multistep_reports.py`.

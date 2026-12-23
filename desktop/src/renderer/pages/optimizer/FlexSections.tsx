@@ -19,7 +19,7 @@ import {
   type FocalityMode,
   FLEX_BOUNDS,
   flexFieldError,
-  paretoReason,
+  multiThresholdReason,
   sweepCombinationCount,
   thresholdsReason,
 } from "./flexConfig";
@@ -61,7 +61,7 @@ const NON_ROI_METHOD_OPTIONS = [
 const FOCALITY_MODE_OPTIONS = [
   { value: "manual", label: "Fixed thresholds" },
   { value: "adaptive", label: "Adaptive thresholds" },
-  { value: "pareto", label: "Multi-threshold" },
+  { value: "multi_threshold", label: "Multi-threshold" },
 ];
 
 const SHAPE_OPTIONS = [
@@ -138,18 +138,18 @@ export function ObjectiveSection({
             </Field>
           </>
         )}
-        {isThreshold && form.focalityMode === "pareto" && (
+        {isThreshold && form.focalityMode === "multi_threshold" && (
           <>
             <Field label="ROI thresholds" help="Comma-separated percentages, e.g. 80 or 80,70.">
-              <TextInput value={form.paretoRoiPcts} onChange={(e) => onChange({ paretoRoiPcts: e.target.value })} />
+              <TextInput value={form.multiThresholdRoiPcts} onChange={(e) => onChange({ multiThresholdRoiPcts: e.target.value })} />
             </Field>
-            <Field label="Non-ROI thresholds" help="Comma-separated percentages, e.g. 20,30,40." error={paretoReason(form) ?? undefined}>
-              <TextInput value={form.paretoNonRoiPcts} onChange={(e) => onChange({ paretoNonRoiPcts: e.target.value })} />
+            <Field label="Non-ROI thresholds" help="Comma-separated percentages, e.g. 20,30,40." error={multiThresholdReason(form) ?? undefined}>
+              <TextInput value={form.multiThresholdNonRoiPcts} onChange={(e) => onChange({ multiThresholdNonRoiPcts: e.target.value })} />
             </Field>
           </>
         )}
       </>
-      {isThreshold && form.focalityMode === "pareto" && (
+      {isThreshold && form.focalityMode === "multi_threshold" && (
         <p className="optimizer-cost optimizer-span">{sweepCombinationCount(form)} threshold combinations · {flexCost(form).line}</p>
       )}
       {isFocality && form.nonRoiMethod === "specific" && (
