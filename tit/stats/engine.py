@@ -590,18 +590,13 @@ def _run_single_permutation(
     perm_idx = None
 
     if test_type == "paired":
-        perm_test_data = test_data.copy()
-        resp_data = test_data[:, :n_resp]
-        non_resp_data = test_data[:, n_resp:]
         sign_flips = rng.choice([-1, 1], size=n_resp)
         if return_indices:
             perm_idx = sign_flips
-        n_voxels = test_data.shape[0]
-        for i in range(n_voxels):
-            mean_pair = (resp_data[i, :] + non_resp_data[i, :]) / 2
-            diff_pair = (resp_data[i, :] - non_resp_data[i, :]) / 2
-            perm_test_data[i, :n_resp] = mean_pair + sign_flips * diff_pair
-            perm_test_data[i, n_resp:] = mean_pair - sign_flips * diff_pair
+        resp_data, non_resp_data = test_data[:, :n_resp], test_data[:, n_resp:]
+        mean_pair = (resp_data + non_resp_data) / 2
+        flipped = sign_flips * ((resp_data - non_resp_data) / 2)
+        perm_test_data = np.hstack([mean_pair + flipped, mean_pair - flipped])
     else:
         perm_indices = rng.permutation(n_total)
         if return_indices:

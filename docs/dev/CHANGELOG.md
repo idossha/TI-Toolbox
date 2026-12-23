@@ -91,6 +91,7 @@ settings.
 - **Changed: a subject id is written without `sub-`** — `sub-101` was accepted, then looked up as `sub-sub-101`. It is now refused with "write '101'".
 - **Fixed: `output_folder` of a flex-search submitted through the server may be a run name** — it becomes a folder under the subject's `flex-search/`, as in the Python API; it was refused with advice to use a run name.
 - **Changed: a mask analysis is saved as `mask_<file>_<space>_<id>`** — it was `cortical_mask_…_unknown_atlas`, though a mask is neither cortical nor from an atlas. Folders you already have keep their names and still open; running the same analysis again writes a new folder beside the old one.
+- **Fixed: a paired group comparison runs about ten times faster** — each permutation went through the brain one voxel at a time. The results are identical.
 
 #### Figures and reports
 
