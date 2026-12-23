@@ -4,7 +4,7 @@ title: Nilearn visuals
 permalink: /wiki/nilearn-visuals/
 ---
 
-Nilearn visuals averages the chosen simulations in MNI space and draws the result as two PDF figures for papers: a set of slices with atlas outlines, and a glass brain. Use it for a group figure, or for one subject's field drawn in a standard space.
+Nilearn visuals averages the chosen simulations in MNI space and draws the result as two PDF figures for papers: a set of slices placed where the field is, and a glass brain. Use it for a group figure, or for one subject's field drawn in a standard space.
 
 ## Run it {#workflow-example}
 
@@ -14,7 +14,6 @@ Nilearn visuals averages the chosen simulations in MNI space and draws the resul
 2. **Configure Subjects**: use **Add pair** and choose a subject and a simulation for each row
 3. **Set Parameters**:
    - **Sub-directory name**: `hippocampus_stimulation`
-   - **Atlas selection**: Harvard-Oxford (subcortical)
    - Cutoffs: leave both empty for the data-driven range
 4. **Generate Images**: click **Generate images** to process
 
@@ -37,11 +36,6 @@ All rows run as one job, and a single row is enough. A row without a subject or 
 
 - **Output ▸ Sub-directory name** (required): the folder created inside `derivatives/ti-toolbox/nilearn_visuals/` for this run's files
 
-### Atlas and region {#atlas-and-region}
-
-- **Visualization parameters ▸ Atlas selection**: the atlas whose regions are outlined on the slice figure
-- **Visualization parameters ▸ Region selection**: **All regions** is the only choice. Every region of the chosen atlas is outlined; picking specific regions is not available
-
 ### Cutoffs {#threshold-settings}
 
 - **Visualization parameters ▸ percentile checkbox** (_Give cutoffs as percentiles (0–100) of the field's non-zero voxels instead of V/m_): off, the cutoffs are in V/m; on, they are percentiles. Switching it clears both values, because a number typed in one unit means nothing in the other
@@ -54,12 +48,12 @@ Both cutoffs start empty, and each can be left empty on its own.
 
 The extension generates two high-resolution PDFs:
 
-- **Multi-slice view** (`_multiple_views.pdf`): 3 rows by 7 slices, with sagittal slices at x = −60 to 60, coronal slices at y = −80 to 70 and axial slices at z = −30 to 70. The field uses the "hot" colour map and the atlas outlines are drawn in cool colours, so they are not mistaken for field
+- **Multi-slice view** (`_multiple_views.pdf`): four axial, two coronal and two sagittal MNI slices at one scale, placed by the field at or above the minimum cutoff. The left of the brain is on the left, and the subtitle says what share of grey matter is shown
 - **Glass brain** (`_glass_brain.pdf`): four views of the field
 
-{% include figure.html src="/assets/imgs/nilearn-visuals/nilearn_visuals_multiple_views.png" alt="Multi-slice view of a simulated field with Harvard-Oxford subcortical atlas outlines" caption="The multi-slice view of an example simulation (`L_Insula`), with the default cutoffs (here 0.07–0.12 V/m) and the Harvard-Oxford subcortical atlas." class="figure--wide figure--paper" %}
+{% include figure.html src="/assets/imgs/nilearn-visuals/nilearn_visuals_multiple_views.png" alt="Eight brain slices with the strongest part of a simulated field in yellow to dark red, mostly in the left hemisphere" caption="The multi-slice view of an example simulation, with the default cutoffs (here 0.065–0.111 V/m)." class="figure--wide figure--paper" %}
 
-{% include figure.html src="/assets/imgs/nilearn-visuals/nilearn_visuals_glass_brain.png" alt="Glass-brain view of a simulated field in four projections: left, coronal, right and axial" caption="The glass brain of the same simulation, with the same cutoffs: the field projected through the whole brain. The grey part of the colour bar is the hidden range. The lines are Nilearn's brain outline, not an atlas." class="figure--wide figure--paper" %}
+{% include figure.html src="/assets/imgs/nilearn-visuals/nilearn_visuals_glass_brain.png" alt="Glass-brain view of a simulated field in four projections: left, coronal, right and axial" caption="The glass brain of another example simulation (`L_Insula`), with cutoffs of 0.07–0.12 V/m: the field projected through the whole brain. The grey part of the colour bar is the hidden range. The lines are Nilearn's brain outline." class="figure--wide figure--paper" %}
 
 ## Good to know {#file-format-requirements}
 
@@ -69,4 +63,3 @@ The extension generates two high-resolution PDFs:
 - **Mixing**: TI and mTI runs can be averaged together
 - **Grid**: all pairs must be on the same voxel grid; otherwise the job names the subject that differs
 - **Data Type**: Floating-point values representing field intensity in V/m
-- **Atlases** ship with TI-Toolbox and work offline.
