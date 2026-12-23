@@ -166,6 +166,7 @@ class Row:
 # Config builders
 # ---------------------------------------------------------------------------------------------
 
+
 #: Mirrors job d0036f3cad7b4be9's config exactly (the maintainer's succeeded `pre` run), minus
 #: the step flag each row sets. Every flag is spelled out because `plan_preprocessing` forces
 #: all of them False except its own stage's, and an absent key would be a different request
@@ -307,7 +308,12 @@ def _analyzer_submission(
             # output_dir anywhere else produces results the app can never list (measured:
             # /api/catalog/analyses ignored Analyses/<name> on 2026-09-03).
             "output_dir": ctx.simnibs(
-                "ernie", "Simulations", simulation, "Analyses", space.capitalize(), ctx.name(suffix)
+                "ernie",
+                "Simulations",
+                simulation,
+                "Analyses",
+                space.capitalize(),
+                ctx.name(suffix),
             ),
             "visualize": True,
         },
@@ -355,7 +361,12 @@ def _rename_analyzer_payload(config: dict[str, Any], ctx: Ctx, row: "Row") -> No
     space = str(config.get("space") or "mesh")
     subject = config.get("subject_id") or row.subject
     config["output_dir"] = ctx.simnibs(
-        subject, "Simulations", simulation, "Analyses", space.capitalize(), ctx.name(row.id)
+        subject,
+        "Simulations",
+        simulation,
+        "Analyses",
+        space.capitalize(),
+        ctx.name(row.id),
     )
 
 
@@ -403,13 +414,18 @@ def _rename_sim_payload(config: dict[str, Any], ctx: Ctx, row: "Row") -> None:
 
 def _catalog_subject_listed(subject: str):
     def check(client, ctx: Ctx) -> tuple[bool, str]:
-        ids = [s.get("id") or s.get("subject_id") for s in client.catalog("subjects")["subjects"]]
+        ids = [
+            s.get("id") or s.get("subject_id")
+            for s in client.catalog("subjects")["subjects"]
+        ]
         return subject in ids, f"/api/catalog/subjects -> {sorted(str(i) for i in ids)}"
 
     return check
 
 
-def _catalog_run_listed(path: str, key: str, name_of: Callable[[Ctx], str], **params: Any):
+def _catalog_run_listed(
+    path: str, key: str, name_of: Callable[[Ctx], str], **params: Any
+):
     def check(client, ctx: Ctx) -> tuple[bool, str]:
         wanted = name_of(ctx)
         items = client.catalog(path, **params)
@@ -434,7 +450,10 @@ def _catalog_group_has(section: str, name_of: Callable[[Ctx], str]):
         wanted = name_of(ctx)
         group = client.catalog("group")
         blob = repr(group.get(section, group))
-        return wanted in blob, f"/api/catalog/group[{section}] contains {wanted!r}: {wanted in blob}"
+        return (
+            wanted in blob,
+            f"/api/catalog/group[{section}] contains {wanted!r}: {wanted in blob}",
+        )
 
     return check
 
@@ -455,15 +474,8 @@ ROWS: tuple[Row, ...] = (
         group_tag="G1",
         budget_s=300.0,
         banner=(r"Beginning pre-processing for subject: 102", r"^DICOM conversion$"),
-        # `tit.pre.structural.ensure_subject_dirs` scaffolds derivatives/SimNIBS/sub-102 as
-        # part of this stage, so pre_dicom -- not pre_charm -- is the row that creates it.
-        # Claiming it here (before it exists) is what lets cleanup remove it: `Manifest.claim`
-        # is idempotent per path and the *first* claim's pre-existence is the one that counts,
-        # so a later row claiming the same path cannot mistake this run's own output for the
-        # maintainer's (measured 2026-09-03: it was left behind exactly that way).
         creates=lambda ctx: [
             ctx.p("sub-102"),
-            ctx.simnibs("102"),
             ctx.ti_toolbox("reports", "sub-102"),
         ],
         expect_files=lambda ctx: [ctx.p("sub-102", "anat", "sub-102_T1w.nii.gz")],
@@ -578,13 +590,23 @@ ROWS: tuple[Row, ...] = (
                 "goal": "mean",
                 "postproc": "max_TI",
                 "current_mA": 1,
-                "electrode": {"shape": "ellipse", "dimensions": [8, 8], "gel_thickness": 4},
+                "electrode": {
+                    "shape": "ellipse",
+                    "dimensions": [8, 8],
+                    "gel_thickness": 4,
+                },
                 "roi": {
                     "_type": "AtlasROI",
                     "atlas_path": [
-                        ctx.simnibs("101", "m2m_101", "segmentation", "lh.101_DK40.annot"),
-                        ctx.simnibs("101", "m2m_101", "segmentation", "lh.101_DK40.annot"),
-                        ctx.simnibs("101", "m2m_101", "segmentation", "lh.101_DK40.annot"),
+                        ctx.simnibs(
+                            "101", "m2m_101", "segmentation", "lh.101_DK40.annot"
+                        ),
+                        ctx.simnibs(
+                            "101", "m2m_101", "segmentation", "lh.101_DK40.annot"
+                        ),
+                        ctx.simnibs(
+                            "101", "m2m_101", "segmentation", "lh.101_DK40.annot"
+                        ),
                     ],
                     "hemisphere": ["lh", "lh", "lh"],
                     "label": [4, 7, 10],
@@ -652,7 +674,11 @@ ROWS: tuple[Row, ...] = (
         # `run_name`, not `name`: tit.catalog.ex_runs keys the entry that way (verified
         # against /api/catalog/ex-runs on the dev container, 2026-09-03).
         catalog=_catalog_run_listed(
-            "ex-runs", "run_name", lambda ctx: ctx.name("ex"), subject="ernie", kind="ex"
+            "ex-runs",
+            "run_name",
+            lambda ctx: ctx.name("ex"),
+            subject="ernie",
+            kind="ex",
         ),
     ),
     Row(
@@ -670,7 +696,11 @@ ROWS: tuple[Row, ...] = (
             ctx.simnibs("ernie", "m-ex-search", ctx.name("mex"), "final_output.csv")
         ],
         catalog=_catalog_run_listed(
-            "ex-runs", "run_name", lambda ctx: ctx.name("mex"), subject="ernie", kind="mex"
+            "ex-runs",
+            "run_name",
+            lambda ctx: ctx.name("mex"),
+            subject="ernie",
+            kind="mex",
         ),
     ),
     Row(
@@ -685,11 +715,18 @@ ROWS: tuple[Row, ...] = (
         budget_s=600.0,
         banner=(r"Starting single analysis", r"Analyzer initialised"),
         creates=lambda ctx: [
-            ctx.simnibs("ernie", "Simulations", _ERNIE_SIM, "Analyses", "Mesh", ctx.name("mesh"))
+            ctx.simnibs(
+                "ernie", "Simulations", _ERNIE_SIM, "Analyses", "Mesh", ctx.name("mesh")
+            )
         ],
         expect_files=lambda ctx: [
             ctx.simnibs(
-                "ernie", "Simulations", _ERNIE_SIM, "Analyses", "Mesh", ctx.name("mesh"),
+                "ernie",
+                "Simulations",
+                _ERNIE_SIM,
+                "Analyses",
+                "Mesh",
+                ctx.name("mesh"),
                 "analysis.json",
             )
         ],
@@ -708,11 +745,23 @@ ROWS: tuple[Row, ...] = (
         budget_s=600.0,
         banner=(r"Starting single analysis", r"Analyzer initialised"),
         creates=lambda ctx: [
-            ctx.simnibs("ernie", "Simulations", _ERNIE_SIM, "Analyses", "Voxel", ctx.name("voxel"))
+            ctx.simnibs(
+                "ernie",
+                "Simulations",
+                _ERNIE_SIM,
+                "Analyses",
+                "Voxel",
+                ctx.name("voxel"),
+            )
         ],
         expect_files=lambda ctx: [
             ctx.simnibs(
-                "ernie", "Simulations", _ERNIE_SIM, "Analyses", "Voxel", ctx.name("voxel"),
+                "ernie",
+                "Simulations",
+                _ERNIE_SIM,
+                "Analyses",
+                "Voxel",
+                ctx.name("voxel"),
                 "analysis.json",
             )
         ],
@@ -912,7 +961,11 @@ ROWS: tuple[Row, ...] = (
                 "module": "tit.tools.electrode_overlay",
                 "args": [
                     ctx.simnibs(
-                        "ernie", "Simulations", _ERNIE_SIM, "documentation", "config.json"
+                        "ernie",
+                        "Simulations",
+                        _ERNIE_SIM,
+                        "documentation",
+                        "config.json",
                     ),
                     ctx.simnibs(
                         "ernie",
@@ -922,7 +975,9 @@ ROWS: tuple[Row, ...] = (
                         "niftis",
                         f"grey_{_ERNIE_SIM}_TI_subject_TI_max.nii.gz",
                     ),
-                    ctx.ti_toolbox("visual_exports", ctx.name("overlay"), "overlay.nii"),
+                    ctx.ti_toolbox(
+                        "visual_exports", ctx.name("overlay"), "overlay.nii"
+                    ),
                     "--eeg-positions-dir",
                     ctx.simnibs("ernie", "m2m_ernie", "eeg_positions"),
                 ],
