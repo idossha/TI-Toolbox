@@ -426,7 +426,7 @@ def test_submit_group_rejects_a_subject_id_that_is_not_one(client: TestClient) -
 
 
 def test_submit_keeps_valid_subject_ids_exactly_as_given(client: TestClient) -> None:
-    for good in ("001", "ernie", "sub-01", "P_01", "01a"):
+    for good in ("001", "ernie", "sub_01", "P_01", "01a"):
         r = client.post(
             "/api/jobs",
             headers=BEARER,

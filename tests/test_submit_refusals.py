@@ -234,3 +234,34 @@ def test_a_bare_flex_run_name_is_a_folder_under_flex_search(
     assert (plan("my_run")["output_dir"], plan("my_run")["exists"]) == (str(run), False)
     run.mkdir(parents=True)
     assert plan("my_run")["exists"] and plan(str(run)) == plan("my_run")
+
+
+# -- subject ids -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["sim", "flex", "analyzer", "pre", "leadfield"])
+def test_a_subject_id_with_the_sub_prefix_is_refused(
+    client, project: Path, kind: str
+) -> None:
+    """It used to be prefixed again, and the refusal then named ``sub-sub-101``."""
+    config, _ = _corpus_configs(project)[kind]
+    answer = submit(client, kind, {**config, "subject_id": "sub-101"}, ["sub-101"])
+    assert answer.status_code == 422, answer.text
+    detail = answer.json()["detail"]
+    assert "leave out the 'sub-' prefix" in detail and "'101'" in detail
+    assert "sub-sub" not in detail
+
+
+def test_the_scripting_api_refuses_a_subject_id_with_the_sub_prefix(
+    project: Path,
+) -> None:
+    pm = get_path_manager(str(project))
+    with pytest.raises(ValueError, match="leave out the 'sub-' prefix"):
+        pm.m2m("sub-101")
+
+
+def test_a_folder_named_sub_sub_does_not_break_the_subject_list(project: Path) -> None:
+    pm = get_path_manager(str(project))
+    head_models(project, "101")
+    (Path(pm.simnibs()) / "sub-sub-101").mkdir()
+    assert pm.list_simnibs_subjects() == ["101"]

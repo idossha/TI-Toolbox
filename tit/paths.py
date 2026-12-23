@@ -119,8 +119,15 @@ SUBJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 
 def is_valid_subject_id(sid: object) -> bool:
-    """``True`` if *sid* may be used as a ``sub-<id>`` path component."""
-    return isinstance(sid, str) and bool(SUBJECT_ID_RE.match(sid))
+    """``True`` if *sid* may be used as a ``sub-<id>`` path component.
+
+    An id that already carries the prefix is not one: it would name ``sub-sub-<id>``.
+    """
+    return (
+        isinstance(sid, str)
+        and bool(SUBJECT_ID_RE.match(sid))
+        and not sid.startswith(const.PREFIX_SUBJECT)
+    )
 
 
 def validate_subject_id(sid: object) -> str:
@@ -131,6 +138,11 @@ def validate_subject_id(sid: object) -> str:
     config file, or a script argument.
     """
     if not is_valid_subject_id(sid):
+        if isinstance(sid, str) and sid.startswith(const.PREFIX_SUBJECT):
+            raise ValueError(
+                f"invalid subject id {sid!r}: leave out the 'sub-' prefix, write "
+                f"{sid.removeprefix(const.PREFIX_SUBJECT)!r}"
+            )
         raise ValueError(
             f"invalid subject id {sid!r}: letters, digits, '_' and '-' only, "
             f"starting with a letter or digit, at most 64 characters"
@@ -1063,6 +1075,7 @@ class PathManager:
             name[len(const.PREFIX_SUBJECT) :]
             for name in entries
             if name.startswith(const.PREFIX_SUBJECT)
+            and is_valid_subject_id(name[len(const.PREFIX_SUBJECT) :])
             and os.path.isdir(os.path.join(directory, name))
         ]
         return sorted(ids, key=natural_key)

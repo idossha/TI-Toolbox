@@ -23,7 +23,7 @@ from tit.jobs.config_check import check_job_config
 from tit.jobs.manager import JobManager
 from tit.jobs.preflight import preflight
 from tit.jobs.spec import CREATED_BY_VALUES, JOB_KINDS, JOB_STATES
-from tit.paths import is_valid_subject_id
+from tit.paths import validate_subject_id
 from tit.server.app_defaults import with_app_defaults
 from tit.server.job_outputs import RUN_FOLDER_FIELD, job_output_dir
 from tit.server.overwrite_policy import (
@@ -44,19 +44,15 @@ def _checked_subject_ids(subject_ids: Any) -> list[str]:
 
     Enforced here, before the job is persisted: a subject id becomes a path component
     (``sub-<id>``) in every runner downstream, and one carrying a separator or ``..`` used to
-    reach outside the project (``tit.paths.validate_subject_id``, which is the same grammar).
+    reach outside the project (``tit.paths.validate_subject_id``, whose rule and sentence this is).
     """
     if not isinstance(subject_ids, list):
         raise HTTPException(status_code=422, detail="subject_ids must be an array")
     for sid in subject_ids:
-        if not is_valid_subject_id(sid):
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    f"invalid subject id {sid!r}: letters, digits, '_' and '-' only, "
-                    f"starting with a letter or digit, at most 64 characters"
-                ),
-            )
+        try:
+            validate_subject_id(sid)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
     return list(subject_ids)
 
 
