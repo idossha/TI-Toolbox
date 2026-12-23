@@ -129,6 +129,9 @@ def _fresh_name(output: Path, suffix: str) -> Path:
     with tempfile.NamedTemporaryFile(
         prefix="mask-", suffix=suffix, dir=output, delete=False
     ) as handle:
+        os.chmod(
+            handle.name, 0o644
+        )  # tempfile creates 0600; the mask is a shared output
         return Path(handle.name)
 
 

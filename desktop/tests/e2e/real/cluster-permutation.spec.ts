@@ -17,7 +17,7 @@ import {
 /**
  * Panel — Cluster permutation (job kind `stats`), against the shared dev container. Fixture
  * matrix row: "group comparison / correlation … same three subjects … completed or readable
- * refusal (needs >= 2 per group)". Uses all three of the project's `L_Insula` subjects
+ * refusal (needs >= 2 per group)". Uses all three of the project's `AF3_PO10_and_AF4_Oz` subjects
  * (101/ernie/MNI152) — 101+MNI152 as Responders, ernie as the lone Non-Responder — the closest a
  * 3-subject dataset can get to "2 per group" (an unpaired t-test with 1 vs 1, tried first, has
  * `dof = n1+n2-2 = 0`: numpy correctly returns NaN p-values and the run reports 0 clusters without
@@ -71,7 +71,7 @@ test("classification, 2 responders + 1 non-responder: accepted, started, and a r
     await row.getByRole("combobox").nth(0).click();
     await page.getByRole("option", { name: subject, exact: true }).click();
     await row.getByRole("combobox").nth(1).click();
-    await page.getByRole("option", { name: "L_Insula", exact: true }).click();
+    await page.getByRole("option", { name: "AF3_PO10_and_AF4_Oz", exact: true }).click();
     if (response) {
       await row.getByRole("combobox").nth(2).click();
       await page.getByRole("option", { name: response, exact: true }).click();

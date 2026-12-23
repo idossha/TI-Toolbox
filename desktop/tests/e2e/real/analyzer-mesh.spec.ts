@@ -8,7 +8,7 @@ import { analysisRows, setAnalysisCell, setAnalysisSphere } from "../_jobs";
 
 /**
  * Analyzer, mesh space — against the shared dev container. Fixture matrix row: `sub-ernie`,
- * simulation `Thalamus`, spherical target — the mock's own fixture coordinates
+ * simulation `AF3_PO10_and_AF4_Oz`, spherical target — the mock's own fixture coordinates
  * (`analyzer.spec.ts`), which turn out to be real Thalamus coordinates on this project too.
  *
  * `AnalyzerConfig.output_dir` is always `null` from this page (`buildConfig.ts`) — the server
@@ -18,7 +18,7 @@ import { analysisRows, setAnalysisCell, setAnalysisSphere } from "../_jobs";
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL as string;
 const TOKEN = process.env.TIT_E2E_TOKEN as string;
 const RUN_ID = process.env.TIT_E2E_RUN_ID ?? "real";
-const ANALYSES_DIR = join(PROJECT_HOST_ROOT, "derivatives/SimNIBS/sub-ernie/Simulations/Thalamus/Analyses");
+const ANALYSES_DIR = join(PROJECT_HOST_ROOT, "derivatives/SimNIBS/sub-ernie/Simulations/AF3_PO10_and_AF4_Oz/Analyses");
 
 let app: ElectronApplication;
 let page: Page;
@@ -51,7 +51,7 @@ test("spherical target, mesh space: accepted, started, and completed", async () 
   // owns its subject, its simulation, its space and its field).
   const row = analysisRows(page).first();
   await expect(row).toHaveAttribute("data-subject", "ernie");
-  await setAnalysisCell(page, row, "simulation", "Thalamus");
+  await setAnalysisCell(page, row, "simulation", "AF3_PO10_and_AF4_Oz");
 
   // Mesh is the page's own default (`space` state starts "mesh") — asserted, not re-selected, so
   // this spec fails loudly if that default ever changes instead of silently testing voxel twice.
@@ -79,7 +79,7 @@ test("spherical target, mesh space: accepted, started, and completed", async () 
   expect(body.kind).toBe("analyzer");
   expect(body.subject_ids).toEqual(["ernie"]);
   expect(body.config.space).toBe("mesh");
-  expect(body.config.simulation).toBe("Thalamus");
+  expect(body.config.simulation).toBe("AF3_PO10_and_AF4_Oz");
   recordPayload("analyzer", body);
 
   const created = (await (await jobResponse).json()) as { id: string };
