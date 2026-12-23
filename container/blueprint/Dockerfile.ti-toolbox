@@ -161,6 +161,9 @@ RUN if [ -n "$FASTSURFER_CHECKPOINTS_TGZ" ]; then \
         && simnibs_python "${FASTSURFER_HOME}/FastSurferCNN/download_checkpoints.py" --vinn; \
     fi
 
+# run_fastsurfer.sh checks --vox_size with bc; without it the log shows a syntax error.
+RUN apt-get update && apt-get install -y --no-install-recommends bc && rm -rf /var/lib/apt/lists/*
+
 # Scientific patches below affect transformations/flex, not FastSurfer installation.
 # --- TI-Toolbox: SimNIBS patches, extra EEG caps, the flex-optimisation replacement, tit ---
 COPY --from=source /ti-toolbox /ti-toolbox

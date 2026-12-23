@@ -7,16 +7,19 @@ crash the user's workflow.
 
 Collected Data
 --------------
-- TI-Toolbox version, Python version, OS / platform
-- Interface (``cli`` or ``gui``)
+- TI-Toolbox version, OS / platform
+- Interface (``gui``, ``agent``, ``api`` or ``cli``)
+- Channel (``release``, or ``development`` for a source checkout or CI)
+- One ``gui_launch`` event per app start, and one ``job`` event per finished app job (its kind,
+  how it ended, exit code or signal, duration) -- the only trace of a job that was cancelled or
+  killed, whose own process cannot report
 - Operation type (``sim_ti``, ``sim_mti``, ``flex_search``, etc.)
-- Operation status (``start``, ``success``, ``error``)
+- Operation status (``start``, ``success``, ``error``, ``cancelled``)
 - Operation wall-clock duration (seconds, on completion events)
 - Error class name on failure (e.g. ``ValueError`` — **no** tracebacks), with the
   first 80 characters of its message after file paths and subject identifiers are
   replaced by ``<path>`` / ``<id>`` (:func:`_scrub`)
 - Anonymous client ID (random UUID, stored locally)
-- Approximate country via GA4 IP-based geolocation (IP is anonymised by Google)
 
 **Not** collected: file paths, subject IDs, parameter values, hostnames,
 usernames, tracebacks, or any scientific data.
@@ -25,7 +28,7 @@ Opt-Out
 -------
 1. Environment variable: ``TIT_NO_TELEMETRY=1``
 2. Config file: user config dir ``telemetry.json`` → ``"enabled": false``
-3. GUI: Settings → Privacy toggle
+3. App: Settings → Project → Telemetry
 
 Public API
 ----------
@@ -34,7 +37,7 @@ is_enabled
 track_event
     Send a single GA4 event (non-blocking).
 track_operation
-    Context manager that sends ``start`` + ``success`` / ``error`` events.
+    Context manager (or decorator) that sends ``start`` + ``success`` / ``error`` events.
 consent_prompt_cli
     Show first-run consent prompt in a terminal.
 set_enabled
@@ -215,6 +218,12 @@ def _invalidate_cache() -> None:
     _cached_config = None
 
 
+def opted_out_by_env() -> bool:
+    """Is ``TIT_NO_TELEMETRY`` set to ``1``, ``true`` or ``yes``?"""
+    value = os.environ.get(const.ENV_NO_TELEMETRY, "").strip().lower()
+    return value in ("1", "true", "yes")
+
+
 def is_enabled() -> bool:
     """Check whether telemetry is active.
 
@@ -230,8 +239,7 @@ def is_enabled() -> bool:
     bool
         ``True`` if telemetry events should be sent.
     """
-    env_val = os.environ.get(const.ENV_NO_TELEMETRY, "").strip().lower()
-    if env_val in ("1", "true", "yes"):
+    if opted_out_by_env():
         return False
     cfg = _get_config()
     if cfg.enabled is not True:
@@ -249,8 +257,8 @@ def set_enabled(enabled: bool) -> None:
     cache so subsequent ``is_enabled()`` calls reflect the new state.
 
     When the user opts in for the first time (``enabled=True`` and consent
-    was not previously shown), a one-time ``first_open`` event is sent to
-    distinguish new installations from returning users.
+    was not previously shown), a one-time ``telemetry_opt_in`` event is sent
+    to distinguish new installations from returning users.
 
     Parameters
     ----------
@@ -264,7 +272,7 @@ def set_enabled(enabled: bool) -> None:
     save_config(cfg)
     _invalidate_cache()
     if is_first_consent:
-        track_event(const.TELEMETRY_OP_FIRST_OPEN)
+        track_event(const.TELEMETRY_OP_OPT_IN)
 
 
 # ---------------------------------------------------------------------------
@@ -339,6 +347,16 @@ def _canonical_arch() -> str:
     return _OS_ARCH_CANONICAL.get(raw.strip().lower(), "unknown")
 
 
+def _channel() -> str:
+    """``"development"`` for a source checkout or a CI machine, else ``"release"``.
+
+    Keeps maintainers' own runs out of the user numbers. The Docker image and an installed package
+    carry no ``.git``; a developer's mounted checkout does (a folder, or a file in a worktree).
+    """
+    checkout = (Path(tit.__file__).resolve().parent.parent / ".git").exists()
+    return "development" if checkout or os.environ.get("CI") else "release"
+
+
 def _system_params() -> dict[str, str]:
     """Return a dict of non-identifying system metadata.
 
@@ -354,7 +372,7 @@ def _system_params() -> dict[str, str]:
     -------
     dict[str, str]
         Keys: ``tit_version``, ``os_name``, ``os_version``, ``platform``,
-        ``interface``.
+        ``interface``, ``channel``.
     """
     return {
         "tit_version": tit.__version__,
@@ -362,6 +380,7 @@ def _system_params() -> dict[str, str]:
         "os_version": os.environ.get("TIT_HOST_OS_VERSION", platform.release()),
         "platform": _canonical_arch(),
         "interface": os.environ.get("TIT_INTERFACE", "cli"),
+        "channel": _channel(),
     }
 
 
@@ -385,11 +404,16 @@ def _send_ga4(payload: dict[str, Any]) -> None:
     Runs synchronously — callers are responsible for offloading to a
     background thread.  Silently swallows all exceptions.
 
+    Never sends from a test run: pytest sets ``PYTEST_VERSION`` for itself and every process it
+    starts, so this holds without the suite's own conftest guard.
+
     Parameters
     ----------
     payload : dict
         GA4 MP JSON body (must include ``client_id`` and ``events``).
     """
+    if "PYTEST_VERSION" in os.environ:
+        return
     url = (
         f"{const.GA4_ENDPOINT}"
         f"?measurement_id={const.GA4_MEASUREMENT_ID}"
@@ -442,8 +466,49 @@ _SUBJECT_PATTERNS = (
 )
 
 
+#: Other text a user chose or that names a person or machine, outside any path: email and IP
+#: addresses, host names, data files, and the name after a word such as ``montage`` or ``participant``.
+_NAME_PATTERNS = (
+    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "<email>"),
+    (re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])"), "<host>"),
+    (
+        re.compile(
+            r"\b(?:[\w-]+\.)+(?:com|edu|gov|org|net|local|lan|internal)\b", re.I
+        ),
+        "<host>",
+    ),
+    (
+        re.compile(
+            r"(?<![\w.-])(?!config\.json\b)[\w.-]+"
+            r"\.(?:nii|gz|mgz|mgh|msh|geo|dcm|csv|tsv|json|hdf5|h5|mat|txt|zip|tar|bval|bvec|annot|label|gii|stl|ply)\b",
+            re.I,
+        ),
+        "<file>",
+    ),
+    (
+        re.compile(
+            r"\b(montage|simulation|participant|patient|user|username|host|hostname|project|run|roi|mask)"
+            r"(\s*[:=]?\s*)(['\"])[^'\"]+\3",
+            re.I,
+        ),
+        r"\1\2\3<name>\3",
+    ),
+    (
+        re.compile(
+            r"\b(participant|patient|user|username|hostname)(\s*[:=]\s*|\s+)(?=\S*\d)[\w-]+",
+            re.I,
+        ),
+        r"\1\2<name>",
+    ),
+)
+
+
+#: Characters of a message searched for :data:`_NAME_PATTERNS`.
+_NAME_SCAN_LIMIT = 2000
+
+
 def _scrub(text: str) -> str:
-    """*text* with paths and subject identifiers replaced by ``<path>`` / ``<id>``.
+    """*text* with paths, subject identifiers and other names replaced by ``<path>``, ``<id>``, ….
 
     Subject ids are also removed wherever they appear bare, for the job's own subjects
     (``TIT_JOB_SUBJECT_IDS``, set by ``tit.jobs.runner.runner_env``).
@@ -454,6 +519,11 @@ def _scrub(text: str) -> str:
     active = os.environ.get("TIT_JOB_SUBJECT_IDS", "").split(",")
     for sid in sorted(filter(None, active), key=len, reverse=True):
         text = re.sub(rf"(?<![\w<-]){re.escape(sid)}(?![\w>-])", "<id>", text)
+    # The callers keep 80 characters; these patterns are quadratic in an unbroken run, so a base64
+    # dump would stall the failing job.
+    text = text[:_NAME_SCAN_LIMIT]
+    for pattern, replacement in _NAME_PATTERNS:
+        text = pattern.sub(replacement, text)
     return text
 
 
@@ -561,6 +631,9 @@ def track_operation(op_name: str) -> Generator[None, None, None]:
     - On clean exit: ``{op_name}`` with ``{"status": "success"}``
     - On exception: ``{op_name}`` with ``{"status": "error",
       "error_type": "<class name>"}``
+    - On Ctrl-C or a stop request: ``{op_name}`` with ``{"status": "cancelled"}``
+
+    Also usable as a decorator: ``@track_operation("mex_search")``.
 
     The exception is always re-raised — this context manager is
     transparent to control flow.
@@ -585,6 +658,14 @@ def track_operation(op_name: str) -> Generator[None, None, None]:
     t0 = time.monotonic()
     try:
         yield
+    except KeyboardInterrupt:
+        duration_s = int(round(time.monotonic() - t0))
+        track_event(
+            op_name,
+            {"status": "cancelled", "run_id": run_id, "duration_s": duration_s},
+            _blocking=True,
+        )
+        raise
     except Exception as exc:
         duration_s = int(round(time.monotonic() - t0))
         try:

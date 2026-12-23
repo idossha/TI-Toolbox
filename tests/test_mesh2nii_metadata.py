@@ -15,13 +15,20 @@ mesh2nii's documented rule (``<base>_subject``, plus ``<base>_MNI``), pinned aga
 (``TIT_DATASET_000=/path/to/000 python3 -m pytest tests/test_mesh2nii_metadata.py -q``).
 """
 
+import json
 import os
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from tit.tools.mesh2nii import _collect_tasks, _mni_worker, _subject_worker
+from tit.tools.mesh2nii import (
+    _collect_tasks,
+    _mni_worker,
+    _subject_worker,
+    msh_to_mni,
+    msh_to_nifti,
+)
 
 
 def test_collects_ordinary_mesh(tmp_path):
@@ -165,8 +172,10 @@ def test_task_prefixes_match_dataset_000_niftis(tmp_path):
 
     The mesh file *names* of each Dataset 000 simulation are touched into tmp_path (the
     dataset is only listed); each subject-space NIfTI on disk is ``<prefix>_<field>.nii.gz``.
-    A ``niftis/`` folder holding no subject-space NIfTI has nothing to compare: sub-101's
-    ``L_Insula_old`` kept its two empty ones after a re-run cleared them (2026-10-22).
+    The field mesh is converted with its grey- and white-matter crops, a carrier mesh whole.
+    A ``niftis/`` folder holding no subject-space NIfTI has nothing to compare. A run simulated
+    without NIfTIs (``map_to_vol`` off) holds only the ones a voxel analysis had written
+    for it, so there each file's prefix must be one of ``_collect_tasks``'s.
     """
     root = Path(_DATASET) / "derivatives" / "SimNIBS"
     sims = sorted(root.glob("sub-*/Simulations/*"))
@@ -177,8 +186,19 @@ def test_task_prefixes_match_dataset_000_niftis(tmp_path):
         if (sim / sub / "niftis").is_dir()
         and any((sim / sub / "niftis").glob("*_subject_*.nii.gz"))
     ]
-    # 2026-11-03: TI/ and high_Frequency/ of CHN left_insula_mean and ernie AF3_PO10_and_AF4_Oz.
-    assert len(pairs) >= 4
+    complete = {
+        nifti_dir
+        for _, nifti_dir in pairs
+        if json.loads(
+            (nifti_dir.parents[1] / "documentation" / "config.json").read_text()
+        )["mapping_options"]["map_to_vol"]
+    }
+    # 2026-12-23: TI/ and high_Frequency/ of ernie TI_mix_demo; TImix_validation has some.
+    if not {"TI", "high_Frequency"} <= {d.parent.name for d in complete}:
+        pytest.skip(
+            "skipping: Dataset 000 no longer has a simulation that saved its TI and carrier "
+            "NIfTIs (map_to_vol)"
+        )
     before = {p: p.stat().st_mtime_ns for d, _ in pairs for p in d.iterdir()}
     for i, (mesh_dir, nifti_dir) in enumerate(pairs):
         copy = tmp_path / str(i)
@@ -186,12 +206,45 @@ def test_task_prefixes_match_dataset_000_niftis(tmp_path):
         for p in mesh_dir.iterdir():
             if p.is_file() and p.name.endswith(".msh"):
                 (copy / p.name).write_bytes(b"")
-        tasks, _ = _collect_tasks(str(copy), str(tmp_path / "out"), None, None, False)
+        with (
+            patch("tit.tools.mesh2nii.mesh_io"),
+            patch("tit.tools.mesh2nii._write_temp_mesh", return_value="crop.msh"),
+        ):
+            tasks, _ = _collect_tasks(
+                str(copy),
+                str(tmp_path / "out"),
+                None,
+                None,
+                False,
+                tissues=mesh_dir.parent.name == "TI",
+            )
         prefixes = {os.path.basename(prefix) for _, _, prefix in tasks}
         on_disk = {
             p.name.rsplit("_subject_", 1)[0] + "_subject"
             for p in nifti_dir.iterdir()
             if "_subject_" in p.name and p.name.endswith(".nii.gz")
         }
-        assert on_disk and prefixes == on_disk, mesh_dir
+        assert on_disk and on_disk <= prefixes, mesh_dir
+        if nifti_dir in complete:
+            assert prefixes == on_disk, mesh_dir
     assert before == {p: p.stat().st_mtime_ns for d, _ in pairs for p in d.iterdir()}
+
+
+@pytest.mark.parametrize("base", ["pilot", "pilot 1.5mA_TI", "v3.2"])
+def test_simnibs_gets_a_name_with_the_suffix_whatever_the_dots(base, tmp_path):
+    """SimNIBS takes the text after the last dot for the file type (2026-12-23: a simulation
+    with a dot in its name failed after the solve)."""
+    prefix, want = str(tmp_path / f"{base}_subject"), f"{base}_subject.nii.gz"
+    with patch("tit.tools.mesh2nii.transformations") as simnibs:
+        with patch("tit.tools.mesh2nii.mesh_io"):
+            _subject_worker("a.msh", "m2m", prefix)
+            _mni_worker("a.msh", "m2m", prefix)
+            msh_to_nifti("a.msh", "m2m", prefix)
+            msh_to_mni("a.msh", "m2m", prefix)
+            msh_to_nifti("a.msh", "m2m", f"{prefix}.nii.gz")
+
+    calls = (
+        simnibs.interpolate_to_volume.call_args_list
+        + simnibs.warp_volume.call_args_list
+    )
+    assert [os.path.basename(c.args[2]) for c in calls] == [want] * 5

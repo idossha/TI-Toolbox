@@ -26,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from tit.paths import validate_name
+from tit.paths import validate_name, validate_subject_id
 
 
 class NiftiAverageSpace(StrEnum):
@@ -65,6 +65,10 @@ class NiftiAverageSubject:
     subject_id: str
     simulation_name: str
     group: str = "Group1"
+
+    def __post_init__(self) -> None:
+        validate_subject_id(self.subject_id)
+        validate_name(self.simulation_name, "simulation")
 
 
 @dataclass

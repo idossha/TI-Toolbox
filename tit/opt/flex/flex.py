@@ -25,15 +25,27 @@ from pathlib import Path
 
 import numpy as np
 
+from tit import constants as const
 from tit.cpu import job_cpus
 from tit.opt.config import FlexConfig, FlexResult, _as_list
 from tit.logger import add_file_handler, stage_heartbeat
-from tit.paths import get_path_manager, is_junk, iter_real
+from tit.paths import (
+    eeg_net_stem,
+    get_path_manager,
+    is_junk,
+    iter_real,
+    missing_dti_tensor,
+)
 from . import builder, utils
 from .skin_visualization import create_valid_skin_region_visualization
 
 
-def run_flex_search(config: FlexConfig, *, report: bool = True) -> FlexResult:
+def run_flex_search(
+    config: FlexConfig,
+    *,
+    report: bool = True,
+    reachable_roi_mean: float | None = None,
+) -> FlexResult:
     """Run differential-evolution electrode placement optimization.
 
     Uses ``scipy.optimize.differential_evolution`` (via SimNIBS
@@ -65,6 +77,9 @@ def run_flex_search(config: FlexConfig, *, report: bool = True) -> FlexResult:
         Write the flex-search report (default). The adaptive and multi-threshold
         drivers pass ``False`` for their intermediate steps and write one
         report for the job's own folder.
+    reachable_roi_mean : float, optional
+        Mean ROI field (V/m) of the drivers' calibration run, quoted in the warning when a
+        threshold-focality winner is no better than no field.
 
     Returns
     -------
@@ -134,7 +149,9 @@ def run_flex_search(config: FlexConfig, *, report: bool = True) -> FlexResult:
     ]
     try:
         with track_operation(const.TELEMETRY_OP_FLEX_SEARCH):
-            return _run_flex_search_inner(config, report=report)
+            return _run_flex_search_inner(
+                config, report=report, reachable_roi_mean=reachable_roi_mean
+            )
     finally:
         for name, handler in handlers:
             logging.getLogger(name).removeHandler(handler)
@@ -205,6 +222,12 @@ def _validate_flex_inputs(config: FlexConfig) -> None:
             f"SimNIBS m2m directory not found for subject {config.subject_id}: {m2m_dir}. "
             "Run preprocessing/CHARM before flex-search."
         )
+    tensor = missing_dti_tensor(str(m2m_dir), config.anisotropy_type)
+    if tensor:
+        raise ValueError(
+            f"anisotropy_type {config.anisotropy_type!r} needs the subject's DTI tensor "
+            f"{tensor}, which does not exist. {const.DTI_TENSOR_FIX}"
+        )
     _require_file(
         m2m_dir / f"{config.subject_id}.msh",
         "SimNIBS head mesh",
@@ -215,8 +238,6 @@ def _validate_flex_inputs(config: FlexConfig) -> None:
         raise ValueError("Flex-search n_multistart must be >= 1.")
     if config.min_electrode_distance <= 0:
         raise ValueError("min_electrode_distance must be positive.")
-    if config.enable_mapping and not config.eeg_net:
-        raise ValueError("enable_mapping requires an EEG net name.")
     if config.enable_mapping:
         _require_file(
             utils.eeg_net_csv_path(pm.eeg_positions(config.subject_id), config.eeg_net),
@@ -299,9 +320,14 @@ def _confirm_roi_message(config) -> str:
     return "Confirming ROI placement"
 
 
-def _run_flex_search_inner(config: FlexConfig, report: bool = True) -> FlexResult:
+def _run_flex_search_inner(
+    config: FlexConfig,
+    report: bool = True,
+    reachable_roi_mean: float | None = None,
+) -> FlexResult:
     """Inner implementation of :func:`run_flex_search` (unwrapped)."""
     from .manifest import write_manifest
+    from .objectives import no_better_than_no_field, no_field_warning
     from .utils import generate_label, generate_run_dirname
 
     pm = get_path_manager()
@@ -335,6 +361,7 @@ def _run_flex_search_inner(config: FlexConfig, report: bool = True) -> FlexResul
     # Winning channel current split per restart; stays None unless the
     # optional current-ratio search ran (see objectives.install_ratio_search).
     splits: list[tuple[float, float] | None] = [None] * n
+    roi_means: list[float | None] = [None] * n
 
     # -- Run optimizations --
     for i in range(n):
@@ -378,6 +405,7 @@ def _run_flex_search_inner(config: FlexConfig, report: bool = True) -> FlexResul
         else:
             logger.warning("Restart %d did not accept a recorded valid candidate", i)
         splits[i] = getattr(opt, "_best_current_split", None)
+        roi_means[i] = getattr(opt, "_accepted_roi_mean", None)
 
     # -- Select best --
     valid_mask = np.isfinite(fvals)
@@ -398,6 +426,15 @@ def _run_flex_search_inner(config: FlexConfig, report: bool = True) -> FlexResul
 
     best_idx = int(np.argmin(np.where(valid_mask, fvals, np.inf)))
     logger.info(f"Best run: #{best_idx + 1} (value={fvals[best_idx]:.6f})")
+
+    warning = None
+    if config.goal == FlexConfig.OptGoal.FOCALITY and no_better_than_no_field(
+        fvals[best_idx]
+    ):
+        warning = no_field_warning(
+            config.thresholds, roi_means[best_idx], reachable_roi_mean
+        )
+        logger.warning(warning)
 
     # -- Promote best to base folder --
     best_folder = folders[best_idx]
@@ -420,7 +457,7 @@ def _run_flex_search_inner(config: FlexConfig, report: bool = True) -> FlexResul
     # Simulator and `resolve_flex_montage` read `electrode_mapping_<net>.json`.
     mapping = os.path.join(base_folder, "electrode_mapping.json")
     if config.eeg_net and os.path.isfile(mapping):
-        net = config.eeg_net.removesuffix(".csv")
+        net = eeg_net_stem(config.eeg_net)
         os.replace(mapping, os.path.join(base_folder, f"electrode_mapping_{net}.json"))
 
     # -- Clean up the "Goal:" line in summary.txt --
@@ -437,6 +474,8 @@ def _run_flex_search_inner(config: FlexConfig, report: bool = True) -> FlexResul
             count=1,
             flags=re.MULTILINE,
         )
+        if warning:
+            summary_text = f"WARNING: {warning}\n\n{summary_text}"
         with open(summary_path, "w") as f:
             f.write(summary_text)
 
@@ -458,7 +497,14 @@ def _run_flex_search_inner(config: FlexConfig, report: bool = True) -> FlexResul
 
     # -- Write manifest --
     label = generate_label(config)
-    write_manifest(base_folder, config, result, label, current_split=splits[best_idx])
+    write_manifest(
+        base_folder,
+        config,
+        result,
+        label,
+        current_split=splits[best_idx],
+        warning=warning,
+    )
     if report:
         _write_report(config, base_folder, logger)
 

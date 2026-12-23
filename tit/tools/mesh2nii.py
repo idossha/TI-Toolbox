@@ -60,15 +60,24 @@ def _resolve_workers(n_tasks: int, max_workers: int | None) -> int:
     return max(1, min(workers, n_tasks))
 
 
+def _nifti_name(prefix: str) -> str:
+    """*prefix* as SimNIBS needs it to write ``<prefix>_<field>.nii.gz``.
+
+    SimNIBS adds the suffix only to a prefix without a dot and takes whatever follows the
+    last one for the file type, so a simulation called ``pilot 1.5mA`` could not be written.
+    """
+    return prefix if prefix.endswith((".nii", ".nii.gz")) else f"{prefix}.nii.gz"
+
+
 def _subject_worker(src_path: str, m2m_dir: str, out_prefix: str) -> None:
     """Convert *src_path* to subject-space NIfTI (process-pool target)."""
     mesh = mesh_io.read_msh(src_path)
-    transformations.interpolate_to_volume(mesh, m2m_dir, out_prefix)
+    transformations.interpolate_to_volume(mesh, m2m_dir, _nifti_name(out_prefix))
 
 
 def _mni_worker(src_path: str, m2m_dir: str, out_prefix: str) -> None:
     """Convert *src_path* to MNI-space NIfTI (process-pool target)."""
-    transformations.warp_volume(src_path, m2m_dir, out_prefix)
+    transformations.warp_volume(src_path, m2m_dir, _nifti_name(out_prefix))
 
 
 def _write_temp_mesh(mesh) -> str:
@@ -124,7 +133,7 @@ def msh_to_nifti(
     mesh = _cropped(mesh_io.read_msh(mesh_path), tags)
     if fields:
         mesh = _filter_mesh_fields(mesh, fields)
-    transformations.interpolate_to_volume(mesh, m2m_dir, output_path)
+    transformations.interpolate_to_volume(mesh, m2m_dir, _nifti_name(output_path))
 
 
 def msh_to_mni(
@@ -157,7 +166,7 @@ def msh_to_mni(
             mesh = _filter_mesh_fields(mesh, fields)
         mesh_path = temp = _write_temp_mesh(mesh)
     try:
-        transformations.warp_volume(mesh_path, m2m_dir, output_path)
+        transformations.warp_volume(mesh_path, m2m_dir, _nifti_name(output_path))
     finally:
         if temp is not None:
             os.unlink(temp)

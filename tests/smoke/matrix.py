@@ -166,6 +166,7 @@ class Row:
 # Config builders
 # ---------------------------------------------------------------------------------------------
 
+
 #: Mirrors job d0036f3cad7b4be9's config exactly (the maintainer's succeeded `pre` run), minus
 #: the step flag each row sets. Every flag is spelled out because `plan_preprocessing` forces
 #: all of them False except its own stage's, and an absent key would be a different request
@@ -307,7 +308,12 @@ def _analyzer_submission(
             # output_dir anywhere else produces results the app can never list (measured:
             # /api/catalog/analyses ignored Analyses/<name> on 2026-09-03).
             "output_dir": ctx.simnibs(
-                "ernie", "Simulations", simulation, "Analyses", space.capitalize(), ctx.name(suffix)
+                "ernie",
+                "Simulations",
+                simulation,
+                "Analyses",
+                space.capitalize(),
+                ctx.name(suffix),
             ),
             "visualize": True,
         },
@@ -315,16 +321,17 @@ def _analyzer_submission(
     )
 
 
-#: ernie's one simulation in Dataset 000 (its Thalamus, L_Insula and docs_example runs are gone).
-_ERNIE_SIM = "AF3_PO10_and_AF4_Oz"
+#: ernie's simulation on an EEG net with subject-space NIfTIs in Dataset 000.
+_ERNIE_SIM = "TImix_validation"
 
-#: Three subjects' TI runs. None saved an MNI NIfTI; each keeps its field mesh, run record and
+#: Three TI runs of the two subjects that still have any. None saved an MNI NIfTI; each keeps its
+#: field mesh, run record and
 #: channel meshes, so the group job produces the MNI volume it reads (submission preflight
 #: accepts a producible NIfTI).
 _STATS_SUBJECTS = [
-    {"subject_id": "101", "simulation_name": "L_Insula"},
+    {"subject_id": "101", "simulation_name": "candidate_63ab7e4f106c07f3"},
     {"subject_id": "ernie", "simulation_name": _ERNIE_SIM},
-    {"subject_id": "CHN", "simulation_name": "left_insula_mean"},
+    {"subject_id": "ernie", "simulation_name": "L_Insula"},
 ]
 
 
@@ -355,7 +362,12 @@ def _rename_analyzer_payload(config: dict[str, Any], ctx: Ctx, row: "Row") -> No
     space = str(config.get("space") or "mesh")
     subject = config.get("subject_id") or row.subject
     config["output_dir"] = ctx.simnibs(
-        subject, "Simulations", simulation, "Analyses", space.capitalize(), ctx.name(row.id)
+        subject,
+        "Simulations",
+        simulation,
+        "Analyses",
+        space.capitalize(),
+        ctx.name(row.id),
     )
 
 
@@ -403,13 +415,18 @@ def _rename_sim_payload(config: dict[str, Any], ctx: Ctx, row: "Row") -> None:
 
 def _catalog_subject_listed(subject: str):
     def check(client, ctx: Ctx) -> tuple[bool, str]:
-        ids = [s.get("id") or s.get("subject_id") for s in client.catalog("subjects")["subjects"]]
+        ids = [
+            s.get("id") or s.get("subject_id")
+            for s in client.catalog("subjects")["subjects"]
+        ]
         return subject in ids, f"/api/catalog/subjects -> {sorted(str(i) for i in ids)}"
 
     return check
 
 
-def _catalog_run_listed(path: str, key: str, name_of: Callable[[Ctx], str], **params: Any):
+def _catalog_run_listed(
+    path: str, key: str, name_of: Callable[[Ctx], str], **params: Any
+):
     def check(client, ctx: Ctx) -> tuple[bool, str]:
         wanted = name_of(ctx)
         items = client.catalog(path, **params)
@@ -434,7 +451,10 @@ def _catalog_group_has(section: str, name_of: Callable[[Ctx], str]):
         wanted = name_of(ctx)
         group = client.catalog("group")
         blob = repr(group.get(section, group))
-        return wanted in blob, f"/api/catalog/group[{section}] contains {wanted!r}: {wanted in blob}"
+        return (
+            wanted in blob,
+            f"/api/catalog/group[{section}] contains {wanted!r}: {wanted in blob}",
+        )
 
     return check
 
@@ -455,15 +475,8 @@ ROWS: tuple[Row, ...] = (
         group_tag="G1",
         budget_s=300.0,
         banner=(r"Beginning pre-processing for subject: 102", r"^DICOM conversion$"),
-        # `tit.pre.structural.ensure_subject_dirs` scaffolds derivatives/SimNIBS/sub-102 as
-        # part of this stage, so pre_dicom -- not pre_charm -- is the row that creates it.
-        # Claiming it here (before it exists) is what lets cleanup remove it: `Manifest.claim`
-        # is idempotent per path and the *first* claim's pre-existence is the one that counts,
-        # so a later row claiming the same path cannot mistake this run's own output for the
-        # maintainer's (measured 2026-09-03: it was left behind exactly that way).
         creates=lambda ctx: [
             ctx.p("sub-102"),
-            ctx.simnibs("102"),
             ctx.ti_toolbox("reports", "sub-102"),
         ],
         expect_files=lambda ctx: [ctx.p("sub-102", "anat", "sub-102_T1w.nii.gz")],
@@ -503,18 +516,20 @@ ROWS: tuple[Row, ...] = (
         id="pre_tissue",
         kind="pre",
         behaviour=COMPLETED,
-        subject="LA",
-        why_subject="sub-LA has m2m_LA/segmentation/labeling.nii.gz (the only input tissue "
+        subject="Colin27",
+        why_subject="sub-Colin27 has m2m_Colin27/segmentation/labeling.nii.gz (the only input tissue "
         "analysis needs) and no tissue_analysis output yet -- 101 and ernie already have one "
         "and would be overwritten (P6); m2m_MNI152 has no segmentation/ in Dataset 000. "
-        "Read-only on m2m_LA.",
-        build=lambda ctx: _pre_submission(ctx, "LA", "G3", run_tissue_analysis=True),
+        "Read-only on m2m_Colin27.",
+        build=lambda ctx: _pre_submission(
+            ctx, "Colin27", "G3", run_tissue_analysis=True
+        ),
         group_tag="G3",
         budget_s=600.0,
         banner=(r"^Tissue analysis$", r"Tissue analysis: Started"),
-        creates=lambda ctx: [ctx.ti_toolbox("tissue_analysis", "sub-LA")],
+        creates=lambda ctx: [ctx.ti_toolbox("tissue_analysis", "sub-Colin27")],
         expect_files=lambda ctx: [
-            ctx.ti_toolbox("tissue_analysis", "sub-LA", "tissue_analysis.json")
+            ctx.ti_toolbox("tissue_analysis", "sub-Colin27", "tissue_analysis.json")
         ],
     ),
     Row(
@@ -522,8 +537,7 @@ ROWS: tuple[Row, ...] = (
         kind="pre",
         behaviour=REFUSED_AT_SUBMIT,
         subject="101",
-        why_subject="sub-101 has no DWI (its dwi/ folder is empty; sub-CHN is the subject with "
-        "DWI) and its BIDS tree is otherwise complete, so the only thing that can fail is the "
+        why_subject="sub-101 has no DWI (its dwi/ folder is empty) and its BIDS tree is otherwise complete, so the only thing that can fail is the "
         "DWI preflight.",
         build=lambda ctx: _pre_submission(ctx, "101", "G4", run_qsiprep=True),
         group_tag="G4",
@@ -578,13 +592,23 @@ ROWS: tuple[Row, ...] = (
                 "goal": "mean",
                 "postproc": "max_TI",
                 "current_mA": 1,
-                "electrode": {"shape": "ellipse", "dimensions": [8, 8], "gel_thickness": 4},
+                "electrode": {
+                    "shape": "ellipse",
+                    "dimensions": [8, 8],
+                    "gel_thickness": 4,
+                },
                 "roi": {
                     "_type": "AtlasROI",
                     "atlas_path": [
-                        ctx.simnibs("101", "m2m_101", "segmentation", "lh.101_DK40.annot"),
-                        ctx.simnibs("101", "m2m_101", "segmentation", "lh.101_DK40.annot"),
-                        ctx.simnibs("101", "m2m_101", "segmentation", "lh.101_DK40.annot"),
+                        ctx.simnibs(
+                            "101", "m2m_101", "segmentation", "lh.101_DK40.annot"
+                        ),
+                        ctx.simnibs(
+                            "101", "m2m_101", "segmentation", "lh.101_DK40.annot"
+                        ),
+                        ctx.simnibs(
+                            "101", "m2m_101", "segmentation", "lh.101_DK40.annot"
+                        ),
                     ],
                     "hemisphere": ["lh", "lh", "lh"],
                     "label": [4, 7, 10],
@@ -652,7 +676,11 @@ ROWS: tuple[Row, ...] = (
         # `run_name`, not `name`: tit.catalog.ex_runs keys the entry that way (verified
         # against /api/catalog/ex-runs on the dev container, 2026-09-03).
         catalog=_catalog_run_listed(
-            "ex-runs", "run_name", lambda ctx: ctx.name("ex"), subject="ernie", kind="ex"
+            "ex-runs",
+            "run_name",
+            lambda ctx: ctx.name("ex"),
+            subject="ernie",
+            kind="ex",
         ),
     ),
     Row(
@@ -670,7 +698,11 @@ ROWS: tuple[Row, ...] = (
             ctx.simnibs("ernie", "m-ex-search", ctx.name("mex"), "final_output.csv")
         ],
         catalog=_catalog_run_listed(
-            "ex-runs", "run_name", lambda ctx: ctx.name("mex"), subject="ernie", kind="mex"
+            "ex-runs",
+            "run_name",
+            lambda ctx: ctx.name("mex"),
+            subject="ernie",
+            kind="mex",
         ),
     ),
     Row(
@@ -678,18 +710,25 @@ ROWS: tuple[Row, ...] = (
         kind="analyzer",
         behaviour=COMPLETED,
         subject="ernie",
-        why_subject="Simulation `AF3_PO10_and_AF4_Oz` is the ernie run with a full TI mesh + "
+        why_subject="Simulation `TImix_validation` is the ernie run with a full TI mesh + "
         "surfaces tree (Dataset 000 no longer has ernie's `Thalamus`); the sphere is the "
         "maintainer's own succeeded analyzer job (02a18de1d3d047e3).",
         build=lambda ctx: _analyzer_submission(ctx, _ERNIE_SIM, "mesh", "mesh"),
         budget_s=600.0,
         banner=(r"Starting single analysis", r"Analyzer initialised"),
         creates=lambda ctx: [
-            ctx.simnibs("ernie", "Simulations", _ERNIE_SIM, "Analyses", "Mesh", ctx.name("mesh"))
+            ctx.simnibs(
+                "ernie", "Simulations", _ERNIE_SIM, "Analyses", "Mesh", ctx.name("mesh")
+            )
         ],
         expect_files=lambda ctx: [
             ctx.simnibs(
-                "ernie", "Simulations", _ERNIE_SIM, "Analyses", "Mesh", ctx.name("mesh"),
+                "ernie",
+                "Simulations",
+                _ERNIE_SIM,
+                "Analyses",
+                "Mesh",
+                ctx.name("mesh"),
                 "analysis.json",
             )
         ],
@@ -701,18 +740,30 @@ ROWS: tuple[Row, ...] = (
         kind="analyzer",
         behaviour=COMPLETED,
         subject="ernie",
-        why_subject="Simulation `AF3_PO10_and_AF4_Oz` is the ernie run with subject-space NIfTIs "
-        "(TI/niftis/AF3_PO10_and_AF4_Oz_TI_subject_TI_max.nii.gz), which is what voxel space "
-        "reads (Dataset 000 no longer has ernie's `L_Insula`).",
+        why_subject="Simulation `TImix_validation` is the ernie run with subject-space NIfTIs "
+        "(TI/niftis/TImix_validation_TI_subject_TI_max.nii.gz), which is what voxel space "
+        "reads.",
         build=lambda ctx: _analyzer_submission(ctx, _ERNIE_SIM, "voxel", "voxel"),
         budget_s=600.0,
         banner=(r"Starting single analysis", r"Analyzer initialised"),
         creates=lambda ctx: [
-            ctx.simnibs("ernie", "Simulations", _ERNIE_SIM, "Analyses", "Voxel", ctx.name("voxel"))
+            ctx.simnibs(
+                "ernie",
+                "Simulations",
+                _ERNIE_SIM,
+                "Analyses",
+                "Voxel",
+                ctx.name("voxel"),
+            )
         ],
         expect_files=lambda ctx: [
             ctx.simnibs(
-                "ernie", "Simulations", _ERNIE_SIM, "Analyses", "Voxel", ctx.name("voxel"),
+                "ernie",
+                "Simulations",
+                _ERNIE_SIM,
+                "Analyses",
+                "Voxel",
+                ctx.name("voxel"),
                 "analysis.json",
             )
         ],
@@ -782,10 +833,9 @@ ROWS: tuple[Row, ...] = (
         id="nifti_average",
         kind="nifti_average",
         behaviour=COMPLETED,
-        subject="101,ernie,CHN",
-        why_subject="Three subjects' TI runs (_STATS_SUBJECTS): the job produces each MNI-space "
-        "TI_max NIfTI it averages from the run's field mesh (none was saved; sub-MNI152 and "
-        "ernie's L_Insula, which had one, are gone from Dataset 000).",
+        subject="101,ernie",
+        why_subject="Three TI runs (_STATS_SUBJECTS): the job produces each MNI-space "
+        "TI_max NIfTI it averages from the run's field mesh (none was saved).",
         build=lambda ctx: Submission(
             kind="nifti_average",
             config={
@@ -810,7 +860,7 @@ ROWS: tuple[Row, ...] = (
         id="stats_group",
         kind="stats",
         behaviour=COMPLETED,
-        subject="101,ernie,CHN",
+        subject="101,ernie",
         why_subject="The same three runs in MNI space; two responders vs one non-responder is "
         "the largest unpaired design Dataset 000 can express.",
         build=lambda ctx: Submission(
@@ -877,7 +927,7 @@ ROWS: tuple[Row, ...] = (
         kind="blender",
         behaviour=COMPLETED,
         subject="ernie",
-        why_subject="`AF3_PO10_and_AF4_Oz` is the ernie simulation on an EEG net "
+        why_subject="`TImix_validation` is the ernie simulation on an EEG net "
         "(EEG10-10_UI_Jurak_2007) with a TI mesh the montage exporter cuts the scalp from "
         "(`docs_example` is gone from Dataset 000). §3 assumed bpy under emulation would need "
         "started-then-cancel; measured, the montage export finishes in ~110 s (job "
@@ -902,7 +952,7 @@ ROWS: tuple[Row, ...] = (
         kind="tools",
         behaviour=COMPLETED,
         subject="ernie",
-        why_subject="Simulations/AF3_PO10_and_AF4_Oz/documentation/config.json is a real saved "
+        why_subject="Simulations/TImix_validation/documentation/config.json is a real saved "
         "sim config with label electrode pairs, its grey-matter TI_max NIfTI is the reference "
         "grid, and m2m_ernie/eeg_positions holds the net CSV it needs.",
         plannable=False,
@@ -912,7 +962,11 @@ ROWS: tuple[Row, ...] = (
                 "module": "tit.tools.electrode_overlay",
                 "args": [
                     ctx.simnibs(
-                        "ernie", "Simulations", _ERNIE_SIM, "documentation", "config.json"
+                        "ernie",
+                        "Simulations",
+                        _ERNIE_SIM,
+                        "documentation",
+                        "config.json",
                     ),
                     ctx.simnibs(
                         "ernie",
@@ -922,7 +976,9 @@ ROWS: tuple[Row, ...] = (
                         "niftis",
                         f"grey_{_ERNIE_SIM}_TI_subject_TI_max.nii.gz",
                     ),
-                    ctx.ti_toolbox("visual_exports", ctx.name("overlay"), "overlay.nii"),
+                    ctx.ti_toolbox(
+                        "visual_exports", ctx.name("overlay"), "overlay.nii"
+                    ),
                     "--eeg-positions-dir",
                     ctx.simnibs("ernie", "m2m_ernie", "eeg_positions"),
                 ],

@@ -437,3 +437,33 @@ def test_a_count_that_is_not_a_whole_number_is_refused(value) -> None:
     # for a number before the stats check runs, so only the field name is common.
     with pytest.raises(ValueError, match="n_permutations"):
         _build(_comparison(n_permutations=value))
+
+
+@pytest.mark.parametrize("last_response", [0, 1])
+def test_the_same_scan_twice_is_refused_in_a_comparison(last_response) -> None:
+    # It would count as one more independent subject.
+    rows = [("001", "M1", 1), ("002", "M1", 0), ("001", "M1", last_response)]
+    with pytest.raises(ValueError, match="sub-001 / M1 twice"):
+        GroupComparisonConfig(
+            analysis_name="twice",
+            subjects=[GroupComparisonConfig.Subject(*r) for r in rows],
+        )
+
+
+def test_the_same_scan_twice_is_refused_in_a_correlation() -> None:
+    rows = [("001", "M1", 0.1), ("002", "M1", 0.2), ("001", "M1", 0.3)]
+    with pytest.raises(ValueError, match="sub-001 / M1 twice"):
+        CorrelationConfig(
+            analysis_name="twice",
+            subjects=[CorrelationConfig.Subject(*r) for r in rows],
+        )
+
+
+def test_one_subject_with_two_simulations_can_be_paired() -> None:
+    rows = [("001", "A", 1), ("002", "A", 1), ("001", "B", 0), ("002", "B", 0)]
+    config = GroupComparisonConfig(
+        analysis_name="paired",
+        subjects=[GroupComparisonConfig.Subject(*r) for r in rows],
+        test_type="paired",
+    )
+    assert len(config.subjects) == 4

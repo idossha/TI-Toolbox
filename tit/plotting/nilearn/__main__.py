@@ -43,10 +43,14 @@ _NIFTI_FILE_PATTERN = "grey_{simulation_name}_TI_MNI_MNI_TI_max.nii.gz"
 
 
 def _average_fields(pairs) -> nib.Nifti1Image:
-    """Voxelwise mean of each pair's MNI field NIfTI, on one checked common grid."""
+    """Voxelwise mean of each pair's MNI field NIfTI, on one checked common grid.
+
+    A 0 is outside that pair's grey matter, not a field value, so a voxel any pair lacks is 0
+    (the rule of :func:`tit.stats.nifti.covered_mean`, one volume in memory at a time).
+    """
     from tit.volume_fields import ensure_nifti_file
 
-    total = ref_img = ref_path = None
+    total = covered = ref_img = ref_path = None
     for pair in pairs:
         path = field_nifti(pair.subject_id, pair.simulation_name)
         ensure_nifti_file(
@@ -64,7 +68,7 @@ def _average_fields(pairs) -> nib.Nifti1Image:
         img = nib.load(path)
         data = img.get_fdata(dtype=float)
         if total is None:
-            total, ref_img, ref_path = data, img, path
+            total, covered, ref_img, ref_path = data, data != 0, img, path
             continue
         _check_same_grid(
             pair.subject_id,
@@ -75,8 +79,10 @@ def _average_fields(pairs) -> nib.Nifti1Image:
             ref_img.affine,
             ref_path,
         )
+        covered &= data != 0
         total += data
-    return nib.Nifti1Image(total / len(pairs), ref_img.affine, ref_img.header)
+    mean = np.where(covered, total / len(pairs), 0)
+    return nib.Nifti1Image(mean, ref_img.affine, ref_img.header)
 
 
 def main() -> None:

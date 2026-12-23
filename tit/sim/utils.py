@@ -49,7 +49,13 @@ import csv
 from datetime import datetime
 from typing import Callable
 
-from tit.paths import PathManager, get_path_manager
+from tit.paths import (
+    PathManager,
+    eeg_net_file,
+    eeg_net_stem,
+    get_path_manager,
+    missing_dti_tensor,
+)
 from tit import constants as const
 from tit.sim.config import (
     Montage,
@@ -124,6 +130,12 @@ def save_montage_data(data: dict, *, pm: PathManager | None = None) -> None:
         json.dump(data, f, indent=4)
 
 
+def _net_key(nets: dict, eeg_net: str) -> str:
+    """The key *eeg_net* is saved under in *nets*, with or without ``.csv``; else as given."""
+    forms = (eeg_net, eeg_net_file(eeg_net), eeg_net_stem(eeg_net))
+    return next((form for form in forms if form in nets), eeg_net)
+
+
 def upsert_montage(
     *,
     eeg_net: str,
@@ -181,7 +193,8 @@ def upsert_montage(
     """
     data = load_montage_data(pm=pm)
     net = data["nets"].setdefault(
-        eeg_net, {"uni_polar_montages": {}, "multi_polar_montages": {}}
+        _net_key(data["nets"], eeg_net),
+        {"uni_polar_montages": {}, "multi_polar_montages": {}},
     )
     key = "uni_polar_montages" if mode.upper() == "U" else "multi_polar_montages"
     other = (
@@ -229,8 +242,8 @@ def list_montage_names(eeg_net: str, *, mode: str) -> list[str]:
     upsert_montage : Add montage names to the list.
     load_montages : Load the named montages as ``Montage`` objects.
     """
-    data = load_montage_data()
-    net = data.get("nets", {}).get(eeg_net, {})
+    nets = load_montage_data().get("nets", {})
+    net = nets.get(_net_key(nets, eeg_net), {})
     key = "uni_polar_montages" if mode.upper() == "U" else "multi_polar_montages"
     return sorted(net.get(key, {}).keys())
 
@@ -306,8 +319,8 @@ def load_montages(
     upsert_montage : Add montages that can then be loaded.
     Montage : The returned dataclass type.
     """
-    data = load_montage_data()
-    net = data.get("nets", {}).get(eeg_net, {})
+    nets = load_montage_data().get("nets", {})
+    net = nets.get(_net_key(nets, eeg_net), {})
     uni = net.get("uni_polar_montages", {})
     multi = net.get("multi_polar_montages", {})
 
@@ -927,6 +940,12 @@ def _validate_simulation_inputs(config: SimulationConfig) -> None:
         raise ValueError(
             f"SimNIBS m2m directory not found for subject {config.subject_id}: {m2m_dir}. "
             "Run preprocessing/CHARM before simulation."
+        )
+    tensor = missing_dti_tensor(m2m_dir, config.conductivity)
+    if tensor:
+        raise ValueError(
+            f"conductivity {config.conductivity!r} needs the subject's DTI tensor {tensor}, "
+            f"which does not exist. {const.DTI_TENSOR_FIX}"
         )
 
     for montage in config.montages:

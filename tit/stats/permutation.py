@@ -21,6 +21,8 @@ from typing import Callable
 import nibabel as nib
 import numpy as np
 
+from tit import constants as const
+from tit.telemetry import track_operation
 from tit.logger import add_file_handler
 from tit.paths import get_path_manager
 
@@ -483,6 +485,7 @@ def _run_group_comparison_inner(config, callback_handler=None, stop_callback=Non
 # ─── correlation ─────────────────────────────────────────────────────────
 
 
+@track_operation(const.TELEMETRY_OP_CORRELATION)
 def run_correlation(
     config: CorrelationConfig,
     callback_handler: logging.Handler | None = None,

@@ -94,9 +94,22 @@ def _midsagittal_plane(points):
     the electrode nearest its image; the plane is refit through the midpoints of
     those pairs (a midline electrode is its own midpoint) until it settles.
     """
+    best = None
+    # A refit from the x axis alone can settle one electrode row off on a turned head.
+    for turn in np.radians((0, -5, 5, -10, 10)):
+        start = np.zeros(points.shape[1])
+        start[:2] = np.cos(turn), np.sin(turn)
+        normal, offset = _refit_plane(points, start)
+        images = points - 2 * (points @ normal - offset)[:, None] * normal
+        misfit = np.sqrt(_squared_distances(images, points).min(axis=1)).mean()
+        if best is None or misfit < best[0] - 1e-9:
+            best = (misfit, normal, offset)
+    return best[1], best[2]
+
+
+def _refit_plane(points, normal):
     dim = points.shape[1]
-    normal = np.eye(dim)[0]
-    offset = float(np.median(points[:, 0]))
+    offset = float(np.median(points @ normal))
     for _ in range(50):
         images = points - 2 * (points @ normal - offset)[:, None] * normal
         nearest = _squared_distances(images, points).argmin(axis=1)

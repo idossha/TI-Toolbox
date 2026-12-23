@@ -51,6 +51,9 @@ VOLUME_FIELDS = {
     "TI": ("TI_max", "TI_avg", "hf_peak", "hf_rms"),
     "mTI": ("mTI_max", "TI_avg", "hf_peak", "hf_rms"),
 }
+#: What a run holds besides those only when its config asked for it; ``TI_mix`` is defined for
+#: two-channel TI only (``SimulationConfig.output_fields``).
+OPT_IN_FIELDS = {"TI": ("TI_mix",), "mTI": ()}
 #: ``mesh2nii`` names the grey/white crops of ``<base>.msh`` ``grey_<base>`` / ``white_<base>``.
 TISSUE_PREFIX = {None: "", "grey": "grey_", "white": "white_"}
 #: The conductivity token SimNIBS puts in a carrier's file name (``SimulationConfig.conductivity``).
@@ -485,7 +488,7 @@ def test_writer_model_matches_dataset_000():
             nifti_name(envelope_base(sim, mode, tissue), space, field)
             for tissue in TISSUE_PREFIX
             for space in ("subject", "mni")
-            for field in VOLUME_FIELDS[mode]
+            for field in VOLUME_FIELDS[mode] + OPT_IN_FIELDS[mode]
         } | {
             nifti_name(carrier_base(sid, label, cond), space, "magnE")
             for label in carrier_labels(mode, 26 if mode == "mTI" else 2)
@@ -509,6 +512,6 @@ def test_writer_model_matches_dataset_000():
             in on_disk
         )
         checked += 1
-    assert checked >= 2  # 2026-11-03: CHN left_insula_mean (scalar), ernie AF3_PO10_and_AF4_Oz (vn)
+    assert checked >= 2  # 2026-12-23: ernie TI_mix_demo and TImix_validation (both scalar)
     after = {p: p.stat().st_mtime_ns for p in root.glob("sub-*/Simulations/*/**/*")}
     assert after == before

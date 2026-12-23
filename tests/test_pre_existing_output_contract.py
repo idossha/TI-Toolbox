@@ -34,6 +34,7 @@ Reproduce: ``pytest tests/test_pre_existing_output_contract.py -q``.
 
 from __future__ import annotations
 
+import gzip
 import importlib
 import logging
 import sys
@@ -103,7 +104,9 @@ def _build(step: str, state: str, project: Path) -> None:
             _touch(subject / "mri" / "orig.mgz")
             _touch(subject / "scripts" / "deep-seg.log", b"Run coronal prediction\n")
         if state == "complete":
-            _touch(subject / "mri" / "aparc.DKTatlas+aseg.deep.mgz")
+            _touch(
+                subject / "mri" / "aparc.DKTatlas+aseg.deep.mgz", gzip.compress(b"seg")
+            )
     elif step == "tissue":
         _touch(_m2m(project) / "segmentation" / "labeling.nii.gz")
         out = project / "derivatives" / "ti-toolbox" / "tissue_analysis" / f"sub-{SID}"

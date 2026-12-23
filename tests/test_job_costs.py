@@ -196,6 +196,7 @@ MEASURED_PEAKS = [
     ("sim b8fa6613", "sim", {"montages": [_montage("m1")]}, 1, 7_567_846_400),
     ("sim f56383c0", "sim", {"montages": [_montage("m1")]}, 1, 8_297_352_192),
     ("flex e689f217", "flex", {"n_multistart": 1}, 2, 5_838_716_928),
+    ("flex 8b93ca9b", "flex", {"n_multistart": 1}, 2, 7_044_963_328),
     ("flex ad8cf881", "flex", {"n_multistart": 4}, 2, 15_187_990_528),
     ("ex c6401588", "ex", {"n_jobs": -1}, 8, 7_304_898_560),
     ("ex 2fdca13b", "ex", {"n_jobs": 1}, 1, 4_787_320_832),
@@ -229,7 +230,9 @@ def test_ex_memory_never_decreases_with_the_workers_it_forks(kind, monkeypatch):
     monkeypatch.setattr(costs, "cpu_limit", lambda: 64)
     claims = [costs.default_cost(kind, {"n_jobs": n}).mem_gb for n in range(1, 65)]
     assert claims == sorted(claims)
-    assert claims[7] > claims[0]  # workers do cost memory (measured: 4.8 -> 7.3 GB at 1 -> 8)
+    assert (
+        claims[7] > claims[0]
+    )  # workers do cost memory (measured: 4.8 -> 7.3 GB at 1 -> 8)
     # n_jobs < 1 forks one worker per CPU of the limit.
     assert costs.default_cost(kind, {"n_jobs": -1}).mem_gb == claims[-1]
 

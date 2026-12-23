@@ -4,18 +4,20 @@ Gated on ``TIT_DATASET_000`` (a Dataset 000 copy; mount it ``:ro`` in the image)
 is written: every file the sweep reads is listed with its mtime before and after.
 
 1. Every ``m2m_<id>`` holds ``<id>.msh``, ``T1.nii.gz`` and ``final_tissues.nii.gz`` on the
-   T1 grid, and the preflight calls it complete. For sub-CHN the m2m T1 grid is the BIDS
-   T1w grid: the precondition of the DTI transform chain.
+   T1 grid, and the preflight calls it complete. For every subject with a DWI the m2m T1
+   grid is the BIDS T1w grid: the precondition of the DTI transform chain.
 2. FastSurfer sub-ernie: the ``.nii.gz`` copy is voxel-identical to the ``.mgz`` (integer,
    same affine); the labels sidecar lists exactly ``np.unique(seg) - {0}`` with the counted
    voxels and FreeSurferColorLUT names. sub-101's interrupted run (no segmentation) is
    reported incomplete, missing exactly the segmentation.
-3. sub-CHN DTI: the tensor is on the T1 grid and zero outside charm's brain labels; the WM
-   MD median recomputed from it matches ``DTI_coregT1_qc.json``; ``passed`` and
-   ``failures`` follow from the recorded values and thresholds.
+3. sub-001 DTI (2026-12-22; sub-CHN, which had it before, is gone): the tensor is on the T1
+   grid and zero outside charm's brain labels; the WM MD median recomputed from it matches
+   ``DTI_coregT1_qc.json``; ``passed`` and ``failures`` follow from the recorded values and
+   thresholds.
 4. sub-CHN distortion correction, derived by hand from the sidecars (DWI PE ``j-``;
    ``acq-dwi_dir-AP_epi.json`` PE ``j``; ``acq-dwi_dir-PA_epi`` has no JSON; the
    ``acq-bold`` pair is for the BOLD run): TOPUP with the AP fieldmap, the PA one reported.
+   Skips on today's dataset, which has no fieldmap; ``tests/test_pre_qsi_sdc.py`` pins the plan.
 
     TIT_DATASET_000=/path/to/000 .venv/bin/python -m pytest \\
         tests/numerical/test_pre_outputs_realdata.py -q -p no:cacheprovider
@@ -56,7 +58,7 @@ def _m2m_dirs() -> dict[str, Path]:
 
 def _listing() -> dict[str, int]:
     """mtime of every file the sweep reads, plus the trees it walks."""
-    paths = [ROOT, *ROOT.iterdir(), *(ROOT / "sub-CHN").rglob("*")]
+    paths = [ROOT, *ROOT.iterdir(), *ROOT.glob("sub-*/**/*")]
     if FASTSURFER.is_dir():
         paths += [FASTSURFER, *FASTSURFER.rglob("*")]
     for m2m in _m2m_dirs().values():
@@ -94,7 +96,7 @@ def test_every_head_model_is_complete_and_on_its_t1_grid(project):
     from tit.pre.preflight import STEP_CHARM, step_output_complete
 
     m2m_dirs = _m2m_dirs()
-    assert {"101", "CHN", "ernie"} <= set(m2m_dirs)
+    assert {"101", "ernie"} <= set(m2m_dirs)
     for sid, m2m in m2m_dirs.items():
         for name in (f"{sid}.msh", "T1.nii.gz", "final_tissues.nii.gz"):
             assert (m2m / name).is_file(), (sid, name)
@@ -104,10 +106,19 @@ def test_every_head_model_is_complete_and_on_its_t1_grid(project):
         assert step_output_complete(project, sid, STEP_CHARM) is True, sid
 
 
-def test_chn_head_model_kept_the_bids_t1w_grid(project):
-    m2m_t1 = _grid(SIMNIBS / "sub-CHN" / "m2m_CHN" / "T1.nii.gz")
-    bids_t1 = _grid(ROOT / "sub-CHN" / "anat" / "sub-CHN_T1w.nii.gz")
-    assert _same_grid(m2m_t1, bids_t1)
+def test_head_models_of_dwi_subjects_kept_the_bids_t1w_grid(project):
+    with_dwi = {
+        sid: m2m
+        for sid, m2m in _m2m_dirs().items()
+        if any((ROOT / f"sub-{sid}" / "dwi").glob("*_dwi.nii.gz"))
+    }
+    if not with_dwi:
+        pytest.skip(
+            "skipping: Dataset 000 no longer has a head model of a subject with a DWI"
+        )
+    for sid, m2m in with_dwi.items():
+        bids_t1 = _grid(ROOT / f"sub-{sid}" / "anat" / f"sub-{sid}_T1w.nii.gz")
+        assert _same_grid(_grid(m2m / "T1.nii.gz"), bids_t1), sid
 
 
 # -- 2. FastSurfer ------------------------------------------------------------------------
@@ -183,16 +194,16 @@ def test_sub101_interrupted_fastsurfer_is_incomplete_for_want_of_its_segmentatio
     assert step_output_complete(project, "101", STEP_FASTSURFER) is False
 
 
-# -- 3. DTI on sub-CHN --------------------------------------------------------------------
+# -- 3. DTI on sub-001 --------------------------------------------------------------------
 
 
-def test_chn_tensor_matches_its_qc_record(project):
+def test_sub001_tensor_matches_its_qc_record(project):
     import nibabel as nib
 
-    m2m = SIMNIBS / "sub-CHN" / "m2m_CHN"
+    m2m = SIMNIBS / "sub-001" / "m2m_001"
     tensor_path = m2m / "DTI_coregT1_tensor.nii.gz"
     if not tensor_path.is_file():
-        pytest.skip("skipping: Dataset 000 sub-CHN has no DTI tensor")
+        pytest.skip("skipping: Dataset 000 sub-001 has no DTI tensor")
     qc = json.loads((m2m / "DTI_coregT1_qc.json").read_text())
 
     tensor_img = nib.load(str(tensor_path))
@@ -240,7 +251,10 @@ def test_chn_distortion_correction_uses_the_ap_fieldmap_and_names_the_pa_one(pro
         not (fmap / "sub-CHN_acq-dwi_dir-PA_epi.nii.gz").is_file()
         or (fmap / "sub-CHN_acq-dwi_dir-PA_epi.json").exists()
     ):
-        pytest.skip("skipping: Dataset 000 sub-CHN fieldmaps are not the audited set")
+        pytest.skip(
+            "skipping: Dataset 000 no longer has sub-CHN/fmap/"
+            "sub-CHN_acq-dwi_dir-PA_epi.nii.gz without its sidecar"
+        )
     logger = logging.getLogger("sdc-realdata")
 
     assert validate_bids_dwi(project, "CHN", logger) == (True, None)

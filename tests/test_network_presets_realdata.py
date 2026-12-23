@@ -1,9 +1,19 @@
-"""The thalamocortical presets on sub-CHN's real network (Dataset 000).
+"""The thalamocortical presets on sub-001's real network (Dataset 000).
 
-What this pins: same-side filtering on real labels, against edge counts tallied independently of
-this code from ``network.npz``'s ``pairs`` and ``counts`` in the 2026-11-05 proof-of-concept report
-(1e: left thalamus 756 left + 24 right, right thalamus 167 left + 651 right, 1,598 in all; frontal
-77 crossed of 3,198), and the automatic setup those counts give.
+What this pins: same-side filtering on real labels, against counts tallied independently of this
+code, and the automatic setup those counts give. The tally (2026-12-23) reads neither the edge
+list (``pairs``, ``counts``) the presets read nor ``tit``: it walks ``network.npz``'s ``labels``,
+the two end regions of each of the 117,779 streamlines, and counts one by one those joining a
+thalamus to a parcel of the hand-listed DK40 lobe::
+
+    d = np.load("network.npz"); names = d["names"]; n = Counter()
+    for a, b in d["labels"]:
+        if a >= 0 and b >= 0: n[frozenset((names[a], names[b]))] += 1
+
+Posterior lobe: left thalamus 832 left (9 edges) + 36 right (4), right thalamus 93 left (5) + 531
+right (9), 1,492 in 27 edges. Frontal: left 950 + 104, right 92 + 1,207, so 196 crossed of 2,353.
+(sub-CHN's network, pinned here before, is gone from Dataset 000. A re-tracked sub-001 changes
+these numbers: tally again.)
 
 Why the synthetic half (``tests/test_network_setup.py``) is not enough: only real labels show that
 the preset names match what the network stage writes.
@@ -32,7 +42,7 @@ ROOT = os.environ.get("TIT_DATASET_000")
 def network():
     if not ROOT:
         pytest.skip("skipping: TIT_DATASET_000 is unset")
-    path = Path(ROOT, "derivatives/SimNIBS/sub-CHN/tractography/network.npz")
+    path = Path(ROOT, "derivatives/SimNIBS/sub-001/tractography/network.npz")
     if not path.is_file():
         pytest.skip(f"skipping: {path} is missing (TIT_DATASET_000)")
     with np.load(path, allow_pickle=False) as data:
@@ -47,17 +57,17 @@ def test_posterior_keeps_the_same_side_and_counts_the_rest_by_direction(
     network,
 ) -> None:
     out = resolved(network, "posterior_thalamocortical")
-    assert out["n_streamlines"] == 756 + 651
-    assert out["right_thalamus_to_left_cortex"] == 167
-    assert out["left_thalamus_to_right_cortex"] == 24
-    assert out["n_streamlines"] + out["n_opposite"] == 1598
+    assert out["n_streamlines"] == 832 + 531
+    assert out["right_thalamus_to_left_cortex"] == 93
+    assert out["left_thalamus_to_right_cortex"] == 36
+    assert out["n_streamlines"] + out["n_opposite"] == 1492
     assert out["n_edges"] + len(out["opposite_pairs"]) == 27
 
 
-def test_frontal_has_the_crossed_count_the_report_measured(network) -> None:
+def test_frontal_has_the_crossed_count_of_the_tally(network) -> None:
     out = resolved(network, "frontal_thalamocortical")
-    assert out["n_opposite"] == 77
-    assert out["n_streamlines"] + out["n_opposite"] == 3198
+    assert out["n_opposite"] == 104 + 92
+    assert out["n_streamlines"] + out["n_opposite"] == 2353
 
 
 def test_every_preset_is_choosable_on_this_network(network) -> None:
@@ -65,6 +75,7 @@ def test_every_preset_is_choosable_on_this_network(network) -> None:
 
 
 def test_the_reference_network_is_set_up_as_it_was_approved(network) -> None:
+    # Left holds more ends: 832 x 2 + 36 + 93 = 1,793 against 531 x 2 + 36 + 93 = 1,191.
     names, pairs, counts = network
     out = resolved(network, "posterior_thalamocortical")
     every = out["pairs"] + out["opposite_pairs"]
@@ -82,7 +93,7 @@ def test_the_reference_network_is_set_up_as_it_was_approved(network) -> None:
         },
     )
     values = setup["values"]
-    assert setup["n_drawn"] == 1598
+    assert setup["n_drawn"] == 1492
     assert values["lateral_side"] == -1
     assert values["highlight_regions"] == out["seeds"]
     assert values["iso_shell_percentile"] == 95.0

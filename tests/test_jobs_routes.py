@@ -354,6 +354,7 @@ def test_an_agents_config_gets_the_run_pages_defaults(
     allow_agent_submissions(client)
     body = {"kind": "sim", "subject_ids": ["001"], "overwrite": True}
     config = {**_sim_config("001"), "conductivity": "vn"}
+    (Path(get_path_manager().m2m("001")) / "DTI_coregT1_tensor.nii.gz").touch()
     agent = client.post(
         route, headers=BEARER, json={**body, "config": config, "created_by": "agent"}
     )
@@ -425,7 +426,7 @@ def test_submit_group_rejects_a_subject_id_that_is_not_one(client: TestClient) -
 
 
 def test_submit_keeps_valid_subject_ids_exactly_as_given(client: TestClient) -> None:
-    for good in ("001", "ernie", "sub-01", "P_01", "01a"):
+    for good in ("001", "ernie", "sub_01", "P_01", "01a"):
         r = client.post(
             "/api/jobs",
             headers=BEARER,

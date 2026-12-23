@@ -229,6 +229,61 @@ def test_reflected_simnibs_rectangle_keeps_footprint_and_y_direction(tmp_path):
     )
 
 
+def _record_pose(tmp_path, source):
+    opt = _opt(tmp_path)
+    for pair in opt.electrode:
+        for array in pair._electrode_arrays:
+            for electrode in array.electrodes:
+                electrode.posmat = source.copy()
+    recorder = CandidateRecorder(opt, CONFIG)
+    recorder.fields_valid = True
+    opt._candidate_postprocessed = [[np.ones(4)]]
+    recorder.record([1.0], -1.0)
+    return recorder
+
+
+@pytest.mark.parametrize("skew", [1e-4, 4.2e-3, 7.4e-3])
+def test_a_rectangle_as_simnibs_orients_it_is_recorded(tmp_path, skew):
+    """SimNIBS's y direction is a chord of the ellipsoid: 0.0042 (median) to 0.0074 along the
+    normal on sub-101 (2026-12-23). Every rectangular placement was rejected, so the search
+    failed after its last solve."""
+    n = np.array([2.0, -1.0, 2.0]) / 3
+    tangent = np.array([1.0, 2.0, 0.0]) / np.sqrt(5)
+    y = np.sqrt(1 - skew**2) * tangent + skew * n
+    source = np.eye(4)
+    source[:3, :] = np.column_stack([np.cross(n, y), y, n, [11.0, 23.0, 37.0]])
+
+    recorder = _record_pose(tmp_path, source)
+
+    assert (recorder.valid, dict(recorder.rejected)) == (1, {})
+    record = json.loads((tmp_path / "candidate_geometry.jsonl").read_text())
+    electrode = record["electrodes"][0][0]
+    pose = np.asarray(electrode["posmat"])
+    np.testing.assert_allclose(pose[:3, 1], tangent, atol=1e-12)
+    np.testing.assert_allclose(pose[:3, 2], n, atol=1e-12)
+    np.testing.assert_allclose(pose[:3, 0], np.cross(tangent, n), atol=1e-12)
+    np.testing.assert_array_equal(pose[:3, 3], [11.0, 23.0, 37.0])
+    assert electrode["source_posmat"] == source.tolist()
+    assert electrode["source_pose_convention"] == "simnibs_reflected_x"
+
+
+@pytest.mark.parametrize("broken", ["skewed", "stretched", "flat"])
+def test_a_matrix_that_is_no_pose_is_still_rejected(tmp_path, broken, caplog):
+    source = np.eye(4)
+    source[:3, 1] = {
+        "skewed": [0.0, np.cos(0.2), np.sin(0.2)],
+        "stretched": [0.0, 1.2, 0.0],
+        "flat": [0.0, 0.0, 0.0],
+    }[broken]
+    recorder = _record_pose(tmp_path, source)
+    assert recorder.valid == 0
+    assert dict(recorder.rejected) == {"nonorthogonal_electrode_geometry": 1}
+    # The run that loses its winner to this says why.
+    recorder.opt.optim_parameters, recorder.opt.optim_funvalue = [1.0], -1.0
+    assert recorder.finalize(recorder.opt) is False
+    assert "nonorthogonal_electrode_geometry" in caplog.text
+
+
 @pytest.mark.parametrize("weight", [-0.1, 1.1, float("nan"), float("inf")])
 def test_threshold_free_weight_must_be_valid(weight):
     from tit.opt.flex.objectives import threshold_free_focality

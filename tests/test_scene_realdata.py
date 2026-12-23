@@ -20,7 +20,7 @@ How to run it
         docker exec -e TIT_SCENE_TESTDATA=/mnt/000 ti-toolbox-<stack>-tit-1 \\
           bash -lc 'cd /ti-toolbox && simnibs_python -m pytest -q tests/test_scene_realdata.py'
 
-    ``TIT_SCENE_SUBJECT`` picks the subject (default ``ernie``);
+    ``TIT_SCENE_SUBJECT`` picks the subject (default ``101``);
     ``TIT_SCENE_ATLAS`` the atlas (default ``DK40``). With
     ``TIT_SCENE_TESTDATA`` unset every test here skips with a printed reason,
     which is the state CI must be in. The project is never written: the suite
@@ -57,7 +57,7 @@ import numpy as np
 import pytest
 
 ENV_ROOT = "TIT_SCENE_TESTDATA"
-DEFAULT_SUBJECT = "ernie"
+DEFAULT_SUBJECT = "101"  # Dataset 000's m2m_ernie has no segmentation/ (atlases)
 DEFAULT_ATLAS = "DK40"
 
 #: An electrode is placed on the scalp, and the served skin surface has ~2 mm

@@ -122,6 +122,64 @@ def test_antiparallel_direction_points_down(vfe):
     assert z.min() == pytest.approx(-0.8, rel=1e-9)
 
 
+def test_many_arrows_take_no_more_memory_and_equal_the_arrows_one_by_one(
+    vfe, tmp_path, monkeypatch
+):
+    """Every node of a cortical surface is 983,040 arrows; they were all built before the first
+    was written, and an mTI export was killed at 31 GB (2026-12-23)."""
+    import tracemalloc
+
+    import trimesh
+
+    def write(n, name):
+        rng = np.random.default_rng(0)
+        args = (
+            rng.normal(size=(n, 3)) * 50,
+            rng.normal(size=(n, 3)),
+            rng.uniform(0, 2, n),
+        )
+        colors = rng.integers(0, 256, (n, 4), dtype=np.uint8)
+        tracemalloc.start()
+        vfe.write_ply_arrows(tmp_path / name, *args, colors, length_scale=5.0)
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        return args, peak
+
+    monkeypatch.setattr(vfe, "_BATCH", 50)
+    (pos, vec, mag), small = write(120, "small.ply")
+    _, large = write(2400, "large.ply")
+    assert large < 1.5 * small + 1e5
+
+    mesh = trimesh.load(tmp_path / "small.ply", process=False)
+    single = [
+        vfe.create_arrow(p, v, m, length_scale=5.0) for p, v, m in zip(pos, vec, mag)
+    ]
+    np.testing.assert_allclose(
+        mesh.vertices, np.vstack([a.vertices for a in single]), atol=2e-5
+    )
+    per_arrow = len(single[0].vertices)
+    np.testing.assert_array_equal(
+        mesh.faces, np.vstack([a.faces + i * per_arrow for i, a in enumerate(single)])
+    )
+
+
+def test_a_file_larger_than_the_free_space_is_refused_before_it_is_begun(
+    vfe, tmp_path, monkeypatch
+):
+    usage = type("Usage", (), {"free": 1000})
+    monkeypatch.setattr(vfe.shutil, "disk_usage", lambda path: usage)
+    out = tmp_path / "arrows.ply"
+    with pytest.raises(OSError, match="Export fewer vectors"):
+        vfe.write_ply_arrows(
+            out,
+            np.zeros((9, 3)),
+            np.ones((9, 3)),
+            np.ones(9),
+            np.zeros((9, 4), np.uint8),
+        )
+    assert not out.exists()
+
+
 def test_ply_declares_rgba_and_one_block_of_vertices_per_arrow(vfe, tmp_path):
     import trimesh
 
@@ -131,8 +189,7 @@ def test_ply_declares_rgba_and_one_block_of_vertices_per_arrow(vfe, tmp_path):
     out = tmp_path / "arrows.ply"
     vfe.write_ply_arrows(out, positions, vectors, np.ones(3), colors, length_scale=5.0)
 
-    text = out.read_text()
-    header = text.split("end_header\n")[0].splitlines()
+    header = out.read_bytes().split(b"end_header\n")[0].decode().splitlines()
     for channel in ("red", "green", "blue", "alpha"):
         assert f"property uchar {channel}" in header
     per_arrow = len(

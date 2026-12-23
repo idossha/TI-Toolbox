@@ -45,7 +45,7 @@ from tit.jobs.spec import (
     new_job_id,
     utcnow_iso,
 )
-from tit.paths import is_valid_subject_id
+from tit.paths import validate_subject_id
 from tit.server.app_defaults import with_app_defaults
 
 logger = logging.getLogger(__name__)
@@ -165,8 +165,10 @@ def _checked_step(raw: Any, earlier: dict[str, dict[str, Any]]) -> dict[str, Any
     if not isinstance(subjects, list) or not subjects:
         raise _bad(f"step {step_id}: subject_ids must be a non-empty array")
     for sid in subjects:
-        if not is_valid_subject_id(sid):
-            raise _bad(f"step {step_id}: invalid subject id {sid!r}")
+        try:
+            validate_subject_id(sid)
+        except ValueError as exc:
+            raise _bad(f"step {step_id}: {exc}") from None
     after = raw.get("after") or []
     if not isinstance(after, list) or any(a not in earlier for a in after):
         raise _bad(

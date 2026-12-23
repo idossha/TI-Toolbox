@@ -26,6 +26,7 @@ Deliberately elsewhere: the subject list and the catalog comparison on Dataset 0
 from __future__ import annotations
 
 import ast
+import gzip
 import importlib.util
 import json
 import os
@@ -61,7 +62,7 @@ def _call(srv, name: str, **args) -> dict:
 
 def _touch(path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    Path(path).write_bytes(b"x")
+    Path(path).write_bytes(gzip.compress(b"x"))
 
 
 # (what the stage folder holds, relative to it) -> a layout charm or FastSurfer leaves behind

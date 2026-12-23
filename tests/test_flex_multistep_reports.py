@@ -159,15 +159,15 @@ def test_an_adaptive_job_is_one_run_with_one_report(flex_project, named):
     if named:
         assert entry["name"] == "thalamus_focal"
     assert entry["goal"] == "focality"
-    # Adaptive thresholds: 20 % / 80 % of the calibration's achievable 0.4 V/m.
-    assert entry["manifest"]["thresholds"] == "0.0800,0.3200"
+    # Adaptive thresholds: 30 % / 70 % of the calibration's achievable 0.4 V/m.
+    assert entry["manifest"]["thresholds"] == "0.1200,0.2800"
     calibration = Path(result.output_folder) / "mean_calibration" / "flex_meta.json"
     assert json.loads(calibration.read_text())["goal"] == "mean"
     (page,) = reports(pm)
     assert _named_run(page) == Path(result.output_folder).name
     html = page.read_text()
     assert "ROC focality score 70.00" in html
-    assert "non-ROI maximum 0.08 V/m, ROI minimum 0.32 V/m" in html
+    assert "non-ROI maximum 0.12 V/m, ROI minimum 0.28 V/m" in html
 
 
 def test_a_failed_calibration_still_leaves_the_jobs_one_report(flex_project):

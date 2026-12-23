@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import logging
 import math
 import types
 from collections import Counter
@@ -17,6 +18,8 @@ from typing import Any
 from uuid import uuid4
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 _COLUMNS = (
     "candidate_id",
@@ -99,6 +102,38 @@ def _solver_setting(value: Any) -> Any:
     return {"unavailable_type": type(value).__name__}
 
 
+#: How far SimNIBS's rectangle axes may be from perpendicular (cosine; 0.05 is 3 degrees).
+#: It takes the y direction from a 0.01 rad step along the fitted ellipsoid, not from the
+#: tangent, so every real pose is off by up to 0.0074 on sub-101's scalp.
+_MAX_SKEW = 0.05
+
+
+def _canonical_pose(pose: np.ndarray) -> tuple[np.ndarray, bool]:
+    """``(right-handed orthonormal pose, whether SimNIBS's was reflected)``.
+
+    Centre and normal stay; y loses its component along the normal, which is what SimNIBS
+    does itself when it places an electrode by ``pos_ydir``; x follows from both. SimNIBS
+    rectangles use x = cross(z, y), a reflected basis: the footprint is symmetric in x.
+
+    Raises:
+        ValueError: the axes are not unit vectors or are further than ``_MAX_SKEW`` from
+            perpendicular, which no placement SimNIBS computed is.
+    """
+    _, y, z = pose[:3, :3].T
+    gram = pose[:3, :3].T @ pose[:3, :3]
+    if not np.allclose(
+        pose[3], [0.0, 0.0, 0.0, 1.0], atol=1e-6, rtol=0
+    ) or not np.allclose(gram, np.eye(3), atol=_MAX_SKEW, rtol=0):
+        raise ValueError("nonorthogonal_electrode_geometry")
+    reflected = bool(np.linalg.det(pose[:3, :3]) < 0)
+    z = z / np.linalg.norm(z)
+    y = y - (y @ z) * z
+    y = y / np.linalg.norm(y)
+    out = pose.copy()
+    out[:3, :3] = np.column_stack([np.cross(y, z), y, z])
+    return out, reflected
+
+
 def _geometry(opt: Any, config: dict) -> tuple[list, list[float]]:
     channels = []
     currents = []
@@ -115,19 +150,8 @@ def _geometry(opt: Any, config: dict) -> tuple[list, list[float]]:
                     or not math.isfinite(current)
                 ):
                     raise ValueError("invalid_electrode_geometry")
-                # SimNIBS rectangles use x=cross(z,y), a reflected basis.
-                # Canonical replay changes only x; y, normal, centre and the
-                # symmetric rectangular footprint remain exactly the same.
-                source_pose = pose.copy()
-                basis = pose[:3, :3]
-                if not np.allclose(
-                    pose[3], [0.0, 0.0, 0.0, 1.0], atol=1e-6, rtol=0
-                ) or not np.allclose(basis.T @ basis, np.eye(3), atol=1e-6, rtol=0):
-                    raise ValueError("nonorthogonal_electrode_geometry")
-                reflected = np.linalg.det(basis) < 0
-                if reflected:
-                    pose = pose.copy()
-                    pose[:3, 0] = np.cross(pose[:3, 1], pose[:3, 2])
+                source_pose = pose
+                pose, reflected = _canonical_pose(pose)
                 spec = config["electrode"]
                 cells.append(
                     {
@@ -166,6 +190,7 @@ class CandidateRecorder:
         self.rejected: Counter = Counter()
         self.directory: Path | None = None
         self.accepted_id: str | None = None
+        self.roi_means: dict[str, float | None] = {}
         self.active = False
         self.fields_valid = False
         self.recording_state = "open"
@@ -326,6 +351,7 @@ class CandidateRecorder:
             stream.write(json.dumps(record, allow_nan=False) + "\n")
         with (self.directory / "candidates.csv").open("a", newline="") as stream:
             csv.DictWriter(stream, fieldnames=_COLUMNS).writerow(row)
+        self.roi_means[candidate_id] = metrics["roi_mean"]
         self.valid += 1
         self._manifest()
 
@@ -352,6 +378,7 @@ class CandidateRecorder:
                         self.accepted_id = candidate["candidate_id"]
                         opt._accepted_candidate_id = self.accepted_id
                         opt._accepted_candidate_valid = True
+                        opt._accepted_roi_mean = self.roi_means.get(self.accepted_id)
                         opt._accepted_current_split_mA = tuple(
                             candidate["current_split_mA"]
                         )
@@ -359,6 +386,12 @@ class CandidateRecorder:
                             opt._best_current_split = opt._accepted_current_split_mA
                         break
         self._manifest()
+        if not opt._accepted_candidate_valid:
+            logger.warning(
+                "No recorded placement is the optimizer's winner: %d usable, rejected %s",
+                self.valid,
+                dict(self.rejected),
+            )
         return opt._accepted_candidate_valid
 
     def close(self) -> None:

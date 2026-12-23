@@ -38,6 +38,7 @@ def write_manifest(
     result: FlexResult,
     label: str,
     current_split: tuple[float, float] | None = None,
+    warning: str | None = None,
 ) -> str:
     """Write ``flex_meta.json`` to *output_folder*.
 
@@ -54,6 +55,9 @@ def write_manifest(
     current_split : tuple of float or None
         Optional ``(I1_mA, I2_mA)`` channel split selected by the
         current-ratio search; ``None`` when no ratio search ran.
+    warning : str or None
+        What a reader must know about a finished run's result: today, that a threshold-focality
+        winner is no better than no field.
 
     Returns
     -------
@@ -112,6 +116,7 @@ def write_manifest(
             "best_value": result.best_value,
             "best_run_index": result.best_run_index,
             "all_values": result.function_values,
+            "warning": warning,
         },
         # A multi-threshold sweep fills this in on the promoted copy
         # (tit.opt.flex.multi_threshold.save_results); a single run has none.

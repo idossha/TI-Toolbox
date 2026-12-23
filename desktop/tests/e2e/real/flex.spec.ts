@@ -15,7 +15,7 @@ import {
 import { closeOptEditor, openOptEditor, optRowDetail, optRowSummary, optRows } from "../_jobs";
 
 /**
- * Optimizer / Flex, against the shared dev container. Fixture matrix row: `sub-ernie`, atlas ROI
+ * Optimizer / Flex, against the shared dev container. Fixture matrix row: `sub-101`, atlas ROI
  * (list form), started -> cancel.
  *
  * This row was the program's own §0 failure: the UI emits `atlas_path` as `string[]` (ROI unions,
@@ -48,7 +48,7 @@ test.beforeAll(async () => {
   page = await app.firstWindow();
   await page.setViewportSize({ width: 1280, height: 900 });
   await connectReal(page, { url: SERVER_URL, token: TOKEN });
-  await selectSubject(page, "ernie");
+  await selectSubject(page, "101");
   await gotoPage(page, "optimizer", "Optimizer");
   await expectPage(page, "optimizer");
 });
@@ -65,7 +65,7 @@ test("cortical ROI (DK40 · bankssts, list form): accepted, started, cancelled",
   // The table seeds one row on the shell's subject, already on Flex — the whole configuration is
   // that row's editor.
   const row = optRows(page).first();
-  await expect(row).toHaveAttribute("data-subject", "ernie");
+  await expect(row).toHaveAttribute("data-subject", "101");
   await expect(row).toHaveAttribute("data-method", "flex");
 
   const dialog = await openOptEditor(page, row);
@@ -85,7 +85,7 @@ test("cortical ROI (DK40 · bankssts, list form): accepted, started, cancelled",
   // (`optRowDetail`). The single `Cortical · DK40 · lh.bankssts · 2 pairs` string this asserted
   // predates that split and matched neither half.
   await expect(optRowSummary(row)).toHaveText("lh.bankssts · DK40");
-  await expect(optRowDetail(row)).toHaveText(/2 pairs/);
+  await expect(optRowDetail(row)).toHaveText(/2 channels/);
   console.log(`real/flex: row line 2 = ${await optRowSummary(row).textContent()} | ${await optRowDetail(row).textContent()}`);
 
   await expect(page.getByTestId("run-button")).toBeEnabled({ timeout: 15_000 });
@@ -100,8 +100,8 @@ test("cortical ROI (DK40 · bankssts, list form): accepted, started, cancelled",
     subject_configs: { subject_id: string; config: { roi: { _type: string; atlas_path: unknown } } }[];
   };
   expect(body.kind).toBe("flex");
-  expect(body.subject_ids).toEqual(["ernie"]);
-  expect(body.subject_configs.map((e) => e.subject_id)).toEqual(["ernie"]);
+  expect(body.subject_ids).toEqual(["101"]);
+  expect(body.subject_configs.map((e) => e.subject_id)).toEqual(["101"]);
   recordPayload("flex", body);
   // The shape the §0 failure was about, asserted on the real payload: `atlas_path` is an array.
   const roi = body.subject_configs[0]!.config.roi;

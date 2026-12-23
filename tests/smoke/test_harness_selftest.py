@@ -102,7 +102,7 @@ def test_every_claimed_path_is_namespaced_or_a_new_subject(row, ctx: Ctx):
         "/mnt/000/derivatives/SimNIBS/sub-102",
         "/mnt/000/derivatives/fastsurfer/sub-102",
         "/mnt/000/derivatives/ti-toolbox/reports/sub-102",
-        "/mnt/000/derivatives/ti-toolbox/tissue_analysis/sub-LA",
+        "/mnt/000/derivatives/ti-toolbox/tissue_analysis/sub-Colin27",
         "/mnt/000/derivatives/SimNIBS/sub-101/forward",
         "/mnt/000/derivatives/SimNIBS/sub-101/leadfields/101_leadfield_GSN-HydroCel-185.hdf5",
         "/mnt/000/derivatives/SimNIBS/sub-101/leadfields/101_electrodes_GSN-HydroCel-185.msh",

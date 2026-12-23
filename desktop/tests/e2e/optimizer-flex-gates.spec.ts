@@ -99,7 +99,7 @@ test("adaptive threshold focality with the current ratio optimised reaches the w
   const config = body.subject_configs[0]!.config;
   expect(config.goal).toBe("focality");
   expect(config.optimize_current_ratio).toBe(true);
-  expect(config.adaptive).toEqual({ nonroi_percentage: 20, roi_percentage: 80 });
+  expect(config.adaptive).toEqual({ nonroi_percentage: 30, roi_percentage: 70 });
   // The driver derives the thresholds; the form sends none.
   expect(config.thresholds).toBeNull();
 });

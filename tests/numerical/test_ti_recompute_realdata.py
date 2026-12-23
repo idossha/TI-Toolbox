@@ -2,15 +2,18 @@
 
 Pins (2026-10-22, package p25), on Dataset 000 read-only, no FEM:
 
-* **Recompute (image, SimNIBS mesh_io)**: for sub-CHN ``left_insula_mean`` (two 443 MB scalar carrier
-  meshes; the earlier runs this was written on, sub-LA's and sub-101's, are gone from Dataset
-  000) the carrier meshes ``high_Frequency/mesh/CHN_TDCS_{1,2}_scalar.msh`` cropped to
+* **Recompute (image, SimNIBS mesh_io)**: for sub-ernie ``L_Insula`` (2026-11-17, two 397 MB
+  scalar carrier meshes; re-pinned 2026-12-23, the earlier runs of sub-LA, sub-101 and sub-CHN
+  are gone from Dataset 000) the carrier meshes
+  ``high_Frequency/mesh/ernie_TDCS_{1,2}_scalar.msh`` cropped to
   ``BRAIN_TISSUE_TAG_RANGES`` (every head tissue below tag 100 and its surface, electrodes
-  removed: 5.0 M elements) have exactly the elements and tags of the stored
-  ``TI/mesh/left_insula_mean_TI.msh``, and ``tit.calc.envelope_max([E1, E2])`` (the Hirata 2024
-  closed form) equals the stored ``TI_max`` that SimNIBS's ``TI.get_maxTI`` (Grossman 2017
-  preprocess-then-branch form) wrote, to ``rtol 1e-4``: two independent implementations of one
-  formula on every one of those elements. On the same fields: ``TI_max <= 2 min(|E1|, |E2|)``,
+  removed) have exactly the elements and tags of the stored ``TI/mesh/L_Insula_TI.msh``.
+  The reference is SimNIBS's own ``simnibs.utils.TI_utils.get_maxTI`` (Grossman 2017
+  preprocess-then-branch form), run here on the stored carriers because this run's ``TI_max`` was
+  written by ``tit`` (earlier runs' was written by ``get_maxTI`` itself): the stored ``TI_max``
+  and ``tit.calc.envelope_max([E1, E2])`` (the Hirata 2024 closed form) both equal it to
+  ``rtol 1e-4``: two independent implementations of one formula on every one of those elements.
+  On the same fields: ``TI_max <= 2 min(|E1|, |E2|)``,
   ``TI_max <= hf_peak`` and ``hf_rms <= hf_peak <= 2 hf_rms`` (from ``S <= hf_peak^2 <= 2 S``, ``S = sum |E_c|^2 = 2 hf_rms^2``) (derivations in
   ``tests/test_field_physics_invariants.py``). hf_peak and hf_rms are computed here from the
   stored carriers.
@@ -48,8 +51,8 @@ real_data = pytest.mark.skipif(
     "(export TIT_DATASET_000=/path/to/Dataset000, read-only)",
 )
 
-#: A scalar TI run with its carrier and TI meshes on disk (2 x 443 MB carrier meshes).
-SUBJECT, SIMULATION = "CHN", "left_insula_mean"
+#: A scalar TI run with its carrier and TI meshes on disk (2 x 397 MB carrier meshes).
+SUBJECT, SIMULATION = "ernie", "L_Insula"
 #: The two implementations differ in operation order only; float64 round-off is ~1e-12.
 RTOL = 1e-4
 #: Below this the envelope is numerically zero (V/m): relative error is meaningless there.
@@ -133,7 +136,13 @@ def test_the_stored_envelope_is_the_envelope_of_the_stored_carriers(mesh_io):
     assert len(ti_stored) == len(e1) > 100_000, (len(ti_stored), len(e1))
     assert np.array_equal(tags[0], ti_tags) and np.array_equal(tags[1], ti_tags)
 
+    from simnibs.utils.TI_utils import get_maxTI  # the real one: mesh_io restored it
+
+    with np.errstate(invalid="ignore"):  # 0/0 where a carrier is exactly zero
+        reference = np.nan_to_num(get_maxTI(e1, e2))
+    np.testing.assert_allclose(ti_stored, reference, rtol=RTOL, atol=ATOL)
     ours = envelope_max([e1, e2])
+    np.testing.assert_allclose(ours, reference, rtol=RTOL, atol=ATOL)
     np.testing.assert_allclose(ours, ti_stored, rtol=RTOL, atol=ATOL)
 
     n1, n2 = np.linalg.norm(e1, axis=1), np.linalg.norm(e2, axis=1)

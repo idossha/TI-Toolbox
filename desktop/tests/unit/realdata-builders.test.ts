@@ -74,9 +74,9 @@ describe("Dataset 000 snapshot", () => {
   it("is not empty: montages, flex runs, a free-hand set, simulations and leadfields to check", () => {
     const montages = Object.values(SNAPSHOT.montages).flatMap((b) => [...Object.values(b.uni_polar), ...Object.values(b.multi_polar)]);
     expect(montages.length).toBeGreaterThanOrEqual(20);
-    expect(SUBJECTS.flatMap(([, s]) => s.flex_runs).length).toBeGreaterThanOrEqual(3);
+    expect(SUBJECTS.flatMap(([, s]) => s.flex_runs).length).toBeGreaterThanOrEqual(1);
     expect(SUBJECTS.flatMap(([, s]) => s.freehand).length).toBeGreaterThanOrEqual(1);
-    // 2026-11-06: sub-CHN left_insula_mean, posterior_along, posterior_timax and thalamus; sub-ernie AF3_PO10_and_AF4_Oz.
+    // 2026-12-23: sub-101 candidate_63ab7e4f106c07f3; sub-ernie L_Insula, TI_mix_demo and TImix_validation.
     expect(SUBJECTS.flatMap(([, s]) => s.simulations).length).toBeGreaterThanOrEqual(4);
     expect(SUBJECTS.flatMap(([, s]) => s.leadfields).length).toBeGreaterThanOrEqual(1);
   });
@@ -84,13 +84,11 @@ describe("Dataset 000 snapshot", () => {
 
 /**
  * Caps on disk whose electrodes collapsed onto each other when they were warped before the
- * cap-transform fix (sub-CHN and sub-LA, dated Sep 2026; testmap audit_caps-electrodes §3: 61 of
- * BioSemi-128-A1's electrodes have a neighbour < 2 mm away). A label montage carries labels only,
- * so the Simulator cannot see this; refusing a job on a collapsed cap is the caps package's (p07).
- * Their montages are checked for everything but separation, and the finding itself is pinned
+ * cap-transform fix (v3.1.1). None on 2026-12-23: sub-CHN's and sub-LA's went with their head
+ * models. Their montages would be checked for everything but separation; the finding is pinned
  * below so this list cannot outlive it.
  */
-const STALE_CAPS = new Set(["CHN/BioSemi-128-A1.csv", "LA/BioSemi-128-A1.csv"]);
+const STALE_CAPS = new Set<string>();
 
 describe("every saved montage, on every subject that has its net, builds a job the server takes", () => {
   const cases = SUBJECTS.flatMap(([sid, s]) =>

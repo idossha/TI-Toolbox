@@ -160,9 +160,7 @@ def _export_region_stl(
     )
     roi_mesh = read_msh(temp_mesh_path)
     roi_field = roi_mesh.field[field_name].value
-    vertices, faces = extract_roi_region_no_zeros(
-        roi_mesh, roi_field, return_field_values=False
-    )
+    vertices, faces = extract_roi_region_no_zeros(roi_mesh, roi_field)
     if vertices is None or faces is None:
         return False
 
@@ -179,9 +177,7 @@ def _export_whole_gm_stl(surface_mesh, cortical_dir):
     """Export the full GM surface as a binary STL file."""
 
     triangular = surface_mesh.elm.elm_type == 2
-    triangle_nodes = surface_mesh.elm.node_number_list[triangular] - 1
-    if triangle_nodes.ndim == 1:
-        triangle_nodes = triangle_nodes.reshape(-1, 3)
+    triangle_nodes = surface_mesh.elm.node_number_list[triangular][:, :3] - 1
 
     unique_verts = np.unique(triangle_nodes.flatten())
     vert_map = {old: new for new, old in enumerate(unique_verts)}
@@ -321,7 +317,7 @@ def _export_region_ply(
     vertices, faces, vertex_field = extract_roi_region_no_zeros(
         roi_mesh,
         roi_field,
-        return_field_values=True,
+        field_values,
     )
     if vertices is None or faces is None:
         return False

@@ -119,8 +119,15 @@ SUBJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 
 def is_valid_subject_id(sid: object) -> bool:
-    """``True`` if *sid* may be used as a ``sub-<id>`` path component."""
-    return isinstance(sid, str) and bool(SUBJECT_ID_RE.match(sid))
+    """``True`` if *sid* may be used as a ``sub-<id>`` path component.
+
+    An id that already carries the prefix is not one: it would name ``sub-sub-<id>``.
+    """
+    return (
+        isinstance(sid, str)
+        and bool(SUBJECT_ID_RE.match(sid))
+        and not sid.startswith(const.PREFIX_SUBJECT)
+    )
 
 
 def validate_subject_id(sid: object) -> str:
@@ -131,6 +138,11 @@ def validate_subject_id(sid: object) -> str:
     config file, or a script argument.
     """
     if not is_valid_subject_id(sid):
+        if isinstance(sid, str) and sid.startswith(const.PREFIX_SUBJECT):
+            raise ValueError(
+                f"invalid subject id {sid!r}: leave out the 'sub-' prefix, write "
+                f"{sid.removeprefix(const.PREFIX_SUBJECT)!r}"
+            )
         raise ValueError(
             f"invalid subject id {sid!r}: letters, digits, '_' and '-' only, "
             f"starting with a letter or digit, at most 64 characters"
@@ -236,6 +248,30 @@ def validate_name(value: object, what: str = "name") -> str:
             f"spaces only, not starting with '.', at most 128 characters"
         )
     return value  # type: ignore[return-value]
+
+
+def eeg_net_stem(net: str) -> str:
+    """EEG net *net* without ``.csv``: the form leadfield and mapping file names carry."""
+    return net[:-4] if net.lower().endswith(".csv") else net
+
+
+def eeg_net_file(net: str) -> str:
+    """EEG net *net* with ``.csv``: its file name in ``eeg_positions/``.
+
+    The one rule by which every config takes a net with or without the suffix.
+    """
+    return net if net.lower().endswith(".csv") else f"{net}.csv"
+
+
+def missing_dti_tensor(m2m_dir: str, conductivity: object) -> str | None:
+    """The DTI tensor path if model *conductivity* reads one and *m2m_dir* has none.
+
+    SimNIBS stops at the first solve without it, after the job has started.
+    """
+    if conductivity not in const.CONDUCTIVITY_MODELS[1:]:
+        return None
+    tensor = os.path.join(m2m_dir, const.FILE_DTI_TENSOR)
+    return None if os.path.isfile(tensor) else tensor
 
 
 def resolve_under(root: str, *parts: str) -> str:
@@ -1039,6 +1075,7 @@ class PathManager:
             name[len(const.PREFIX_SUBJECT) :]
             for name in entries
             if name.startswith(const.PREFIX_SUBJECT)
+            and is_valid_subject_id(name[len(const.PREFIX_SUBJECT) :])
             and os.path.isdir(os.path.join(directory, name))
         ]
         return sorted(ids, key=natural_key)
@@ -1368,8 +1405,8 @@ class PathManager:
             Analysis space (``"mesh"`` or ``"voxel"``).
         analysis_type : str
             ``"spherical"``, ``"cortical"`` or ``"subcortical"`` (named like
-            cortical, with a ``subcortical_`` prefix); anything else is named
-            like cortical.
+            cortical, with a ``subcortical_`` prefix) or ``"mask"`` (named by
+            *region* alone: a mask belongs to no atlas).
         coordinates : sequence of float or None, optional
             ``(x, y, z)`` centre for spherical analysis.
         radius : float or None, optional
@@ -1427,6 +1464,9 @@ class PathManager:
                 float(radius),
                 coordinate_space,
             )
+        elif at == "mask":
+            # tit.analyzer.masks.mask_region_name: "mask_<file>_<space>_<digest>"
+            name = _NAME_UNSAFE.sub("_", str(region))
         else:
             name = self.cortical_analysis_name(
                 whole_head=bool(whole_head),

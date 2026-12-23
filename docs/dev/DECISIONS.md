@@ -5294,3 +5294,70 @@ Verified by `tests/numerical/test_nilearn_slices.py` and `tests/test_nilearn_con
 **Alternatives rejected.** Renaming only what people read: the misleading name would stay in every script, config and job record. Accepting both names on submit: new records would carry the old one.
 
 Verified by `tests/test_flex_former_names.py`, `tests/test_opt_multi_threshold.py` and `tests/test_flex_multistep_reports.py`.
+
+## 2026-12-23 — A volumetric non-ROI is evaluated in its own tissues
+
+**Decision.** `tit/opt/flex/utils.py::_add_specific_non_roi` sets a volume non-ROI's tissues from its own spec, whatever the ROI is. It used the ROI's when the ROI was a volume too.
+
+**Why.** The form offers a tissue for the non-ROI and the manifest records it, so the run contradicted its own record. A network ROI is white matter only, which turned a grey-matter non-ROI into a white-matter one. SimNIBS evaluates each region on its own elements and needs no common tissue.
+
+**Alternatives rejected.** Hiding the non-ROI's tissue when the ROI is volumetric: a contrast between a white-matter target and grey matter is a fair question, and a cortical ROI already allowed it.
+
+Verified by `tests/test_flex_non_roi_mixed_types.py`.
+
+## 2026-12-23 — A subject id never carries `sub-`; it is refused, not stripped
+
+**Decision.** `tit.paths.is_valid_subject_id` is false for an id that starts with `sub-`, and `validate_subject_id` says to leave the prefix out. The submission and proposal routes answer with that sentence. A `sub-sub-<id>` folder is not listed as a subject.
+
+**Why.** `sub-101` was a valid id everywhere, so it became `sub-sub-101` in every path and message.
+
+**Alternatives rejected.** Stripping it: job records, locks and outputs are keyed by the id as given, so each reader would have to strip it too, and one that forgot would treat `101` and `sub-101` as two subjects.
+
+Verified by `tests/test_submit_refusals.py`.
+
+## 2026-12-23 — FastSurfer segments a T1w finer than 0.7 mm at 0.7 mm
+
+**Decision.** `tit.pre.fastsurfer.conform_voxel_size` passes `--vox_size 0.7` when the T1w's smallest voxel side is under 0.7 mm, in the container and through the Apple GPU mailbox (additive `vox_size` field). Otherwise the command is unchanged. The segmentation, not the exit code, decides success: `segmentation_complete` reads it to the end, and preflight uses the same check. A `pre` job with FastSurfer claims 16 GB instead of 8 when the T1w is present at submission and has a side below 0.8 mm.
+
+**Why.** The default, `min`, turned a 0.8 × 0.5 × 0.5 mm scan into a 512³ volume and the process was killed. FastSurfer documents 0.7 to 1 mm as supported, with 8 GB of system memory at 0.8 mm and 16 GB at 0.7 mm (upstream README; not measured here). `run_fastsurfer.sh` 2.5.4 exits 0 when the process it starts is killed.
+
+**Alternatives rejected.** Always 1 mm: it would change the result of every 0.7 to 0.9 mm scan. Claiming 16 GB for every FastSurfer job: 1 mm peaks at 4.84 GiB, so it would only serialise jobs. Reading the voxel size again at admission, to cover a T1w that the same plan still has to convert from DICOM: such a job keeps the 8 GB claim.
+
+Verified by `tests/test_pre_fastsurfer.py`, `tests/test_native_fastsurfer.py` and `desktop/src/main/fastsurferWorker.test.ts`.
+
+## 2026-12-23 — A threshold-focality winner no better than no field is reported, not rejected
+
+**Decision.** When a `focality` run's `best_value` is at least `100 × (1 − √2) − 0.5` (about -41.92), `tit.opt.flex` logs a warning and writes the same sentence to `flex_meta.json` (`result.warning`, additive, null otherwise), `summary.txt` and the report; the app shows it in Results and on the Simulator row. Multi-threshold points carry `no_better_than_no_field`. The objective, default thresholds, winner and success state do not change.
+
+**Why.** A field that reaches neither threshold has ROC distance 1 and scores -41.42, better than a strong montage that covers 86 % of the ROI and all of the non-ROI. In sub-101 (left insula) the 0.1/0.2 V/m, adaptive 20/80 % and multi-threshold 20/80 % searches won with -41.42, -41.42 and -41.25, and no recorded candidate of the three beat no field; the 40/80 % pair reached -88.07. The 0.5 margin equals half a percent of the ROI above its threshold with nothing outside: wider than rounding (SimNIBS's no-field score is one float step below the constant), far from a real winner.
+
+**Alternatives rejected.** An exact comparison: it misses the rounded score and passes a winner that reaches a sliver of the ROI. Failing the job: the montage and history are valid output. New default thresholds: they change every existing workflow, and no pair suits every target.
+
+Verified by `tests/test_flex_no_field_warning.py` and `tests/numerical/test_flex_no_field_roc.py`.
+
+## 2026-12-23 — Adaptive focality thresholds default to 30/70 %, not 20/80 %
+
+**Decision.** `FlexConfig.AdaptiveFocalityConfig` and the app default to a non-ROI threshold of 30 % and an ROI threshold of 70 % of the achievable ROI mean; the multi-threshold grid defaults to ROI 70 %, non-ROI 20, 30 and 40 %. This replaces "default thresholds do not change" in the entry above; its warning stays.
+
+**Why.** 30,000 random 1 mA montages on sub-101's 75-electrode leadfield, scored with the same ROC distance for each of five left cortical targets (insula, rostral middle frontal, precentral, superior parietal, parahippocampal). Share that beats "no field" (-41.42), and the best score:
+
+| Non-ROI / ROI | Share, range over targets | Best score, range over targets |
+|---|---|---|
+| 20 / 80 % | 0.0 to 0.8 % | -41.4 to -71.9 |
+| 30 / 70 % | 2.2 to 6.8 % | -68.0 to -102.0 |
+| 40 / 60 % | 16.0 to 28.8 % | -95.4 to -121.8 |
+| 50 / 50 % | 36.2 to 61.1 % | -126.2 to -133.4 |
+
+At 20/80 the parahippocampal optimum was "no field"; at 30/70 every target has a real optimum, with a mean ROI field 66 to 87 % of the achievable one. Scores of different pairs are not comparable with each other: a wider pair is easier to satisfy. One head; no deep target was measured.
+
+**Alternatives rejected.** 40/60 and 50/50 are easier to search but ask for little contrast between target and rest.
+
+## 2026-12-23 — The app asks once about usage data, and the server reports how each job ended
+
+**Decision.** The renderer asks for telemetry consent once per user, while `telemetry.consented` is false; closing the dialog is not an answer. `PUT /api/settings` records an answer only when `enabled` changes or `consented` is true. `tit.jobs.manager` sends one `job` event per ended job, `tit.server` one `gui_launch` per start, and every public operation is wrapped in `track_operation`. The opt-in event is `telemetry_opt_in`.
+
+**Why.** Telemetry is off by default and v3 never asked, so only users who found the switch were counted; saving any other setting recorded "no" for them. A runner that is cancelled or killed for lack of memory cannot report its own end: in the v2.3 data, 22 % of users' flex-search runs have a start and no end. `first_open` is a name GA4 reserves; its validator answers `NAME_RESERVED` and none ever arrived.
+
+**Alternatives rejected.** On by default with an opt-out: consent stays explicit. A handler for SIGTERM in each runner: SIGKILL cannot be handled. Only `job` events: scripts and notebooks run outside a job, and the exception type is known only in the runner.
+
+Verified by `tests/test_telemetry.py`, `tests/test_jobs_manager.py` and `desktop/tests/unit/telemetry-prompt.test.tsx`.

@@ -95,10 +95,12 @@ def run_native_fastsurfer(
     threads: int,
     logger: logging.Logger,
     stop_event: threading.Event,
+    vox_size: float | None = None,
 ) -> bool:
     """Run via an enabled host worker; return False only when it is not enabled.
 
-    Only project-relative input and a bounded thread count cross the mailbox.
+    Only project-relative input, a bounded thread count and, for a T1w finer than
+    FastSurfer supports, *vox_size* cross the mailbox.
     Cancellation and host disconnection fail the job instead of retrying on CPU.
     """
     root = Path(project_dir).resolve()
@@ -137,6 +139,8 @@ def run_native_fastsurfer(
         "threads": threads,
         "input_path": source.relative_to(root).as_posix(),
     }
+    if vox_size is not None:
+        request["vox_size"] = vox_size
     completed = False
     offset = 0
     heartbeat_at = 0.0

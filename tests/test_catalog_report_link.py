@@ -275,10 +275,10 @@ def test_dataset_000_links_only_reports_that_name_their_simulation():
 def test_dataset_000_report_titled_by_the_generator_links_its_simulation(tmp_path):
     """A real (3 MB) simulation report, copied and given the generator's title, is linked.
 
-    Dataset 000's reports predate the title that names the run, so the read-only leg above
-    can only show that nothing is linked wrongly. Here one is copied twice into a scratch
-    project: as it is (not linked) and with ``<title>`` replaced by ``<sim> simulation``,
-    the only change ``build_html`` now makes to that head (linked).
+    The newest report that predates the title that names the run (Dataset 000 also has later
+    ones) is copied twice into a scratch project: as it is (not linked) and with ``<title>``
+    replaced by ``<sim> simulation``, the only change ``build_html`` now makes to that head
+    (linked).
     """
     root = Path(_DATASET)
     source_dir = root / "derivatives" / "ti-toolbox" / "reports" / f"sub-{SID}"
@@ -292,9 +292,14 @@ def test_dataset_000_report_titled_by_the_generator_links_its_simulation(tmp_pat
     )
     assert sources and sims, "Dataset 000 has no ernie simulation report to copy"
     before = {p: p.stat().st_mtime_ns for p in sources}
-    source, sim = sources[-1], sims[0]
-    old_title = _title(source)
-    assert old_title and not old_title.endswith(" simulation")
+    untitled = [p for p in sources if not (_title(p) or "").endswith(" simulation")]
+    if not untitled:
+        pytest.skip(
+            "skipping: Dataset 000 no longer has a sub-ernie simulation report from before "
+            "the title that names the run"
+        )
+    source, sim = untitled[-1], sims[0]
+    assert _title(source)
 
     reports = _make_project(tmp_path / "project", (sim,))
     shutil.copyfile(source, reports / source.name)

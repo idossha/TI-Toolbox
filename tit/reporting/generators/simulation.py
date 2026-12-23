@@ -84,7 +84,12 @@ def parse_log(text: str) -> dict:
         "tensor": tensor.group(1) if tensor else None,
         "solver": solver.group(1) if solver else None,
         "calibration_error_pct": [
-            float(v) for v in re.findall(r"current calibration error: ([\d.]+)%", text)
+            float(v)
+            # SimNIBS words the line differently above 10 %.
+            for v in re.findall(
+                r"calibration error(?: exceeded 10%! Estimated error value)?: ([\d.]+)%",
+                text,
+            )
         ],
         "simnibs": (re.search(r"simnibs (\d[\w.]*)", text) or [None, None])[1],
     }
@@ -564,8 +569,10 @@ def build_html(
                 right=set(range(2, 2 + len(pct))),
             )
             + (
-                f'<p class="muted" style="font-size:13px;margin-top:10px">SimNIBS estimated the electrode current calibration error at '
-                f"{', '.join(f'{v:g} %' for v in log['calibration_error_pct'])}.</p>"
+                f'<p class="muted" style="font-size:13px;margin-top:10px">Current calibration error estimated by SimNIBS: '
+                f"{', '.join(f'{v:g} %' for v in log['calibration_error_pct'])}, one value per channel. "
+                "It is how far apart the currents through a channel's two electrodes come out; the field "
+                "is scaled by their average. SimNIBS warns above 10 %.</p>"
                 if log["calibration_error_pct"]
                 else ""
             ),

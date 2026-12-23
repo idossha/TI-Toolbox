@@ -39,6 +39,8 @@ from pathlib import Path
 
 import numpy as np
 
+from tit import constants as const
+from tit.telemetry import track_operation
 from tit.paths import is_junk
 
 from . import geometry
@@ -438,6 +440,7 @@ def load_network(subject_id: str) -> dict:
         return {k: data[k] for k in data.files}
 
 
+@track_operation(const.TELEMETRY_OP_TRACT_ASSESS)
 def run_assess(subject_id: str, cfg) -> list[dict]:
     """The ``assess`` stage over every simulation in *cfg*."""
     from tit.paths import get_path_manager

@@ -54,7 +54,8 @@
     "all_values": [
       -0.42,
       -0.4
-    ]
+    ],
+    "warning": null
   },
   "multi_threshold": null,
   "label": "label-sphere_union"

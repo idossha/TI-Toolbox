@@ -5,6 +5,7 @@ replies and path containment. Run: pytest tests/test_native_fastsurfer.py -q.
 Actual MPS inference and image quality are tested separately on the native host.
 """
 
+import gzip
 import json
 import logging
 import threading
@@ -119,6 +120,16 @@ def test_worker_receives_only_scoped_parameters_and_logs_are_streamed(project, c
     assert not list(mailbox.glob("requests/*/cancel"))
 
 
+def test_the_voxel_size_crosses_the_mailbox_when_set(project):
+    advertise(project[2])
+
+    def reply(directory, request):
+        assert request["vox_size"] == 0.7
+        (directory / "result.json").write_text('{"ok": true}')
+
+    assert run(project, ReplyEvent(project[2], reply), vox_size=0.7) is True
+
+
 @pytest.mark.parametrize(
     "result", [{"ok": False, "error": "MPS unavailable"}, {"ok": "true"}, {}]
 )
@@ -210,7 +221,7 @@ def test_native_route_backfills_standard_outputs_without_container_runtime(
     def reply(directory, request):
         output = root / "derivatives/fastsurfer/sub-101/mri"
         output.mkdir(parents=True)
-        (output / fastsurfer.SEG_FILENAME).write_bytes(b"segmentation fixture")
+        (output / fastsurfer.SEG_FILENAME).write_bytes(gzip.compress(b"seg"))
         (directory / "result.json").write_text('{"ok": true}')
 
     reset_path_manager()

@@ -58,6 +58,8 @@ from pathlib import Path
 
 import numpy as np
 
+from tit import constants as const
+from tit.telemetry import track_operation
 from tit.constants import FSAVG_NODES as _FSAVG_NODES
 from tit.calc import hf_peak, hf_power
 from tit.paths import get_path_manager, is_junk
@@ -396,6 +398,7 @@ def project_subject(
     return subject_id, "ok", f"{medians} -> {out_path.name}"
 
 
+@track_operation(const.TELEMETRY_OP_SOURCE_FSAVERAGE)
 def project_fields_to_fsaverage(
     subjects: list[tuple[str, str]],
     cfg: FsavgMapConfig,

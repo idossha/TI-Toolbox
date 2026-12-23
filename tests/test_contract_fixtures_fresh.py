@@ -111,8 +111,8 @@ def test_analyzer_plans_follow_the_documented_folder_grammar(
     ``sphere_x<.2f>_y<.2f>_z<.2f>_r<radius>_<MNI|subject>``; an atlas region
     ``cortical_<region>_<atlas>``, several regions ``cortical_<n>regions_<atlas>_<md5[:8]>``, a
     label a folder cannot carry ``cortical_<sanitised>_<atlas>_<md5[:8]>``, no region
-    ``whole_head_<atlas>``, subcortical the same with ``sub`` in front; a NIfTI mask is the region
-    ``mask_<stem>_<space>_<sha256(path:space)[:10]>`` of no atlas. A field other than the envelope
+    ``whole_head_<atlas>``, subcortical the same with ``sub`` in front; a NIfTI mask is
+    ``mask_<stem>_<space>_<sha256(path:space)[:10]>``. A field other than the envelope
     adds ``_<field>``; a voxel tissue other than GM adds ``_WM``/``_both``. This catches a generator
     whose config keys the route silently dropped (``deserialize_config`` ignores unknown keys).
     """
@@ -145,9 +145,9 @@ def test_analyzer_plans_follow_the_documented_folder_grammar(
         "subcortical_tissue": f"{thalamus}/Voxel/subcortical_Left-Thalamus_aparc_a2009s_aseg_both",
         "whole_head": f"{thalamus}/Mesh/whole_head_DK40",
         "sphere_rounding": f"{thalamus}/Voxel/sphere_x0.12_y-1.38_z2.50_r7.5_MNI_WM",
-        "mesh_ignores_tissue": f"{thalamus}/Mesh/sphere_x1.00_y2.00_z3.00_r5.0_subject",
+        "mesh_sphere": f"{thalamus}/Mesh/sphere_x1.00_y2.00_z3.00_r5.0_subject",
         "explicit_output_dir": "/mnt/example/derivatives/custom/insula_run",
-        "mask": f"{thalamus}/Voxel/cortical_mask_roi_subject_{mask_digest}_unknown_atlas",
+        "mask": f"{thalamus}/Voxel/mask_roi_subject_{mask_digest}",
     }
     # A group run: each subject's default folder, and the cohort summary in output_dir.
     insula = "Simulations/Thalamus/Analyses/Mesh/cortical_lh.insula_DK40"

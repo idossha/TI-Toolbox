@@ -648,7 +648,9 @@ def test_a_job_needing_more_memory_than_the_container_runs_alone(tmp_path):
         assert manager.get(after["id"])["state"] == "queued"  # nothing beside it either
 
         for job in (big, after):
-            wait_until(lambda j=job: manager.get(j["id"])["state"] == "succeeded", timeout=5)
+            wait_until(
+                lambda j=job: manager.get(j["id"])["state"] == "succeeded", timeout=5
+            )
         assert manager.get_log(big["id"]).count(note) == 1
     finally:
         manager.shutdown()
@@ -753,7 +755,8 @@ def test_force_marks_terminal_without_waiting(manager):
 
 def test_a_product_group_runs_one_job_at_a_time(tmp_path):
     """One job per product: a four-subject Simulator group with no ``after`` edges and a roomy
-    budget still runs its jobs one after another, end to end through the real scheduler."""
+    budget still runs its jobs one after another, end to end through the real scheduler.
+    """
     from tit.jobs.spec import PlannedJob
 
     manager = make_manager(tmp_path, budget=Cost(cpus=64, mem_gb=256))
@@ -1345,11 +1348,14 @@ def test_pre_group_submits_no_report_job(manager):
 
 def test_succeeded_pre_group_gets_no_report_from_the_manager(manager):
     """The combined preprocessing report is gone (docs/dev/DECISIONS.md, 2026-09-28): the
-    manager attaches nothing; the charm and DTI reports come from their own stage jobs."""
+    manager attaches nothing; the charm and DTI reports come from their own stage jobs.
+    """
     result = manager.submit_plan(_pre_group_plan(convert_dicom=True, create_m2m=True))
     ids = [j["id"] for j in result["jobs"]]
     wait_until(lambda: all(manager.get(i)["state"] == "succeeded" for i in ids))
-    assert not [a for i in ids for a in manager.get(i)["artifacts"] if "report" in a["kind"]]
+    assert not [
+        a for i in ids for a in manager.get(i)["artifacts"] if "report" in a["kind"]
+    ]
     with pytest.raises(ValueError, match="unknown job kind"):
         manager.submit("report", {}, ["001"])
 
@@ -1474,3 +1480,64 @@ def test_running_job_samples_cpu_and_rss_peak_and_average_into_the_record(
         assert status["id"] not in m._samplers
     finally:
         m.shutdown()
+
+
+# ---------------------------------------------------------------------------------------------
+# telemetry: one `job` event per job that ended
+# ---------------------------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def job_events(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        "tit.jobs.manager.telemetry.track_event",
+        lambda name, params: sent.append((name, params)),
+    )
+    return sent
+
+
+def _ended(manager, job_id):
+    done = ("succeeded", "failed", "cancelled", "lost")
+    wait_until(lambda: manager.get(job_id)["state"] in done)
+
+
+def test_finished_failed_and_killed_jobs_each_report_how_they_ended(
+    job_events, manager
+):
+    """A runner killed for lack of memory sends nothing itself, so the server has to."""
+    ok = manager.submit("tools", {"__fake": {"duration_s": 0.0}}, ["001"])["id"]
+    _ended(manager, ok)
+    bad = manager.submit("sim", {"__fake": {"duration_s": 0.0, "fail": True}}, ["001"])
+    _ended(manager, bad["id"])
+    killed = manager.submit("tools", {"__fake": {"duration_s": 30}}, ["001"])["id"]
+    pid = wait_until(lambda: manager._status[killed].pid)
+    psutil.Process(pid).kill()
+    _ended(manager, killed)
+
+    assert [name for name, _ in job_events] == ["job"] * 3
+    ends = [
+        (p["job_kind"], p["status"], p.get("error_type"), p["interface"])
+        for _, p in job_events
+    ]
+    code = manager.get(bad["id"])["exit_code"]
+    who = manager.get(ok)["created_by"]
+    assert ends == [
+        ("tools", "success", None, who),
+        ("sim", "error", f"exit_{code}", who),
+        ("tools", "error", "signal_9", who),
+    ]
+    assert all(isinstance(p["duration_s"], int) for _, p in job_events)
+    # Never a subject, a path or a message.
+    allowed = {"job_kind", "status", "run_id", "interface", "duration_s", "error_type"}
+    assert all(set(p) <= allowed for _, p in job_events)
+
+
+def test_a_cancelled_job_reports_cancelled(job_events, manager):
+    job_id = manager.submit("tools", {"__fake": {"duration_s": 30}}, ["001"])["id"]
+    wait_until(lambda: manager.get(job_id)["state"] == "running")
+    manager.cancel(job_id)
+    _ended(manager, job_id)
+    assert [(p["status"], "error_type" in p) for _, p in job_events] == [
+        ("cancelled", False)
+    ]

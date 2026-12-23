@@ -128,19 +128,19 @@ export function ObjectiveSection({
         {isThreshold && form.focalityMode === "adaptive" && (
           <>
             <Field label="Non-ROI share" help="Percent of the achievable intensity found by a first mean-optimization run." error={flexFieldError(form, "adaptiveNonRoiPct")}>
-              <NumberInput value={form.adaptiveNonRoiPct} onValueChange={(v) => onChange({ adaptiveNonRoiPct: v ?? 20 })} {...bounded(form, "adaptiveNonRoiPct")} unit="%" />
+              <NumberInput value={form.adaptiveNonRoiPct} onValueChange={(v) => onChange({ adaptiveNonRoiPct: v ?? 30 })} {...bounded(form, "adaptiveNonRoiPct")} unit="%" />
             </Field>
             <Field
               label="ROI share"
               error={flexFieldError(form, "adaptiveRoiPct") ?? (form.adaptiveNonRoiPct >= form.adaptiveRoiPct ? "The non-ROI share must be below the ROI share." : undefined)}
             >
-              <NumberInput value={form.adaptiveRoiPct} onValueChange={(v) => onChange({ adaptiveRoiPct: v ?? 80 })} {...bounded(form, "adaptiveRoiPct")} unit="%" />
+              <NumberInput value={form.adaptiveRoiPct} onValueChange={(v) => onChange({ adaptiveRoiPct: v ?? 70 })} {...bounded(form, "adaptiveRoiPct")} unit="%" />
             </Field>
           </>
         )}
         {isThreshold && form.focalityMode === "multi_threshold" && (
           <>
-            <Field label="ROI thresholds" help="Comma-separated percentages, e.g. 80 or 80,70.">
+            <Field label="ROI thresholds" help="Comma-separated percentages, e.g. 70 or 80,70.">
               <TextInput value={form.multiThresholdRoiPcts} onChange={(e) => onChange({ multiThresholdRoiPcts: e.target.value })} />
             </Field>
             <Field label="Non-ROI thresholds" help="Comma-separated percentages, e.g. 20,30,40." error={multiThresholdReason(form) ?? undefined}>

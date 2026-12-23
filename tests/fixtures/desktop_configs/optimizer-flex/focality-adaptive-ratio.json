@@ -6,8 +6,8 @@
     {
       "config": {
         "adaptive": {
-          "nonroi_percentage": 20,
-          "roi_percentage": 80
+          "nonroi_percentage": 30,
+          "roi_percentage": 70
         },
         "aniso_maxcond": 2,
         "aniso_maxratio": 10,

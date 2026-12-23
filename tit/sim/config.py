@@ -29,6 +29,8 @@ import math
 from numbers import Real
 
 from tit import constants as const
+from tit.paths import eeg_net_file, validate_name
+from tit.tools.montage_visualizer import placed_by_coordinates
 
 
 class SimulationMode(Enum):
@@ -98,8 +100,9 @@ class Montage:
         two electrode identifiers (label strings or XYZ coordinate lists),
         ``(Ek+, Ek-)``.
     eeg_net : str or None
-        Filename of the EEG-net CSV (e.g. ``"GSN-HydroCel-185.csv"``).
-        Required for ``NET`` and ``FLEX_MAPPED`` modes, ignored otherwise.
+        Filename of the EEG-net CSV (e.g. ``"GSN-HydroCel-185.csv"``); a name
+        without ``.csv`` is completed.  Required for ``NET`` and
+        ``FLEX_MAPPED`` modes, ignored otherwise.
     display_name : str or None
         Optional user-facing label.  ``name`` remains the storage and lookup key.
     electrode_poses : list[list[list[float]]] or None
@@ -160,6 +163,8 @@ class Montage:
     provenance: dict[str, str] | None = None
 
     def __post_init__(self) -> None:
+        if not self.is_xyz and not placed_by_coordinates(self.eeg_net):
+            self.eeg_net = eeg_net_file(self.eeg_net)
         if self.electrode_poses is None:
             return
         positions = [position for pair in self.electrode_pairs for position in pair]
@@ -271,8 +276,6 @@ class Montage:
         """
         return len(self.electrode_pairs)
 
-
-_VALID_CONDUCTIVITIES = {"scalar", "vn", "dir", "mc"}
 
 #: Two electrodes closer than this are one point: SimNIBS would place both pads on the same
 #: patch of scalp. Mirrors the desktop's ``MIN_ELECTRODE_SEPARATION_MM``
@@ -573,10 +576,10 @@ class SimulationConfig:
     carrier_only: bool = False
 
     def __post_init__(self):
-        if self.conductivity not in _VALID_CONDUCTIVITIES:
+        if self.conductivity not in const.CONDUCTIVITY_MODELS:
             raise ValueError(
                 f"Invalid conductivity {self.conductivity!r}, "
-                f"must be one of {_VALID_CONDUCTIVITIES}"
+                f"must be one of {const.CONDUCTIVITY_MODELS}"
             )
         if self.electrode_shape not in ("ellipse", "rect"):
             raise ValueError(
@@ -620,7 +623,7 @@ class SimulationConfig:
         # the default 2 intensities -> "requires 4 current intensities; got 2"). Anything that
         # needs the filesystem (the m2m directory, the EEG-net CSV) stays in utils, which is
         # why this is a split and not a move.
-        names = [montage.name for montage in self.montages]
+        names = [validate_name(m.name, "simulation") for m in self.montages]
         repeated = sorted({name for name in names if names.count(name) > 1})
         if repeated:
             raise ValueError(

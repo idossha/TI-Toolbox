@@ -10,6 +10,8 @@ import time
 from pathlib import Path
 
 
+from tit import constants as const
+from tit.telemetry import track_operation
 from tit.logger import add_file_handler
 from tit.opt.masks import validate_mask_paths
 from tit.opt.config import MExConfig, MExResult
@@ -27,6 +29,7 @@ from .engine import MExSearchEngine
 from .logic import count_multipolar_combinations, explain_zero_multipolar_combinations
 
 
+@track_operation(const.TELEMETRY_OP_MEX_SEARCH)
 def run_m_ex_search(config: MExConfig) -> MExResult:
     """Run an exhaustive four-channel (eight-electrode) mTI search over a leadfield.
 

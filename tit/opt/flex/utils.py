@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 
 from tit.logger import stage_heartbeat
 from tit.opt.config import FlexConfig, _as_list
+from tit.paths import eeg_net_file
 
 _VOLUME_MASK_SPACES = {"subject", "mni"}
 
@@ -77,9 +78,7 @@ def eeg_net_csv_path(eeg_positions_dir: str, eeg_net: str) -> Path:
     filename = Path(eeg_net).name
     if not filename:
         raise ValueError("enable_mapping requires an EEG net name.")
-    if Path(filename).suffix.lower() != ".csv":
-        filename = f"{filename}.csv"
-    return Path(eeg_positions_dir) / filename
+    return Path(eeg_positions_dir) / eeg_net_file(filename)
 
 
 # ---------------------------------------------------------------------------
@@ -328,7 +327,7 @@ def _configure_spherical_roi(opt, config: FlexConfig) -> None:
     if not config.is_focality:
         return
     if config.non_roi_method != "everything_else":
-        _add_specific_non_roi(opt, config, roi)
+        _add_specific_non_roi(opt, config)
         return
     non_roi = opt.add_roi()
     if roi_spec.volumetric:
@@ -341,13 +340,12 @@ def _configure_spherical_roi(opt, config: FlexConfig) -> None:
     non_roi.weight = -1
 
 
-def _add_specific_non_roi(opt, config: FlexConfig, roi) -> None:
+def _add_specific_non_roi(opt, config: FlexConfig) -> None:
     """Add ``config.non_roi`` built from its own region type, whatever the ROI's type.
 
     SimNIBS evaluates each ROI on its own points (focality's ROC counts the
     fraction of each region above threshold), so a cortical non-ROI against a
-    spherical ROI is valid.  A volume non-ROI shares the ROI's tissues when the
-    ROI is a volume too, and uses its own otherwise.
+    spherical ROI is valid.  A volume non-ROI is evaluated in its own tissues.
     """
     spec = config.non_roi
     non_roi = opt.add_roi()
@@ -372,8 +370,6 @@ def _add_specific_non_roi(opt, config: FlexConfig, roi) -> None:
 
     if non_roi.method == "surface":
         non_roi.surface_type = "central"
-    elif roi.method == "volume":
-        non_roi.tissues = roi.tissues
     else:
         non_roi.tissues = _resolve_tissues(spec.tissues)
     non_roi.weight = -1
@@ -406,7 +402,7 @@ def _configure_atlas_roi(opt, config: FlexConfig) -> None:
     if not config.is_focality:
         return
     if config.non_roi_method != "everything_else":
-        _add_specific_non_roi(opt, config, roi)
+        _add_specific_non_roi(opt, config)
         return
     non_roi = opt.add_roi()
     non_roi.method = "surface"
@@ -580,7 +576,7 @@ def _configure_subcortical_roi(opt, config: FlexConfig) -> None:
     if not config.is_focality:
         return
     if config.non_roi_method != "everything_else":
-        _add_specific_non_roi(opt, config, roi)
+        _add_specific_non_roi(opt, config)
         return
     non_roi = opt.add_roi()
     non_roi.method = "volume"

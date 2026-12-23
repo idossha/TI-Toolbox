@@ -7,7 +7,11 @@ All HTTP calls are mocked — no real network traffic.
 
 import json
 import os
+import re
+import subprocess
+import sys
 from io import StringIO
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -168,7 +172,7 @@ class TestSetEnabled:
         cfg = load_config()
         assert cfg.enabled is False
 
-    def test_first_open_sent_on_first_consent(self, monkeypatch):
+    def test_opt_in_sent_on_first_consent(self, monkeypatch):
         monkeypatch.setattr("tit.constants.GA4_MEASUREMENT_ID", "G-REALVALUE")
         events = []
         with patch("tit.telemetry._send_ga4", side_effect=lambda p: events.append(p)):
@@ -177,9 +181,9 @@ class TestSetEnabled:
         _wait_for_telemetry_threads()
 
         names = [e["events"][0]["name"] for e in events]
-        assert "first_open" in names
+        assert names == ["telemetry_opt_in"]
 
-    def test_first_open_not_sent_on_re_enable(self, monkeypatch):
+    def test_opt_in_not_sent_on_re_enable(self, monkeypatch):
         monkeypatch.setattr("tit.constants.GA4_MEASUREMENT_ID", "G-REALVALUE")
         # First consent
         set_enabled(True)
@@ -197,7 +201,7 @@ class TestSetEnabled:
         _wait_for_telemetry_threads()
 
         names = [e["events"][0]["name"] for e in events]
-        assert "first_open" not in names
+        assert "telemetry_opt_in" not in names
 
 
 # ---------------------------------------------------------------------------
@@ -210,8 +214,40 @@ class TestSystemParams:
 
     def test_keys_present(self):
         params = _system_params()
-        expected = {"tit_version", "os_name", "os_version", "platform", "interface"}
+        expected = {
+            "tit_version",
+            "os_name",
+            "os_version",
+            "platform",
+            "interface",
+            "channel",
+        }
         assert set(params.keys()) == expected
+
+    @pytest.mark.parametrize(
+        ("git", "ci", "channel"),
+        [
+            (None, None, "release"),
+            ("folder", None, "development"),
+            ("file", None, "development"),  # a git worktree
+            (None, "true", "development"),
+        ],
+    )
+    def test_channel_separates_development_from_release(
+        self, monkeypatch, tmp_path, git, ci, channel
+    ):
+        import tit
+
+        (tmp_path / "tit").mkdir()
+        if git == "folder":
+            (tmp_path / ".git").mkdir()
+        elif git == "file":
+            (tmp_path / ".git").write_text("gitdir: elsewhere")
+        monkeypatch.setattr(tit, "__file__", str(tmp_path / "tit" / "__init__.py"))
+        monkeypatch.delenv("CI", raising=False)
+        if ci:
+            monkeypatch.setenv("CI", ci)
+        assert _system_params()["channel"] == channel
 
     def test_interface_default_cli(self, monkeypatch):
         monkeypatch.delenv("TIT_INTERFACE", raising=False)
@@ -455,6 +491,23 @@ class TestTrackOperation:
         detail = _operation_params_by_status(payloads)["error"]["error_detail"]
         assert detail.startswith("TypeError in ")
 
+    def test_a_stop_request_is_cancelled_not_success_or_error(self, monkeypatch):
+        """Ctrl-C and a run's stop callback raise KeyboardInterrupt: the start had no end."""
+        monkeypatch.setattr("tit.constants.GA4_MEASUREMENT_ID", "G-REALVALUE")
+        set_enabled(True)
+        _invalidate_cache()
+        _wait_for_telemetry_threads()
+        events = []
+        with patch("tit.telemetry._send_ga4", side_effect=lambda p: events.append(p)):
+            with pytest.raises(KeyboardInterrupt):
+                with track_operation("test_op"):
+                    raise KeyboardInterrupt
+        _wait_for_telemetry_threads()
+        by_status = _operation_params_by_status(events)
+        assert set(by_status) == {"start", "cancelled"}
+        assert by_status["start"]["run_id"] == by_status["cancelled"]["run_id"]
+        assert by_status["cancelled"]["duration_s"] == 0
+
     def test_exception_is_reraised(self, monkeypatch):
         self._force_enabled(monkeypatch)
         with patch("tit.telemetry._send_ga4"):
@@ -527,7 +580,8 @@ class TestConsentCLI:
 class TestErrorDetailScrubsSubjects:
     """2026-10-21: ``error_detail`` stripped only ``/...`` paths, so tracked failures that name
     their subject (charm, FastSurfer, the group-stats grid check) sent the subject id to GA4.
-    The first three tests raise the real messages from the real code; the rest pin the forms."""
+    The first three tests raise the real messages from the real code; the rest pin the forms.
+    """
 
     @pytest.fixture(autouse=True)
     def _enabled(self, monkeypatch):
@@ -651,3 +705,186 @@ class TestErrorDetailScrubsSubjects:
                 return _error_fingerprint(exc)
 
         assert fingerprint("101") == fingerprint("ernie")
+
+
+# ---------------------------------------------------------------------------
+# What Google accepts, and what is covered
+# ---------------------------------------------------------------------------
+
+#: Names GA4 drops without an error (Measurement Protocol reference, "Reserved names";
+#: `first_open` confirmed on 2026-12-23 with the /debug/mp/collect validator: NAME_RESERVED).
+GA4_RESERVED_EVENTS = {
+    "ad_activeview", "ad_click", "ad_exposure", "ad_query", "ad_reward", "adunit_exposure",
+    "app_background", "app_clear_data", "app_exception", "app_remove", "app_store_refund",
+    "app_store_subscription_cancel", "app_store_subscription_convert",
+    "app_store_subscription_renew", "app_update", "app_upgrade",
+    "dynamic_link_app_open", "dynamic_link_app_update", "dynamic_link_first_open",
+    "error", "firebase_campaign", "firebase_in_app_message_action",
+    "firebase_in_app_message_dismiss", "firebase_in_app_message_impression",
+    "first_open", "first_visit", "in_app_purchase", "notification_dismiss",
+    "notification_foreground", "notification_open", "notification_receive", "os_update",
+    "screen_view", "session_start", "session_start_with_rollout", "user_engagement",
+}  # fmt: skip
+
+
+def _event_constants() -> dict[str, str]:
+    return {k: v for k, v in vars(const).items() if k.startswith("TELEMETRY_OP_")}
+
+
+def test_no_event_uses_a_name_google_drops():
+    """`first_open` was sent on every opt-in and never once arrived."""
+    for name in _event_constants().values():
+        assert name not in GA4_RESERVED_EVENTS
+        assert re.fullmatch(r"[a-z][a-z0-9_]{0,39}", name), name
+
+
+def test_every_event_name_is_sent_somewhere():
+    source = "\n".join(
+        p.read_text()
+        for p in (Path(const.__file__).parent).rglob("*.py")
+        if p.name != "constants.py"
+    )
+    unused = [k for k in _event_constants() if k not in source]
+    assert unused == []
+
+
+def test_the_decorator_keeps_the_function_and_sends_both_events(monkeypatch):
+    monkeypatch.setattr("tit.constants.GA4_MEASUREMENT_ID", "G-REALVALUE")
+    set_enabled(True)
+    _invalidate_cache()
+    _wait_for_telemetry_threads()
+
+    @track_operation("test_op")
+    def double(x):
+        """Doc."""
+        return 2 * x
+
+    events = []
+    with patch("tit.telemetry._send_ga4", side_effect=lambda p: events.append(p)):
+        assert [double(2), double(3)] == [4, 6]
+    _wait_for_telemetry_threads()
+    assert (double.__name__, double.__doc__) == ("double", "Doc.")
+    statuses = sorted(e["events"][0]["params"]["status"] for e in events)
+    assert statuses == ["start", "start", "success", "success"]
+
+
+def test_the_server_reports_one_app_launch(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from tit.server.app import create_app
+    from tit.server.settings import ServerSettings
+
+    sent = []
+    monkeypatch.setattr("tit.telemetry.track_event", lambda *a, **k: sent.append(a))
+    monkeypatch.setattr("tit.jobs.bootstrap.get_manager", lambda app=None: None)
+    with TestClient(create_app(ServerSettings(token="t", project_dir=""))):
+        pass
+    assert sent == [("gui_launch", {"interface": "gui"})]
+
+
+# ---------------------------------------------------------------------------
+# The question the app asks
+# ---------------------------------------------------------------------------
+
+
+class TestSettingsAnswer:
+    """PUT /api/settings replaces the whole document, telemetry included."""
+
+    @pytest.fixture(autouse=True)
+    def project(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            "tit.server.routes.settings._load_project_settings", lambda: {}
+        )
+        monkeypatch.setattr(
+            "tit.server.routes.settings._save_project_settings", lambda data: None
+        )
+
+    def _put(self, **telemetry):
+        from tit.server.routes.settings import put_settings
+
+        saved = put_settings({"theme": "dark", "panels": [], "telemetry": telemetry})
+        return saved.telemetry.consented, saved.telemetry.enabled
+
+    def test_another_change_leaves_the_question_open(self):
+        """Saving a theme sent `enabled: false` back, which counted as "no"."""
+        assert self._put(consented=False, enabled=False) == (False, False)
+
+    @pytest.mark.parametrize("enabled", [True, False])
+    def test_an_answer_is_kept(self, enabled):
+        assert self._put(consented=True, enabled=enabled) == (True, enabled)
+        assert load_config().enabled is enabled
+
+    def test_switching_off_an_older_document_still_works(self):
+        set_enabled(True)
+        assert self._put(consented=False, enabled=False) == (True, False)
+
+    def test_the_host_opt_out_answers_for_the_user(self, monkeypatch):
+        from tit.server.routes.settings import get_settings
+
+        monkeypatch.setenv(const.ENV_NO_TELEMETRY, "1")
+        assert get_settings().telemetry.consented is True
+        assert load_config().consent_shown is False
+
+
+@pytest.mark.parametrize("under_pytest", [True, False])
+def test_a_test_run_never_reaches_google_even_without_the_conftest_guard(under_pytest):
+    """Runs that skipped conftest.py reported the suite's made-up failures as real usage."""
+    code = (
+        "import urllib.request as r, tit.telemetry as t;"
+        "r.urlopen = lambda *a, **k: print('SENT') or open('/dev/null');"
+        "t._send_ga4({'client_id': 'x', 'events': []})"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "PYTEST_VERSION"}
+    if under_pytest:
+        env["PYTEST_VERSION"] = pytest.__version__
+        assert (
+            os.environ["PYTEST_VERSION"] == pytest.__version__
+        )  # what pytest itself exports
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert ("SENT" in out.stdout) is not under_pytest
+
+
+@pytest.mark.parametrize(
+    ("message", "sent"),
+    [
+        ("contact jane.doe@example.edu", "contact <email>"),
+        ("192.168.1.20 unreachable", "<host> unreachable"),
+        ("host brainlab-07.example.edu refused", "host <host> refused"),
+        (
+            "No such file or directory: 'jane_doe_T1.nii.gz'",
+            "No such file or directory: '<file>'",
+        ),
+        ("Montage 'Smith_left' not found", "Montage '<name>' not found"),
+        ("ROI for participant P-0042 is empty", "ROI for participant <name> is empty"),
+        # What a maintainer needs to understand a failure stays readable.
+        ("'LPA'", "'LPA'"),
+        (
+            "Region 'ALIC_R' not found in atlas DK40",
+            "Region 'ALIC_R' not found in atlas DK40",
+        ),
+        (
+            "config.json missing required field: 'eeg_net'",
+            "config.json missing required field: 'eeg_net'",
+        ),
+        ("No module named 'dipy'", "No module named 'dipy'"),
+        ("user cancelled the run", "user cancelled the run"),
+        (
+            "index -1 is out of bounds for axis 0 with size 0",
+            "index -1 is out of bounds for axis 0 with size 0",
+        ),
+        (
+            "AssertionError in TI_utils.py:get_field",
+            "AssertionError in TI_utils.py:get_field",
+        ),
+    ],
+)
+def test_error_detail_carries_no_personal_names_but_stays_readable(message, sent):
+    from tit.telemetry import _error_detail
+
+    assert _error_detail(ValueError(message)) == sent

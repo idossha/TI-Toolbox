@@ -695,10 +695,10 @@ function analyzerOutputDir(subject, cfg) {
     name = `sphere_x${pyFixed2(x)}_y${pyFixed2(y)}_z${pyFixed2(z)}_r${pyFloat(cfg.radius)}${String(coordSpace).toUpperCase() === "MNI" ? "_MNI" : "_subject"}`;
   } else if (type === "mask") {
     if (!cfg.mask_path) return "";
-    // `mask_region_name`, named like a cortical region of no atlas.
+    // `mask_region_name`: a mask belongs to no atlas.
     const stem = String(cfg.mask_path).split("/").pop().replace(/\.gz$/, "").replace(/\.nii$/, "");
     const digest = createHash("sha256").update(`${cfg.mask_path}:${coordSpace}`).digest("hex").slice(0, 10);
-    name = corticalAnalysisName(`mask_${stem}_${coordSpace}_${digest}`, null);
+    name = `mask_${stem}_${coordSpace}_${digest}`.replace(NAME_UNSAFE, "_");
   } else {
     name = corticalAnalysisName(analysisRegionKey(cfg.region), cfg.atlas);
     if (type === "subcortical") name = `sub${name}`;

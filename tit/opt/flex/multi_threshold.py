@@ -41,6 +41,7 @@ from dataclasses import dataclass, field
 from itertools import product
 
 from tit.opt.config import FlexConfig
+from tit.opt.flex.objectives import no_better_than_no_field
 from tit.paths import is_junk, iter_real
 
 # ---------------------------------------------------------------------------
@@ -68,8 +69,8 @@ class SweepPoint:
     output_folder : str
         Absolute path to this run's output directory.
     focality_score : float or None
-        ``optim_funvalue`` returned by SimNIBS (negative float; values
-        closer to 0 are better focality).  ``None`` until the run
+        ``optim_funvalue`` returned by SimNIBS (lower is better; no
+        field at all scores about -41.42).  ``None`` until the run
         completes successfully.
     status : str
         One of ``"pending"``, ``"running"``, ``"done"``, ``"failed"``.
@@ -83,6 +84,13 @@ class SweepPoint:
     output_folder: str
     focality_score: float | None = None
     status: str = "pending"
+
+    @property
+    def no_better_than_no_field(self) -> bool:
+        """Whether this pair's best montage scored no better than no field at all."""
+        return self.focality_score is not None and no_better_than_no_field(
+            self.focality_score
+        )
 
 
 @dataclass
@@ -222,6 +230,7 @@ def build_multi_threshold_manifest_data(result: MultiThresholdResult) -> dict:
                 "roi_threshold_vm": p.roi_threshold,
                 "nonroi_threshold_vm": p.nonroi_threshold,
                 "focality_score": p.focality_score,
+                "no_better_than_no_field": p.no_better_than_no_field,
                 "status": p.status,
             }
             for p in result.points
@@ -356,6 +365,7 @@ def save_results(result: MultiThresholdResult, output_folder: str) -> str:
                 "roi_threshold_vm": p.roi_threshold,
                 "nonroi_threshold_vm": p.nonroi_threshold,
                 "focality_score": p.focality_score,
+                "no_better_than_no_field": p.no_better_than_no_field,
                 "status": p.status,
             }
             for p in result.points

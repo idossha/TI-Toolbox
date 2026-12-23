@@ -15,6 +15,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
+from tit.paths import validate_name
+
 #: Stages, in the order the runner executes them.
 STAGES = ("track", "network", "assess", "target")
 SELECTION_KINDS = (
@@ -282,3 +284,5 @@ class TractConfig:
             )
         if "assess" in self.stages and not self.assess.simulations:
             raise ValueError("the assess stage needs assess.simulations")
+        for name in self.assess.simulations:
+            validate_name(name, "simulation")
