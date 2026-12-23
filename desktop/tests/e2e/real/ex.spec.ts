@@ -127,9 +127,9 @@ test("subcortical ROI, bucketed electrodes: accepted, started, cancelled", async
   console.log(`real/ex: row line 2 = ${await optRowSummary(row).textContent()} | ${await optRowDetail(row).textContent()}`);
   await expect(optRowSummary(row)).toHaveText(/Left-Hippocampus/);
   // `buckets: 4 · 2 mA total` was the pre-redesign wording (still quoted in rows.ts's own doc
-  // comment). The essentials now lead with the electrode count and the kind it derives —
+  // comment). The essentials now lead with the channel count and the kind it derives —
   // `(TI)` is `ex`, `(mTI)` would be `mex` — which is the more useful thing to pin.
-  await expect(optRowDetail(row)).toHaveText(/^4 electrodes \(TI\) · 2 mA/);
+  await expect(optRowDetail(row)).toHaveText(/^2 channels \(TI\) · 2 mA/);
 
   await expect(page.getByTestId("run-button")).toBeEnabled({ timeout: 20_000 });
 
@@ -153,6 +153,7 @@ test("subcortical ROI, bucketed electrodes: accepted, started, cancelled", async
   expect(config.roi_atlas).toEqual([{
     atlas_path: `/mnt/000/derivatives/SimNIBS/sub-${SUBJECT}/m2m_${SUBJECT}/segmentation/${ATLAS}`,
     label: 17,
+    atlas_space: "subject",
   }]);
   expect(config.electrodes).toMatchObject({
     _type: "BucketElectrodes",
@@ -181,21 +182,23 @@ test("subcortical ROI, bucketed electrodes: accepted, started, cancelled", async
  * at once on this shared emulated container. The multi-row submission path is measured in
  * `tests/unit/optimizer-subjects.test.ts` and end-to-end in the mock `tests/e2e/optimizer.spec.ts`.
  */
-test("the row's Subject picker lists every subject, and refuses subject 102 with no head model", async () => {
+test("the row's Subject picker lists every subject, and Run is blocked for subject 102 with no head model", async () => {
   const row = optRows(page).first();
   await expect(row).toHaveAttribute("data-method", "ex");
 
   await row.locator('td[data-cell="subject"]').getByRole("combobox").click();
   const picker = page.getByRole("dialog");
-  // Dataset 000 lists five subjects (101, 102, ernie, MNI152, test) — a subject that cannot run is
-  // explained, never hidden.
+  // Every subject the project has — one that cannot run is explained, never hidden.
+  const catalog = (await (await fetch(`${SERVER_URL}/api/catalog/subjects`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json()) as { subjects: unknown[] };
   const options = picker.getByRole("option");
-  await expect(options).toHaveCount(5);
+  await expect(options).toHaveCount(catalog.subjects.length);
   const rendered = await options.allTextContents();
   console.log(`real/ex: subject options = ${JSON.stringify(rendered)}`);
-  // Subject 102 has staged input but no head model, so this row cannot select it.
-  const unavailable = picker.getByRole("option", { name: /^102\b/ });
-  await expect(unavailable).toContainText("no head model");
-  await expect(unavailable).toHaveAttribute("aria-disabled", "true");
-  await picker.getByRole("button", { name: "Done", exact: true }).click();
+  // Subject 102 has staged input but no head model: it can be chosen, the list says what it lacks, and Run stays off.
+  const unprepared = picker.getByRole("option", { name: /^102\b/ });
+  await expect(unprepared).toContainText("no head model");
+  await unprepared.click();
+  await picker.getByRole("button", { name: "Done", exact: true }).click({ timeout: 2_000 }).catch(() => undefined);
+  await expect(row).toHaveAttribute("data-subject", "102");
+  await expect(page.getByTestId("run-button")).toBeDisabled();
 });

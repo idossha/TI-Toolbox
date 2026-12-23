@@ -6,12 +6,14 @@ import {
   cleanupSmokeOutputs,
   connectReal,
   expectPage,
+  getServerPanels,
   launchElectronApp,
   PROJECT_HOST_ROOT,
   recordPayload,
   openJobRawLog,
   waitForJobTerminal,
   waitForJobTrace,
+  setServerPanels,
 } from "../_helpers";
 
 /**
@@ -39,10 +41,16 @@ const ANALYSIS_NAME = `smoke-ui-${RUN_ID}`;
 let app: ElectronApplication;
 let page: Page;
 let cleanupPath: string | null = null;
+let panelsAsFound: string[] = [];
 
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
+  // An optional panel: a project shows it only once it is switched on in Settings.
+  panelsAsFound = await getServerPanels(SERVER_URL, TOKEN);
+  if (!panelsAsFound.includes("cluster-permutation")) {
+    await setServerPanels(SERVER_URL, TOKEN, [...panelsAsFound, "cluster-permutation"]);
+  }
   const userDataDir = mkdtempSync(join(tmpdir(), "tit-e2e-real-"));
   app = await launchElectronApp({ userDataDir });
   page = await app.firstWindow();
@@ -54,6 +62,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (cleanupPath) cleanupSmokeOutputs([cleanupPath]);
+  await setServerPanels(SERVER_URL, TOKEN, panelsAsFound);
   await app?.close();
 });
 
