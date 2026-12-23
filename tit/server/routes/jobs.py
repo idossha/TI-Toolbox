@@ -23,7 +23,7 @@ from tit.jobs.config_check import check_job_config
 from tit.jobs.manager import JobManager
 from tit.jobs.preflight import preflight
 from tit.jobs.spec import CREATED_BY_VALUES, JOB_KINDS, JOB_STATES
-from tit.paths import is_valid_subject_id
+from tit.paths import validate_subject_id
 from tit.server.app_defaults import with_app_defaults
 from tit.server.job_outputs import RUN_FOLDER_FIELD, job_output_dir
 from tit.server.overwrite_policy import (
@@ -44,19 +44,15 @@ def _checked_subject_ids(subject_ids: Any) -> list[str]:
 
     Enforced here, before the job is persisted: a subject id becomes a path component
     (``sub-<id>``) in every runner downstream, and one carrying a separator or ``..`` used to
-    reach outside the project (``tit.paths.validate_subject_id``, which is the same grammar).
+    reach outside the project (``tit.paths.validate_subject_id``, whose rule and sentence this is).
     """
     if not isinstance(subject_ids, list):
         raise HTTPException(status_code=422, detail="subject_ids must be an array")
     for sid in subject_ids:
-        if not is_valid_subject_id(sid):
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    f"invalid subject id {sid!r}: letters, digits, '_' and '-' only, "
-                    f"starting with a letter or digit, at most 64 characters"
-                ),
-            )
+        try:
+            validate_subject_id(sid)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
     return list(subject_ids)
 
 
@@ -174,6 +170,14 @@ def _check_freesurfer_inputs(
         )
 
 
+def _preflight(kind: str, config: dict[str, Any], project_dir: str) -> list[Any]:
+    """:func:`tit.jobs.preflight.preflight`; a name or id no path can have is HTTP 422."""
+    try:
+        return preflight(kind, config, project_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 def _missing_inputs(
     manager: JobManager, jobs: list[tuple[str, dict[str, Any], list[str]]]
 ) -> JSONResponse | None:
@@ -190,7 +194,7 @@ def _missing_inputs(
     for kind, config, subject_ids in jobs:
         if kind == "pre" and subject_ids and not config.get("subject_ids"):
             config = {**config, "subject_ids": subject_ids}
-        for item in preflight(kind, config, manager.project_dir):
+        for item in _preflight(kind, config, manager.project_dir):
             if item not in missing:
                 missing.append(item)
     if not missing:
@@ -220,7 +224,7 @@ def preflight_job(request: Request, body: dict[str, Any] = Body(...)) -> dict[st
         config = with_app_defaults(kind, config)
     if kind == "pre" and subject_ids and not config.get("subject_ids"):
         config = {**config, "subject_ids": subject_ids}
-    found = preflight(kind, config, _manager(request).project_dir)
+    found = _preflight(kind, config, _manager(request).project_dir)
     return {"missing": [m.to_dict() for m in found]}
 
 

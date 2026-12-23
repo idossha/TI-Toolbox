@@ -18,6 +18,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from tit.paths import eeg_net_stem
+
 
 @dataclass
 class LeadfieldConfig:
@@ -28,8 +30,8 @@ class LeadfieldConfig:
     subject_id : str
         Subject identifier matching the m2m directory name.
     eeg_net : str
-        EEG cap name without the ``.csv`` suffix (``LeadfieldGenerator``'s
-        ``electrode_cap``).
+        EEG cap name (``LeadfieldGenerator``'s ``electrode_cap``). A ``.csv``
+        suffix is dropped.
     tissues : list of int
         Tissue tags to include (1 = WM, 2 = GM).
     interpolation : str or None
@@ -96,6 +98,7 @@ class LeadfieldConfig:
     def __post_init__(self) -> None:
         if not (self.eeg_net or "").strip():
             raise ValueError("eeg_net is required")
+        self.eeg_net = eeg_net_stem(self.eeg_net)
         if not self.tissues:
             raise ValueError("tissues must be non-empty")
         if any(t not in (1, 2) for t in self.tissues):

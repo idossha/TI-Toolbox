@@ -50,11 +50,11 @@ SET_VARS=(
   TIT_SCENE_ATLAS=DK40
   TIT_DOTCACHE_PROJECT=/tmp/000       # writes .ti-toolbox/cache into the project it is given
   TIT_DOTCACHE_SUBJECT=ernie
-  TIT_DTI_REAL=/mnt/000               # links sub-CHN into its own tmp project
 )
 # Read by those modules but deliberately not set here, with the reason.
 NOT_SET=(
   "TIT_ERNIE_LABELING: Dataset 000 keeps no m2m_ernie/segmentation/labeling.nii.gz"
+  "TIT_DTI_REAL: Dataset 000 lost sub-CHN and keeps no QSIPrep output to extract a tensor from"
   "TIT_DTI_PROTO: the prototype CHN tensor is not part of Dataset 000"
   "TIT_DOTCACHE_CHILD: set by test_dot_cache_layout.py for its own child process"
   "TIT_ROI_KEEP_ISLANDS: set by test_roi_islands.py itself"

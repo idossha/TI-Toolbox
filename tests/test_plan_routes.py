@@ -1204,4 +1204,5 @@ def test_analyzer_mask_plan_matches_runtime_output_directory(client, project):
         analysis_type="mask", region_name=mask_region_name(str(mask), "mni")
     )
     assert planned == runtime
-    assert "mask_target_mni" in planned
+    assert Path(planned).name.startswith("mask_target_mni_")
+    assert "atlas" not in Path(planned).name

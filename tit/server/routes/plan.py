@@ -440,7 +440,8 @@ def _plan_flex(
     jobs: list[PlanJob] = []
     for sid in subjects:
         if config.output_folder:
-            output_dir = config.output_folder
+            # A bare run name is a folder under flex-search/, as run_flex_search resolves it.
+            output_dir = os.path.join(pm.flex_search(sid), config.output_folder)
             exists = _dir_exists(output_dir)
         else:
             flex_root = pm.flex_search(sid)
@@ -1298,6 +1299,49 @@ def _require_outputs_inside_project(pm: PathManager, jobs: list[PlanJob]) -> Non
         )
 
 
+def _plan_kind(
+    kind: str, pm: PathManager, config: Any, body: PlanRequest, warnings: list[str]
+) -> tuple[list[PlanJob], Any]:
+    """The planner of *kind*, called: ``(jobs, resolved)``."""
+    subject_ids = list(body.subject_ids or [])
+    if kind == "pre":
+        return _plan_pre(pm, config, subject_ids, warnings)
+    elif kind == "sim":
+        return _plan_sim(
+            kind,
+            pm,
+            config,
+            body.config,
+            subject_ids,
+            warnings,
+            montage_sources_field=body.montage_sources,
+        )
+    elif kind in ("flex", "flex_adaptive", "flex_multi_threshold"):
+        return _plan_flex(kind, pm, config, subject_ids, warnings)
+    elif kind == "ex":
+        return _plan_ex(kind, pm, config, subject_ids, warnings)
+    elif kind == "mex":
+        return _plan_mex(kind, pm, config, subject_ids, warnings)
+    elif kind == "leadfield":
+        return _plan_leadfield(kind, pm, config, subject_ids, warnings)
+    elif kind == "analyzer":
+        return _plan_analyzer(kind, pm, config, subject_ids, warnings)
+    elif kind == "source":
+        return _plan_source(kind, pm, config, subject_ids, warnings)
+    elif kind == "tract":
+        return _plan_tract(kind, pm, config)
+    elif kind == "stats":
+        return _plan_stats(kind, pm, config)
+    elif kind == "blender":
+        return _plan_blender(kind, pm, config, warnings)
+    elif kind == "nifti_average":
+        return _plan_nifti_average(kind, pm, config)
+    elif kind == "nilearn":
+        return _plan_nilearn(kind, pm, config)
+    else:  # pragma: no cover - ALL_KINDS/NO_SCHEMA_KINDS covers everything else
+        return [], None
+
+
 def plan_jobs(
     kind: str, body: PlanRequest
 ) -> tuple[list[PlanJob], dict[str, Any] | None, list[str]] | None:
@@ -1349,44 +1393,10 @@ def plan_jobs(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     pm = get_path_manager()
-    subject_ids = list(body.subject_ids or [])
-
-    if kind == "pre":
-        jobs, resolved = _plan_pre(pm, config, subject_ids, warnings)
-    elif kind == "sim":
-        jobs, resolved = _plan_sim(
-            kind,
-            pm,
-            config,
-            body.config,
-            subject_ids,
-            warnings,
-            montage_sources_field=body.montage_sources,
-        )
-    elif kind in ("flex", "flex_adaptive", "flex_multi_threshold"):
-        jobs, resolved = _plan_flex(kind, pm, config, subject_ids, warnings)
-    elif kind == "ex":
-        jobs, resolved = _plan_ex(kind, pm, config, subject_ids, warnings)
-    elif kind == "mex":
-        jobs, resolved = _plan_mex(kind, pm, config, subject_ids, warnings)
-    elif kind == "leadfield":
-        jobs, resolved = _plan_leadfield(kind, pm, config, subject_ids, warnings)
-    elif kind == "analyzer":
-        jobs, resolved = _plan_analyzer(kind, pm, config, subject_ids, warnings)
-    elif kind == "source":
-        jobs, resolved = _plan_source(kind, pm, config, subject_ids, warnings)
-    elif kind == "tract":
-        jobs, resolved = _plan_tract(kind, pm, config)
-    elif kind == "stats":
-        jobs, resolved = _plan_stats(kind, pm, config)
-    elif kind == "blender":
-        jobs, resolved = _plan_blender(kind, pm, config, warnings)
-    elif kind == "nifti_average":
-        jobs, resolved = _plan_nifti_average(kind, pm, config)
-    elif kind == "nilearn":
-        jobs, resolved = _plan_nilearn(kind, pm, config)
-    else:  # pragma: no cover - ALL_KINDS/NO_SCHEMA_KINDS covers everything else
-        jobs, resolved = [], None
+    try:
+        jobs, resolved = _plan_kind(kind, pm, config, body, warnings)
+    except ValueError as exc:  # a name or subject id no folder can have
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     _require_outputs_inside_project(pm, jobs)
     return jobs, resolved, warnings

@@ -59,6 +59,13 @@ FILE_MONTAGE_LIST = "montage_list.json"
 # NIfTI files
 FILE_T1 = "T1.nii.gz"
 FILE_DTI_TENSOR = "DTI_coregT1_tensor.nii.gz"
+#: SimNIBS's conductivity models (``anisotropy_type``); all but ``scalar`` read the tensor.
+CONDUCTIVITY_MODELS = ("scalar", "vn", "dir", "mc")
+#: How to answer an anisotropic model on a subject without :data:`FILE_DTI_TENSOR`.
+DTI_TENSOR_FIX = (
+    "Run Extract DTI tensor for this subject first (Pre-processing page, Diffusion; it needs "
+    "a DWI scan and QSIPrep), or choose the isotropic model 'scalar'."
+)
 FILE_DTI_QC = "DTI_coregT1_qc.json"
 # Tissue analysis, in PathManager.tissue_analysis_output(sid); the record is written last
 FILE_TISSUE_RECORD = "tissue_analysis.json"
@@ -600,6 +607,8 @@ TELEMETRY_OP_SIM_MTI = "sim_mti"
 # -- Optimization --
 TELEMETRY_OP_FLEX_SEARCH = "flex_search"
 TELEMETRY_OP_EX_SEARCH = "ex_search"
+TELEMETRY_OP_MEX_SEARCH = "mex_search"
+TELEMETRY_OP_LEADFIELD = "leadfield"
 # -- Analysis --
 TELEMETRY_OP_ANALYSIS = "analysis"
 TELEMETRY_OP_GROUP_ANALYSIS = "group_analysis"
@@ -610,11 +619,29 @@ TELEMETRY_OP_PRE_FASTSURFER = "pre_fastsurfer"
 TELEMETRY_OP_PRE_DICOM = "pre_dicom"
 TELEMETRY_OP_PRE_QSIPREP = "pre_qsiprep"
 TELEMETRY_OP_PRE_QSIRECON = "pre_qsirecon"
+TELEMETRY_OP_PRE_FREESURFER = "pre_freesurfer"
+TELEMETRY_OP_PRE_TISSUE = "pre_tissue"
+# -- Tractography --
+TELEMETRY_OP_TRACT_TRACK = "tract_track"
+TELEMETRY_OP_TRACT_NETWORK = "tract_network"
+TELEMETRY_OP_TRACT_ASSESS = "tract_assess"
+TELEMETRY_OP_TRACT_TARGET = "tract_target"
+# -- Source space --
+TELEMETRY_OP_SOURCE_FORWARD = "source_forward"
+TELEMETRY_OP_SOURCE_FSAVERAGE = "source_fsaverage"
 # -- Statistics --
 TELEMETRY_OP_STATS = "stats_comparison"
+TELEMETRY_OP_CORRELATION = "stats_correlation"
 # -- Blender / visualization --
 TELEMETRY_OP_BLENDER_MONTAGE = "blender_montage"
 TELEMETRY_OP_BLENDER_REGIONS = "blender_regions"
 TELEMETRY_OP_BLENDER_VECTORS = "blender_vectors"
+TELEMETRY_OP_BLENDER_SUBCORTICAL = "blender_subcortical"
+TELEMETRY_OP_BLENDER_TRACT = "blender_tract"
 # -- Lifecycle --
-TELEMETRY_OP_FIRST_OPEN = "first_open"
+# Google Analytics silently drops its own reserved names (first_open, session_start, error, ...):
+# tests/test_telemetry.py checks every name here against that list.
+TELEMETRY_OP_OPT_IN = "telemetry_opt_in"
+TELEMETRY_OP_APP_LAUNCH = "gui_launch"
+#: One per finished app job, sent by the server, so a runner that was killed is still counted.
+TELEMETRY_OP_JOB = "job"

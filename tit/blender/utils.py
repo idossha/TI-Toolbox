@@ -132,26 +132,25 @@ def create_roi_mesh(
     return temp_mesh_path
 
 
-def extract_roi_region_no_zeros(
-    mesh, roi_values, min_triangles=10, return_field_values=False
-):
+def extract_roi_region_no_zeros(mesh, roi_values, field_values=None, min_triangles=10):
     """Extract ROI region by removing only zero values (no threshold).
 
     Args:
         mesh: SimNIBS mesh object
-        roi_values: Field values for ROI extraction
+        roi_values: Node values that select the ROI (zero outside it)
+        field_values: Node values to return for the extracted vertices. Pass the whole field:
+            a triangle on the border has a vertex outside the ROI, where roi_values is zero.
         min_triangles: Minimum number of triangles required
-        return_field_values: Whether to return field values for vertices
 
     Returns:
-        tuple: (vertices, faces) or (vertices, faces, field_values) depending on return_field_values
+        tuple: (vertices, faces) or (vertices, faces, field_values) when field_values is given
     """
     # Find nodes with non-zero values
     roi_nodes = np.where(roi_values > 0)[0]
     roi_node_set = set(roi_nodes)
 
     if len(roi_nodes) == 0:
-        if return_field_values:
+        if field_values is not None:
             return None, None, None
         else:
             return None, None
@@ -159,9 +158,8 @@ def extract_roi_region_no_zeros(
     # Get triangular elements
     triangular_elements = mesh.elm.elm_type == 2
     triangle_indices = np.where(triangular_elements)[0]
-    triangle_nodes = (
-        mesh.elm.node_number_list[triangular_elements] - 1
-    )  # Convert to 0-based
+    # 0-based; a triangle's fourth column is padding (-1), not a node
+    triangle_nodes = mesh.elm.node_number_list[triangular_elements][:, :3] - 1
 
     # Find triangles where at least 2 out of 3 vertices are in the ROI
     triangles_in_roi = []
@@ -171,7 +169,7 @@ def extract_roi_region_no_zeros(
             triangles_in_roi.append(i)
 
     if len(triangles_in_roi) < min_triangles:
-        if return_field_values:
+        if field_values is not None:
             return None, None, None
         else:
             return None, None
@@ -198,10 +196,8 @@ def extract_roi_region_no_zeros(
     # Extract vertex coordinates
     vertices = mesh.nodes.node_coord[unique_vertices]
 
-    if return_field_values:
-        # Extract field values for the unique vertices
-        vertex_field_values = roi_values[unique_vertices]
-        return vertices, remapped_triangles, vertex_field_values
+    if field_values is not None:
+        return vertices, remapped_triangles, field_values[unique_vertices]
     else:
         return vertices, remapped_triangles
 

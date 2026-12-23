@@ -44,6 +44,8 @@ from pathlib import Path
 import mne
 import numpy as np
 
+from tit import constants as const
+from tit.telemetry import track_operation
 from tit.mesh_identity import sha256_file
 from tit.paths import get_path_manager
 from tit.source.config import ForwardConfig
@@ -380,6 +382,7 @@ def _rename_generated_outputs(
     return expected_fwd, expected_src, expected_morph
 
 
+@track_operation(const.TELEMETRY_OP_SOURCE_FORWARD)
 def prepare_forward(
     subject_id: str,
     cfg: ForwardConfig,

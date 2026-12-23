@@ -165,6 +165,7 @@ async def upload(
         dir=directory, prefix=".upload-", delete=False
     ) as tmp:
         tmp.write(text.encode("utf-8"))
+    os.chmod(tmp.name, 0o644)  # tempfile creates 0600; the cap is a shared project file
     os.replace(tmp.name, target)
     return {"name": name, "electrodes": electrodes}
 

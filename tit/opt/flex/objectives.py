@@ -29,6 +29,10 @@ make_objective
     :class:`~tit.opt.config.FlexConfig.OptGoal`.
 ratio_levels
     Enumerate the discrete ``(I1, I2)`` current splits to search.
+no_better_than_no_field
+    Whether a threshold-focality score is no better than no field at all.
+no_field_warning
+    The sentence a run shows when its winner is.
 install_ratio_search
     Wrap ``opt.goal_fun`` so placement and current split are optimized jointly.
 
@@ -41,6 +45,7 @@ tit.opt.flex.builder.build_optimization : Wires these onto the SimNIBS object.
 from __future__ import annotations
 
 import logging
+import math
 from typing import Callable, Iterable, Sequence
 
 import numpy as np
@@ -61,6 +66,14 @@ _ROI_PEAK_PERCENTILE = 99.9
 #: without introducing the NaN/inf that would destabilize the solver (SimNIBS
 #: uses the same idea with its overlap penalty of 2.0).
 _PENALTY = 1e3
+
+#: Threshold-focality score of a field below both thresholds everywhere (ROC distance 1).
+NO_FIELD_SCORE = 100.0 * (1.0 - math.sqrt(2.0))
+
+#: A winner must beat :data:`NO_FIELD_SCORE` by this much to count as a result: with nothing above
+#: the non-ROI threshold, 0.5 is half a percent of the ROI reaching its own. Wider than rounding
+#: (SimNIBS's no-field score is one float step below the constant) and narrow against real winners.
+_NO_FIELD_MARGIN = 0.5
 
 
 # ---------------------------------------------------------------------------
@@ -279,6 +292,48 @@ def make_objective(
         raise ValueError(f"Unknown optimization goal: {goal_value!r}")
 
     return objective
+
+
+def no_better_than_no_field(score: float) -> bool:
+    """Whether a threshold-focality *score* (lower is better) is no better than no field at all.
+
+    ``focality`` scores ``-100 * (sqrt(2) - dist)`` with ``dist = hypot(FPR, 1 - TPR)``. A field
+    that reaches neither threshold has ``dist = 1``, about -41.42, which beats a strong
+    montage with, say, TPR 0.86 and FPR 1.
+    """
+    return score >= NO_FIELD_SCORE - _NO_FIELD_MARGIN
+
+
+def no_field_warning(
+    thresholds, roi_mean: float | None, reachable_roi_mean: float | None = None
+) -> str:
+    """The sentence a run shows when :func:`no_better_than_no_field` holds for its winner.
+
+    Parameters
+    ----------
+    thresholds : str or float or sequence of float
+        The run's thresholds in V/m: one value, or non-ROI maximum and ROI minimum.
+    roi_mean : float or None
+        The winner's recorded mean ROI field in V/m.
+    reachable_roi_mean : float, optional
+        The mean ROI field of the calibration run, when there was one.
+    """
+    values = _parse_thresholds(thresholds)
+    if isinstance(values, list):
+        used = f"thresholds {' / '.join(f'{v:g}' for v in values)} V/m"
+        advice = "Raise the non-ROI threshold, lower the ROI threshold"
+    else:
+        used, advice = f"threshold {values:g} V/m", "Change the threshold"
+    text = (
+        "No montage in this search scored clearly better than no field at all with "
+        f"{used}."
+    )
+    if roi_mean is not None:
+        text += f" The selected montage has a mean ROI field of {roi_mean:.3f} V/m"
+        if reachable_roi_mean is not None:
+            text += f"; the calibration run reached {reachable_roi_mean:.3f} V/m"
+        text += "."
+    return f"{text} {advice}, or use Threshold-free focality."
 
 
 # ---------------------------------------------------------------------------

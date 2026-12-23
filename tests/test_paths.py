@@ -857,7 +857,7 @@ class TestSubjectIdGrammar:
 
     def test_accepts_the_ids_real_datasets_use(self, tmp_path):
         pm = PathManager(str(tmp_path))
-        for sid in ("001", "01", "ernie", "sub-01", "P_01", "ernie_extended", "1a"):
+        for sid in ("001", "01", "ernie", "sub_01", "P_01", "ernie_extended", "1a"):
             assert pm.sub(sid).endswith(f"sub-{sid}")
             assert pm.bids_anat(sid).endswith(os.path.join(f"sub-{sid}", "anat"))
 
@@ -865,6 +865,7 @@ class TestSubjectIdGrammar:
         pm = PathManager(str(tmp_path))
         for bad in (
             "../../../outside",
+            "sub-01",  # would name sub-sub-01
             "..",
             "a/b",
             "a\\b",

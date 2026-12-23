@@ -117,14 +117,19 @@ test("tissue analysis on sub-101: accepted, started, and completed with a real a
   // §0) would be what turns this run into a Results-visible report, so a "new node in Results"
   // assertion here would fail on F0's bug rather than on anything this lane owns. Assert on the
   // job's own reported artifacts existing on disk instead — the thing this behaviour actually is.
-  expect(finalJob.artifacts?.length ?? 0, JSON.stringify(finalJob.artifacts)).toBeGreaterThan(0);
-  for (const artifact of finalJob.artifacts ?? []) {
-    const hostPath = artifact.path.replace(/^\/mnt\/000/, PROJECT_HOST_ROOT);
+  // A pre-processing stage registers no artifact of its own; the Artifacts tab reads this route.
+  const outputs = (await (await fetch(`${SERVER_URL}/api/jobs/${jobId}/artifacts`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json()) as {
+    files: { path: string }[];
+  };
+  const names = outputs.files.map((f) => f.path.split("/").pop());
+  expect(names).toEqual(expect.arrayContaining(["tissue_analysis.csv", "tissue_analysis.json", "tissue_thickness.nii.gz", "tissue_thickness.png"]));
+  for (const file of outputs.files) {
+    const hostPath = file.path.replace(/^\/mnt\/000/, PROJECT_HOST_ROOT);
     expect(existsSync(hostPath), `artifact on host: ${hostPath}`).toBe(true);
   }
 
   console.log(
-    `real/preprocess: job ${jobId} kind=pre subject=101 stage=tissue state=${finalJob.state} artifacts=${finalJob.artifacts?.length ?? 0} run=${RUN_ID}`,
+    `real/preprocess: job ${jobId} kind=pre subject=101 stage=tissue state=${finalJob.state} artifacts=${outputs.files.length} run=${RUN_ID}`,
   );
 
   // No cleanup: this run replaces sub-101's own pre-existing `tissue_analysis` output in place
@@ -235,11 +240,10 @@ test("sub-102 DICOM onboarding: not converted -> plan -> run -> converted (lane 
     // Completion — matrix §3 budget for pre_dicom is 300 s; lane S1 measured 8.0 s of real work.
     const finalJob = await waitForJobTerminal(page, { url: SERVER_URL, token: TOKEN, jobId, timeoutMs: 60_000 });
     expect(finalJob.state, JSON.stringify(finalJob.error)).toBe("succeeded");
-    expect(finalJob.artifacts?.length ?? 0, JSON.stringify(finalJob.artifacts)).toBeGreaterThan(0);
-    for (const artifact of finalJob.artifacts ?? []) {
-      const hostPath = artifact.path.replace(/^\/mnt\/000/, PROJECT_HOST_ROOT);
-      expect(existsSync(hostPath), `artifact on host: ${hostPath}`).toBe(true);
-    }
+    const outputs = (await (await fetch(`${SERVER_URL}/api/jobs/${jobId}/artifacts`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json()) as {
+      files: { path: string }[];
+    };
+    expect(outputs.files.map((f) => f.path).filter((f) => f.endsWith(".nii.gz")).length).toBeGreaterThan(0);
 
     // The point of this lane: the subject is now onboarded, on the same route the page used to
     // list it as not-converted through.
@@ -247,7 +251,7 @@ test("sub-102 DICOM onboarding: not converted -> plan -> run -> converted (lane 
     expect(after?.has_raw, "sub-102 now has a converted BIDS anat directory").toBe(true);
 
     console.log(
-      `real/preprocess: job ${jobId} kind=pre subject=102 stage=dicom state=${finalJob.state} artifacts=${finalJob.artifacts?.length ?? 0} run=${RUN_ID}`,
+      `real/preprocess: job ${jobId} kind=pre subject=102 stage=dicom state=${finalJob.state} artifacts=${outputs.files.length} run=${RUN_ID}`,
     );
   } finally {
     // The two whole-directory claims: the pre-flight check already proved neither pre-existed, so

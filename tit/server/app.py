@@ -17,6 +17,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 import tit
+from tit import constants as const
+from tit import telemetry
 from tit.paths import get_path_manager
 from tit.server import COOKIE_NAME, SERVER_API, static, ws
 from tit.server.auth import _token_matches, new_session_id, require_auth
@@ -182,6 +184,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from tit.jobs.bootstrap import get_manager
 
         await asyncio.to_thread(get_manager, app)
+    telemetry.track_event(const.TELEMETRY_OP_APP_LAUNCH, {"interface": "gui"})
     try:
         yield
     finally:

@@ -6,18 +6,20 @@ import {
   cleanupSmokeOutputs,
   connectReal,
   expectPage,
+  getServerPanels,
   launchElectronApp,
   PROJECT_HOST_ROOT,
   recordPayload,
   openJobRawLog,
   waitForJobTerminal,
   waitForJobTrace,
+  setServerPanels,
 } from "../_helpers";
 
 /**
  * Panel — Cluster permutation (job kind `stats`), against the shared dev container. Fixture
  * matrix row: "group comparison / correlation … same three subjects … completed or readable
- * refusal (needs >= 2 per group)". Uses all three of the project's `L_Insula` subjects
+ * refusal (needs >= 2 per group)". Uses all three of the project's `AF3_PO10_and_AF4_Oz` subjects
  * (101/ernie/MNI152) — 101+MNI152 as Responders, ernie as the lone Non-Responder — the closest a
  * 3-subject dataset can get to "2 per group" (an unpaired t-test with 1 vs 1, tried first, has
  * `dof = n1+n2-2 = 0`: numpy correctly returns NaN p-values and the run reports 0 clusters without
@@ -39,10 +41,16 @@ const ANALYSIS_NAME = `smoke-ui-${RUN_ID}`;
 let app: ElectronApplication;
 let page: Page;
 let cleanupPath: string | null = null;
+let panelsAsFound: string[] = [];
 
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
+  // An optional panel: a project shows it only once it is switched on in Settings.
+  panelsAsFound = await getServerPanels(SERVER_URL, TOKEN);
+  if (!panelsAsFound.includes("cluster-permutation")) {
+    await setServerPanels(SERVER_URL, TOKEN, [...panelsAsFound, "cluster-permutation"]);
+  }
   const userDataDir = mkdtempSync(join(tmpdir(), "tit-e2e-real-"));
   app = await launchElectronApp({ userDataDir });
   page = await app.firstWindow();
@@ -54,6 +62,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (cleanupPath) cleanupSmokeOutputs([cleanupPath]);
+  await setServerPanels(SERVER_URL, TOKEN, panelsAsFound);
   await app?.close();
 });
 
@@ -71,7 +80,7 @@ test("classification, 2 responders + 1 non-responder: accepted, started, and a r
     await row.getByRole("combobox").nth(0).click();
     await page.getByRole("option", { name: subject, exact: true }).click();
     await row.getByRole("combobox").nth(1).click();
-    await page.getByRole("option", { name: "L_Insula", exact: true }).click();
+    await page.getByRole("option", { name: "AF3_PO10_and_AF4_Oz", exact: true }).click();
     if (response) {
       await row.getByRole("combobox").nth(2).click();
       await page.getByRole("option", { name: response, exact: true }).click();

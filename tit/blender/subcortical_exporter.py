@@ -19,6 +19,7 @@ import logging
 import os
 import shutil
 
+from tit.telemetry import track_operation
 from tit import constants as const
 from tit.blender.config import SubcorticalConfig, surface_field_name
 
@@ -69,6 +70,7 @@ def output_suffix(labels: list[int], clean_components: bool) -> str:
     return "_".join(parts)
 
 
+@track_operation(const.TELEMETRY_OP_BLENDER_SUBCORTICAL)
 def run_subcortical(
     config: SubcorticalConfig, logger_override: logging.Logger | None = None
 ) -> str:

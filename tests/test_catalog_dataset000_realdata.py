@@ -260,6 +260,18 @@ def _raw_results(csv_path: str) -> dict[str, str]:
     return {row[0]: row[1] for row in rows[1:] if len(row) >= 2}
 
 
+#: The rows of results.csv that are words, not numbers (docs/dev/CHANGELOG.md names the notes).
+_TEXT_ROWS = (
+    "field_name",
+    "region_name",
+    "space",
+    "analysis_type",
+    "tissue",
+    "on_demand_note",
+    "carrier_note",
+)
+
+
 def test_every_results_csv_is_served_as_written_and_physically_ordered(view):
     checked = 0
     for (sid, sim), listed in view["analyses"].items():
@@ -270,11 +282,10 @@ def test_every_results_csv_is_served_as_written_and_physically_ordered(view):
             assert {r[0]: r[1] for r in served["rows"]} == raw, analysis["csv"]
 
             where = analysis["csv"]
-            num = {
-                k: float(v)
-                for k, v in raw.items()
-                if k not in ("field_name", "region_name", "space", "analysis_type")
-            }
+            # "tissue" says what gm_mean and the percentiles describe, one token per tissue.
+            if "tissue" in raw:
+                assert set(raw["tissue"].split("+")) <= {"GM", "WM"}, where
+            num = {k: float(v) for k, v in raw.items() if k not in _TEXT_ROWS}
             assert all(math.isfinite(v) for v in num.values()), where
             # The ROI is taken inside the analysed tissue, so its peak is the tissue's at most.
             assert (
@@ -456,8 +467,13 @@ def test_group_output_folders_are_listed_one_for_one(tmp_path):
 
 
 def test_eeg_net_counts_and_labels(view):
+    checked = 0
     for sid, nets in view["nets"].items():
-        assert nets, sid
+        # A subject with raw scans only (no m2m folder) has no caps; Fiducials.csv is not one.
+        caps = _sim_root(view) / f"sub-{sid}" / f"m2m_{sid}" / "eeg_positions"
+        on_disk = {p.name for p in caps.glob("*.csv") if _net_labels(view, sid, p.name)}
+        assert {net["name"] for net in nets} == on_disk, sid
+        assert nets or not caps.parent.is_dir(), f"{sid}: a head model without caps"
         for net in nets:
             electrodes = net["electrodes"]
             assert net["n"] == len(electrodes) == len(set(electrodes)), (
@@ -465,6 +481,8 @@ def test_eeg_net_counts_and_labels(view):
                 net["name"],
             )
             assert sorted(electrodes) == sorted(_net_labels(view, sid, net["name"]))
+            checked += 1
+    assert checked, "has caps to check"
 
 
 def test_every_leadfield_names_a_net_the_subject_has(view):

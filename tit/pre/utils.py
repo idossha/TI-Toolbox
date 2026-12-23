@@ -221,7 +221,8 @@ def ensure_subject_dirs(project_dir: str, subject_id: str) -> None:
     """Create the standard BIDS directory scaffold for a subject.
 
     Scaffolds a ``dicom/`` folder for every supported modality so the drop
-    location for each one is discoverable without reading the docs.
+    location for each one is discoverable without reading the docs. The head-model
+    folder is left to charm, so an import alone leaves no empty one.
 
     Raises ``ValueError`` for a subject id that is not one
     (:func:`tit.paths.validate_subject_id`). This function *creates directories*
@@ -233,7 +234,7 @@ def ensure_subject_dirs(project_dir: str, subject_id: str) -> None:
     validate_subject_id(subject_id)
     pm = get_path_manager(project_dir)
     created = [pm.sourcedata_dicom(subject_id, m) for m, _dt in MODALITIES]
-    created += [pm.bids_anat(subject_id), pm.sub(subject_id)]
+    created.append(pm.bids_anat(subject_id))
     for path in created:
         # Belt and braces behind the grammar: nothing this scaffolds may land outside
         # the project, whatever a future path helper is composed of.

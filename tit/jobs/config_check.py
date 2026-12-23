@@ -90,8 +90,11 @@ def check_job_config(kind: str, config: dict[str, Any]) -> None:
             data["subject_ids"] = ["subject"]
     data = runner_view(kind, data)
     try:
-        deserialize_config(cls, data, strict=True)
+        parsed = deserialize_config(cls, data, strict=True)
     except Exception as exc:
         raise ValueError(
             f"config is not a valid {class_name} for kind {kind!r}: {exc}"
         ) from exc
+    # Not SimulationConfig's own rule: a plan reads one whose montages are still to be resolved.
+    if kind == "sim" and not parsed.montages:
+        raise ValueError("montages is empty: a simulation needs at least one montage")

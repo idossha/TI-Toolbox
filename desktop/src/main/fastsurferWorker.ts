@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export interface FastSurferRuntime { sourceDir: string; pythonPath: string }
-interface Request { version: number; session: string; id: string; subject_id: string; threads: number; input_path: string }
+interface Request { version: number; session: string; id: string; subject_id: string; threads: number; input_path: string; vox_size?: number }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function inside(root: string, path: string): Promise<string> {
@@ -144,6 +144,7 @@ export class FastSurferWorker {
   private async execute(request: Request, id: string, directory: string): Promise<void> {
     if (request.version !== 1 || request.id !== id || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(request.subject_id)) throw new Error("Invalid native request identity");
     if (!Number.isInteger(request.threads) || request.threads < 1 || request.threads > 1024) throw new Error("Invalid thread count");
+    if (request.vox_size !== undefined && !(typeof request.vox_size === "number" && request.vox_size >= 0.7 && request.vox_size <= 1)) throw new Error("Invalid voxel size");
     if (typeof request.input_path !== "string" || isAbsolute(request.input_path) || request.input_path.includes("\\") || request.input_path.split("/").some((part) => part === ".." || part === ".") || !/\.nii(?:\.gz)?$/i.test(request.input_path)) throw new Error("Invalid project-relative NIfTI path");
     const input = await inside(this.project, join(this.project, request.input_path));
     if (!(await stat(input)).isFile()) throw new Error("Input is not a file");
@@ -183,7 +184,7 @@ export class FastSurferWorker {
     let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
     let snapshotTimer: ReturnType<typeof setInterval> | undefined;
     try {
-      const child = spawn("/usr/bin/sandbox-exec", ["-f", profile, "/bin/bash", join(runtime.sourceDir, "run_fastsurfer.sh"), "--seg_only", "--no_cereb", "--no_hypothal", "--no_cc", "--sid", subject, "--sd", stagedRoot, "--t1", input, "--device", "mps", "--viewagg_device", "cpu", "--threads", String(request.threads), "--batch", "1", "--py", pythonWrapper], {
+      const child = spawn("/usr/bin/sandbox-exec", ["-f", profile, "/bin/bash", join(runtime.sourceDir, "run_fastsurfer.sh"), "--seg_only", "--no_cereb", "--no_hypothal", "--no_cc", "--sid", subject, "--sd", stagedRoot, "--t1", input, "--device", "mps", "--viewagg_device", "cpu", "--threads", String(request.threads), "--batch", "1", "--py", pythonWrapper, ...(request.vox_size === undefined ? [] : ["--vox_size", String(request.vox_size)])], {
         cwd: runtime.sourceDir, detached: true, stdio: ["ignore", log.fd, log.fd],
         env: { PATH: `${temporary}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: temporary, TMPDIR: temporary, FASTSURFER_HOME: runtime.sourceDir, PYTHONPATH: runtime.sourceDir, PYTHONDONTWRITEBYTECODE: "1", PYTORCH_ENABLE_MPS_FALLBACK: "1" },
       });

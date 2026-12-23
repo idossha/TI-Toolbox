@@ -21,7 +21,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from tit.paths import resolve_resource_path
+from tit.paths import eeg_net_stem, resolve_resource_path
 
 # ---------------------------------------------------------------------------
 # Resources
@@ -45,7 +45,7 @@ _COORD_FILES: dict[str, str] = {
 # Stored in place of a net by montages whose electrodes are XYZ coordinates.
 _COORDINATE_NETS = {"freehand", "flex_mode"}
 _SKIP_NETS = {
-    "easycap_BC_TMS64_X21.csv",
+    "easycap_BC_TMS64_X21",
     "EEG10-20_extended_SPM12",
 } | _COORDINATE_NETS
 
@@ -75,7 +75,7 @@ def is_skipped_net(eeg_net: str | None) -> bool:
 
     A missing net (``None`` or ``""``) means electrodes placed by coordinates.
     """
-    return placed_by_coordinates(eeg_net) or eeg_net in _SKIP_NETS
+    return placed_by_coordinates(eeg_net) or eeg_net_stem(eeg_net) in _SKIP_NETS
 
 
 def is_supported_net(eeg_net: str | None) -> bool:

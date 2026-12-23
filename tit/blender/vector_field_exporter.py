@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 
 import numpy as np
 import simnibs
@@ -69,6 +70,64 @@ def _read_conductivity(sid: str, sim: str) -> str:
 # ──────────────────────────────────────────────────────────────────────────────
 
 
+#: Arrows computed and written at a time, so an export's memory does not grow with their number.
+_BATCH = 5000
+
+
+def _unit_arrow():
+    """Shaft and head of unit radius and height along +z, and the triangles of the two joined."""
+    shaft = trimesh.creation.cylinder(radius=1.0, height=1.0)
+    head = trimesh.creation.cone(radius=1.0, height=1.0)
+    faces = np.vstack([shaft.faces, np.asarray(head.faces) + len(shaft.vertices)])
+    return np.asarray(shaft.vertices), np.asarray(head.vertices), faces
+
+
+def _arrow_vertices(
+    shaft,
+    head,
+    positions,
+    directions,
+    magnitudes,
+    *,
+    vector_scale,
+    base_length,
+    shaft_width,
+    length_mode,
+    length_scale,
+    anchor,
+):
+    """Vertices of one arrow per row, ``(n, vertices per arrow, 3)``."""
+    directions = np.asarray(directions, dtype=float)
+    magnitudes = np.asarray(magnitudes, dtype=float)
+    if length_mode == "linear":
+        length = np.maximum(1e-9, float(length_scale) * magnitudes)
+    else:
+        length = base_length * (1.0 + 0.005 * magnitudes)
+    length = length * vector_scale
+    width = shaft_width * vector_scale
+
+    # Along +z, the tail at 0: the shaft is 0.8 of the length, the head 0.2.
+    body = np.empty((len(directions), len(shaft) + len(head), 3))
+    body[:, :, :2] = np.vstack([shaft[:, :2] * 0.5, head[:, :2] * 1.5]) * width
+    body[:, :, 2] = length[:, None] * np.concatenate(
+        [0.8 * (shaft[:, 2] + 0.5), 0.8 + 0.2 * head[:, 2]]
+    )
+    if anchor == "head":
+        body[:, :, 2] -= length[:, None]
+
+    # Turn +z onto each direction; a zero direction stays along +z.
+    norm = np.linalg.norm(directions, axis=1, keepdims=True)
+    unit = np.where(
+        norm > 1e-12, directions / np.maximum(norm, 1e-300), [0.0, 0.0, 1.0]
+    )
+    axis = np.column_stack([-unit[:, 1], unit[:, 0], np.zeros(len(unit))])
+    sine = np.linalg.norm(axis, axis=1, keepdims=True)
+    # Parallel to z the axis vanishes; any axis in the xy plane does, for 0 as for pi.
+    axis = np.where(sine > 1e-12, axis / np.maximum(sine, 1e-300), [1.0, 0.0, 0.0])
+    turn = Rotation.from_rotvec(axis * np.arctan2(sine, unit[:, 2:])).as_matrix()
+    return np.einsum("nij,nvj->nvi", turn, body) + np.asarray(positions)[:, None, :]
+
+
 def create_arrow(
     position,
     direction,
@@ -82,59 +141,21 @@ def create_arrow(
     anchor: str = "tail",
 ):
     """Create a small arrow mesh for a vector with configurable length mapping."""
-    # Determine arrow length from magnitude
-    if length_mode == "linear":
-        scaled_length = max(1e-9, float(length_scale) * float(magnitude))
-    else:
-        magnitude_scale_factor = 0.005
-        scaled_length = base_length * (1.0 + magnitude_scale_factor * float(magnitude))
-
-    shaft_length = scaled_length * 0.8
-    shaft_radius = shaft_width * 0.5
-    head_length = scaled_length * 0.2
-    head_radius = shaft_width * 1.5
-
-    shaft = trimesh.creation.cylinder(radius=shaft_radius, height=shaft_length)
-    head = trimesh.creation.cone(radius=head_radius, height=head_length)
-
-    # Position cone so its base connects to shaft end
-    head.apply_translation([0, 0, shaft_length / 2.0])
-
-    arrow = trimesh.util.concatenate([shaft, head])
-
-    # Global scale
-    arrow.apply_scale(vector_scale)
-
-    actual_shaft_len = shaft_length * vector_scale
-    actual_head_len = head_length * vector_scale
-
-    # Orientation (align +Z to direction)
-    dir_norm = np.linalg.norm(direction)
-    if dir_norm > 1e-12:
-        ndir = direction / dir_norm
-        z = np.array([0.0, 0.0, 1.0])
-        axis = np.cross(z, ndir)
-        angle = np.arccos(np.clip(np.dot(z, ndir), -1.0, 1.0))
-        if np.linalg.norm(axis) > 1e-12:
-            axis = axis / np.linalg.norm(axis)
-            rot = Rotation.from_rotvec(angle * axis)
-            T = np.eye(4)
-            T[:3, :3] = rot.as_matrix()
-            arrow.apply_transform(T)
-        elif ndir[2] < 0:
-            # Anti-parallel to +Z: the cross product vanishes, so turn half a circle about x.
-            arrow.apply_transform(np.diag([1.0, -1.0, -1.0, 1.0]))
-    else:
-        ndir = np.array([0.0, 0.0, 1.0])
-
-    if anchor == "head":
-        tip_position = ndir * (actual_shaft_len / 2.0 + actual_head_len)
-        arrow.apply_translation(position - tip_position)
-    else:
-        tail_position = -ndir * (actual_shaft_len / 2.0)
-        arrow.apply_translation(position - tail_position)
-
-    return arrow
+    shaft, head, faces = _unit_arrow()
+    vertices = _arrow_vertices(
+        shaft,
+        head,
+        [position],
+        [direction],
+        [magnitude],
+        vector_scale=vector_scale,
+        base_length=base_length,
+        shaft_width=shaft_width,
+        length_mode=length_mode,
+        length_scale=length_scale,
+        anchor=anchor,
+    )
+    return trimesh.Trimesh(vertices[0], faces, process=False)
 
 
 def write_ply_arrows(
@@ -151,57 +172,64 @@ def write_ply_arrows(
     base_length: float = 1.0,
     shaft_width: float = 0.05,
 ):
-    """Write multiple arrows as a colored PLY file (ASCII, RGBA)."""
+    """Write multiple arrows as a colored binary PLY file (RGBA), a batch at a time."""
     total = len(positions)
     if total == 0:
         return
-
-    all_vertices = []
-    all_faces = []
-    all_colors = []
-
-    for i in range(total):
-        arrow = create_arrow(
-            positions[i],
-            vectors[i],
-            magnitudes[i],
-            vector_scale=vector_scale,
-            base_length=base_length,
-            shaft_width=shaft_width,
-            length_mode=length_mode,
-            length_scale=length_scale,
-            anchor=anchor,
+    shaft, head, faces = _unit_arrow()
+    n_vertices = len(shaft) + len(head)
+    vertex = np.dtype([("xyz", "<f4", 3), ("rgba", "u1", 4)])
+    face = np.dtype([("n", "u1"), ("i", "<i4", 3)])
+    size = total * (n_vertices * vertex.itemsize + len(faces) * face.itemsize)
+    free = shutil.disk_usage(os.path.dirname(os.path.abspath(output_file))).free
+    if size > free:
+        raise OSError(
+            f"{output_file} needs {size / 1e9:.1f} GB for {total:,} arrows and "
+            f"{free / 1e9:.1f} GB are free. Export fewer vectors."
         )
-        start = len(all_vertices)
-        all_vertices.extend(arrow.vertices)
-        for f in arrow.faces:
-            all_faces.append([start + int(f[0]), start + int(f[1]), start + int(f[2])])
-        for _ in range(len(arrow.vertices)):
-            all_colors.append(colors[i])
+    logger.info("Writing %s: %s arrows, %.2f GB", output_file, f"{total:,}", size / 1e9)
 
-    if not all_vertices:
-        return
-
-    with open(output_file, "w") as f:
-        f.write("ply\n")
-        f.write("format ascii 1.0\n")
-        f.write(f"element vertex {len(all_vertices)}\n")
-        f.write("property float x\n")
-        f.write("property float y\n")
-        f.write("property float z\n")
-        f.write("property uchar red\n")
-        f.write("property uchar green\n")
-        f.write("property uchar blue\n")
-        f.write("property uchar alpha\n")
-        f.write(f"element face {len(all_faces)}\n")
-        f.write("property list uchar int vertex_indices\n")
-        f.write("end_header\n")
-        for v, c in zip(all_vertices, all_colors):
-            f.write(
-                f"{v[0]:.6f} {v[1]:.6f} {v[2]:.6f} {int(c[0])} {int(c[1])} {int(c[2])} {int(c[3])}\n"
+    with open(output_file, "wb") as f:
+        f.write(
+            "ply\n"
+            "format binary_little_endian 1.0\n"
+            f"element vertex {total * n_vertices}\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "property uchar red\n"
+            "property uchar green\n"
+            "property uchar blue\n"
+            "property uchar alpha\n"
+            f"element face {total * len(faces)}\n"
+            "property list uchar int vertex_indices\n"
+            "end_header\n".encode()
+        )
+        for at in range(0, total, _BATCH):
+            part = slice(at, at + _BATCH)
+            xyz = _arrow_vertices(
+                shaft,
+                head,
+                positions[part],
+                vectors[part],
+                magnitudes[part],
+                vector_scale=vector_scale,
+                base_length=base_length,
+                shaft_width=shaft_width,
+                length_mode=length_mode,
+                length_scale=length_scale,
+                anchor=anchor,
             )
-        for face in all_faces:
-            f.write(f"3 {face[0]} {face[1]} {face[2]}\n")
+            block = np.empty(xyz.shape[:2], vertex)
+            block["xyz"] = xyz
+            block["rgba"] = np.asarray(colors[part])[:, None, :]
+            f.write(block.tobytes())
+        for at in range(0, total, _BATCH):
+            arrows = np.arange(at, min(at + _BATCH, total))
+            block = np.empty((len(arrows), len(faces)), face)
+            block["n"] = 3
+            block["i"] = faces + arrows[:, None, None] * n_vertices
+            f.write(block.tobytes())
 
 
 # ──────────────────────────────────────────────────────────────────────────────

@@ -68,7 +68,8 @@
     "all_values": [
       -1.59,
       null
-    ]
+    ],
+    "warning": null
   },
   "multi_threshold": null,
   "label": "label-focality_tf_specific_nonroi"

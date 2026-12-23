@@ -109,7 +109,8 @@ builds its scene cache in a symlinked copy under `tmp_path` and fails if a proje
 `dev/run_realdata_tests.sh --dataset /path/to/000` runs every module that reads one of those
 variables inside the image, with the dataset mounted read-only, and fails on any skip except the
 variables Dataset 000 cannot satisfy (`TIT_ERNIE_LABELING`: no `m2m_ernie/segmentation/
-labeling.nii.gz`; `TIT_DTI_PROTO`: the prototype tensor is not in the dataset) and the inputs it
+labeling.nii.gz`; `TIT_DTI_REAL` and `TIT_DTI_PROTO`: no QSIPrep output and no prototype tensor in the
+dataset) and the inputs it
 has lost with nothing equivalent left, each skip naming the missing path and listed with that
 text in `dev/check_junit.py`'s `realdata` allowlist. A test re-pinned to today's dataset states
 the date and the runs it reads beside its floor. Scene tests use
@@ -335,7 +336,7 @@ image) renders a small bundle in the real Blender, opens `network.blend` with th
 objects, materials, cameras and that it names no external file, and compares a render from it with the
 figure's top-left panel; `desktop/tests/unit/network-target.test.ts` and
 `visual-exporter-network-run.test.tsx` pin the picker's pure functions and Run's assess-then-render;
-`tests/test_network_presets_realdata.py` (`TIT_DATASET_000`) checks the presets on sub-CHN's real labels.
+`tests/test_network_presets_realdata.py` (`TIT_DATASET_000`) checks the presets on sub-001's real labels.
 
 The MRtrix3 reference for a cross-tool comparison is reference data in Dataset 000, not in git:
 `derivatives/ti-toolbox/tract_validation/` holds the no-ACT run (`mrtrix_ref/`), the two ACT runs on a 5TT from
@@ -445,14 +446,14 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   `tests/numerical/test_slices_anisotropic.py` (`host_numerical`) repeats that through real `canonical` on
   LPS, PSR and 10° oblique grids, `test_report_simulation_figure.py` and `test_dti_advisories.py` on the
   composed report figures, and `tests/test_no_raw_slice_rendering.py` fails on any other function in
-  `tit/` that calls `rot90`, `imshow` or `fromarray` outside its allowlist. Rebuild CHN's report,
-  read-only on the dataset, with `python -m tit.reporting.generators.dti_qc <root> CHN --out /tmp/x`.
+  `tit/` that calls `rot90`, `imshow` or `fromarray` outside its allowlist. Rebuild sub-001's report,
+  read-only on the dataset, with `python -m tit.reporting.generators.dti_qc <root> 001 --out /tmp/x`.
 - `tests/test_reporting_runs.py` checks the simulator, flex-search and ex-search reports the same way
   (sections, links, alt text, offline, no checks or advisories, the simulator's grey-matter headline and
   peak location, flex-search's two embedded run figures, size budgets including a 48,000-montage search) on synthetic run folders in
   the pipelines' formats, and that each pipeline survives a report that cannot be written. The cap image
   is stubbed there; the real overlay (ImageMagick) runs in the rebuilds on sub-ernie, e.g.
-  `python -m tit.reporting.generators.simulation <root> ernie AF3_PO10_and_AF4_Oz --out /tmp/x`
+  `python -m tit.reporting.generators.simulation <root> ernie L_Insula --out /tmp/x`
   (`flex_search <run folder>`, `ex_search <run name>` likewise).
 - `tests/test_blender_process_boundary.py` enables real Blender through `TIT_TEST_BLENDER_BIN`.
   Report its skip when the executable is unavailable. Validate export and reopen separately from

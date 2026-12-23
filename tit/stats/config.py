@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from tit.constants import FSAVG_FIELD_NAMES, FSAVG_NOT_PROJECTED
+from tit.paths import validate_name, validate_subject_id
 
 #: Cell texts a participants CSV uses for "no value" (pandas' common ``na_values``).
 _MISSING_CELLS = frozenset({"", "nan", "na", "n/a", "null", "none"})
@@ -174,6 +175,19 @@ def _validate_test_parameters(n_permutations, alpha, cluster_threshold) -> int:
             "cluster is significant only when its p-value is below alpha"
         )
     return n_permutations
+
+
+def _validate_distinct(subjects) -> None:
+    """Refuse a repeated subject/simulation: it counts as an extra independent subject."""
+    seen = set()
+    for subject in subjects:
+        key = (subject.subject_id, subject.simulation_name)
+        if key in seen:
+            raise ValueError(
+                f"subjects lists sub-{key[0]} / {key[1]} twice: the test would count "
+                "that simulation as two subjects"
+            )
+        seen.add(key)
 
 
 def _validate_seed(seed) -> None:
@@ -381,6 +395,10 @@ class GroupComparisonConfig:
         simulation_name: str
         response: int
 
+        def __post_init__(self) -> None:
+            validate_subject_id(self.subject_id)
+            validate_name(self.simulation_name, "simulation")
+
     # ── Fields ────────────────────────────────────────────────────────
     analysis_name: str
     subjects: list[Subject]
@@ -433,6 +451,7 @@ class GroupComparisonConfig:
             self.n_permutations, self.alpha, self.cluster_threshold
         )
         _validate_seed(self.seed)
+        _validate_distinct(self.subjects)
 
         for index, subject in enumerate(self.subjects):
             # A response other than 0/1 put the subject in neither group, silently.
@@ -601,6 +620,10 @@ class CorrelationConfig:
         effect_size: float
         weight: float = 1.0
 
+        def __post_init__(self) -> None:
+            validate_subject_id(self.subject_id)
+            validate_name(self.simulation_name, "simulation")
+
     # ── Fields ────────────────────────────────────────────────────────
     analysis_name: str
     subjects: list[Subject]
@@ -655,6 +678,7 @@ class CorrelationConfig:
             self.n_permutations, self.alpha, self.cluster_threshold
         )
         _validate_seed(self.seed)
+        _validate_distinct(self.subjects)
 
         for index, subject in enumerate(self.subjects):
             if not _is_real(subject.effect_size):

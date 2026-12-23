@@ -18,7 +18,9 @@ sub-101, sub-CHN, sub-ernie x2), from the definitions, never from a previous run
   equal to the accepted candidate's pose translations (<= 1e-6 mm), 50-150 mm from the origin,
   and no two discs overlap (centre distance >= the electrode diameter);
 * plausibility: 0.002 <= roi_mean / current_mA <= 2 (V/m per mA);
-* ``valid_skin_region.png`` and ``roi.png`` exist and are not one flat colour;
+* ``valid_skin_region.png`` exists; it and ``roi.png``, which the desktop app adds beside the ROI
+  scene when it has TetraVox (docs/dev/DECISIONS.md), are not one flat colour; the scene
+  ``roi.tetravox.json`` exists and every dataset it names is a file;
 * ``tit.catalog.flex_runs`` lists exactly the folders holding ``flex_meta.json`` (aborted
   ``NN``-only folders are not runs), and the report renders for every run (sub-101's
   ``candidate_history/.DS_Store`` once crashed it) with the best restart's accepted roi_mean.
@@ -196,7 +198,11 @@ def test_the_run_figures_are_real_images(runs):
     if not hasattr(Image, "open") or type(Image).__name__ == "MagicMock":
         pytest.skip("skipping: PIL is a stub here")
     for run in runs:
-        for name in ("valid_skin_region.png", "roi.png"):
+        scene = json.loads((run / "roi.tetravox.json").read_text())
+        paths = [d["path"] for d in scene["datasets"]]
+        assert paths and all((run / p).is_file() for p in paths), (run, paths)
+        drawn = ["roi.png"] if (run / "roi.png").is_file() else []
+        for name in ["valid_skin_region.png", *drawn]:
             with Image.open(run / name) as image:
                 extrema = image.convert("RGB").getextrema()
             assert any(lo != hi for lo, hi in extrema), (run, name, "one flat colour")

@@ -345,3 +345,11 @@ def test_a_roi_plate_still_wins_over_the_recorded_definition(tmp_path):
     )
     target = _target(_html(run))
     assert "Left insula" in target and "A.csv" not in target
+
+
+def test_the_gel_is_the_first_layer_and_the_rubber_is_not_called_gel():
+    """SimNIBS logs ``thickness:[gel, rubber]``; the page read "gel 1.0, 2.0 mm" (2026-12-23)."""
+    from tit.reporting.generators.ex_search import leadfield_facts
+
+    assert leadfield_facts(_log("cap.csv", gel="1.0, 2.0"))["thickness"] == "1.0"
+    assert leadfield_facts(_log("cap.csv", gel="4"))["thickness"] == "4"

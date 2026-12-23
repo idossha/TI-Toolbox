@@ -9,7 +9,9 @@ subregion labels. For the overall workflow, see [Pre-processing]({{ site.baseurl
 
 ## FastSurfer segmentation
 
-TI-Toolbox runs segmentation-only mode (`--seg_only`) from the subject's T1w image.
+TI-Toolbox runs segmentation-only mode (`--seg_only`) from the subject's T1w image, at the size of its smallest voxel side, kept
+between 0.7 and 1 mm, the range FastSurfer supports. Plan for 8 GB of memory, or 16 GB when a voxel
+side is below 0.8 mm.
 It does not reconstruct cortical surfaces. CHARM and FastSurfer are independent stages after
 input conversion; neither requires the other's output.
 

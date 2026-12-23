@@ -50,21 +50,37 @@ as report dimensions. The current implementation uses this event-scoped mapping:
 | Error Detail | `error_detail` |
 | Error Fingerprint | `error_fingerprint` |
 | Run ID | `run_id` |
+| Job Kind | `job_kind` |
+| Channel | `channel` |
+
+`channel` keeps maintainers' own runs out of the user numbers: a source checkout or CI sends
+`development`, and the dashboard's **Who** filter shows `users` by default. A pytest run, and any
+process it starts, sends nothing (`_send_ga4` refuses when `PYTEST_VERSION` is set). When testing a
+built image, start it with `TIT_NO_TELEMETRY=1`: it carries no checkout, so it counts as `release`.
 
 New definitions can take 24–48 hours to appear in reporting. `report_type` and `n_subjects` from
 older dashboard notes are not emitted by the current telemetry implementation and must not be
 presented as current payload fields.
 
+GA4 drops an event with a reserved name (`first_open`, `session_start`, `error`, …) without an error.
+Check a new event against `https://www.google-analytics.com/debug/mp/collect`, which validates and
+records nothing, and add its row to the `names` list in the stats repository's
+`sql/01_events_flat.sql`; until then the dashboard files it under `other`.
+
 ### BigQuery export and recovery
 
-GA4 exports a daily batch to the **`tit-telemetry`** GCP project. The dataset is
+GA4 exports a daily batch, and a stream for the current day, to the **`tit-telemetry`** GCP project. The dataset is
 `analytics_<PROPERTY_ID>`, its tables are `events_YYYYMMDD`, and its location is **US**; BigQuery
-dataset location is immutable after creation. GA4's configured event-data retention is 14 months;
-exported-table retention is a BigQuery policy and must be checked there rather than inferred from
-the GA4 setting. GA4 does not backfill days before a working link.
+dataset location is immutable after creation. GA4's event-data retention is set to 14 months; the
+exported tables have no expiry. GA4 does not backfill days before a working link, and the export
+stops when Google Cloud billing does, while GA4 goes on collecting. To read such a gap back from GA4
+(`scripts/recover_from_ga.py` in the stats repository), every event parameter must be registered there as a custom dimension: register a new one when adding
+it to `tit/telemetry.py`.
 
 The maintained Cloud Run dashboard and daily `daily_metrics` aggregation live in
-[idossha/TI-toolbox-stats](https://github.com/idossha/TI-toolbox-stats). Monitor GA4 Realtime for
+[idossha/TI-toolbox-stats](https://github.com/idossha/TI-toolbox-stats). Its scheduled queries write
+the daily summary and a weekly raw backup, and an email alert is sent when no event has arrived for
+five days; its README lists every copy and how to restore one. Monitor GA4 Realtime for
 recent delivery, the dashboard for operation/error trends, and BigQuery for a fresh daily table.
 If export stops, first verify billing at the
 [`tit-telemetry` linked-account page](https://console.cloud.google.com/billing/linkedaccount?project=tit-telemetry),
@@ -80,7 +96,7 @@ To recreate the link:
    appear valid without billing while producing no dataset.
 3. In [Google Analytics](https://analytics.google.com), open the `tit-telemetry` property, then
    **Admin → Product links → BigQuery Links → Link**.
-4. Select the `tit-telemetry` project, choose location **US** and export type **Daily**, and leave
+4. Select the `tit-telemetry` project, choose location **US** and export types **Daily** and **Streaming**, and leave
    **Include advertising identifiers** unchecked.
 5. Submit, then allow the next daily cycle (normally about 24 hours) for the dataset/table to
    appear. If a pre-billing link remains inert after that cycle, unlink and repeat these steps.

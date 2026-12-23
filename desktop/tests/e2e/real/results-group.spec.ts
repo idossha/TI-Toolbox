@@ -89,9 +89,9 @@ test("a 2-vs-1 group comparison writes real maps, plots and a summary — not ju
       config: {
         analysis_name: ANALYSIS_NAME,
         subjects: [
-          { subject_id: "101", simulation_name: "L_Insula", response: 1 },
-          { subject_id: "MNI152", simulation_name: "L_Insula", response: 1 },
-          { subject_id: "ernie", simulation_name: "L_Insula", response: 0 },
+          { subject_id: "101", simulation_name: "AF3_PO10_and_AF4_Oz", response: 1 },
+          { subject_id: "MNI152", simulation_name: "AF3_PO10_and_AF4_Oz", response: 1 },
+          { subject_id: "ernie", simulation_name: "AF3_PO10_and_AF4_Oz", response: 0 },
         ],
         test_type: "unpaired",
         alternative: "two-sided",
@@ -143,7 +143,8 @@ test("a 2-vs-1 group comparison writes real maps, plots and a summary — not ju
   expect(detail.groups.map((g) => g.n)).toEqual([2, 1]);
   const results = Object.fromEntries(detail.results.map((r) => [r.label, r.value]));
   // A real test happened: voxels were testable and some of them cleared the uncorrected threshold.
-  expect(Number(results["Testable voxels"])).toBeGreaterThan(1_000_000);
+  // Only voxels every subject covers are tested: 811 652 of the 1 423 567 any one of them covers.
+  expect(Number(results["Testable voxels"])).toBe(811_652);
   expect(Number(results["Voxels at p < 0.05"])).toBeGreaterThan(0);
   // And the honest zero: three subjects cannot produce a cluster p below 1/3.
   expect(results["Significant clusters"]).toBe("0");
@@ -192,7 +193,7 @@ test("the Results pane renders that run's inputs, numbers, clusters and files", 
   await expect(page.getByRole("button", { name: "Open externally" })).toHaveCount(0);
 });
 
-test("an existing Thalamus analysis reads as key numbers, not a 22-row metric dump", async () => {
+test("an existing analysis reads as key numbers, not a 22-row metric dump", async () => {
   test.setTimeout(120_000);
   await gotoPage(page, "results", "Results");
   await expect(page.getByTestId("results-subject-ernie").locator(".results-subject-count")).toBeVisible({
@@ -201,15 +202,15 @@ test("an existing Thalamus analysis reads as key numbers, not a 22-row metric du
   await page.getByTestId("results-subject-ernie").click();
   const node = page
     .getByTestId("results-tree")
-    .locator('[data-testid^="results-node-analysis:ernie:Thalamus/"]')
+    .locator('[data-testid^="results-node-analysis:ernie:AF3_PO10_and_AF4_Oz/"]')
     .first();
   await expect(node).toBeVisible({ timeout: 30_000 });
   await node.click();
 
   const header = page.getByTestId("results-header-block");
   await expect(header).toContainText("ernie");
-  await expect(header).toContainText("Thalamus");
-  await expect(header).toContainText("TI_max");
+  await expect(header).toContainText("AF3_PO10_and_AF4_Oz");
+  await expect(header).toContainText("TImax"); // drawn as TI with a subscript
 
   const numbers = page.getByTestId("results-key-numbers");
   await expect(numbers).toContainText("V/m");

@@ -93,6 +93,10 @@ export function exRunName(rowRunName: string, target: ExTarget, targetCount: num
   return `${name}_${target.roiName}`;
 }
 
+function isVolumeRoi(roi: RoiValue): boolean {
+  return roi.mode === "spherical" ? roi.volumetric : roi.mode !== "cortical";
+}
+
 /**
  * Why a row that *looks* filled in still cannot run — the form-level checks the page used to make
  * globally, now made per row so the sentence can name which row.
@@ -106,6 +110,12 @@ export function rowFormReason(row: OptimizerRow): string | null {
     if (reason) return reason;
     if ((form.goal === "focality" || form.goal === "focality_tf") && form.nonRoiMethod === "specific" && nonRoiIsRoi(row)) {
       return "The non-ROI region is the ROI itself; pick a different non-ROI region or Everything else.";
+    }
+    // `FlexConfig` refuses it: a direction relative to the cortical surface has no value in a volume.
+    if (form.postproc !== "max_TI") {
+      const specific = (form.goal === "focality" || form.goal === "focality_tf") && form.nonRoiMethod === "specific";
+      const volume = isVolumeRoi(row.roi) ? "ROI" : specific && isVolumeRoi(row.nonRoi) ? "non-ROI" : null;
+      if (volume) return `${form.postproc} needs a cortical surface; pick a cortical ${volume} or set Post-processing to max_TI.`;
     }
     if (form.enableMapping && !form.eegNet) return "Select an EEG net for the mapped-electrode simulation.";
     if (form.visualizeSkinElectrodes && !form.skinVisualizationNet) return "Select a visualization EEG net.";

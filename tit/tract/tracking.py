@@ -36,6 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
+from tit.telemetry import track_operation
 from tit import constants as const
 from tit.pre.qsi import tensor_math as tm
 
@@ -606,6 +607,7 @@ def _length_stats(streamlines) -> dict:
     }
 
 
+@track_operation(const.TELEMETRY_OP_TRACT_TRACK)
 def run_track(subject_id: str, cfg) -> dict:
     """The ``track`` stage: write ``tractogram.trx`` (m2m T1 world) and ``qc.json``.
 

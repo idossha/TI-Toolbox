@@ -37,6 +37,7 @@ from enum import StrEnum
 from typing import Any
 
 from tit.blender.network_setup import validate_overrides
+from tit.paths import validate_name
 from tit.tract.config import Selection, own_selection_name
 
 # ── Simulation inputs (shared by the runners and tit.jobs.preflight) ─────────
@@ -206,6 +207,7 @@ class MontageConfig:
             raise ValueError("subject_id is required")
         if not (self.simulation_name or "").strip():
             raise ValueError("simulation_name is required")
+        validate_name(self.simulation_name.strip(), "simulation")
         if self.electrode_diameter_mm <= 0:
             raise ValueError("electrode_diameter_mm must be > 0")
         if self.electrode_height_mm <= 0:
@@ -375,6 +377,7 @@ class TractVisualConfig:
             raise ValueError("subject_id is required")
         if not (self.simulation_name or "").strip():
             raise ValueError("simulation_name is required")
+        validate_name(self.simulation_name.strip(), "simulation")
         self.metric = TractVisualConfig.Metric(self.metric)
         self.extra_metrics = [TractVisualConfig.Metric(m) for m in self.extra_metrics]
         colours = [self.metric, *self.extra_metrics]
@@ -576,6 +579,7 @@ class VectorConfig:
             raise ValueError("subject_id is required")
         if not (self.simulation_name or "").strip():
             raise ValueError("simulation_name is required")
+        validate_name(self.simulation_name.strip(), "simulation")
 
         # Coerce string enums
         if isinstance(self.length_mode, str):
@@ -717,6 +721,7 @@ class RegionConfig:
             raise ValueError("subject_id is required")
         if not (self.simulation_name or "").strip():
             raise ValueError("simulation_name is required")
+        validate_name(self.simulation_name.strip(), "simulation")
 
         # Coerce string enums
         if isinstance(self.format, str):
@@ -783,6 +788,8 @@ class SubcorticalConfig:
     def __post_init__(self) -> None:
         if not (self.subject_id or "").strip():
             raise ValueError("subject_id is required")
+        if (self.simulation_name or "").strip():
+            validate_name(self.simulation_name.strip(), "simulation")
         if not (self.field_name or "").strip():
             raise ValueError("field_name is required")
         try:

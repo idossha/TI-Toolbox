@@ -1498,3 +1498,7 @@ The Nilearn slice PDF draws no atlas outlines, so both fields are removed and a 
 ## 2026-12-22 — `flex_pareto` is `flex_multi_threshold`
 
 The `JobKind` value, `FlexConfig.mode` value and group kind `flex_pareto` become `flex_multi_threshold`; `FlexConfig.pareto` becomes `multi_threshold`, its `$defs` entry `ParetoSweepConfig` becomes `MultiThresholdConfig`, and `x-app-defaults` follows. A request with a former name is refused with a 422. Stored job records, proposals and `flex_meta.json` files with the former names are read and served under the new ones. Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-12-23 — Descriptions say what the configs accept
+
+No field changes. An EEG net name is accepted with or without `.csv` (`Montage.eeg_net`, `LeadfieldConfig.eeg_net`, `ForwardConfig.eeg_net`), `FlexConfig.anisotropy_type` and `AnalyzerConfig.tissue_type` list the values the runner takes, and other values are refused with a 422. `POST /api/plan/{kind}` answers a name no folder can have with a 422 (was a 500), and a relative `FlexConfig.output_folder` is a run under the subject's `flex-search/`. Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.

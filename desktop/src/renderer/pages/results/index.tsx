@@ -376,6 +376,7 @@ function Preview({
     ],
     [flexRun?.manifest, flexSummary.data],
   );
+  const flexWarning = flexManifestSummary(flexRun?.manifest).warning;
   const flexElectrodes = useMemo(
     () => (flexPositions.data ? parseFlexPositions(flexPositions.data) : []),
     [flexPositions.data],
@@ -489,6 +490,7 @@ function Preview({
     pending = flexSummary.isPending && flexRows.length === 0;
     sections = [
       { kind: "header", rows: flexRows },
+      !!flexWarning && { kind: "notice" as const, tone: "warn" as const, message: flexWarning },
       { kind: "custom", title: "Evaluated candidates", testid: "results-candidates", content: <CandidateBrowser key={`${subject}:flex:${node.label}`} subject={subject} kind="flex" run={node.label} /> },
       flexElectrodes.length > 0 && {
         kind: "table" as const,

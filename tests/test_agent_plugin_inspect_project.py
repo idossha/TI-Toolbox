@@ -26,6 +26,7 @@ Deliberately elsewhere: the job-store half of inspect_project (tests/test_agent_
 
 from __future__ import annotations
 
+import gzip
 import importlib.util
 import json
 import os
@@ -82,7 +83,9 @@ def project(tmp_path):
     # FastSurfer's segmentation (tit.pre.fastsurfer.SEG_FILENAME).
     _touch(os.path.join(pm.m2m("101"), "101.msh"))
     _touch(os.path.join(pm.m2m("101"), "final_tissues.nii.gz"))
-    _touch(os.path.join(pm.fastsurfer_mri("101"), SEG_FILENAME))
+    _touch(os.path.join(pm.fastsurfer_mri("101"), SEG_FILENAME)).write_bytes(
+        gzip.compress(b"seg")
+    )
     # A 4-pair simulation "S": the two intermediate TI meshes, the mTI mesh and its NIfTIs.
     _touch(os.path.join(pm.ti_mesh_dir("101", "S"), "S_TI_AB.msh"))
     _touch(os.path.join(pm.ti_mesh_dir("101", "S"), "S_TI_CD.msh"))
@@ -93,7 +96,9 @@ def project(tmp_path):
     _touch(os.path.join(mti_niftis, "grey_S_mTI_max.nii.gz"))
     _touch(os.path.join(mti_niftis, "S_mTI_max.nii"))
     _touch(os.path.join(pm.sourcedata_subject("102"), "T1w", "IM0001.dcm"))
-    _touch(os.path.join(pm.fastsurfer_mri("103"), SEG_FILENAME))
+    _touch(os.path.join(pm.fastsurfer_mri("103"), SEG_FILENAME)).write_bytes(
+        gzip.compress(b"seg")
+    )
     os.makedirs(pm.freesurfer_subject("104"))
     return pm
 

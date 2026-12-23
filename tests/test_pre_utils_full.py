@@ -145,9 +145,8 @@ class TestEnsureSubjectDirs:
 
         ensure_subject_dirs("/proj", "001")
 
-        # One sourcedata dicom dir per supported modality, plus bids_anat,
-        # sub and ti-toolbox.
-        assert pm.ensure.call_count == len(MODALITIES) + 3
+        # One sourcedata dicom dir per supported modality, plus bids_anat and ti-toolbox.
+        assert pm.ensure.call_count == len(MODALITIES) + 2
         assert [call.args[1] for call in pm.sourcedata_dicom.call_args_list] == [
             modality for modality, _ in MODALITIES
         ]
@@ -170,10 +169,13 @@ class TestEnsureSubjectDirs:
         project.mkdir()
         ensure_subject_dirs(str(project), "001")
         assert (project / "sub-001" / "anat").is_dir()
-        assert (project / "derivatives" / "SimNIBS" / "sub-001").is_dir()
+        # charm creates its own folder; an import alone leaves no empty one behind.
+        assert not (project / "derivatives" / "SimNIBS").exists()
 
     @patch(f"{MODULE}.get_path_manager")
-    def test_refuses_a_path_helper_that_points_outside_the_project(self, mock_gpm, tmp_path):
+    def test_refuses_a_path_helper_that_points_outside_the_project(
+        self, mock_gpm, tmp_path
+    ):
         """The containment check is independent of the grammar: a valid id whose path lands
         outside the project is still refused rather than created."""
         pm = MagicMock()

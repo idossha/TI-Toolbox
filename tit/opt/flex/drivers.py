@@ -156,7 +156,7 @@ def run_adaptive_focality(config: FlexConfig) -> FlexResult:
         ``config.mode`` should be ``"flex_adaptive"`` and ``config.goal``
         must be ``"focality"`` (enforced by
         :meth:`FlexConfig.__post_init__`); ``config.adaptive`` supplies
-        *roi_percentage*/*nonroi_percentage* (defaulted to 80/20 if
+        *roi_percentage*/*nonroi_percentage* (defaulted to 70/30 if
         ``None``).
 
     Both steps write into the job's one run folder (``config.output_folder``
@@ -205,7 +205,8 @@ def run_adaptive_focality(config: FlexConfig) -> FlexResult:
             goal=FlexConfig.OptGoal.FOCALITY,
             thresholds=f"{nonroi_threshold:.4f},{roi_threshold:.4f}",
             output_folder=folder,
-        )
+        ),
+        reachable_roi_mean=achievable,
     )
     events.emit_progress(100.0)
     return result
@@ -296,7 +297,9 @@ def run_multi_threshold(config: FlexConfig) -> FlexResult:
         point.status = "running"
         # A point's own report would name its folder, which save_results removes.
         point_result = run_flex_search(
-            build_focality_config(config, point), report=False
+            build_focality_config(config, point),
+            report=False,
+            reachable_roi_mean=achievable,
         )
         if point_result.success:
             point.focality_score = point_result.best_value

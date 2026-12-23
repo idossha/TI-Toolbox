@@ -308,7 +308,8 @@ test("6. another network renders beside the first, and each way of choosing is o
   await page.getByRole("radio", { name: "Strongest here" }).click();
   await page.locator("#network-metric").click();
   await page.getByRole("option", { name: "Median TI_max (V/m)" }).click();
-  await page.waitForFunction(() => (window.__scene?.lines?.streamlines ?? 0) > 0, null, { timeout: 60_000 });
+  // The pane's own words, not `window.__scene`: a release image's interface has no debug hook.
+  await expect(page.getByText(/^Showing 10 of this network's 10 edges/)).toBeVisible({ timeout: 60_000 });
   await shot("15_strongest_here");
   await page.getByRole("radio", { name: "Your own file" }).click();
   await expect(page.getByTestId("ve-own-load")).toBeVisible();

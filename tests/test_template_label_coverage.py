@@ -9,8 +9,9 @@ draw. 10-10.csv lacked AFz (Jurak, Cutini, Neuroelectrics) and GSN-256.csv lacke
 simulation on those electrodes got no montage image, and ``plot_montage_score_map`` silently
 skipped every montage that used one: Dataset 000 ``sub-101/ex-search/20260919_160209`` had AFz in
 384 of its 480 rows (all of the top five) and its strength map read "Top 96" without AFz. That run
-is gone; the real-data leg reads ``sub-101/ex-search/20261101_163314``, a bucket search with AFz in
-64 of its 256 rows and in its strongest montage.
+is gone, and since 2026-12-23 no run in Dataset 000 uses AFz; the real-data leg reads
+``sub-ernie/ex-search/wiki_example_symmetric`` (343 rows) and, in its copy, calls FT7 AFz: FT7 is in
+the strongest montage, so a map that cannot draw AFz drops the winner as the original did.
 
 Where the expected values come from (never from ``tit``):
 
@@ -39,7 +40,6 @@ import logging
 import math
 import os
 import re
-import shutil
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -413,14 +413,19 @@ def test_montages_no_layout_can_draw_are_counted_in_a_warning(tmp_path, axes):
 
 _DATASET = Path(os.environ.get("TIT_DATASET_000", "/nonexistent"))
 _RUN = (
-    _DATASET / "derivatives" / "SimNIBS" / "sub-101" / "ex-search" / "20261101_163314"
+    _DATASET
+    / "derivatives"
+    / "SimNIBS"
+    / "sub-ernie"
+    / "ex-search"
+    / "wiki_example_symmetric"
 )
 _NET = (
     _DATASET
     / "derivatives"
     / "SimNIBS"
-    / "sub-101"
-    / "m2m_101"
+    / "sub-ernie"
+    / "m2m_ernie"
     / "eeg_positions"
     / "EEG10-10_UI_Jurak_2007.csv"
 )
@@ -428,24 +433,26 @@ _NET = (
 
 @pytest.mark.skipif(
     not (_RUN / "final_output.csv").is_file() or not _NET.is_file(),
-    reason="skipping: TIT_DATASET_000 unset or lacks sub-101/ex-search/20261101_163314",
+    reason="skipping: TIT_DATASET_000 unset or lacks sub-ernie/ex-search/wiki_example_symmetric",
 )
-def test_sub101_afz_run_maps_its_best_montage(tmp_path, axes):
+def test_a_real_run_won_by_afz_maps_its_best_montage(tmp_path, axes):
     from tit.opt.ex.results import MONTAGE_MAP_TOP_N, regenerate_plots
 
     read = [_RUN / "final_output.csv", _RUN / "run_config.json", _NET]
     before = {p: p.stat().st_mtime_ns for p in read}
     run = tmp_path / "run"
     run.mkdir()
-    shutil.copy(_RUN / "final_output.csv", run / "final_output.csv")
+    original = (_RUN / "final_output.csv").read_text()
+    assert "AFz" not in original
+    (run / "final_output.csv").write_text(re.sub(r"FT7(?=_| )", "AFz", original))
 
     # Independent reading of the CSV: row count, AFz share, the best rows by each metric.
-    # 256 = 4^4 bucket montages at one split; AFz is one of e1_plus's four electrodes (its
-    # run_config.json), so 64 of them (counted with csv, 2026-11-03).
+    # Mirrored within pairs (its run_config.json): 7 left electrodes per channel, so 7 x 7
+    # montages, at 7 splits (0.25-1.75 mA): 343. FT7 is one of e1_plus's seven: 49 of them.
     with (run / "final_output.csv").open(newline="") as f:
         rows = list(csv.DictReader(f))
-    assert len(rows) == 256
-    assert sum("AFz" in r["Montage"] for r in rows) == 64
+    assert len(rows) == 343
+    assert sum("AFz" in r["Montage"] for r in rows) == 49
 
     def electrodes(row) -> frozenset[str]:
         # "AF7_AFz <> CP6_P10_I1-1.6mA_I2-0.4mA": two pairs, then the channel currents.

@@ -12,6 +12,7 @@ and no test. This file covers the three things the migration to a job depends on
   ``tit.blender.__main__``'s dispatch, and ``routes/validate.py`` resolving it to the right class.
 """
 
+import glob
 import os
 
 import pytest
@@ -99,8 +100,6 @@ _DATASET_000_NIFTIS = {
         "white_AF3_PO10_and_AF4_Oz_TI_subject_TI_max.nii.gz",
     ],
 }
-#: The runs of that table still on disk with those files: one lower-case and one upper-case name.
-_DATASET_000_RUNS = [("CHN", "left_insula_mean"), ("ernie", "AF3_PO10_and_AF4_Oz")]
 
 
 def _sim(project, sid, sim):
@@ -243,29 +242,40 @@ class TestRunnerFieldPly:
     not os.path.isdir(os.environ.get("TIT_DATASET_000", "") or "/nonexistent"),
     reason="skipping: TIT_DATASET_000 is unset or not a directory (Dataset 000 copy)",
 )
-@pytest.mark.parametrize("sid, sim", _DATASET_000_RUNS)
-def test_dataset_000_runs_resolve_to_their_whole_head_volume(sid, sim):
+def test_dataset_000_runs_resolve_to_their_whole_head_volume():
     """On the real runs the resolved file exists and is not a tissue-masked copy."""
     from tit.paths import get_path_manager
 
     root = os.environ["TIT_DATASET_000"]
-    sim_dir = os.path.join(root, "derivatives", "SimNIBS", f"sub-{sid}", "Simulations", sim)
+    runs = []
+    for sim_dir in glob.glob(os.path.join(root, "derivatives/SimNIBS/sub-*/Simulations/*")):
+        sim = os.path.basename(sim_dir)
+        if os.path.isfile(f"{sim_dir}/TI/niftis/{sim}_TI_subject_TI_max.nii.gz"):
+            sid = sim_dir.split(os.sep)[-3].removeprefix("sub-")
+            runs.append((sid, sim, sim_dir))
+    if not runs:
+        pytest.skip(
+            "skipping: Dataset 000 no longer has a simulation that saved its whole-head "
+            "TI_max NIfTI"
+        )
 
-    def mtimes():
+    def mtimes(sim_dir):
         return {
             os.path.join(d, f): os.stat(os.path.join(d, f)).st_mtime_ns
             for d, _, files in os.walk(sim_dir)
             for f in files
         }
 
-    before = mtimes()
     get_path_manager(root)
-    path = field_nifti_path(sid, sim, "TI_max")
-    assert path == os.path.join(sim_dir, "TI", "niftis", f"{sim}_TI_subject_TI_max.nii.gz")
-    assert os.path.isfile(path)
-    # The masked copies the old sorted glob could pick are on disk beside it.
-    assert os.path.isfile(os.path.join(os.path.dirname(path), f"grey_{os.path.basename(path)}"))
-    assert before and mtimes() == before  # read-only: nothing under the run changed
+    for sid, sim, sim_dir in runs:
+        before = mtimes(sim_dir)
+        path = field_nifti_path(sid, sim, "TI_max")
+        assert path == os.path.join(sim_dir, "TI", "niftis", f"{sim}_TI_subject_TI_max.nii.gz")
+        # The masked copies the old sorted glob could pick are on disk beside it.
+        assert os.path.isfile(
+            os.path.join(os.path.dirname(path), f"grey_{os.path.basename(path)}")
+        )
+        assert before and mtimes(sim_dir) == before  # read-only: nothing under the run changed
 
 
 class TestJobWiring:

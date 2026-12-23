@@ -19,7 +19,7 @@ Pins (2026-10-31, assessment items A1-2, A1-3, A1-5, A1-6, A1-9, S2-3):
 
 The flex runs use :class:`tests.test_flex_rerun_same_folder.FakeOpt` (objective
 ``-mean(ROI) x scale``, ``mean(ROI)`` = 0.25 V/m): calibration scale 1.6 gives an achievable
-0.4 V/m, so the default adaptive 80/20 % thresholds are 0.08 and 0.32 V/m, written out here.
+0.4 V/m, so the default adaptive 70/30 % thresholds are 0.12 and 0.28 V/m, written out here.
 
 Reproduce: ``.venv/bin/python -m pytest tests/test_opt_scripting_surface.py -q -p no:cacheprovider``
 """
@@ -58,7 +58,7 @@ def test_run_flex_search_runs_an_adaptive_config_as_adaptive(flex_project):
     assert calibration["goal"] == "mean"
     meta = json.loads((folder / "flex_meta.json").read_text())
     assert meta["goal"] == "focality"
-    assert meta["thresholds"] == "0.0800,0.3200"
+    assert meta["thresholds"] == "0.1200,0.2800"
 
 
 def test_run_flex_search_runs_a_multi_threshold_config_once_through_the_sweep(

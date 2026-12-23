@@ -468,13 +468,13 @@ PLANNED_ANALYSES: list[tuple[str, list[str], dict]] = [
         },
     ),
     (
-        # A mesh analysis is grey-matter surface: the tissue never reaches the name.
-        "mesh_ignores_tissue",
+        # A mesh analysis is the grey-matter surface, the only tissue it takes: no suffix.
+        "mesh_sphere",
         ["ernie"],
         {
             "simulation": "Thalamus",
             "space": "mesh",
-            "tissue_type": "WM",
+            "tissue_type": "GM",
             "analysis_type": "spherical",
             "center": [1, 2, 3],
             "radius": 5,

@@ -6,7 +6,9 @@ at the bottom runs the real thing, and skips unless ``$FASTSURFER_HOME`` points
 at a checkout (it will run inside the TI-Toolbox image, per plan D1).
 """
 
+import gzip
 import os
+import struct
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -29,6 +31,18 @@ def project(tmp_path, monkeypatch):
     (anat / "sub-001_T1w.nii.gz").write_bytes(b"")
     yield tmp_path
     reset_path_manager()
+
+
+def _t1(path: Path, *voxels: float) -> None:
+    """A gzipped NIfTI-1 header (nifti1.h: sizeof_hdr at 0, dim at 40, pixdim at 76)."""
+    header = bytearray(352)
+    struct.pack_into("<i", header, 0, 348)
+    struct.pack_into("<8h", header, 40, 3, 240, 512, 512, 1, 1, 1, 1)
+    struct.pack_into("<8f", header, 76, 1, *voxels, 0, 0, 0, 0)
+    path.write_bytes(gzip.compress(bytes(header)))
+
+
+SEG = gzip.compress(os.urandom(4096))
 
 
 @pytest.fixture
@@ -145,7 +159,7 @@ class TestRunFastsurfer:
             pm = get_path_manager(str(project))
             mri = Path(pm.fastsurfer_mri("001"))
             mri.mkdir(parents=True, exist_ok=True)
-            (mri / fs.SEG_FILENAME).write_bytes(b"")
+            (mri / fs.SEG_FILENAME).write_bytes(SEG)
 
         monkeypatch.setattr(fs, "write_derived_outputs", lambda *a, **k: None)
         fs.run_fastsurfer(
@@ -180,6 +194,31 @@ class TestRunFastsurfer:
         assert cmd[cmd.index("--t1") + 1] == str(
             Path(pm.bids_anat("001")) / "sub-001_T1w.nii.gz"
         )
+        assert "--vox_size" not in cmd
+
+    @pytest.mark.parametrize(
+        "voxels, passed",
+        [
+            ((0.8, 0.5, 0.5), "0.7"),  # the scan that asked for a 512^3 grid
+            ((0.69, 0.69, 0.69), "0.7"),
+            ((0.7, 0.7, 0.7), None),  # float32 0.7 is 0.69999999
+            ((0.8, 0.8, 0.8), None),
+            ((1.0, 1.0, 1.2), None),
+        ],
+    )
+    def test_a_t1w_finer_than_supported_is_segmented_at_0_7_mm(
+        self, project, fake_home, voxels, passed
+    ):
+        t1 = Path(get_path_manager(str(project)).bids_anat("001"))
+        _t1(t1 / "sub-001_T1w.nii.gz", *voxels)
+        runner, logger = _runner(exit_code=3), MagicMock()
+        with pytest.raises(PreprocessError, match="exit 3"):
+            fs.run_fastsurfer(str(project), "001", logger=logger, runner=runner)
+        cmd = runner.run.call_args.args[0]
+        got = cmd[cmd.index("--vox_size") + 1] if "--vox_size" in cmd else None
+        assert got == passed
+        said = [c.args[0] for c in logger.info.call_args_list if "0.7 mm" in c.args[0]]
+        assert len(said) == (1 if passed else 0)
 
     def test_nonzero_exit_raises(self, project, fake_home):
         with pytest.raises(PreprocessError, match="exit 3"):
@@ -190,15 +229,53 @@ class TestRunFastsurfer:
                 runner=_runner(exit_code=3),
             )
 
-    def test_success_without_output_raises(self, project, fake_home):
-        with pytest.raises(PreprocessError, match="was not written"):
+    def test_exit_zero_without_output_is_not_called_a_success(self, project, fake_home):
+        with pytest.raises(PreprocessError, match="stopped before") as exc:
             fs.run_fastsurfer(str(project), "001", logger=MagicMock(), runner=_runner())
+        assert "success" not in str(exc.value)
+        assert "memory" not in str(exc.value)
+
+    @pytest.mark.parametrize("exit_code", [0, 137])
+    def test_a_killed_run_says_memory_ran_out(self, project, fake_home, exit_code):
+        runner = _runner(exit_code=exit_code)
+        # Verbatim last line of the 0.5 mm run of 2026-12-23.
+        runner.last_output_lines = [
+            "/opt/fastsurfer/recon_surf/functions.sh: line 52:  9397 Killed"
+            '                  "${cmd[@]}"'
+        ]
+        with pytest.raises(PreprocessError, match="ran out of memory.*Docker"):
+            fs.run_fastsurfer(str(project), "001", logger=MagicMock(), runner=runner)
+
+    @pytest.mark.parametrize("leftover", [b"", SEG[: len(SEG) // 2]])
+    def test_a_truncated_segmentation_is_rerun_and_never_kept(
+        self, project, fake_home, monkeypatch, leftover
+    ):
+        from tit.pre.preflight import STEP_FASTSURFER, existing_outputs_for_step
+
+        mri = Path(get_path_manager(str(project)).fastsurfer_mri("001"))
+        mri.mkdir(parents=True)
+        seg = mri / fs.SEG_FILENAME
+        seg.write_bytes(leftover)
+
+        (found,) = existing_outputs_for_step(str(project), "001", STEP_FASTSURFER)
+        assert found.missing == (f"mri/{fs.SEG_FILENAME}",)
+
+        runner = _runner()  # exits 0 and leaves the truncated file as it is
+        with pytest.raises(PreprocessError, match="stopped before"):
+            fs.run_fastsurfer(str(project), "001", logger=MagicMock(), runner=runner)
+        assert not seg.exists()
+
+        monkeypatch.setattr(fs, "write_derived_outputs", lambda *a, **k: None)
+        runner = _runner(on_run=lambda cmd: seg.write_bytes(SEG))
+        fs.run_fastsurfer(str(project), "001", logger=MagicMock(), runner=runner)
+        (found,) = existing_outputs_for_step(str(project), "001", STEP_FASTSURFER)
+        assert found.complete
 
     def test_skips_when_the_segmentation_exists(self, project, fake_home, monkeypatch):
         pm = get_path_manager(str(project))
         mri = Path(pm.fastsurfer_mri("001"))
         mri.mkdir(parents=True)
-        (mri / fs.SEG_FILENAME).write_bytes(b"")
+        (mri / fs.SEG_FILENAME).write_bytes(SEG)
 
         calls = []
         monkeypatch.setattr(
@@ -379,6 +456,23 @@ def test_fastsurfer_memory_budget_only_changes_its_stage(config, memory, monkeyp
     assert cost.cpus == 10
 
 
+@pytest.mark.parametrize(
+    "voxels, memory", [((0.8, 0.5, 0.5), 16), ((0.7,) * 3, 16), ((0.8,) * 3, 8)]
+)
+def test_the_memory_claim_follows_the_t1w_voxel_size(project, voxels, memory):
+    """Upstream README: 8 GB of system memory at 1 and 0.8 mm, 16 GB at 0.7 mm."""
+    from tit.jobs.costs import default_cost
+
+    config = {"run_fastsurfer": True, "subject_ids": ["001"]}
+    t1 = project / "sub-001" / "anat" / "sub-001_T1w.nii.gz"
+    t1.unlink()
+    assert default_cost("pre", config, str(project)).mem_gb == 8  # DICOMs still to come
+    _t1(t1, *voxels)
+    assert default_cost("pre", config, str(project)).mem_gb == memory
+    config["memory_gb"] = 6
+    assert default_cost("pre", config, str(project)).mem_gb == 6
+
+
 def test_gpu_probe_exercises_a_kernel_before_accepting_cuda(monkeypatch, capsys):
     """Authored torch double pins actual execution, not an availability-only check."""
     import json
@@ -472,7 +566,7 @@ def test_command_flags_are_accepted_by_upstream_shell(project, monkeypatch):
         assert result.returncode == 0, result.stdout + result.stderr
         mri = Path(get_path_manager(str(project)).fastsurfer_mri("001"))
         mri.mkdir(parents=True)
-        (mri / fs.SEG_FILENAME).write_bytes(b"parser-only fixture")
+        (mri / fs.SEG_FILENAME).write_bytes(SEG)
 
     fs.run_fastsurfer(
         str(project), "001", logger=MagicMock(), runner=_runner(on_run=parse)

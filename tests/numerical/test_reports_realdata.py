@@ -6,8 +6,7 @@ with ``create_*(out_dir=tmp_path)`` and nothing is re-simulated:
 * **Simulation outputs** (every TI ``Simulations/*`` with a config that saved its grey-matter
   envelope NIfTI; carrier-only runs have no envelope and runs saved without NIfTIs, which are
   opt-in since v3.1.3, have no file to read, so both are left out, and the tests skip when none
-  is left -- on 2026-11-03 that is CHN ``left_insula_mean`` and ernie
-  ``AF3_PO10_and_AF4_Oz``): the grey-matter subject
+  is left -- on 2026-12-23 that is ernie ``TI_mix_demo`` and ``TImix_validation``): the grey-matter subject
   ``TI_max`` NIfTI is 3-D on the m2m T1 grid (same shape and affine, which the report figure
   needs), finite, >= 0, with > 1000 non-zero voxels; ``median <= p99.9 <= max``; the envelope
   obeys TI_max <= 2 min(|E1|, |E2|) (Grossman 2017), checked as ``p99.9(TI) <= 1.05 * 2 *
@@ -152,7 +151,8 @@ def _carrier_p999(sim: Path) -> list[float]:
     """Per carrier, the grey-matter ``magnE`` 99.9th percentile SimNIBS printed (V/m)."""
     text = (sim / "high_Frequency" / "analysis" / "fields_summary.txt").read_text()
     out = []
-    for block in re.split(r"\n(?=\S+_TDCS_\d+\n=+\n)", text.strip()):
+    # SimNIBS puts its current calibration warning, if any, above the first carrier's block.
+    for block in re.split(r"(?m)^(?=\S+_TDCS_\d+\n=+\n)", text)[1:]:
         head = re.search(r"\|Field\s*\|([^\n]+)\|", block)
         row = re.search(r"\|magnE\s*\|([^\n]+)\|", block)
         cols = [h.strip() for h in head.group(1).split("|")]
@@ -504,7 +504,11 @@ def test_a_simulation_named_after_a_flex_run_simulates_its_positions_and_current
         assert [float(v) for v in config["intensities"]] == pytest.approx(
             _flex_currents(run, meta), abs=1e-9
         ), sim
-    assert matched, "has no simulation of a flex run to check"
+    if not matched:
+        pytest.skip(
+            "skipping: Dataset 000 no longer has a simulation named after a flex run "
+            "(last: sub-CHN/Simulations/left_insula_mean)"
+        )
 
 
 # ── ex ───────────────────────────────────────────────────────────────────

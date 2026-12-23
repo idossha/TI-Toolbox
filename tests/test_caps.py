@@ -248,7 +248,9 @@ def test_upload_stores_a_project_cap_that_can_then_be_warped(project) -> None:
     r = c.post("/api/caps/upload?name=Mine.csv", content=CAP, headers=BEARER)
     assert r.status_code == 201, r.text
     assert r.json()["electrodes"] == 2
-    assert (Path(project.pm.custom_eeg_caps()) / "Mine.csv").read_text() == CAP
+    stored = Path(project.pm.custom_eeg_caps()) / "Mine.csv"
+    assert stored.read_text() == CAP
+    assert stored.stat().st_mode & 0o777 == 0o644  # not root's alone on Linux
     assert (
         c.post(
             "/api/caps/upload?name=Mine.csv", content=CAP, headers=BEARER

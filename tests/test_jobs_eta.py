@@ -135,23 +135,28 @@ def test_ex_grows_with_the_combinations_the_buckets_imply(caps) -> None:
     assert ex(7) < ex(2401) < ex(16807)
 
 
-def test_a_mex_candidate_costs_the_measured_mti_slowdown_over_an_ex_candidate(
-    caps,
-) -> None:
-    """mEx scores the exact mTI maximum: 0.71-0.74 s against ex's sweep at 0.18-0.22 s per
-    200,000-element candidate (docs/dev/BENCHMARKS.md, 2026-10-26), so 0.725 / 0.20 per extra
-    candidate."""
+def test_a_mex_run_is_estimated_near_the_measured_one(caps) -> None:
+    """630 four-channel combinations ran at 0.25 per second (2026-12-23, emulated): 42 min. The
+    estimate had been 3.7 min."""
+    space = {"search_space": {"n_combinations": 630}}
+    got = eta_minutes("mex", {"subject_id": "ernie"}, resolved=space, system=EMULATED)
+    assert got == pytest.approx(630 / 0.25 / 60 + 2.0, rel=0.02)
 
-    def slope(kind):
-        def at(n):
-            space = {"search_space": {"n_combinations": n}}
-            return eta_minutes(
-                kind, {"subject_id": "ernie"}, resolved=space, system=NATIVE
-            )
 
-        return (at(2_000_000) - at(1_000_000)) / 1_000_000
-
-    assert slope("mex") / slope("ex") == pytest.approx(0.725 / 0.20, rel=0.01)
+@pytest.mark.parametrize(
+    "extra, runs",
+    [
+        ({"adaptive": {"roi_percentage": 80, "nonroi_percentage": 20}}, 2),
+        ({"multi_threshold": {"roi_pcts": [80], "nonroi_pcts": [20, 40]}}, 3),
+        ({"multi_threshold": {}}, 4),
+    ],
+)
+def test_a_search_with_a_calibration_run_counts_every_run(caps, extra, runs) -> None:
+    base = {"subject_id": "ernie", "n_multistart": 1}
+    one = eta_minutes("flex", base, system=EMULATED)
+    kind = "flex_adaptive" if "adaptive" in extra else "flex_multi_threshold"
+    got = eta_minutes(kind, {**base, **extra}, system=EMULATED)
+    assert got == pytest.approx(runs * one, abs=0.1 * runs)
 
 
 def test_ex_without_a_resolved_search_space_has_no_estimate(caps) -> None:

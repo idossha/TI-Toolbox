@@ -264,6 +264,11 @@ def _sweep_table(sweep: dict) -> str:
                 f"{p.get('nonroi_threshold_vm', 0):.3f}",
                 f"{-score:.2f}" if isinstance(score, (int, float)) else "—",
                 esc(str(p.get("status", "")))
+                + (
+                    ", no better than no field"
+                    if p.get("no_better_than_no_field")
+                    else ""
+                )
                 + (" (promoted)" if p.get("run_index") == best else ""),
             ]
         )
@@ -358,6 +363,16 @@ def build_html(rec: dict, subject_id: str, generated: datetime | None = None) ->
         lede = "Every optimiser run failed to accept a valid electrode placement. See the run log in the output folder."
         key = []
     extra = c.stats(key) if key else ""
+    if meta["result"].get("warning"):
+        seal = "warn"
+        extra = (
+            c.callout(
+                "warn",
+                "No better than no field",
+                f"<p>{esc(meta['result']['warning'])}</p>",
+            )
+            + extra
+        )
     verdict_sec = c.verdict_section(seal, headline, lede, extra)
 
     # ── 2. target and goal ──

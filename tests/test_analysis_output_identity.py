@@ -247,12 +247,12 @@ def test_plan_exists_follows_the_same_identity(project, client) -> None:
     assert _plan(client, "TI_max", "GM")["exists"] is True
 
 
-def test_mesh_folders_tell_fields_apart_but_not_tissues(project, client) -> None:
+def test_mesh_folders_tell_fields_apart(project, client) -> None:
     ti = _plan(client, "TI_max", "GM", space="mesh")["output_dir"]
     hf = _plan(client, "hf_peak", "GM", space="mesh")["output_dir"]
     assert ti != hf and Path(hf).name == f"{Path(ti).name}_hf_peak"
-    # A mesh analysis is always the grey-matter surface; the tissue setting is not used.
-    assert _plan(client, "TI_max", "WM", space="mesh")["output_dir"] == ti
+    # The grey-matter surface is the only tissue a mesh analysis takes, so none is named;
+    # another one is refused (tests/test_submit_refusals.py).
     # mTI_max is the same envelope under its 4-pair spelling: the default analysis too.
     assert _plan(client, "mTI_max", "GM", space="mesh")["output_dir"] == ti
 

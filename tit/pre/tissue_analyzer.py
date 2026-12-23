@@ -47,6 +47,8 @@ import nibabel as nib
 import numpy as np
 from scipy import ndimage
 
+from tit import constants as const
+from tit.telemetry import track_operation
 from tit.constants import (
     FILE_TISSUE_FIGURE,
     FILE_TISSUE_MAP,
@@ -479,6 +481,7 @@ def _draw_figure(path: Path, rows: list[dict], grey: np.ndarray, affine: np.ndar
     plt.close(fig)
 
 
+@track_operation(const.TELEMETRY_OP_PRE_TISSUE)
 def run_tissue_analysis(
     project_dir: str,
     subject_id: str,

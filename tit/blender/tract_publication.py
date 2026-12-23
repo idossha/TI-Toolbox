@@ -35,6 +35,8 @@ from pathlib import Path
 
 import numpy as np
 
+from tit import constants as const
+from tit.telemetry import track_operation
 from tit.blender import tract_data as td
 from tit.blender.network_setup import (
     PANELS,
@@ -1016,6 +1018,7 @@ def _tractogram_name(cfg, sim_dir: str) -> str:
     )
 
 
+@track_operation(const.TELEMETRY_OP_BLENDER_TRACT)
 def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
     """Write every output *cfg* asks for; return the output directory."""
     from tit import constants as const

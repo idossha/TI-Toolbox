@@ -599,7 +599,7 @@ describe("the mock plans an analysis where the real route does", () => {
     // One folder name per grammar branch: a sphere in each space, cortical one/many/unsafe,
     // subcortical, whole head, a NIfTI mask, a field and a tissue suffix, an explicit folder.
     const names = cases.map((c) => c.jobs[0]!.output_dir.split("/").pop()!);
-    for (const pattern of [/^sphere_.*_subject$/, /^sphere_.*_MNI$/, /^cortical_lh\./, /^cortical_\dregions_/, /^cortical_.*_[0-9a-f]{8}$/, /^subcortical_/, /^whole_head_/, /^cortical_mask_/, /_hf_peak$/, /_WM$/, /_both$/]) {
+    for (const pattern of [/^sphere_.*_subject$/, /^sphere_.*_MNI$/, /^cortical_lh\./, /^cortical_\dregions_/, /^cortical_.*_[0-9a-f]{8}$/, /^subcortical_/, /^whole_head_/, /^mask_/, /_hf_peak$/, /_WM$/, /_both$/]) {
       expect(names.some((n) => pattern.test(n)), String(pattern)).toBe(true);
     }
   });

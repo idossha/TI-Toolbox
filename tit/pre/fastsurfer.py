@@ -44,12 +44,14 @@ import re
 import subprocess
 import shutil
 import tempfile
+import zlib
 from pathlib import Path
 
 from tit.paths import get_path_manager
 
 from .utils import CommandRunner, PreprocessError, _find_anat_files
 from .native_fastsurfer import run_native_fastsurfer
+from .qsi.utils import read_nifti_zooms
 
 #: Environment variable naming the FastSurfer checkout.
 ENV_FASTSURFER_HOME = "FASTSURFER_HOME"
@@ -79,6 +81,89 @@ SEG_NIFTI_FILENAME = "aparc.DKTatlas+aseg.deep.nii.gz"
 #: (:meth:`tit.atlas.voxel.VoxelAtlasManager.list_regions` derives exactly
 #: this name from either atlas filename).
 SEG_LABELS_FILENAME = "aparc.DKTatlas+aseg.deep_labels.txt"
+
+#: Finest grid FastSurfer supports; below it is experimental and needs far more memory.
+MIN_VOXEL_MM = 0.7
+
+#: Voxel sizes in a NIfTI-1 header are float32: 0.7 reads back as 0.69999999.
+_VOXEL_TOLERANCE_MM = 1e-3
+
+
+def conform_voxel_size(t1_path: Path) -> float | None:
+    """The ``--vox_size`` to pass for *t1_path*, or ``None`` to leave FastSurfer's default.
+
+    The default (``min``) conforms to the smallest voxel side, so a 0.8 x 0.5 x 0.5 mm scan
+    becomes a 512^3 volume that runs out of memory.
+    """
+    zooms = read_nifti_zooms(Path(t1_path))
+    if zooms and min(zooms) < MIN_VOXEL_MM - _VOXEL_TOLERANCE_MM:
+        return MIN_VOXEL_MM
+    return None
+
+
+def memory_gb(
+    project_dir: str, subject_ids: list[str], bids_filters: dict | None = None
+) -> int:
+    """System memory FastSurfer asks for: 16 GB on a grid finer than 0.8 mm, else 8.
+
+    Upstream's own table (README, "System requirements"). A T1w that is not there yet
+    (DICOM conversion still to run) or cannot be chosen counts as 8.
+    """
+    from tit.bids import BidsInputError, select_anat
+
+    for subject_id in subject_ids:
+        try:
+            t1 = select_anat(project_dir, subject_id, "T1w", bids_filters)
+        except BidsInputError:
+            continue
+        zooms = read_nifti_zooms(t1) if t1 else None
+        if zooms and min(zooms) < 0.8 - _VOXEL_TOLERANCE_MM:
+            return 16
+    return 8
+
+
+def segmentation_complete(seg_path: Path) -> bool:
+    """Whether *seg_path* was written to its end (a killed run can leave a truncated one)."""
+    if not seg_path.is_file():
+        return False
+    if (seg_path.parent / SEG_LABELS_FILENAME).is_file():
+        return True  # written last, from the whole segmentation
+    try:
+        with gzip.open(seg_path, "rb") as stream:
+            if not stream.read(1):
+                return False
+            while stream.read(1 << 20):
+                pass
+    except (EOFError, zlib.error, gzip.BadGzipFile):
+        return False
+    return True
+
+
+def _finish(mri_dir: Path, output: list[str], *, logger) -> None:
+    """Write the derived files, or remove a truncated segmentation and say what happened.
+
+    ``run_fastsurfer.sh`` loses the exit code of the process it starts, so exit 0 does not
+    mean the segmentation was written; *output* is the end of its log.
+    """
+    seg_path = mri_dir / SEG_FILENAME
+    if segmentation_complete(seg_path):
+        write_derived_outputs(mri_dir, logger=logger)
+        return
+    seg_path.unlink(missing_ok=True)
+    raise PreprocessError(
+        f"FastSurfer stopped before it finished writing {seg_path}."
+        + (_out_of_memory(output) or " The log above shows where.")
+    )
+
+
+def _out_of_memory(output: list[str]) -> str:
+    """What to do when *output* (the end of the log) shows the process was killed, else ``""``."""
+    if not any(re.search(r"\bKilled\b", line) for line in output):
+        return ""
+    return (
+        " The system killed it, which means it ran out of memory. Give Docker more memory, "
+        "or run it while no other job is running, then rerun with replace existing outputs."
+    )
 
 
 def fastsurfer_home() -> Path:
@@ -322,7 +407,8 @@ def run_fastsurfer(
     NIfTI/labels are backfilled if missing).
 
     The input is the **raw BIDS T1w**, the same image ``recon-all`` was
-    given. Two reasons, both load-bearing: it keeps this stage independent
+    given (segmented at 0.7 mm when its voxels are finer). Two reasons,
+    both load-bearing: it keeps this stage independent
     of ``charm`` so the two can run in parallel after DICOM import (the DAG
     in :mod:`tit.jobs.plans` relies on that), and it is the image the
     spike's Dice numbers were measured on -- ``m2m_<id>/T1.nii.gz`` is
@@ -349,7 +435,7 @@ def run_fastsurfer(
     ------
     PreprocessError
         If FastSurfer is not installed, no T1w is found, ``run_fastsurfer.sh``
-        exits non-zero, or the expected segmentation is missing afterwards.
+        exits non-zero, or the segmentation is missing or truncated afterwards.
 
     See Also
     --------
@@ -366,7 +452,7 @@ def run_fastsurfer(
         mri_dir = Path(pm.fastsurfer_mri(subject_id))
         seg_path = mri_dir / SEG_FILENAME
 
-        if seg_path.is_file():
+        if segmentation_complete(seg_path):
             logger.info(
                 f"FastSurfer segmentation already exists at {seg_path}; skipping."
             )
@@ -382,6 +468,12 @@ def run_fastsurfer(
         subjects_root.mkdir(parents=True, exist_ok=True)
 
         n_threads = resolve_threads(threads)
+        vox_size = conform_voxel_size(t1_file)
+        if vox_size is not None:
+            logger.info(
+                f"The T1w has voxels finer than {vox_size:g} mm, the finest FastSurfer "
+                f"supports, so it is segmented at {vox_size:g} mm."
+            )
         if runner is None:
             runner = CommandRunner()
         requested_device = resolve_device()
@@ -399,11 +491,12 @@ def run_fastsurfer(
                 subject_id,
                 t1_file,
                 threads=n_threads,
+                vox_size=vox_size,
                 logger=logger,
                 stop_event=runner.stop_event,
             )
         ):
-            write_derived_outputs(mri_dir, logger=logger)
+            _finish(mri_dir, [], logger=logger)
             return
 
         if requested_device == "mps":
@@ -449,6 +542,8 @@ def run_fastsurfer(
             "--py",
             fastsurfer_python(),
         ]
+        if vox_size is not None:
+            cmd += ["--vox_size", f"{vox_size:g}"]
 
         logger.info(
             f"Running FastSurfer seg_only for subject {subject_id} "
@@ -459,11 +554,7 @@ def run_fastsurfer(
         if exit_code != 0:
             raise PreprocessError(
                 f"FastSurfer failed for subject {subject_id} (exit {exit_code})."
+                + _out_of_memory(runner.last_output_lines)
             )
 
-        if not seg_path.is_file():
-            raise PreprocessError(
-                f"FastSurfer reported success but {seg_path} was not written."
-            )
-
-        write_derived_outputs(mri_dir, logger=logger)
+        _finish(mri_dir, runner.last_output_lines, logger=logger)

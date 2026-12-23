@@ -18,8 +18,10 @@ Where the expected values come from (never from ``tit``):
   (30 px) would swallow the lateral pair E009/E186 (both 29 px from the midline), so the midline
   band used here is 0.5 % of the width.
 
-* for subject-space GSN-HydroCel caps (labels without a side), geometry only: one plane of the
-  test's own, fitted to the map's pairs, must reflect every electrode onto its partner;
+* for subject-space GSN-HydroCel caps (labels without a side), geometry: one plane of the
+  test's own, fitted to the map's pairs, must reflect every electrode onto its partner; and for
+  the 256 and 185 nets (185 is a subset of 256) the bundled 2-D layout of the net, whose own
+  left/right partners are the same on every head;
 * for the opposite-side rule, two synthetic same-side electrodes with no mirror, which must stay
   unpaired rather than be matched to each other.
 
@@ -28,6 +30,7 @@ Real-data leg: ``TIT_DATASET_000=/path/to/000 pytest tests/test_ex_mirror_map.py
 
 from __future__ import annotations
 
+import csv
 import math
 import os
 import re
@@ -113,6 +116,25 @@ def test_shifted_rotated_synthetic_cap_mirrors_by_name(tmp_path, yaw, pitch):
     mirror = build_electrode_mirror_map(_write(tmp_path / "cap.csv", cap))
     expected = {label: nomenclature_mirror(label) for label in cap}
     assert mirror == expected
+
+
+@pytest.mark.parametrize("yaw", [0, 4, -5, 8, -12])
+def test_a_dense_cap_on_a_turned_head_is_not_one_row_off(tmp_path, yaw):
+    """174 electrodes about 13 mm apart, exactly symmetric before the turn. Refit from the x
+    axis alone, 4 degrees gave 150 of them the wrong partner (2026-12-23; a real GSN-185 cap
+    turned 5 degrees had 158 of 183 wrong)."""
+    i = np.arange(92)
+    z = 1 - 1.5 * (i + 0.5) / 92
+    angle = (i * np.pi * (3 - np.sqrt(5))) % np.pi - np.pi / 2  # golden-angle spiral
+    r = np.sqrt(1 - z**2)
+    right = np.c_[r * np.cos(angle), r * np.sin(angle), z] * [80, 100, 90]
+    right = right[right[:, 0] > 5]
+    cap = {f"R{j}": (x, y, z) for j, (x, y, z) in enumerate(right)}
+    cap |= {f"L{j}": (-x, y, z) for j, (x, y, z) in enumerate(right)}
+    expected = {k: ("L" if k[0] == "R" else "R") + k[1:] for k in cap}
+    assert len(cap) == 174
+    path = _write(tmp_path / "cap.csv", _move(cap, yaw_deg=yaw))
+    assert build_electrode_mirror_map(path) == expected
 
 
 def test_an_electrode_without_a_mirror_is_left_out_not_self_mapped(tmp_path):
@@ -236,6 +258,20 @@ def _gsn_caps() -> list[Path]:
 _GSN = _gsn_caps()
 
 
+def _template_partners() -> dict[str, str]:
+    """GSN-256 left/right partners: each electrode's image across the 2-D layout's midline."""
+    with open(REPO / "resources" / "amv" / "GSN-256.csv", newline="") as f:
+        flat = {
+            r["electrode_name"]: (float(r["x"]), float(r["y"]))
+            for r in csv.DictReader(f)
+        }
+    midline = Counter(x for x, _ in flat.values()).most_common(1)[0][0]
+    return {
+        k: min(flat, key=lambda j: math.dist(flat[j], (2 * midline - x, y)))
+        for k, (x, y) in flat.items()
+    }
+
+
 @pytest.mark.skipif(
     not _GSN, reason="skipping: TIT_DATASET_000 unset or has no GSN-HydroCel caps"
 )
@@ -246,8 +282,12 @@ def test_real_gsn_hydrocel_cap_mirrors_across_one_plane(cap):
     # GSN-HydroCel labels (E1..E256) carry no left/right meaning, so the check is geometric and
     # uses a plane of its own, not tit's: normal = mean direction of the mapped pairs'
     # difference vectors, through the mean of their midpoints. One plane must then explain the
-    # whole map -- each electrode's image across it is nearest to its partner, within half the
-    # cap's median neighbour gap (measured 2026-10-22 on the 10 healthy caps: <= 0.48 gap).
+    # whole map -- each electrode's image across it is within half the cap's median neighbour gap
+    # of its partner (measured 2026-10-22 on the 10 healthy caps: <= 0.48 gap). On a head that is
+    # not symmetric the partner need not be the nearest electrode to the image (sub-001's
+    # GSN-256: 5 of 256 below the ears), so for the nets with a bundled 2-D layout the partner is
+    # the one that layout gives; for the 128 net it must be the nearest.
+    layout = {} if cap.stem.endswith("-128") else _template_partners()
     before = cap.stat().st_mtime_ns
     positions = _read_eeg_positions(cap)
     if _collapsed_pairs(positions) > 8:
@@ -279,7 +319,8 @@ def test_real_gsn_hydrocel_cap_mirrors_across_one_plane(cap):
     for k in labels:
         image = np.asarray(positions[k]) - 2 * side[k] * normal
         distance = np.linalg.norm(points - image, axis=1)
-        assert labels[int(distance.argmin())] == mirror[k], k
+        expected = layout.get(k) if layout else labels[int(distance.argmin())]
+        assert mirror[k] == expected, k
         assert distance[labels.index(mirror[k])] <= 0.5 * median_gap, k
     assert cap.stat().st_mtime_ns == before
 

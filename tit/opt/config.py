@@ -32,6 +32,9 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
 
+from tit import constants as const
+from tit.paths import eeg_net_file, is_valid_name
+
 
 def _as_list(value) -> list:
     """Wrap a scalar in a single-element list; pass lists/tuples through.
@@ -233,7 +236,8 @@ class FlexConfig:
     roi : SphericalROI or AtlasROI or SubcorticalROI
         Target region of interest.
     anisotropy_type : str
-        Conductivity tensor type (``"scalar"`` or ``"vn"``).  Default
+        Conductivity model (``"scalar"``, ``"vn"``, ``"dir"`` or ``"mc"``);
+        all but ``"scalar"`` need the subject's DTI tensor.  Default
         ``"scalar"``.
     aniso_maxratio : float
         Maximum anisotropy eigenvalue ratio.  Default ``10.0``.
@@ -532,8 +536,8 @@ class FlexConfig:
             *nonroi_percentage* is not strictly less than *roi_percentage*.
         """
 
-        roi_percentage: float = 80.0
-        nonroi_percentage: float = 20.0
+        roi_percentage: float = 70.0
+        nonroi_percentage: float = 30.0
 
         def __post_init__(self):
             self.roi_percentage = float(self.roi_percentage)
@@ -576,7 +580,7 @@ class FlexConfig:
             ``nonroi_pct >= roi_pct``.
         """
 
-        roi_pcts: list[float] = field(default_factory=lambda: [80.0])
+        roi_pcts: list[float] = field(default_factory=lambda: [70.0])
         nonroi_pcts: list[float] = field(default_factory=lambda: [20.0, 30.0, 40.0])
 
         def __post_init__(self):
@@ -905,6 +909,15 @@ class FlexConfig:
             self.multi_threshold = FlexConfig.MultiThresholdConfig(
                 **self.multi_threshold
             )
+        if self.anisotropy_type not in const.CONDUCTIVITY_MODELS:
+            raise ValueError(
+                f"anisotropy_type {self.anisotropy_type!r}: must be one of "
+                f"{const.CONDUCTIVITY_MODELS}"
+            )
+        if self.eeg_net:
+            self.eeg_net = eeg_net_file(self.eeg_net)
+        if self.skin_visualization_net:
+            self.skin_visualization_net = eeg_net_file(self.skin_visualization_net)
         if self.mode is not FlexConfig.Mode.FLEX:
             if self.goal is not FlexConfig.OptGoal.FOCALITY:
                 raise ValueError(
@@ -944,6 +957,24 @@ class FlexConfig:
                 "roi, so ROI and background are the same samples; pick a different "
                 "non-ROI region or non_roi_method='everything_else'"
             )
+        if self.enable_mapping and not self.eeg_net:
+            raise ValueError("enable_mapping requires an EEG net name: set eeg_net")
+        if self.postproc is not FlexConfig.FieldPostproc.MAX_TI:
+            regions = [("ROI", self.roi)]
+            if (
+                self.is_focality
+                and self.non_roi_method is FlexConfig.NonROIMethod.SPECIFIC
+            ):
+                regions.append(("non-ROI", self.non_roi))
+            for label, region in regions:
+                if not isinstance(region, FlexConfig.AtlasROI) and getattr(
+                    region, "volumetric", True
+                ):
+                    raise ValueError(
+                        f"postproc {self.postproc.value!r} is a direction relative to the "
+                        f"cortical surface, and the {label} is a volume, which has none: "
+                        "choose a cortical region or a surface sphere, or postproc 'max_TI'"
+                    )
         # One spelling for every reader (builder, manifest, report): text.
         self.thresholds = _thresholds_text(self.thresholds)
         # The adaptive and multi-threshold drivers set thresholds on every
@@ -1003,8 +1034,6 @@ class FlexConfig:
         if self.cpus is not None:
             self.cpus = _count(self.cpus, "cpus")
         if self.output_folder is not None:
-            from tit.paths import is_valid_name
-
             # The folder name becomes a run name every catalog listing validates
             # (tit.paths.NAME_RE); one that fails it hides the subject's runs.
             run_name = os.path.basename(os.path.normpath(str(self.output_folder)))

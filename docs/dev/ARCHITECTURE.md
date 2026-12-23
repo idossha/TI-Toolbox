@@ -620,7 +620,7 @@ lists, or a shipped MNI atlas id with `coordinate_space="mni"`) and region names
 label name wins over a longer name containing it. The labels, islands removed, become one binary
 mask in the atlas's own space that goes through the mask path above, so an MNI atlas gets the same
 registration and a deep structure in mesh space fails with "does not overlap the gray-matter
-surface". Output folders are `subcortical_<region>_<atlas>`;
+surface". Output folders are `subcortical_<region>_<atlas>`, and `mask_<file>_<space>_<digest>` for a mask;
 `tests/numerical/test_analyzer_subcortical.py` pins label membership.
 
 **A network target adds lines, not a viewer.** The Optimizer's `network` ROI mode draws the subject's
@@ -1333,7 +1333,7 @@ origin; switching destinations requires native confirmation.
 
 An explicitly approved Apple Silicon desktop session can install FastSurfer in the app's user-data `runtimes` directory. The installer pins and verifies the upstream source, bootstrap tool and checkpoints, uses upstream pinned Python requirements, and checks MPS availability before marking the runtime ready. No global Python or administrator installation is used.
 
-The Docker job server remains the owner of scheduling, project locks and derived outputs. A session-specific mailbox within the verified mounted project transports only a subject, relative input and thread count to the host. No executable, environment or output path comes from a request. The host runs the fixed segmentation workflow with MPS inference and CPU aggregation. A macOS sandbox confines data access to the project and runtime/system dependencies, writes to job output/mailbox/temporary paths, and denies networking.
+The Docker job server remains the owner of scheduling, project locks and derived outputs. A session-specific mailbox within the verified mounted project transports only a subject, relative input, thread count and, for a T1w with voxels finer than 0.7 mm, the voxel size to segment at (0.7; an absent field leaves FastSurfer's own choice) to the host. No executable, environment or output path comes from a request. The host runs the fixed segmentation workflow with MPS inference and CPU aggregation. A macOS sandbox confines data access to the project and runtime/system dependencies, writes to job output/mailbox/temporary paths, and denies networking.
 
 The Settings explanation is the single explicit Apple GPU consent dialog; the main process validates the sender and active local project before installation. Apple GPU consent is a persistent user preference in the desktop user settings. On a verified local connection, an enabled preference resumes an already-installed runtime for that project. Switching or quitting stops the worker without clearing the preference; disabling clears it. Each worker remains scoped to its active project. Missing or broken installations require explicit setup again rather than background downloads. Host and requester heartbeats prevent a crashed client from leaving orphan computation. Auto selection first probes actual CUDA computation in the container, then uses an enabled native mailbox, then logs a CPU fallback. An explicit device override is respected; a stale mailbox fails visibly rather than silently selecting CPU. Remote connections and browser-only launchers do not install or invoke a local runtime.
 

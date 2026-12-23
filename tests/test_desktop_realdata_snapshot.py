@@ -68,12 +68,18 @@ def test_snapshot_covers_every_subject_and_every_cap_of_the_dataset() -> None:
     """Independent of the script: the subjects and caps on disk are the ones in the snapshot."""
     snapshot = json.loads(SNAPSHOT.read_text())
     simnibs = Path(DATASET) / "derivatives" / "SimNIBS"
-    on_disk = sorted(
+    # The catalog lists a subject with a head model or with raw scans alone (no caps yet).
+    head_models = {
         p.name.removeprefix("sub-")
         for p in simnibs.glob("sub-*")
         if (p / f"m2m_{p.name.removeprefix('sub-')}").is_dir()
-    )
-    assert sorted(snapshot["subjects"]) == on_disk
+    }
+    raw = {
+        p.parent.parent.name.removeprefix("sub-")
+        for p in Path(DATASET).glob("sub-*/anat/*_T1w.nii*")
+    }
+    assert head_models, "has head models to check"
+    assert sorted(snapshot["subjects"]) == sorted(head_models | raw)
     for sid, entry in snapshot["subjects"].items():
         caps_dir = simnibs / f"sub-{sid}" / f"m2m_{sid}" / "eeg_positions"
         caps = sorted(

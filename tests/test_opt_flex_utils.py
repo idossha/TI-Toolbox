@@ -1079,3 +1079,11 @@ class TestMniLabelsToSubject:
         config = _make_config(roi=SubcorticalROI(atlas_path="a.nii.gz", label=99))
         with pytest.raises(ValueError, match="no voxels with label 99"):
             utils._mni_labels_to_subject(["a.nii.gz"], [99], config)
+
+
+def test_a_materialized_mask_is_readable_by_everyone(tmp_path):
+    """tempfile creates 0600: on Linux the container's masks were readable by root alone."""
+    from tit.opt import masks
+
+    path = masks._fresh_name(tmp_path, ".nii.gz")
+    assert path.stat().st_mode & 0o777 == 0o644
