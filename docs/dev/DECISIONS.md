@@ -5240,3 +5240,13 @@ Verified by `tests/test_flex_former_names.py`, `tests/test_opt_multi_threshold.p
 **Alternatives rejected.** Hiding the non-ROI's tissue when the ROI is volumetric: a contrast between a white-matter target and grey matter is a fair question, and a cortical ROI already allowed it.
 
 Verified by `tests/test_flex_non_roi_mixed_types.py`.
+
+## 2026-12-23 — A subject id never carries `sub-`; it is refused, not stripped
+
+**Decision.** `tit.paths.is_valid_subject_id` is false for an id that starts with `sub-`, and `validate_subject_id` says to leave the prefix out. The submission and proposal routes answer with that sentence. A `sub-sub-<id>` folder is not listed as a subject.
+
+**Why.** `sub-101` was a valid id everywhere, so it became `sub-sub-101` in every path and message.
+
+**Alternatives rejected.** Stripping it: job records, locks and outputs are keyed by the id as given, so each reader would have to strip it too, and one that forgot would treat `101` and `sub-101` as two subjects.
+
+Verified by `tests/test_submit_refusals.py`.

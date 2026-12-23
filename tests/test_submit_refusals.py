@@ -26,7 +26,7 @@ from tests.test_submit_strict import (  # noqa: E402, F401
 )
 from tit.analyzer.analyzer import Analyzer  # noqa: E402
 from tit.analyzer.config import AnalyzerConfig  # noqa: E402
-from tit.jobs.preflight import preflight  # noqa: E402
+from tit.jobs.preflight import _analyzer_atlas, preflight  # noqa: E402
 from tit.opt.config import FlexConfig  # noqa: E402
 from tit.opt.flex.flex import _validate_flex_inputs  # noqa: E402
 from tit.paths import get_path_manager  # noqa: E402
@@ -218,6 +218,71 @@ def test_the_analyses_a_space_can_measure_are_accepted() -> None:
         AnalyzerConfig(**analyzer_config(**asked))
 
 
+# -- flex-search -------------------------------------------------------------------------------
+
+VOLUME_SPHERE = FlexConfig.SphericalROI(x=0, y=0, z=0, radius=5, volumetric=True)
+
+
+def test_a_mapped_flex_search_needs_a_net() -> None:
+    with pytest.raises(ValueError, match="enable_mapping.*eeg_net"):
+        flex_config(enable_mapping=True)
+
+
+@pytest.mark.parametrize("postproc", ["dir_TI_normal", "dir_TI_tangential"])
+def test_a_direction_relative_to_the_cortex_needs_surface_regions(
+    postproc: str, tmp_path: Path
+) -> None:
+    """A volume region has no surface normals: SimNIBS 4.6 ``postprocess_e`` raises on it."""
+    atlas = tmp_path / "aseg.nii.gz"
+    atlas.write_text("")
+    for volume in (VOLUME_SPHERE, FlexConfig.SubcorticalROI(str(atlas), 10)):
+        with pytest.raises(ValueError, match=f"{postproc}.*ROI is a volume"):
+            flex_config(postproc=postproc, roi=volume)
+        with pytest.raises(ValueError, match=f"{postproc}.*non-ROI is a volume"):
+            flex_config(
+                postproc=postproc,
+                goal="focality_tf",
+                non_roi_method="specific",
+                non_roi=volume,
+            )
+    flex_config(postproc=postproc)  # a cortical ROI
+    # A stored non-ROI the goal does not read is not a reason to refuse.
+    flex_config(postproc=postproc, non_roi=VOLUME_SPHERE)
+    flex_config(postproc="max_TI", roi=VOLUME_SPHERE)
+
+
+def annot(monkeypatch, names: list[str], carried: set[int]) -> None:
+    """Every ``.annot`` holds *names*; vertices carry only the label indices in *carried*."""
+    import nibabel.freesurfer.io as fsio
+    import numpy as np
+
+    answer = (np.array([-1, *carried]), None, [n.encode() for n in names])
+    monkeypatch.setattr(fsio, "read_annot", lambda path: answer)
+
+
+def test_an_annot_label_no_vertex_carries_is_refused(
+    project: Path, monkeypatch
+) -> None:
+    """SimNIBS selects ``labels == label``: a label outside the file is an empty ROI."""
+    head_models(project, "101")
+    path = Path(get_path_manager().segmentation("101")) / "lh.101_DK40.annot"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("")
+    annot(monkeypatch, ["unknown", "bankssts", "corpuscallosum", "cuneus"], {0, 1, 3})
+    roi = {"_type": "AtlasROI", "atlas_path": str(path), "hemisphere": "lh"}
+    config = {"subject_id": "101", "avoid_landmark_regions": False}
+
+    found = preflight(
+        "flex", {**config, "roi": {**roi, "label": [1, 2, 99]}}, str(project)
+    )
+    assert [m.what for m in found] == [
+        "label 2 (corpuscallosum) of the ROI in lh.101_DK40.annot",
+        "label 99 of the ROI in lh.101_DK40.annot",
+    ]
+    assert {m.expected_path for m in found} == {str(path)}
+    assert preflight("flex", {**config, "roi": {**roi, "label": 3}}, str(project)) == []
+
+
 def test_a_bare_flex_run_name_is_a_folder_under_flex_search(
     client, project: Path
 ) -> None:
@@ -234,6 +299,75 @@ def test_a_bare_flex_run_name_is_a_folder_under_flex_search(
     assert (plan("my_run")["output_dir"], plan("my_run")["exists"]) == (str(run), False)
     run.mkdir(parents=True)
     assert plan("my_run")["exists"] and plan(str(run)) == plan("my_run")
+
+
+# -- other kinds -------------------------------------------------------------------------------
+
+
+def test_a_simulation_job_without_a_montage_is_refused(client, project: Path) -> None:
+    config, subject_ids = _corpus_configs(project)["sim"]
+    head_models(project, *subject_ids)
+    submitted = submit(client, "sim", {**config, "montages": []}, subject_ids)
+    assert submitted.status_code == 422, submitted.text
+    assert "at least one montage" in submitted.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "atlas, region, unknown",
+    [
+        ("DK40", ["lh.cuneus", "cuneus", "lh.cuneos"], ["lh.cuneos"]),
+        ("DK40", "cuneus", []),
+        ("DK40", None, []),  # the whole surface
+    ],
+)
+def test_a_cortical_region_the_surface_atlas_lacks_is_refused(
+    project: Path, monkeypatch, atlas, region, unknown
+) -> None:
+    head_models(project, "101")
+    pm = get_path_manager()
+    for hemi in ("lh", "rh"):
+        path = Path(pm.segmentation("101")) / f"{hemi}.101_DK40.annot"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("")
+    annot(monkeypatch, ["unknown", "cuneus"], {0, 1})
+    found = _analyzer_atlas(pm, "101", "mesh", {"atlas": atlas, "region": region})
+    assert [m.what for m in found] == [
+        f"region {name!r} in atlas {atlas!r}" for name in unknown
+    ]
+
+
+def test_a_cortical_region_the_volume_atlas_lacks_is_refused(project: Path) -> None:
+    pm = get_path_manager(str(project))
+    volume = Path(pm.fastsurfer_mri("101")) / "aparc.DKTatlas+aseg.deep.mgz"
+    volume.parent.mkdir(parents=True)
+    volume.write_text("")
+    config = {"atlas": "DK40", "region": ["lh.cuneus", "lh.cuneos"]}
+    found = _analyzer_atlas(pm, "101", "voxel", config)
+    assert [m.what for m in found] == ["region 'lh.cuneos' in atlas 'DK40'"]
+
+
+def test_an_unknown_glass_brain_colour_map_is_refused(
+    client, project: Path, monkeypatch
+) -> None:
+    import matplotlib
+
+    monkeypatch.setattr(matplotlib, "colormaps", {"hot": None, "viridis": None})
+    config, subject_ids = _corpus_configs(project)["nilearn"]
+    config = {**config, "create_glass_brain": True}
+
+    def asked(cmap: str, **more) -> int:
+        body = {**config, "glass_brain_cmap": cmap, **more}
+        answer = client.post(
+            "/api/jobs/preflight",
+            json={"kind": "nilearn", "config": body, "subject_ids": subject_ids},
+            headers=BEARER,
+        )
+        assert answer.status_code == 200 or cmap in answer.json()["detail"]
+        return answer.status_code
+
+    assert asked("viridis") == asked("hot") == 200
+    assert asked("viridus") == 422
+    assert asked("viridus", create_glass_brain=False) == 200  # not drawn, not read
 
 
 # -- subject ids -------------------------------------------------------------------------------

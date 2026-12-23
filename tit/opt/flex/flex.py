@@ -228,8 +228,6 @@ def _validate_flex_inputs(config: FlexConfig) -> None:
         raise ValueError("Flex-search n_multistart must be >= 1.")
     if config.min_electrode_distance <= 0:
         raise ValueError("min_electrode_distance must be positive.")
-    if config.enable_mapping and not config.eeg_net:
-        raise ValueError("enable_mapping requires an EEG net name.")
     if config.enable_mapping:
         _require_file(
             utils.eeg_net_csv_path(pm.eeg_positions(config.subject_id), config.eeg_net),

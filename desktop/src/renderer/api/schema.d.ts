@@ -7941,8 +7941,9 @@ export interface components {
          *         two electrode identifiers (label strings or XYZ coordinate lists),
          *         ``(Ek+, Ek-)``.
          *     eeg_net : str or None
-         *         Filename of the EEG-net CSV (e.g. ``"GSN-HydroCel-185.csv"``).
-         *         Required for ``NET`` and ``FLEX_MAPPED`` modes, ignored otherwise.
+         *         Filename of the EEG-net CSV (e.g. ``"GSN-HydroCel-185.csv"``); a name
+         *         without ``.csv`` is completed.  Required for ``NET`` and
+         *         ``FLEX_MAPPED`` modes, ignored otherwise.
          *     display_name : str or None
          *         Optional user-facing label.  ``name`` remains the storage and lookup key.
          *     electrode_poses : list[list[list[float]]] or None
@@ -8051,7 +8052,8 @@ export interface components {
          *     roi : SphericalROI or AtlasROI or SubcorticalROI
          *         Target region of interest.
          *     anisotropy_type : str
-         *         Conductivity tensor type (``"scalar"`` or ``"vn"``).  Default
+         *         Conductivity model (``"scalar"``, ``"vn"``, ``"dir"`` or ``"mc"``);
+         *         all but ``"scalar"`` need the subject's DTI tensor.  Default
          *         ``"scalar"``.
          *     aniso_maxratio : float
          *         Maximum anisotropy eigenvalue ratio.  Default ``10.0``.
@@ -8777,7 +8779,7 @@ export interface components {
          *     space : AnalyzerSpace
          *         ``"mesh"`` or ``"voxel"``.
          *     tissue_type : str
-         *         ``"GM"``, ``"WM"``, or ``"both"`` (voxel space only).
+         *         ``"GM"``, ``"WM"``, or ``"both"``; the last two in voxel space only.
          *     analysis_type : AnalysisType
          *         ROI shape; see :class:`AnalysisType`.
          *     field : str or None
@@ -9626,8 +9628,8 @@ export interface components {
          *     subject_id : str
          *         Subject identifier matching the m2m directory name.
          *     eeg_net : str
-         *         EEG cap name without the ``.csv`` suffix (``LeadfieldGenerator``'s
-         *         ``electrode_cap``).
+         *         EEG cap name (``LeadfieldGenerator``'s ``electrode_cap``). A ``.csv``
+         *         suffix is dropped.
          *     tissues : list of int
          *         Tissue tags to include (1 = WM, 2 = GM).
          *     interpolation : str or None
@@ -11726,8 +11728,8 @@ export interface components {
          *     Attributes
          *     ----------
          *     eeg_net : str
-         *         EEG cap name **without** the ``.csv`` suffix, as found in the subject's
-         *         ``m2m_<id>/eeg_positions/`` directory (e.g. ``"GSN-HydroCel-185"``).
+         *         EEG cap name, as found in the subject's ``m2m_<id>/eeg_positions/``
+         *         directory (e.g. ``"GSN-HydroCel-185"``).  A ``.csv`` suffix is dropped.
          *     fsaverage_spacing : int
          *         fsaverage subdivision factor (5, 6, or 7) for the morph target.
          *     cpus : int

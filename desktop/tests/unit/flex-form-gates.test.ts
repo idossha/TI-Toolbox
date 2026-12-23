@@ -138,6 +138,27 @@ describe("rowFormReason: a specific non-ROI that is the ROI itself", () => {
   });
 });
 
+describe("rowFormReason: a post-processing direction relative to the cortex", () => {
+  // A volume region has no surface normals: SimNIBS 4.6 `postprocess_e` raises, FlexConfig refuses.
+  const SURFACE: RoiValue = { mode: "spherical", spheres: [{ x: -30, y: 10, z: 5, radius: 10 }], space: "subject", volumetric: false, tissues: "GM" };
+  const VOLUME: RoiValue = { ...SURFACE, spheres: [{ x: 30, y: 10, z: 5, radius: 10 }], volumetric: true };
+  const row = (roi: RoiValue, nonRoi: RoiValue, patch: Partial<FlexFormState>) =>
+    rowFormReason(emptyOptimizerRow({ subjectId: "001", method: "flex", roi, nonRoi, flex: form(patch) }));
+
+  it.each(["dir_TI_normal", "dir_TI_tangential"] as const)("%s refuses a volume ROI or non-ROI", (postproc) => {
+    const needs = (what: string) => `${postproc} needs a cortical surface; pick a cortical ${what} or set Post-processing to max_TI.`;
+    expect(row(VOLUME, SURFACE, { goal: "mean", postproc })).toBe(needs("ROI"));
+    expect(row(SURFACE, VOLUME, { goal: "focality_tf", nonRoiMethod: "specific", postproc })).toBe(needs("non-ROI"));
+    // A non-ROI the run does not send is no reason to refuse.
+    expect(row(SURFACE, VOLUME, { goal: "focality_tf", nonRoiMethod: "everything_else", postproc })).toBeNull();
+    expect(row(SURFACE, VOLUME, { goal: "mean", postproc })).toBeNull();
+  });
+
+  it("max_TI takes any region", () => {
+    expect(row(VOLUME, SURFACE, { goal: "mean", postproc: "max_TI" })).toBeNull();
+  });
+});
+
 describe("thresholdsReason: a fixed-threshold focality run", () => {
   it.each(["", "   ", "dynamic", "AUTO"])("refuses the unset spelling %j: a single run has no default", (text) => {
     expect(thresholdsReason(text)).toBe("Enter the E-field thresholds: one value (non-ROI max = ROI min) or two (non-ROI max, ROI min) in V/m.");

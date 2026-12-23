@@ -81,6 +81,10 @@ settings.
 
 - **Fixed: Evaluated candidates shows and plots every run** — a flex run with the **Mean TImax** or **Max TImax** goal showed "Unavailable" in three columns and an empty plot; it now offers what the run recorded, sorted by the quantity its goal optimised. The ex table opens with its main columns and fits a narrow pane, with the rest under **All columns**. **Use in Simulator** on an Ex or mEx candidate no longer swaps the run's name and the EEG net.
 - **Fixed: a pre-processing job's Artifacts tab lists what it wrote** — DICOM conversion, FastSurfer, FreeSurfer, tissue analysis, QSIPrep and QSIRecon jobs said *This job has written no outputs.* although their folder held the results. Jobs you ran before the update list theirs too.
+- **Fixed: a job that could only fail is refused when you submit it, with the reason** — these were queued, or answered with an internal error, and failed later: `vn`, `dir` or `mc` conductivity for a subject without its DTI tensor (the message names the file and the step that makes it), a simulation without a montage, a simulation or subject name no folder can have, an atlas region or label the atlas does not hold, `dir_TI_normal` or `dir_TI_tangential` with a volume target, and an unknown glass-brain colour map. The Python API raises the same sentences before it solves.
+- **Fixed: scripts may write an EEG net with or without `.csv`** — some configs needed `GSN-HydroCel-185.csv`, others only `GSN-HydroCel-185`, and a flex mapping saved under one was refused by the simulator. Output names are unchanged.
+- **Changed: a subject id is written without `sub-`** — `sub-101` was accepted, then looked up as `sub-sub-101`. It is now refused with "write '101'".
+- **Fixed: `output_folder` of a flex-search submitted through the server may be a run name** — it becomes a folder under the subject's `flex-search/`, as in the Python API; it was refused with advice to use a run name.
 
 #### Figures and reports
 

@@ -404,6 +404,46 @@ def _check_flex(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
                 _subject_atlas_files(pm, sid, roi, f"{label} atlas/mask file")
             )
             missing.extend(_stale_tract_masks(pm, sid, roi))
+            missing.extend(_empty_annot_labels(roi, label))
+    return missing
+
+
+def _annot_regions(path: str | Path) -> tuple[list[str], set[int]] | None:
+    """``(region names, label indices a vertex carries)`` of an ``.annot``, or ``None``."""
+    import nibabel.freesurfer.io as fsio
+
+    try:
+        labels, _ctab, names = fsio.read_annot(str(path))
+        names = [n.decode() if isinstance(n, bytes) else str(n) for n in names]
+        return names, set(labels.tolist())
+    except (OSError, ValueError, TypeError):
+        return None  # unreadable: the runner's error names the file better than a guess
+
+
+def _empty_annot_labels(roi: dict[str, Any], what: str) -> list[MissingInput]:
+    """The labels of a cortical atlas *roi* no vertex carries: SimNIBS would find no region."""
+    labels = _as_list(roi.get("label"))
+    paths = _as_list(roi.get("atlas_path"))
+    if len(paths) == 1:
+        paths = paths * len(labels)
+    missing = []
+    for path, label in zip(paths, labels):
+        if not (isinstance(path, str) and path.endswith(".annot")):
+            continue
+        atlas = _annot_regions(path) if Path(path).is_file() else None
+        if atlas is None or label in atlas[1]:
+            continue
+        names = atlas[0]
+        known = isinstance(label, int) and 0 <= label < len(names)
+        name = f" ({names[label]})" if known else ""
+        missing.append(
+            MissingInput(
+                f"label {label}{name} of the {what} in {Path(path).name}",
+                path,
+                "No point of the cortex carries this label; pick a region from the atlas's "
+                "own list (the target picker).",
+            )
+        )
     return missing
 
 
@@ -732,6 +772,10 @@ def _analyzer_atlas(
             None,
         )
         if found is not None:
+            lacking = Analyzer.surface_regions_without_volume(
+                atlas, _as_list(config.get("region"))
+            )
+            named = [r for r in _region_names(config) if r not in lacking]
             return [
                 MissingInput(
                     f"region {name!r} in the {found.name} volume of atlas {atlas!r}",
@@ -739,10 +783,8 @@ def _analyzer_atlas(
                     f"{atlas}'s DKT volume parcellation has no {name!r} (the DKT protocol "
                     "dropped it); analyze this region in mesh space, or pick another.",
                 )
-                for name in Analyzer.surface_regions_without_volume(
-                    atlas, _as_list(config.get("region"))
-                )
-            ]
+                for name in lacking
+            ] + _unknown_regions(found, atlas, named)
         volumes = Analyzer._SURFACE_ATLAS_VOLUMES.get(atlas)
         if volumes is not None:
             return [
@@ -766,10 +808,11 @@ def _analyzer_atlas(
     from tit.atlas.constants import BUILTIN_ATLASES
     from tit.atlas.mesh import MeshAtlasManager
 
-    if atlas in BUILTIN_ATLASES:
-        return []
     manager = MeshAtlasManager(pm.segmentation(sid))
-    if any(manager.find_atlas_file(atlas, hemi) for hemi in ("lh", "rh")):
+    files = {h: manager.find_atlas_file(atlas, h) for h in ("lh", "rh")}
+    if all(files.values()):
+        return _unknown_surface_regions(files, atlas, _region_names(config))
+    if atlas in BUILTIN_ATLASES or any(files.values()):
         return []
     return [
         MissingInput(
@@ -779,6 +822,36 @@ def _analyzer_atlas(
             f"lh./rh.<name>.annot files in {pm.segmentation(sid)}.",
         )
     ]
+
+
+def _unknown_surface_regions(
+    files: dict[str, str], atlas: str, regions: list[str]
+) -> list[MissingInput]:
+    """Regions a surface atlas's two ``.annot`` *files* do not name (the runner's own rule)."""
+    from tit.analyzer.analyzer import Analyzer
+
+    read = (
+        {hemi: _annot_regions(path) for hemi, path in files.items()} if regions else {}
+    )
+    if not read or None in read.values():
+        return []
+    atlas_map = {
+        f"{hemi}.{name}": True for hemi, (names, _) in read.items() for name in names
+    }
+    missing = []
+    for name in regions:
+        try:
+            Analyzer._resolve_mesh_region(name, atlas_map)
+        except KeyError:
+            missing.append(
+                MissingInput(
+                    f"region {name!r} in atlas {atlas!r}",
+                    files["rh" if name.startswith("rh.") else "lh"],
+                    f"{atlas} has no region {name!r}; pick a region from the atlas's own "
+                    "list (the target picker), e.g. 'lh.insula' or 'insula' for both sides.",
+                )
+            )
+    return missing
 
 
 def _mni_atlas_space(config: dict[str, Any]) -> bool:
@@ -1127,9 +1200,30 @@ def _check_nifti_average(pm: PathManager, config: dict[str, Any]) -> list[Missin
     return _check_nifti_subjects(pm, config.get("subjects"), pattern)
 
 
+def _check_colour_map(name: Any) -> None:
+    """``ValueError`` when the glass brain's colour map is one Nilearn cannot draw with."""
+    if name == "hot":
+        return  # the default, and all the app sends
+    try:
+        import matplotlib
+
+        if name in matplotlib.colormaps:
+            return
+        import nilearn.plotting  # noqa: F401 -- registers its own maps (cold_hot, ...)
+    except ImportError:
+        return  # a host without the runner's libraries
+    if name not in matplotlib.colormaps:
+        raise ValueError(
+            f"glass_brain_cmap {name!r} is not a Matplotlib or Nilearn colour map; use one "
+            "such as 'hot', 'viridis' or 'cold_hot'"
+        )
+
+
 def _check_nilearn(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
     from tit.plotting.nilearn.__main__ import _NIFTI_FILE_PATTERN
 
+    if config.get("create_glass_brain"):
+        _check_colour_map(config.get("glass_brain_cmap", "hot"))
     return _check_nifti_subjects(
         pm, config.get("subject_simulation_pairs"), _NIFTI_FILE_PATTERN
     )

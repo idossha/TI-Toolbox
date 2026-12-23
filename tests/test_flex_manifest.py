@@ -286,9 +286,11 @@ class TestGenerateLabel:
         config = _make_config(roi, goal="mean", postproc="max_TI")
         label = generate_label(config)
         assert label == "mean_maxTI_lh-aparc-1001"
+        normal = _make_config(roi, goal="focality", postproc="dir_TI_normal")
+        assert generate_label(normal) == "focality_normalTI_lh-aparc-1001"
 
     def test_generate_label_subcortical(self):
         roi = SubcorticalROI(atlas_path="/path/to/aseg.nii.gz", label=11, tissues="GM")
-        config = _make_config(roi, goal="focality", postproc="dir_TI_normal")
+        config = _make_config(roi, goal="focality", postproc="max_TI")
         label = generate_label(config)
-        assert label == "focality_normalTI_subcortical-aseg-11"
+        assert label == "focality_maxTI_subcortical-aseg-11"

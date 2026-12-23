@@ -957,6 +957,24 @@ class FlexConfig:
                 "roi, so ROI and background are the same samples; pick a different "
                 "non-ROI region or non_roi_method='everything_else'"
             )
+        if self.enable_mapping and not self.eeg_net:
+            raise ValueError("enable_mapping requires an EEG net name: set eeg_net")
+        if self.postproc is not FlexConfig.FieldPostproc.MAX_TI:
+            regions = [("ROI", self.roi)]
+            if (
+                self.is_focality
+                and self.non_roi_method is FlexConfig.NonROIMethod.SPECIFIC
+            ):
+                regions.append(("non-ROI", self.non_roi))
+            for label, region in regions:
+                if not isinstance(region, FlexConfig.AtlasROI) and getattr(
+                    region, "volumetric", True
+                ):
+                    raise ValueError(
+                        f"postproc {self.postproc.value!r} is a direction relative to the "
+                        f"cortical surface, and the {label} is a volume, which has none: "
+                        "choose a cortical region or a surface sphere, or postproc 'max_TI'"
+                    )
         # One spelling for every reader (builder, manifest, report): text.
         self.thresholds = _thresholds_text(self.thresholds)
         # The adaptive and multi-threshold drivers set thresholds on every
