@@ -5,8 +5,9 @@ run that holds ``final_output.csv`` and ``run_config.json``,
 ``create_ex_search_report(dataset, sid, run, out_dir=tmp)`` writes a page with the verdict, winner,
 results, target and technical sections, whose headline montage is a highest-``Composite_Index``
 row of the CSV and whose montage count is the CSV's row count. Where a run's leadfield log exists,
-the electrode geometry on the page is the one in the log that wrote the run's HDF5 (sub-101 also
-holds later GSN-185/BioSemi-128 attempts, the newest a BioSemi one), and an older run whose
+the electrode geometry on the page (width, height and gel, as numbers) is the one in the newest log
+that names the run's HDF5 -- the subject's leadfields/ also keeps the log of the leadfield that one
+replaced, with other electrodes -- and an older run whose
 ``run_config.json`` lacks the ROI definition (sub-101 20260914_112857) is not called a sphere.
 
 Where the numbers come from: the expected winner, count and geometry are read in this file with
@@ -68,23 +69,28 @@ def _montage_name(cell: str) -> str:
     )
 
 
-def _hdf5_log_facts(leadfields: Path, hdf: str) -> tuple[str, str | None] | None:
-    """``("ellipse 10×10 mm, gel 4 mm", ", isotropic")`` from the log that names *hdf* (SimNIBS
-    writes the HDF5 path when the leadfield finishes), read with plain regexes."""
-    for log in sorted(leadfields.glob("simnibs_simulation_*.log")):
+def _hdf5_log_facts(
+    leadfields: Path, hdf: str
+) -> tuple[tuple[str, float, float, float], str | None] | None:
+    """``(("ellipse", 8.0, 8.0, 1.0), ", isotropic")`` -- shape, width, height, gel (mm) and
+    conductivity -- from the newest log that names *hdf* (SimNIBS writes the HDF5 path when the
+    leadfield finishes), read with plain regexes. SimNIBS's ``thickness`` lists an electrode's
+    layers from the skin up: the gel first, then the rubber where there is one."""
+    logs = sorted(leadfields.glob("simnibs_simulation_*.log"), reverse=True)
+    for log in logs:
         text = log.read_text(errors="replace")
         if hdf not in text:
             continue
         shape = re.search(r"\nshape: (\S+)", text)
-        dims = re.search(r"\ndimensions: \[(\d+), (\d+)\]", text)
-        gel = re.search(r"\nthickness:\s*\[(\d+)\]", text)
+        dims = re.search(r"\ndimensions: \[([\d.]+), ([\d.]+)\]", text)
+        gel = re.search(r"\nthickness:\s*\[([\d.]+)(?:, [\d.]+)?\]", text)
         if shape and dims and gel:
             cond = (
                 ", anisotropic"
                 if "Using anisotropic" in text
                 else ", isotropic" if "Using isotropic conductivities" in text else None
             )
-            return f"{shape[1]} {dims[1]}×{dims[2]} mm, gel {gel[1]} mm", cond
+            return (shape[1], float(dims[1]), float(dims[2]), float(gel[1])), cond
     return None
 
 
@@ -139,7 +145,10 @@ def test_every_dataset_ex_run_reports_its_own_best_row_and_facts(tmp_path, monke
         if facts:
             checked_geometry += 1
             geometry, cond = facts
-            assert geometry in winner, (run, geometry)
+            shown = re.search(r"(\w+) ([\d.]+)×([\d.]+) mm, gel ([\d.]+) mm", winner)
+            row = re.search(r"\w+ [\d.]+×[\d.]+ mm.{0,40}", winner)
+            assert shown, (run, geometry, row and row[0])
+            assert (shown[1], *map(float, shown.groups()[1:])) == geometry, run
             if cond:  # the Leadfield row: "<hdf5> , isotropic" once tags are stripped
                 assert re.search(rf"\.hdf5\s*{cond}", winner), (run, cond)
         assert "?" not in winner and "at most 0 mA" not in winner

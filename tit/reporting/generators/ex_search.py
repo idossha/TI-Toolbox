@@ -136,7 +136,7 @@ def leadfield_facts(log_text: str) -> dict:
     return {
         "shape": first(r"\nshape: (\S+)"),
         "dimensions": first(r"\ndimensions: \[([^\]]*)\]"),
-        "thickness": first(r"\nthickness:\s*\[([^\]]*)\]"),
+        "thickness": first(r"\nthickness:\s*\[([^\],]*)"),
         "tensor": first(r"Using anisotropic .*? based on the file: (\S+)"),
         "conductivity": (
             "anisotropic"
