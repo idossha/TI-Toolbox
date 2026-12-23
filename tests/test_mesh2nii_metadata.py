@@ -21,7 +21,13 @@ from unittest.mock import patch
 
 import pytest
 
-from tit.tools.mesh2nii import _collect_tasks, _mni_worker, _subject_worker
+from tit.tools.mesh2nii import (
+    _collect_tasks,
+    _mni_worker,
+    _subject_worker,
+    msh_to_mni,
+    msh_to_nifti,
+)
 
 
 def test_collects_ordinary_mesh(tmp_path):
@@ -195,3 +201,23 @@ def test_task_prefixes_match_dataset_000_niftis(tmp_path):
         }
         assert on_disk and prefixes == on_disk, mesh_dir
     assert before == {p: p.stat().st_mtime_ns for d, _ in pairs for p in d.iterdir()}
+
+
+@pytest.mark.parametrize("base", ["pilot", "pilot 1.5mA_TI", "v3.2"])
+def test_simnibs_gets_a_name_with_the_suffix_whatever_the_dots(base, tmp_path):
+    """SimNIBS takes the text after the last dot for the file type (2026-12-23: a simulation
+    with a dot in its name failed after the solve)."""
+    prefix, want = str(tmp_path / f"{base}_subject"), f"{base}_subject.nii.gz"
+    with patch("tit.tools.mesh2nii.transformations") as simnibs:
+        with patch("tit.tools.mesh2nii.mesh_io"):
+            _subject_worker("a.msh", "m2m", prefix)
+            _mni_worker("a.msh", "m2m", prefix)
+            msh_to_nifti("a.msh", "m2m", prefix)
+            msh_to_mni("a.msh", "m2m", prefix)
+            msh_to_nifti("a.msh", "m2m", f"{prefix}.nii.gz")
+
+    calls = (
+        simnibs.interpolate_to_volume.call_args_list
+        + simnibs.warp_volume.call_args_list
+    )
+    assert [os.path.basename(c.args[2]) for c in calls] == [want] * 5
