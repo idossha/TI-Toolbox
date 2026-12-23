@@ -8,8 +8,8 @@ builder cast ``config.non_roi`` to the ROI's type and crashed (``AttributeError`
 
 Expected values are read off the specs themselves (centres, label, ``subject_<hemi>``); the ROI
 objects are plain attribute bags, not mocks, so an attribute the builder never set stays unset.
-Tissues: a volume non-ROI inherits the ROI's tissues when the ROI is a volume too (unchanged
-behaviour); against a surface ROI it uses its own.
+Tissues: a volume non-ROI is evaluated in its own, which the form asks for and the manifest
+records. Until 2026-12-23 it took the ROI's when the ROI was a volume too.
 """
 
 from __future__ import annotations
@@ -119,14 +119,14 @@ def test_subcortical_roi_with_cortical_non_roi(nifti):
     assert not hasattr(non_roi, "tissues")
 
 
-def test_subcortical_roi_with_sphere_non_roi_inherits_roi_tissues(nifti):
+@pytest.mark.parametrize("tissues", ["GM", "WM", "both"])
+def test_a_volume_non_roi_keeps_its_own_tissues_against_a_volume_roi(nifti, tissues):
     non_roi = _non_roi(
         SubcorticalROI(atlas_path=nifti, label=11, tissues="WM"),
-        SphericalROI(x=1, y=2, z=3, radius=7, volumetric=True, tissues="GM"),
+        SphericalROI(x=1, y=2, z=3, radius=7, volumetric=True, tissues=tissues),
     )
-    # Both are volumes: the non-ROI shares the ROI's tissues, as before this fix.
     assert non_roi.method == "volume"
-    assert non_roi.tissues == _tags("WM")
+    assert non_roi.tissues == _tags(tissues)
     assert non_roi.roi_sphere_center == [1, 2, 3]
 
 

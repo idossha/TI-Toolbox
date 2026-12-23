@@ -5230,3 +5230,13 @@ Verified by `tests/numerical/test_nilearn_slices.py` and `tests/test_nilearn_con
 **Alternatives rejected.** Renaming only what people read: the misleading name would stay in every script, config and job record. Accepting both names on submit: new records would carry the old one.
 
 Verified by `tests/test_flex_former_names.py`, `tests/test_opt_multi_threshold.py` and `tests/test_flex_multistep_reports.py`.
+
+## 2026-12-23 — A volumetric non-ROI is evaluated in its own tissues
+
+**Decision.** `tit/opt/flex/utils.py::_add_specific_non_roi` sets a volume non-ROI's tissues from its own spec, whatever the ROI is. It used the ROI's when the ROI was a volume too.
+
+**Why.** The form offers a tissue for the non-ROI and the manifest records it, so the run contradicted its own record. A network ROI is white matter only, which turned a grey-matter non-ROI into a white-matter one. SimNIBS evaluates each region on its own elements and needs no common tissue.
+
+**Alternatives rejected.** Hiding the non-ROI's tissue when the ROI is volumetric: a contrast between a white-matter target and grey matter is a fair question, and a cortical ROI already allowed it.
+
+Verified by `tests/test_flex_non_roi_mixed_types.py`.
