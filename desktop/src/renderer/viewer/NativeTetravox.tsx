@@ -14,7 +14,7 @@ function describe(status: TitNativeTetravoxStatus | undefined, pending: boolean)
   return `${SOURCE_LABEL}${status.version ? ` · ${status.version}` : ""}`;
 }
 
-export function describeProgress(progress: TitNativeTetravoxProgress): string | undefined {
+function describeProgress(progress: TitNativeTetravoxProgress): string | undefined {
   if (progress.phase === "idle") return undefined;
   if (progress.phase === "install") return "Installing…";
   const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(0)} MB`;

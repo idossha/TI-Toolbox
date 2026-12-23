@@ -21,7 +21,7 @@ import { POSITIONS_PER_STEP, placeAt, removeAt, renumber } from "./freehandPlace
  * named `E1+ E1− E2+ E2−`, so the empty table states the plan before anything is clicked.
  */
 const EMPTY_POSITION: ElectrodePosition = { label: "", x: 0, y: 0, z: 0 };
-export const initialPositions = (): ElectrodePosition[] =>
+const initialPositions = (): ElectrodePosition[] =>
   renumber([{ ...EMPTY_POSITION }, { ...EMPTY_POSITION }, { ...EMPTY_POSITION }, { ...EMPTY_POSITION }]);
 
 export interface FreehandDraft {

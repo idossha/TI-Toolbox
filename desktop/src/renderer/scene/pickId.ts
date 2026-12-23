@@ -24,7 +24,6 @@
  * is in the high bits rather than a separate channel.
  */
 
-export const PICK_KIND_NONE = 0;
 export const PICK_KIND_MARKER = 1;
 export const PICK_KIND_REGION = 2;
 export const PICK_KIND_EDGE = 3;

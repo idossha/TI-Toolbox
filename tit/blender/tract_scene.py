@@ -761,7 +761,7 @@ def build_scene(manifest, base: str, *, animated: bool, crossfade=None):
 
     with np.load(os.path.join(base, manifest["tracts"])) as t:
         points, offsets = t["points"], t["offsets"]
-        starts, ends = offsets[:-1], offsets[1:]
+        ends = offsets[1:]
         mask = np.ones(len(points) - 1, dtype=bool)
         mask[ends[:-1] - 1] = (
             False  # no edge from one streamline's last point to the next

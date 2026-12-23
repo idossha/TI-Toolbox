@@ -17,7 +17,7 @@ export const RUNNING_STATES: JobState[] = ["queued", "running"];
 
 /** DESIGN.md quality floor ("never just vanishes"): a job that leaves a running state keeps its
  * trace in the collapsed rail, showing its final `JobStateChip`, for this long before it's dropped. */
-export const FINISHED_LINGER_MS = 4000;
+const FINISHED_LINGER_MS = 4000;
 
 /**
  * How many traces the 32px rail draws before the rest become one "+N queued" chip. Six is the cap
@@ -28,9 +28,9 @@ export const FINISHED_LINGER_MS = 4000;
 export const RAIL_MAX_TRACES = 6;
 
 /** One rail trace is a fixed-width slot (`jobs-rail.css`), plus the 8px flex gap after it. */
-export const RAIL_TRACE_W = 172;
+const RAIL_TRACE_W = 172;
 /** Room kept for the "+N queued" chip, so the chip itself never causes the overflow it reports. */
-export const RAIL_OVERFLOW_RESERVE = 96;
+const RAIL_OVERFLOW_RESERVE = 96;
 
 /**
  * How many traces fit in `width` px of rail. At least one — a rail that shows nothing but a chip

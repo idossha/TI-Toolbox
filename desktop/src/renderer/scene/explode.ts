@@ -12,11 +12,11 @@
  * so the two hemispheres of a lateralised atlas separate first and most.
  * ponytail: tuned by eye on CIT168 and Harvard-Oxford; a calibration knob, not a derived value.
  */
-export const EXPLODE_AXIS_WEIGHT: readonly [number, number, number] = [1, 0.55, 0.55];
+const EXPLODE_AXIS_WEIGHT: readonly [number, number, number] = [1, 0.55, 0.55];
 /** Growth per mm of centroid distance: a region twice as far from the centre moves twice as far. */
-export const EXPLODE_SPREAD = 0.9;
+const EXPLODE_SPREAD = 0.9;
 /** Constant push (mm) along the centroid direction, so a region sitting at the centre still moves. */
-export const EXPLODE_PUSH_MM = 12;
+const EXPLODE_PUSH_MM = 12;
 /** Whole animation, both stages. */
 export const EXPLODE_DURATION_MS = 800;
 /** The share of the timeline the skin fade takes; the regions then move for the rest. */

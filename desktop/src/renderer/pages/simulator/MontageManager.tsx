@@ -141,7 +141,7 @@ export const ACTIONS_W = 124;
 
 /** Below these a column stops being a control and becomes a sliver. They are *drag* floors, not
  *  the default widths: the defaults below are what keeps real names untruncated. */
-export const COLUMN_MIN: Record<ColumnKey, number> = {
+const COLUMN_MIN: Record<ColumnKey, number> = {
   subject: 56,
   source: 84,
   net: 120,
@@ -154,7 +154,7 @@ export const COLUMN_MIN: Record<ColumnKey, number> = {
 const COLUMN_DEFAULT_FRACTION = { subject: 0.13, source: 0.2, net: 0.31, montage: 0.36 } as const;
 
 /** New key: the columns are not the ones `tit-sim-jobs-columns-v1` stored. */
-export const COLUMNS_STORAGE_KEY = "tit-sim-jobs-columns-v2";
+const COLUMNS_STORAGE_KEY = "tit-sim-jobs-columns-v2";
 
 /**
  * Exact pixel widths for a table `container` px wide. Total is always `container`, so a colgroup
@@ -201,7 +201,7 @@ export function resolveColumnWidths(container: number, stored: StoredColumns): C
  * What to call the two content columns, given the sources in the table: the majority wins, and a
  * tie (or an empty table) reads as `Montage`, the source a fresh row starts on.
  */
-export function headingsFor(sources: MontageSource[]): { pick: string; qualifier: string } {
+function headingsFor(sources: MontageSource[]): { pick: string; qualifier: string } {
   const counts = { montage: 0, flex: 0, freehand: 0 };
   for (const s of sources) counts[s] += 1;
   const majority: MontageSource =
@@ -216,7 +216,7 @@ export function headingsFor(sources: MontageSource[]): { pick: string; qualifier
 }
 
 /** Reads the persisted widths; never throws (storage can be disabled or corrupt). */
-export function readStoredColumns(storage: Pick<Storage, "getItem"> | undefined): StoredColumns {
+function readStoredColumns(storage: Pick<Storage, "getItem"> | undefined): StoredColumns {
   if (!storage) return {};
   try {
     const raw = storage.getItem(COLUMNS_STORAGE_KEY);
@@ -235,7 +235,7 @@ export function readStoredColumns(storage: Pick<Storage, "getItem"> | undefined)
   }
 }
 
-export function writeStoredColumns(storage: Pick<Storage, "setItem"> | undefined, cols: StoredColumns): void {
+function writeStoredColumns(storage: Pick<Storage, "setItem"> | undefined, cols: StoredColumns): void {
   if (!storage) return;
   try {
     storage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(cols));
@@ -318,7 +318,7 @@ function ChannelList({ row, onChange }: { row: SelectedRow; onChange: (currents:
 }
 
 /** What each channel of a row is, in words: its two electrodes by role, or `XYZ`. */
-export function channelLabels(row: SelectedRow, count: number): string[] {
+function channelLabels(row: SelectedRow, count: number): string[] {
   return Array.from({ length: count }, (_, i) => {
     const pair = row.pairs?.[i];
     if (pair) return channelElectrodes(pair, i);

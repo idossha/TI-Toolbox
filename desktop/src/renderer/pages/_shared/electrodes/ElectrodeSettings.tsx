@@ -16,9 +16,9 @@ import { Popover } from "../../../ui/Overlay";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import "./electrodes.css";
 
-export const SIMNIBS_ELECTRODE_URL = "https://simnibs.github.io/simnibs/build/html/documentation/sim_struct/electrode.html";
+const SIMNIBS_ELECTRODE_URL = "https://simnibs.github.io/simnibs/build/html/documentation/sim_struct/electrode.html";
 /** Saturnino, Antunes & Thielscher 2015, NeuroImage 120:25-35, doi:10.1016/j.neuroimage.2015.06.067. */
-export const ELECTRODE_PAPER_URL = "https://www.sciencedirect.com/science/article/pii/S1053811915005728";
+const ELECTRODE_PAPER_URL = "https://www.sciencedirect.com/science/article/pii/S1053811915005728";
 
 /** Paraphrased from the SimNIBS ELECTRODE reference (`shape`, `dimensions`, `thickness`). */
 const HELP = `**Shape** — an ellipse or a rectangle. An ellipse with equal width and height is a round electrode.

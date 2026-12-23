@@ -64,7 +64,7 @@ export const PITCH_LIMIT = Math.PI / 2 - 0.02;
 export const ORBIT_RAD_PER_PX = 0.008;
 
 /** Wheel/pinch sensitivity, natural-log units of distance per wheel pixel. */
-export const ZOOM_PER_PX = 0.0015;
+const ZOOM_PER_PX = 0.0015;
 
 /** The world +Z axis is up on screen for every non-polar pitch. */
 const WORLD_UP: Vec3 = [0, 0, 1];
@@ -568,7 +568,7 @@ export function frameDistance(
 
 /** Higher is snappier. 18 /s settles a drag in ~200 ms, fast enough not to feel laggy and slow
  *  enough to hide the 8 ms jitter of a wheel event stream. */
-export const DAMPING_LAMBDA = 18;
+const DAMPING_LAMBDA = 18;
 
 export interface DampResult {
   camera: OrbitCamera;

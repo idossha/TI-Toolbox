@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-export const FASTSURFER_VERSION = "2.5.4";
+const FASTSURFER_VERSION = "2.5.4";
 const SOURCE_COMMIT = "cdfccea89e6c2bdbd6a2abb3f033f2e618a54538";
 const SOURCE_HASH = "0059a33da3a7b8cca2bd202af33e4c0b9455353044185df7beb3f1ca63baae1d";
 const UV_HASH = "7e6ddb9316acc00f2296c82ff4d99977870ee34b2f0ddcae9444d714db9364ed";
@@ -27,7 +27,7 @@ async function download(url: string, target: string, hash: string): Promise<void
   verifyDigest(bytes, hash);
   await writeFile(target, bytes, { mode: 0o600 });
 }
-export function runInstallCommand(command: string, args: string[], env: NodeJS.ProcessEnv, log: (text: string) => void): Promise<string> {
+function runInstallCommand(command: string, args: string[], env: NodeJS.ProcessEnv, log: (text: string) => void): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";

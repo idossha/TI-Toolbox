@@ -27,7 +27,7 @@ import { basename, dirname, join } from "node:path";
 import { log } from "./log";
 
 /** How long one capture may take. A 1600x1200 three-panel figure is ~8-10 s on a warm app. */
-export const PLATE_TIMEOUT_MS = 120_000;
+const PLATE_TIMEOUT_MS = 120_000;
 
 /** At most this many scenes per job, so a 40-target batch cannot occupy the GPU for an hour. */
 export const PLATE_LIMIT = 8;

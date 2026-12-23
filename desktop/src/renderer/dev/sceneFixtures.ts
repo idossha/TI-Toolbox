@@ -177,7 +177,7 @@ export function foldedFixtureGrid(): Grid {
 }
 
 /** Two grids as one buffer, with the second's indices rebased. */
-export function concatGrids(a: Grid, b: Grid): Grid {
+function concatGrids(a: Grid, b: Grid): Grid {
   const positions = new Float32Array(a.positions.length + b.positions.length);
   positions.set(a.positions);
   positions.set(b.positions, a.positions.length);

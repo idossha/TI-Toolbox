@@ -58,7 +58,7 @@ export interface QuitPlanDeps {
 }
 
 /** How long the quit waits for cancelled jobs to actually leave the running list. */
-export const CANCEL_ACK_TIMEOUT_MS = 5000;
+const CANCEL_ACK_TIMEOUT_MS = 5000;
 const CANCEL_POLL_MS = 200;
 
 function plural(n: number): string {

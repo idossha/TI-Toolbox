@@ -13,6 +13,7 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -21,6 +22,9 @@ from tit import constants as const
 from tit.blender import utils as be_utils
 from tit.blender.io import read_binary_stl, write_binary_stl
 from tit.tools.montage_visualizer import placed_by_coordinates
+
+if TYPE_CHECKING:
+    from tit.blender.config import MontageConfig
 
 logger = logging.getLogger(__name__)
 
@@ -195,7 +199,6 @@ def run_montage(
 
     This is the shared entrypoint for CLI and GUI callers.
     """
-    from tit.blender.config import MontageConfig  # noqa: F811 (deferred)
     from tit.telemetry import track_operation
     from tit import constants as _const
 

@@ -5,7 +5,7 @@ import "./project-insights.css";
 
 export type ProjectSummary = components["schemas"]["ProjectSummary"];
 
-export async function getProjectSummary(
+async function getProjectSummary(
   signal?: AbortSignal,
 ): Promise<ProjectSummary> {
   const response = await fetch("/api/catalog/project-summary", {

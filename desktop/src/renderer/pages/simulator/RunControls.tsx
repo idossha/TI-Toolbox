@@ -135,7 +135,7 @@ export function useSimPlan(
 
 /** How a Simulator job is named in a blocked sentence: its subject and its montage, which is
  *  also exactly what decides its folder (`Simulations/<montage>` under the subject). */
-export function simJobLabel(row: Pick<SelectedRow, "subjectId" | "name">): string {
+function simJobLabel(row: Pick<SelectedRow, "subjectId" | "name">): string {
   return `${row.subjectId} · ${row.name}`;
 }
 

@@ -1,8 +1,8 @@
 /** `/api/health` polling, shared by the manual "Connect" flow and `stack.start`'s attach/fresh paths. */
 import { net } from "electron";
 
-export const HEALTH_POLL_MS = 500;
-export const HEALTH_TIMEOUT_MS = 15_000;
+const HEALTH_POLL_MS = 500;
+const HEALTH_TIMEOUT_MS = 15_000;
 
 export async function waitForHealth(origin: string, timeoutMs = HEALTH_TIMEOUT_MS): Promise<void> {
   const deadline = Date.now() + timeoutMs;

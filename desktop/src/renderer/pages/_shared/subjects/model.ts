@@ -6,7 +6,7 @@
 import type { SubjectsMode } from "./types";
 
 /** J4's semantics, one phrase per mode, stated in every page's summary line. */
-export const MODE_NOTE: Record<SubjectsMode, string> = {
+const MODE_NOTE: Record<SubjectsMode, string> = {
   "per-subject": "one job per subject",
   grouped: "one job over all subjects",
   single: "one job",

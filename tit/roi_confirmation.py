@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 #: Grey matter in charm's ``final_tissues.nii.gz`` (SimNIBS tissue numbering).
 GM_TISSUE_LABEL = 2
 
-from tit.figures.roi_plate import (  # noqa: E402  - re-exported for callers
+from tit.figures.roi_plate import (  # noqa: E402, F401 - re-exported for callers
     MNI_MASK_NAME,
     PALETTE,
     SCENE_NAME,
@@ -188,8 +188,6 @@ def _coarsen(image, voxel_mm: float):
 
 def _gm_overlap_volume(mask, affine, m2m: str) -> float | None:
     """Fraction of the mask's voxels that are grey matter, or ``None``."""
-    import numpy as np
-
     world = _world_of(mask, affine)
     return _gm_overlap_points(world, m2m)
 
@@ -308,7 +306,6 @@ def _write(entries, *, m2m: str, out_dir: str) -> dict | None:
 
     from tit.figures.roi_plate import (
         plan_framing,
-        plan_spheres,
         plan_surface,
         write_mask_nii_gz,
         write_roi_scene,

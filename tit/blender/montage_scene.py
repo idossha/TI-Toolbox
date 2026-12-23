@@ -114,7 +114,6 @@ def render_montage(manifest: dict) -> None:
     if not ok:
         raise RuntimeError(msg)
     # Compose final scene on the current scene produced by ElectrodePlacer
-    from tit.blender import scene_setup
 
     logger.info("Composing final scene...")
 
@@ -198,7 +197,7 @@ def render_montage(manifest: dict) -> None:
 
     # Create 5 standard cameras that share lens/sensor and are auto-framed to the scene
     # Names: top/left/right/front/back
-    cams = scene_setup.create_standard_cameras(
+    scene_setup.create_standard_cameras(
         target_objects=[
             o for o in bpy.context.scene.objects if o.type in {"MESH", "FONT"}
         ],

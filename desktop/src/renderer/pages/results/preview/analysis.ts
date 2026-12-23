@@ -104,12 +104,12 @@ export function focalityUnit(space: string | undefined): string {
 }
 
 /** The unit of a field's values: `FIELD_REGISTRY`'s, V/m for a field it does not list. */
-export function fieldUnit(field: string | undefined): string {
+function fieldUnit(field: string | undefined): string {
   return (field && fieldSpecForName(field)?.units) || "V/m";
 }
 
 /** What the whole-tissue numbers are taken over: the GM surface (mesh) or the analysed volume. */
-export function wholeTissueTitle(space: string | undefined): string {
+function wholeTissueTitle(space: string | undefined): string {
   return space === "voxel" ? "Whole analysed tissue" : "Whole grey matter";
 }
 

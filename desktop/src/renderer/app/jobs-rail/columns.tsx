@@ -15,11 +15,11 @@ import { Chip, JobStateChip } from "../../ui/Status";
 import type { JobStatus } from "./api";
 import { cpuLabel, elapsedLabel, resourceText, rssLabel, type ResourceLabel } from "./format";
 
-export const RESOURCE_HINT = "Peak · average over the run, summed over the job's process tree";
+const RESOURCE_HINT = "Peak · average over the run, summed over the job's process tree";
 
 /** `peak · avg x` as one tabular cell, the average the quieter half; "—" only when never sampled.
  *  Its text is exactly `resourceText(label)`, which is what the Summary prints. */
-export function ResourceCell({ label }: { label: ResourceLabel | null }) {
+function ResourceCell({ label }: { label: ResourceLabel | null }) {
   if (!label) return <span className="jobs-cell-none">—</span>;
   return (
     <span className="jobs-cell-resource tabular-nums" title={RESOURCE_HINT}>

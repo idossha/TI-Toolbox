@@ -68,7 +68,7 @@ function part(
 }
 
 /** World mm; each line's middle point is the one a spec projects, and they share no pixel. */
-export const GALLERY_LINES: [number, number, number][][] = [
+const GALLERY_LINES: [number, number, number][][] = [
   [[-60, 0, 30], [0, 0, 30], [60, 0, 30]],
   [[-60, 0, -30], [0, 0, -30], [60, 0, -30]],
 ];

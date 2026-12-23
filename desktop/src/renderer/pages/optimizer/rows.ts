@@ -305,7 +305,7 @@ export interface OptColumnWidths {
 }
 
 /** Three 28px icon buttons (duplicate · edit · remove), the Simulator's own actions cell. */
-export const OPT_ACTIONS_W = 96;
+const OPT_ACTIONS_W = 96;
 
 export const OPT_COLUMN_MIN: Record<OptColumnKey, number> = {
   subject: 64,
@@ -318,7 +318,7 @@ export const OPT_COLUMN_MIN: Record<OptColumnKey, number> = {
  *  net name (`EEG10-10_UI_Jurak_2007`) and "focality_tf", none truncated. */
 const OPT_COLUMN_DEFAULT_FRACTION = { subject: 0.17, method: 0.24, net: 0.36, goal: 0.23 } as const;
 
-export const OPT_COLUMNS_STORAGE_KEY = "tit-opt-jobs-columns-v1";
+const OPT_COLUMNS_STORAGE_KEY = "tit-opt-jobs-columns-v1";
 
 const OPT_KEYS = ["subject", "method", "net", "goal"] as const;
 

@@ -369,7 +369,7 @@ Supported output formats: .stl (binary STL), .msh (Gmsh ASCII)
         if args.verbose:
             print(f"Input file: {args.input}")
             print(f"Output file: {result['output_file']}")
-            print(f"Mesh statistics:")
+            print("Mesh statistics:")
             print(f"  Vertices: {result['vertices']}")
             print(f"  Faces: {result['faces']}")
             if result["removed_components"] > 0:

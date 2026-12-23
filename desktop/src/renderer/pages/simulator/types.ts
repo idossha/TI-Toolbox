@@ -191,7 +191,7 @@ export function coincidentElectrodes(pairs: readonly (readonly [Xyz, Xyz])[]): [
  * How many currents the server needs for `numPairs` pairs: `SimulationConfig`'s `required` — 2 for
  * a 2-pair (TI) montage, one per pair for mTI. The pair count decides, not the catalog bucket.
  */
-export function requiredCurrents(numPairs: number): number {
+function requiredCurrents(numPairs: number): number {
   return numPairs === 2 ? 2 : numPairs;
 }
 

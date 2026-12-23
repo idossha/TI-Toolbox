@@ -64,7 +64,7 @@ export function simStepRows(step: PlanStepTarget): SelectedRow[] {
 }
 
 /** The server's refusal (`tit.sim.config.check_xyz_montages_one_subject`), word for word. */
-export function freehandSharedProblem(name: string, subjects: string[]): string {
+function freehandSharedProblem(name: string, subjects: string[]): string {
   return `Montage '${name}' is a free-hand placement (x, y, z on one head model) and cannot run for ${[...subjects].sort().join(", ")}: a free-hand placement belongs to one subject.`;
 }
 

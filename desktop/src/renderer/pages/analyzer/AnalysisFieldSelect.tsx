@@ -7,7 +7,7 @@ const ENVELOPE_FIELDS = ["TI_max", "mTI_max", "TI_avg", "TI_normal", "TI_mix", "
 
 /** The suffix an option carries: why it cannot be picked. A field the analysis can compute is listed
  *  plainly; the Results pane says what was produced for the analysis. */
-export function fieldOptionNote(name: string, space: Space, saved: string[]): { note?: string; disabled: boolean } {
+function fieldOptionNote(name: string, space: Space, saved: string[]): { note?: string; disabled: boolean } {
   if (space === "voxel" && fieldSpec(name)?.meshOnly) return { note: "mesh only", disabled: true };
   // An mTI run (it saved mTI_max) has no 2-channel mixing field, and none can be computed.
   if (saved.includes("mTI_max") && TWO_CHANNEL_FIELDS.includes(name)) return { note: "2-channel TI only", disabled: true };

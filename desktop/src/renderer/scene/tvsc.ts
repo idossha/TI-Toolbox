@@ -25,13 +25,13 @@
  * This file is pure: it takes an `ArrayBuffer` and returns typed arrays. Fetching is the caller's.
  */
 
-export const TVSC_MAGIC = 0x43535654; // "TVSC" read as a little-endian u32
-export const TVSC_VERSION = 1;
+const TVSC_MAGIC = 0x43535654; // "TVSC" read as a little-endian u32
+const TVSC_VERSION = 1;
 export const TVSC_HEADER_BYTES = 32;
 /** flags bit0: `2 * vertexCount` bytes of `uint16` labels follow the indices. */
-export const TVSC_FLAG_LABELS = 1;
+const TVSC_FLAG_LABELS = 1;
 /** flags bit1: a labels payload that carries only its surface's first and last vertex. */
-export const TVSC_FLAG_ENDS_ONLY = 2;
+const TVSC_FLAG_ENDS_ONLY = 2;
 
 export interface Tvsc1 {
   version: number;

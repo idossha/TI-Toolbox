@@ -11,7 +11,7 @@ export type Atlas = components["schemas"]["Atlas"];
 export type Region = components["schemas"]["Region"];
 
 /** What each targeting mode can read: cortical needs a surface parcellation, subcortical a volume. */
-export const ATLAS_KIND_FOR_MODE = { cortical: "surface", subcortical: "volume" } as const;
+const ATLAS_KIND_FOR_MODE = { cortical: "surface", subcortical: "volume" } as const;
 
 /**
  * Atlases this subject can target in *space*, for one mode.

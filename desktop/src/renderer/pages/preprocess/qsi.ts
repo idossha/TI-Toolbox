@@ -23,8 +23,8 @@ export interface Category {
 }
 
 export const DEFAULT_RECON_SPEC = "dsi_studio_gqi";
-export const DEFAULT_QSIPREP_IMAGE_TAG = "26.2.0";
-export const DEFAULT_QSIRECON_IMAGE_TAG = "26.0.1";
+const DEFAULT_QSIPREP_IMAGE_TAG = "26.2.0";
+const DEFAULT_QSIRECON_IMAGE_TAG = "26.0.1";
 
 export const SPEC_CATEGORIES: Category[] = [
   {

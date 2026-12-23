@@ -136,7 +136,7 @@ A change to numerical behavior in `tit/stats`, `tit/analyzer`, `tit/calc` or `ti
 
 ## Conventions
 
-- `black tit/` before committing Python; type hints and Google-style docstrings on public APIs.
+- `black tit/` and `ruff check tit` before committing Python; type hints and Google-style docstrings on public APIs.
 - Exception types live beside the code that raises them (`LaunchError` in `tit/launch.py`,
   `PreprocessError` in `tit/pre/utils.py`, `KindError` in `tit/jobs/kinds.py`); there is no central
   errors module. `logging.getLogger(__name__)` per module, and

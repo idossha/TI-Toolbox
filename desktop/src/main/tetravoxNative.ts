@@ -34,7 +34,7 @@ const fs: typeof nodeFs = (() => {
 })();
 const { access, chmod, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } = fs;
 
-export const TETRAVOX_REPO = "idossha/Tetravox";
+const TETRAVOX_REPO = "idossha/Tetravox";
 /** Value TetraVox reads to leave updates to whoever installed it; its update popup shows this name. */
 export const MANAGED_BY = "TI-Toolbox";
 
@@ -157,7 +157,7 @@ export async function identifyViewerPath(path: string, platform = process.platfo
 }
 
 /** The profile TI's copy always runs in (`--user-data-dir`); no other TetraVox uses it. */
-export function viewerProfile(userData: string): string {
+function viewerProfile(userData: string): string {
   return join(userData, "tetravox-profile");
 }
 
@@ -165,7 +165,7 @@ export function viewerProfile(userData: string): string {
  * TetraVox's own home (`TETRAVOX_HOME`, else `~/.tetravox`: its rc file and installed extensions).
  * `--user-data-dir` does not move it, so TI's copy gets its own beside its profile.
  */
-export function viewerHome(userData: string): string {
+function viewerHome(userData: string): string {
   return join(userData, "tetravox-home");
 }
 
@@ -342,7 +342,7 @@ export function viewerCommand(command: string, args: string[]): Promise<void> {
  * extended attributes survive; Linux and Windows use `tar`, which ships with both (Windows 10+
  * carries bsdtar as `System32\tar.exe`, and it reads zip files).
  */
-export async function unpackViewerArchive(archive: string, into: string, release: PlatformRelease, platform = process.platform): Promise<void> {
+async function unpackViewerArchive(archive: string, into: string, release: PlatformRelease, platform = process.platform): Promise<void> {
   if (platform === "darwin") { await viewerCommand("/usr/bin/ditto", ["-x", "-k", archive, into]); return; }
   const tar = platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
   await viewerCommand(tar, ["-xf", archive, "-C", into, ...(release.strip ? [`--strip-components=${release.strip}`] : [])]);

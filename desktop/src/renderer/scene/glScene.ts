@@ -128,7 +128,7 @@ import type { SceneLines, ScenePart, SceneMarker, SceneStats } from "./types";
  * translation along the view axis, so it is the same number of millimetres everywhere in the frame
  * rather than a `polygonOffset` in unresolvable depth units nobody can state in mm.
  */
-export const MARKER_OCCLUSION_BIAS_MM = 0.5;
+const MARKER_OCCLUSION_BIAS_MM = 0.5;
 
 interface Matrices {
   vp: Mat4;
@@ -141,9 +141,9 @@ interface Matrices {
 const LABEL_TEX_SIDE = 256;
 export const LABEL_STATE_SIZE = LABEL_TEX_SIDE * LABEL_TEX_SIDE;
 /** Bits in a label-state byte. */
-export const LABEL_SELECTED = 1;
-export const LABEL_HOVER = 2;
-export const LABEL_DIMMED = 4;
+const LABEL_SELECTED = 1;
+const LABEL_HOVER = 2;
+const LABEL_DIMMED = 4;
 
 /** Marker-state bits; the channel index + 1 lives above bit 8. */
 export const MARKER_SELECTED = 1;
@@ -371,7 +371,7 @@ void main() {
 }`;
 
 /** The server's budget (`tit/server/routes/tract.py`): one group per requested edge. */
-export const MAX_LINE_GROUPS = 64;
+const MAX_LINE_GROUPS = 64;
 
 const LINE_VS = `#version 300 es
 in vec3 aPosition;
@@ -414,7 +414,7 @@ void main() {
 const LINE_OFFSETS_PX: readonly (readonly [number, number])[] = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]];
 
 /** How far from the cursor a thin line still counts as hit, in CSS pixels. */
-export const LINE_PICK_RADIUS_PX = 4;
+const LINE_PICK_RADIUS_PX = 4;
 
 const SURFACE_PICK_FS = `#version 300 es
 precision highp float;
@@ -659,7 +659,7 @@ void main() {
 }`;
 
 /** Inverse of the packing above: four bytes -> window depth in [0, 1]. */
-export function decodePackedDepth(pixel: Uint8Array | Uint8ClampedArray | number[]): number {
+function decodePackedDepth(pixel: Uint8Array | Uint8ClampedArray | number[]): number {
   const r = ((pixel[0] as number) ?? 0) / 255;
   const g = ((pixel[1] as number) ?? 0) / 255;
   const b = ((pixel[2] as number) ?? 0) / 255;
