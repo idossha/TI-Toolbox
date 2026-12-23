@@ -177,6 +177,19 @@ def _validate_test_parameters(n_permutations, alpha, cluster_threshold) -> int:
     return n_permutations
 
 
+def _validate_distinct(subjects) -> None:
+    """Refuse a repeated subject/simulation: it counts as an extra independent subject."""
+    seen = set()
+    for subject in subjects:
+        key = (subject.subject_id, subject.simulation_name)
+        if key in seen:
+            raise ValueError(
+                f"subjects lists sub-{key[0]} / {key[1]} twice: the test would count "
+                "that simulation as two subjects"
+            )
+        seen.add(key)
+
+
 def _validate_seed(seed) -> None:
     """``seed`` is ``None`` (fresh entropy each run) or a non-negative whole number."""
     if seed is not None and (
@@ -438,6 +451,7 @@ class GroupComparisonConfig:
             self.n_permutations, self.alpha, self.cluster_threshold
         )
         _validate_seed(self.seed)
+        _validate_distinct(self.subjects)
 
         for index, subject in enumerate(self.subjects):
             # A response other than 0/1 put the subject in neither group, silently.
@@ -664,6 +678,7 @@ class CorrelationConfig:
             self.n_permutations, self.alpha, self.cluster_threshold
         )
         _validate_seed(self.seed)
+        _validate_distinct(self.subjects)
 
         for index, subject in enumerate(self.subjects):
             if not _is_real(subject.effect_size):
