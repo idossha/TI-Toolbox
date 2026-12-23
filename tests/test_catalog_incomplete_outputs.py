@@ -21,6 +21,7 @@ read-only check of the same layout (``tests/test_pre_incomplete_outputs.py``).
 
 from __future__ import annotations
 
+import gzip
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,12 @@ FASTSURFER_SEG = "aparc.DKTatlas+aseg.deep.mgz"
 def _write(path: Path, text: str = "x") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
+
+
+def _write_segmentation(pm) -> None:
+    seg = Path(pm.fastsurfer_mri(SID)) / FASTSURFER_SEG
+    _write(seg)
+    seg.write_bytes(gzip.compress(b"seg"))
 
 
 @pytest.fixture()
@@ -77,7 +84,7 @@ def test_interrupted_fastsurfer_and_charm_are_not_present(project):
 
 
 def test_finished_outputs_are_present(project):
-    _write(Path(project.fastsurfer_mri(SID)) / FASTSURFER_SEG)
+    _write_segmentation(project)
     m2m = Path(project.m2m(SID))
     _write(m2m / f"{SID}.msh")
     _write(m2m / "final_tissues.nii.gz")
@@ -95,6 +102,6 @@ def test_a_head_model_needs_both_the_mesh_and_the_final_segmentation(project, pr
 
 
 def test_fastsurfer_segmentation_alone_is_enough_for_fastsurfer(project):
-    _write(Path(project.fastsurfer_mri(SID)) / FASTSURFER_SEG)
+    _write_segmentation(project)
     detail = catalog.subject_detail(project, SID)
     assert (detail["has_fastsurfer"], detail["has_m2m"]) == (True, False)

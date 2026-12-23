@@ -5250,3 +5250,13 @@ Verified by `tests/test_flex_non_roi_mixed_types.py`.
 **Alternatives rejected.** Stripping it: job records, locks and outputs are keyed by the id as given, so each reader would have to strip it too, and one that forgot would treat `101` and `sub-101` as two subjects.
 
 Verified by `tests/test_submit_refusals.py`.
+
+## 2026-12-23 — FastSurfer segments a T1w finer than 0.7 mm at 0.7 mm
+
+**Decision.** `tit.pre.fastsurfer.conform_voxel_size` passes `--vox_size 0.7` when the T1w's smallest voxel side is under 0.7 mm, in the container and through the Apple GPU mailbox (additive `vox_size` field). Otherwise the command is unchanged. The segmentation, not the exit code, decides success: `segmentation_complete` reads it to the end, and preflight uses the same check. A `pre` job with FastSurfer claims 16 GB instead of 8 when the T1w is present at submission and has a side below 0.8 mm.
+
+**Why.** The default, `min`, turned a 0.8 × 0.5 × 0.5 mm scan into a 512³ volume and the process was killed. FastSurfer documents 0.7 to 1 mm as supported, with 8 GB of system memory at 0.8 mm and 16 GB at 0.7 mm (upstream README; not measured here). `run_fastsurfer.sh` 2.5.4 exits 0 when the process it starts is killed.
+
+**Alternatives rejected.** Always 1 mm: it would change the result of every 0.7 to 0.9 mm scan. Claiming 16 GB for every FastSurfer job: 1 mm peaks at 4.84 GiB, so it would only serialise jobs. Reading the voxel size again at admission, to cover a T1w that the same plan still has to convert from DICOM: such a job keeps the 8 GB claim.
+
+Verified by `tests/test_pre_fastsurfer.py`, `tests/test_native_fastsurfer.py` and `desktop/src/main/fastsurferWorker.test.ts`.

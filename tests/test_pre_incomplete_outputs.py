@@ -3,9 +3,9 @@
 What this pins: "skip existing outputs" skips only an output the producer finished, and an
 empty head-model folder neither blocks charm nor needs the user to delete it.
 
-- FastSurfer is done when ``mri/aparc.DKTatlas+aseg.deep.mgz`` exists: the runner's own
-  success check (``tit/pre/fastsurfer.py``: "FastSurfer reported success but <seg> was not
-  written") and its idempotent early return both key on that file.
+- FastSurfer is done when ``mri/aparc.DKTatlas+aseg.deep.mgz`` is whole: the runner's own
+  success check and its idempotent early return both key on that file
+  (``tit.pre.fastsurfer.segmentation_complete``; truncated files: ``test_pre_fastsurfer.py``).
 - charm is done when ``m2m_<id>/<id>.msh`` and ``final_tissues.nii.gz`` exist: SimNIBS 4
   charm writes the segmentation and then the mesh as its last science step; every head model
   in Dataset 000 (101, CHN, LA, ernie, MNI152) has both.
@@ -27,6 +27,7 @@ Deliberately elsewhere: the catalog's ``has_fastsurfer``/``has_m2m`` flags (pack
 
 from __future__ import annotations
 
+import gzip
 import logging
 import os
 import sys
@@ -107,7 +108,7 @@ def test_interrupted_fastsurfer_exists_but_is_not_complete(tmp_path):
     assert output.path == subject  # replace still removes the leftovers
     assert step_output_complete(str(project), SID, STEP_FASTSURFER) is False
 
-    (subject / "mri" / SEG).write_bytes(b"seg")
+    (subject / "mri" / SEG).write_bytes(gzip.compress(b"seg"))
     assert step_output_complete(str(project), SID, STEP_FASTSURFER) is True
 
 
@@ -138,7 +139,7 @@ def test_skip_keeps_a_finished_fastsurfer(tmp_path, quiet_pipeline):
 
     project = _project(tmp_path)
     subject = _interrupted_fastsurfer(project)
-    (subject / "mri" / SEG).write_bytes(b"seg")
+    (subject / "mri" / SEG).write_bytes(gzip.compress(b"seg"))
 
     with patch("tit.pre.structural.run_fastsurfer") as run_fastsurfer:
         assert (
@@ -464,7 +465,7 @@ def test_plan_blocks_skip_over_an_interrupted_fastsurfer(plan_client):
 def test_plan_does_not_warn_over_a_finished_fastsurfer(plan_client):
     project, client = plan_client
     subject = _interrupted_fastsurfer(project)
-    (subject / "mri" / SEG).write_bytes(b"seg")
+    (subject / "mri" / SEG).write_bytes(gzip.compress(b"seg"))
 
     body = _plan(client, run_fastsurfer=True, skip_existing_outputs=True)
 

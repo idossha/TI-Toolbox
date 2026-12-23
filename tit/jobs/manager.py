@@ -403,7 +403,7 @@ class JobManager:
             from tit.surfer_settings import resolve_job_threads
 
             config = resolve_job_threads(config)
-        cost = default_cost(kind, config)
+        cost = default_cost(kind, config, self.project_dir)
         lock_requests = locks.keys_for(kind, subject_ids, config)
         spec = JobSpec(
             id=job_id,

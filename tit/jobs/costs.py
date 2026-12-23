@@ -112,24 +112,34 @@ def _count(value: Any) -> int | None:
     return int(number) if number is not None and number >= 1 else None
 
 
-def default_cost(kind: str, config: dict[str, Any] | None = None) -> Cost:
+def default_cost(
+    kind: str, config: dict[str, Any] | None = None, project_dir: str | None = None
+) -> Cost:
     """The default :class:`~tit.jobs.spec.Cost` for one job.
 
     A config carrying its own ``cpus``/``memory_gb`` (or ``mem_gb``) — QSIPrep/QSIRecon-shaped
     configs, and ``FlexConfig.cpus`` for the ``cpus`` half — overrides the table when the value
     is a finite number above zero; a CPU claim is at least one CPU. Flex memory grows with
     ``n_multistart``, ex memory with the CPUs (workers) claimed, forked mEx is flat; ``sim`` memory does not grow
-    with the montage count (see the module docstring for the measurements).
+    with the montage count (see the module docstring for the measurements). With *project_dir*,
+    a FastSurfer job claims by its T1w's voxel size.
     """
     config = config or {}
     base = DEFAULT_COSTS.get(kind, _FALLBACK)
     if kind == "pre" and config.get("run_fastsurfer"):
         # Upstream minimum system memory for segmentation; keep other pre stages unchanged.
+        mem_gb = 8
+        if project_dir:
+            from tit.pre.fastsurfer import memory_gb
+
+            mem_gb = memory_gb(
+                project_dir, config.get("subject_ids") or [], config.get("bids_filters")
+            )
         base = Cost(
             cpus=effective_threads(
                 "fastsurfer", _count(config.get("fastsurfer_threads"))
             ),
-            mem_gb=8,
+            mem_gb=mem_gb,
         )
     if kind == "pre" and config.get("run_freesurfer"):
         base = Cost(

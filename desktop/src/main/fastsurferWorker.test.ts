@@ -57,6 +57,17 @@ describe.skipIf(process.platform !== "darwin" || process.arch !== "arm64")("Appl
     const log = await readFile(join(dir, "stdout.log"), "utf8");
     expect(log).toContain("--device\nmps\n--viewagg_device\ncpu\n");
     expect(log).toContain("--seg_only\n--no_cereb\n--no_hypothal\n--no_cc");
+    expect(log).not.toContain("--vox_size");
+  });
+  it("passes a requested voxel size and refuses one outside 0.7 to 1 mm", async () => {
+    const { worker, mailbox } = await fixture(script);
+    const dir = await request(worker, mailbox, { vox_size: 0.7 });
+    expect(await waitJson(join(dir, "result.json"))).toEqual({ ok: true });
+    expect(await readFile(join(dir, "stdout.log"), "utf8")).toContain("--vox_size\n0.7\n");
+    for (const vox_size of [0.5, "0.7", null]) {
+      const bad = await request(worker, mailbox, { vox_size });
+      expect(await waitJson(join(bad, "result.json"))).toEqual({ ok: false, error: "Invalid voxel size" });
+    }
   });
   it("rejects traversal and symlink inputs without running", async () => {
     const { worker, mailbox, project, runtime } = await fixture(script);

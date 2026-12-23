@@ -19,7 +19,7 @@ from .dicom2nifti import (
     converted_nifti,
     has_source,
 )
-from .fastsurfer import SEG_FILENAME
+from .fastsurfer import SEG_FILENAME, segmentation_complete
 from .qsi.qsirecon import existing_reconstructions
 from .qsi.utils import (
     plan_distortion_correction,
@@ -699,14 +699,16 @@ def existing_outputs_for_step(
             (m2m / f"{subject_id}.msh", m2m / "final_tissues.nii.gz"),
         )
     if step == STEP_FASTSURFER:
-        # The file run_fastsurfer checks for success (and returns early on).
-        return _single_path_output(
-            project_dir,
-            subject_id,
-            step,
-            Path(pm.fastsurfer_subject(subject_id)),
-            (Path(pm.fastsurfer_mri(subject_id)) / SEG_FILENAME,),
+        # The file run_fastsurfer checks for success (and returns early on). A killed run
+        # can leave it truncated, which counts as missing.
+        seg = Path(pm.fastsurfer_mri(subject_id)) / SEG_FILENAME
+        outputs = _single_path_output(
+            project_dir, subject_id, step, Path(pm.fastsurfer_subject(subject_id))
         )
+        if outputs and not segmentation_complete(seg):
+            missing = (str(seg.relative_to(outputs[0].path)),)
+            return [replace(outputs[0], missing=missing)]
+        return outputs
     if step == STEP_FREESURFER:
         return _single_path_output(
             project_dir, subject_id, step, Path(pm.freesurfer_subject(subject_id))
