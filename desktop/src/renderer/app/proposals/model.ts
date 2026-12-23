@@ -18,7 +18,7 @@ const KIND_LABEL: Record<string, string> = {
   sim_from_flex: "Simulate the flex-search result",
   flex: "Flex-search",
   flex_adaptive: "Flex-search (adaptive focality)",
-  flex_pareto: "Flex-search (Pareto sweep)",
+  flex_multi_threshold: "Flex-search (multi-threshold)",
   ex: "Ex-search",
   mex: "mEx-search",
   leadfield: "Leadfield",

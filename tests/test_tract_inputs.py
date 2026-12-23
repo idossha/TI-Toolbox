@@ -16,7 +16,8 @@ Where the expectations come from
 Deliberately elsewhere
     The file-name rules of ``qsiprep_inputs`` without sessions: ``tests/test_pre_qsi_dti.py``.
     The ACPC-to-T1 algebra: ``tests/numerical/test_tract_frames.py`` (image leg). nibabel and
-    scipy are mocked on the host, so the T1 header and the ITK transform are stubbed.
+    scipy are mocked on the host, so the T1 header and the resolved chain are stubbed; the
+    resolver itself runs in ``tests/numerical/test_dti_roundtrip.py``.
 
 Run: .venv/bin/python -m pytest tests/test_tract_inputs.py -q
 """
@@ -66,7 +67,11 @@ def stubbed(monkeypatch):
 
     t1 = SimpleNamespace(affine=np.eye(4), shape=(8, 8, 8))
     monkeypatch.setattr(nibabel, "load", lambda path: t1, raising=False)
-    monkeypatch.setattr(dti_extractor, "read_itk_transform", lambda path: np.eye(4))
+    fit = {"ncc_chain": 0.98, "chain_vs_ncc_mm": 0.04}
+    monkeypatch.setattr(
+        dti_extractor, "resolve_chain", lambda sub, inputs, t1: (np.eye(4), *fit.values())
+    )
+    return fit
 
 
 @pytest.mark.parametrize(
@@ -107,4 +112,20 @@ def test_a_qsiprep_folder_of_only_os_junk_names_the_step(tmp_path, stubbed):
         path.rename(path.with_name(f"._{path.name}"))
     (written["dwi"].parent.parent / ".DS_Store").write_bytes(b"\x00")
     with pytest.raises(TrackingError, match="run_qsiprep=True"):
+        csd_inputs(PathManager(str(tmp_path)), "001")
+
+
+def test_the_registration_numbers_travel_with_the_inputs(tmp_path, stubbed):
+    _qsiprep_tree(tmp_path, "001")
+    found = csd_inputs(PathManager(str(tmp_path)), "001")
+    assert {k: found[k] for k in stubbed} == stubbed
+
+
+@pytest.mark.parametrize("bad", [{"ncc_chain": 0.5}, {"chain_vs_ncc_mm": 1.7}])
+def test_a_misplaced_acpc_space_is_refused_before_tracking(tmp_path, stubbed, bad):
+    """(2026-12-22) The streamlines of a wrong chain look plausible, so the DTI step's thresholds
+    hold here too, with the same advice."""
+    _qsiprep_tree(tmp_path, "001")
+    stubbed.update(bad)
+    with pytest.raises(TrackingError, match="does not line up.*QSIPrep version: not recorded"):
         csd_inputs(PathManager(str(tmp_path)), "001")

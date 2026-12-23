@@ -301,11 +301,11 @@ export interface FlexCost {
 
 /**
  * Differential evolution costs one FEM solve per candidate: `population × iterations`, once per
- * multistart run, and once per Pareto threshold pair when the sweep is on.
+ * multistart run, and once per threshold pair when the sweep is on.
  */
 export function flexCost(form: FlexFormState): FlexCost {
   const runs = Math.max(1, form.nMultistart);
-  const sweeps = jobKindFor(form) === "flex_pareto" ? Math.max(1, sweepCombinationCount(form)) : 1;
+  const sweeps = jobKindFor(form) === "flex_multi_threshold" ? Math.max(1, sweepCombinationCount(form)) : 1;
   const solves = form.populationSize * form.maxIterations * runs * sweeps;
   const runsPart = runs > 1 ? ` × ${n(runs)} runs` : "";
   const sweepPart = sweeps > 1 ? ` × ${n(sweeps)} sweeps` : "";

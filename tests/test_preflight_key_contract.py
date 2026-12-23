@@ -43,7 +43,7 @@ RUNNER_CONFIGS: dict[str, tuple[str, ...]] = {
     "sim": ("SimulationConfig",),
     "flex": ("FlexConfig",),
     "flex_adaptive": ("FlexConfig",),
-    "flex_pareto": ("FlexConfig",),
+    "flex_multi_threshold": ("FlexConfig",),
     "ex": ("ExConfig",),
     "mex": ("MExConfig",),
     "leadfield": ("LeadfieldConfig",),

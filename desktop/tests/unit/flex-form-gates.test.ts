@@ -72,7 +72,7 @@ describe("flexFormReason: the bounds table", () => {
     // The weight is sent only for threshold-free focality; the ratio settings only with the box ticked.
     expect(flexFormReason(form({ goal: "mean", intensityWeight: 1.5 }))).toBeNull();
     expect(flexFormReason(form({ optimizeCurrentRatio: false, ratioLevels: 1, ratioTotalMA: 0 }))).toBeNull();
-    expect(flexFormReason(form({ goal: "focality", focalityMode: "pareto", adaptiveRoiPct: 100 }))).toBeNull();
+    expect(flexFormReason(form({ goal: "focality", focalityMode: "multi_threshold", adaptiveRoiPct: 100 }))).toBeNull();
   });
 
   it("refuses an adaptive non-ROI share at or above the ROI share", () => {
@@ -84,13 +84,13 @@ describe("flexFormReason: the bounds table", () => {
     expect(flexFormReason(form({ electrodeShape: "rect", dimensionWidth: 10, dimensionHeight: 6 }))).toBeNull();
   });
 
-  it("refuses a multi-threshold list FlexConfig.ParetoSweepConfig refuses, and never drops a token", () => {
-    const pareto = (roi: string, non: string) => flexFormReason(form({ goal: "focality", focalityMode: "pareto", paretoRoiPcts: roi, paretoNonRoiPcts: non }));
-    expect(pareto("80", "20,30,40")).toBeNull();
-    expect(pareto("", "20")).toBe("ROI thresholds: enter at least one percentage.");
-    expect(pareto("80,abc", "20")).toBe("ROI thresholds: 'abc' is not a percentage between 0 and 100.");
-    expect(pareto("80", "20,100")).toBe("Non-ROI thresholds: '100' is not a percentage between 0 and 100.");
-    expect(pareto("70,80", "20,70")).toBe("Every non-ROI threshold must be below every ROI threshold.");
+  it("refuses a multi-threshold list FlexConfig.MultiThresholdConfig refuses, and never drops a token", () => {
+    const multiThreshold = (roi: string, non: string) => flexFormReason(form({ goal: "focality", focalityMode: "multi_threshold", multiThresholdRoiPcts: roi, multiThresholdNonRoiPcts: non }));
+    expect(multiThreshold("80", "20,30,40")).toBeNull();
+    expect(multiThreshold("", "20")).toBe("ROI thresholds: enter at least one percentage.");
+    expect(multiThreshold("80,abc", "20")).toBe("ROI thresholds: 'abc' is not a percentage between 0 and 100.");
+    expect(multiThreshold("80", "20,100")).toBe("Non-ROI thresholds: '100' is not a percentage between 0 and 100.");
+    expect(multiThreshold("70,80", "20,70")).toBe("Every non-ROI threshold must be below every ROI threshold.");
   });
 
   it("is the flex branch of the row gate", () => {
@@ -114,7 +114,7 @@ describe("rowFormReason: a specific non-ROI that is the ROI itself", () => {
     ["threshold-free focality", { goal: "focality_tf" }],
     ["fixed thresholds", { goal: "focality", focalityMode: "manual", manualThresholds: "0.1,0.2" }],
     ["adaptive thresholds", { goal: "focality", focalityMode: "adaptive" }],
-    ["multi-threshold", { goal: "focality", focalityMode: "pareto" }],
+    ["multi-threshold", { goal: "focality", focalityMode: "multi_threshold" }],
   ])("refuses the same sphere under %s", (_name, patch) => {
     expect(rowFormReason(flexRow(SPHERE, { ...SPHERE, spheres: [{ ...SPHERE.spheres[0]! }] } as RoiValue, patch))).toBe(SAME);
     expect(rowFormReason(flexRow(SPHERE, OTHER, patch))).toBeNull();

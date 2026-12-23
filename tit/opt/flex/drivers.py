@@ -1,9 +1,8 @@
-"""Multi-step flex-search drivers: adaptive focality and Pareto threshold sweeps.
+"""Multi-step flex-search drivers: adaptive focality and multi-threshold sweeps.
 
 Extracted from the orchestration logic of the former PyQt flex-search tab
-(its ``_start_mean_optimization`` / ``_run_adaptive_focality_step2`` /
-``_run_pareto_sweep_step2`` chain), with two bugs from that implementation
-fixed along the way:
+(its mean optimization / adaptive or sweep second-step chain), with two bugs
+from that implementation fixed along the way:
 
 1. **Achievable intensity from the run's own result, not a filesystem scan.**
    The Qt version's fallback path
@@ -17,14 +16,14 @@ fixed along the way:
    :class:`~tit.opt.config.FlexResult` their own step-1 call returned --
    there is no directory scan and nothing else's output can be mistaken
    for it.
-2. **Every subject actually gets its Pareto sweep.** The Qt version's
-   ``_finalize_pareto_sweep`` never called ``_process_next_subject``, so a
+2. **Every subject actually gets its sweep.** The Qt version's
+   last sweep step never called ``_process_next_subject``, so a
    multi-subject GUI session silently stopped after the first subject's
    sweep completed (``_run_adaptive_focality_step2`` had the equivalent
    continuation and did not have this bug). That whole multi-subject loop
    does not exist here: the job system submits one :class:`FlexConfig`
    (one ``subject_id``) per job (``tit.jobs.kinds`` maps
-   ``flex``/``flex_adaptive``/``flex_pareto`` one-for-one to a single
+   ``flex``/``flex_adaptive``/``flex_multi_threshold`` one-for-one to a single
    ``simnibs_python -m tit.opt.flex`` invocation), so a multi-subject
    request is already N independent jobs at the point these drivers run --
    each one runs its subject's sweep to completion regardless of what any
@@ -35,17 +34,17 @@ Public API
 run_adaptive_focality
     Two-step: a ``"mean"`` calibration run, then one ``"focality"`` run
     with thresholds computed as percentages of the achievable intensity.
-run_pareto_sweep
+run_multi_threshold
     A ``"mean"`` calibration run followed by a full (roi_pct, nonroi_pct)
     threshold grid of ``"focality"`` runs.
 
 See Also
 --------
 tit.opt.config.FlexConfig.AdaptiveFocalityConfig : Adaptive driver's config.
-tit.opt.config.FlexConfig.ParetoSweepConfig : Pareto driver's config.
+tit.opt.config.FlexConfig.MultiThresholdConfig : the sweep's config.
 tit.opt.flex.flex.run_flex_search : The single-run primitive both drivers
     call for every step.
-tit.opt.flex.pareto : Grid computation, plot/JSON persistence, and
+tit.opt.flex.multi_threshold : Grid computation, JSON persistence, and
     best-run promotion shared with the legacy Qt orchestration.
 tit.opt.flex.__main__ : Dispatches to these by ``FlexConfig.mode``.
 """
@@ -95,7 +94,7 @@ def _step_config(
 ) -> FlexConfig:
     """A shallow copy of *config* set up for one single-run step.
 
-    Mirrors ``tit.opt.flex.pareto.build_focality_config``'s shallow-copy
+    Mirrors ``tit.opt.flex.multi_threshold.build_focality_config``'s shallow-copy
     style: fields not touched here (ROI, non-ROI, electrode geometry, DE
     hyperparameters, ...) come through unchanged, and -- like that
     function -- this does not re-run ``__post_init__`` validation, so the
@@ -105,7 +104,7 @@ def _step_config(
     step.goal = goal
     step.mode = FlexConfig.Mode.FLEX
     step.adaptive = None
-    step.pareto = None
+    step.multi_threshold = None
     step.thresholds = thresholds
     step.output_folder = output_folder
     return step
@@ -185,7 +184,7 @@ def run_adaptive_focality(config: FlexConfig) -> FlexResult:
 
     adaptive = config.adaptive or FlexConfig.AdaptiveFocalityConfig()
     folder = _job_folder(config)
-    # Before calibrating, as the Pareto driver does: a failed calibration must not leave the
+    # Before calibrating, as the sweep does: a failed calibration must not leave the
     # previous run's manifest beside the new mean_calibration/.
     clear_previous_run(folder, _logger(config))
 
@@ -212,13 +211,13 @@ def run_adaptive_focality(config: FlexConfig) -> FlexResult:
     return result
 
 
-def run_pareto_sweep(config: FlexConfig) -> FlexResult:
+def run_multi_threshold(config: FlexConfig) -> FlexResult:
     """Run the mean calibration, then every (roi_pct, nonroi_pct) combination.
 
-    Persists ``pareto_results.json`` and a scatter-plot PNG under the
-    sweep's base output folder (:func:`tit.opt.flex.pareto.save_results`),
+    Persists ``multi_threshold_results.json`` under the
+    sweep's base output folder (:func:`tit.opt.flex.multi_threshold.save_results`),
     which also promotes the best-scoring point's optimizer output into
-    that folder, records the sweep in its ``flex_meta.json`` (``pareto``)
+    that folder, records the sweep in its ``flex_meta.json`` (``multi_threshold``)
     and removes the per-point numbered subdirectories. The mean
     calibration runs in ``mean_calibration/``; the points and the
     calibration write no report, the sweep folder gets the job's one.
@@ -227,9 +226,9 @@ def run_pareto_sweep(config: FlexConfig) -> FlexResult:
     Parameters
     ----------
     config : FlexConfig
-        ``config.mode`` should be ``"flex_pareto"`` and ``config.goal``
+        ``config.mode`` should be ``"flex_multi_threshold"`` and ``config.goal``
         must be ``"focality"`` (enforced by
-        :meth:`FlexConfig.__post_init__`); ``config.pareto`` supplies
+        :meth:`FlexConfig.__post_init__`); ``config.multi_threshold`` supplies
         *roi_pcts*/*nonroi_pcts* (defaulted if ``None``).
         ``config.output_folder``, if set, names the sweep's base folder;
         otherwise one is auto-generated under the subject's flex-search
@@ -243,31 +242,30 @@ def run_pareto_sweep(config: FlexConfig) -> FlexResult:
         folder (post-promotion), ``function_values`` lists every
         completed point's focality score, and ``best_value``/
         ``best_run_index`` name the best-scoring point (most negative
-        ``focality_score``, matching ``tit.opt.flex.pareto``'s own
+        ``focality_score``, matching ``tit.opt.flex.multi_threshold``'s own
         best-run convention) and its position in run order.
 
     See Also
     --------
-    tit.opt.flex.pareto : Grid computation and persistence helpers used
+    tit.opt.flex.multi_threshold : Grid computation and persistence helpers used
         here.
-    FlexConfig.ParetoSweepConfig : The threshold-percentage-grid config.
+    FlexConfig.MultiThresholdConfig : The threshold-percentage-grid config.
     """
     from tit.jobs import events
 
     from tit.opt.flex.flex import _write_report, clear_previous_run, run_flex_search
-    from tit.opt.flex.pareto import (
-        ParetoSweepConfig as _InternalParetoConfig,
-        ParetoSweepResult,
+    from tit.opt.flex.multi_threshold import (
+        MultiThresholdResult,
         build_focality_config,
         compute_sweep_grid,
         save_results,
     )
 
-    pareto = config.pareto or FlexConfig.ParetoSweepConfig()
+    grid = config.multi_threshold or FlexConfig.MultiThresholdConfig()
     base_folder = _job_folder(config)
     clear_previous_run(base_folder, _logger(config))
 
-    n_points = len(pareto.roi_pcts) * len(pareto.nonroi_pcts)
+    n_points = len(grid.roi_pcts) * len(grid.nonroi_pcts)
     total_steps = n_points + 1
 
     events.emit_stage("mean_optimization", i=0, n=total_steps)
@@ -284,15 +282,11 @@ def run_pareto_sweep(config: FlexConfig) -> FlexResult:
 
     achievable = _achievable_intensity(mean_result)
     points = compute_sweep_grid(
-        pareto.roi_pcts, pareto.nonroi_pcts, achievable, base_folder
+        grid.roi_pcts, grid.nonroi_pcts, achievable, base_folder
     )
-    sweep_config = _InternalParetoConfig(
-        roi_pcts=pareto.roi_pcts,
-        nonroi_pcts=pareto.nonroi_pcts,
-        achievable_roi_mean=achievable,
-        base_output_folder=base_folder,
+    sweep_result = MultiThresholdResult(
+        config=grid, achievable_roi_mean=achievable, points=points
     )
-    sweep_result = ParetoSweepResult(config=sweep_config, points=points)
 
     for idx, point in enumerate(points):
         events.emit_stage(
@@ -311,9 +305,8 @@ def run_pareto_sweep(config: FlexConfig) -> FlexResult:
             point.status = "failed"
         events.emit_progress(100.0 * (idx + 2) / total_steps)
 
-    json_path, plot_path = save_results(sweep_result, base_folder)
-    events.emit_artifact(json_path, kind="json", label="pareto_results")
-    events.emit_artifact(plot_path, kind="png", label="pareto_sweep_plot")
+    json_path = save_results(sweep_result, base_folder)
+    events.emit_artifact(json_path, kind="json", label="multi_threshold_results")
     _write_report(config, base_folder, _logger(config))
 
     done = [p for p in points if p.status == "done" and p.focality_score is not None]

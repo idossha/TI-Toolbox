@@ -2120,7 +2120,8 @@ nothing to the tensor. CHN's QSIPrep run had no distortion correction because it
 **Alternatives rejected.** NCC registration as the map: it agrees with the chain (0.04 mm on CHN) but
 is an optimiser that can fail silently, so it stays a check. FSL `dtifit`/`vecreg`: FSL cannot be
 bundled (licence). DSI Studio through QSIRecon: an extra 60-minute container for the same tensor.
-A Mac path for QSIPrep: SynthSeg's AVX requirement has no emulated workaround.
+A Mac path for QSIPrep: SynthSeg's AVX requirement has no emulated workaround (reversed on
+2026-12-22 for QSIPrep 26.1 and later, whose TensorFlow needs no AVX).
 
 **Cost.** One more Python dependency in the image. The NCC check adds about a minute. Subjects whose
 m2m was built from a different T1w than QSIPrep's are refused. Published anisotropic results from
@@ -4951,6 +4952,8 @@ eddy are not numerically identical, so a fallback would hide a change of method.
 
 ## 2026-11-07 — QSIPrep 26.1.1 and QSIRecon 26.0.1 are the default images, and an older tag keeps its command line
 
+**Superseded 2026-12-22** for the default QSIPrep tag: see "QSIPrep 26.2.0 is the default, and the ACPC map follows the QSIPrep version".
+
 **Decision.** The default image tags move from 26.0.0 to `26.1.1` (PennLINC, 2026-10-15) and `26.0.1` (2026-09-29). `build_qsiprep_cmd` branches on the tag (`qsiprep_has_26_1_cli`). From 26.1, following QSIPrep's `docs/upgrading.rst`: `--hmc-method eddy --sdc-method topup`; fieldmap-less SyN is `--sdc-fieldmapless-method syn --sdc-anat-reference invt1w`, still with MNI normalization because its atlas prior goes through that transform (`init_syn_sdc_wf`); `use_gpu` is `--gpus all --gpu eddy`, with no shim and no eddy config; no FreeSurfer license, since `--fs-license-file` is removed and upstream says none is needed. A tag older than 26.1 builds exactly what it did. The user asked for the newest releases and the GPU branch together; this is the migration the 2026-11-06 entry deferred.
 
 **Evidence, none of it a run of the pipeline.** 72 commands from `build_qsiprep_cmd` (SyN, GPU, normalization, every denoise and unringing method) parse with 26.1.1's own `_build_parser`, from PyPI, with `hmc_method`, `sdc_method`, `sdc_anat_reference`, `sdc_fieldmapless_method` and `gpu` as asked. qsiplan 0.5.0, the grouping 26.1 runs, gives the tree DICOM conversion writes a PEPOLAR field from its `fmap/` scan through `IntendedFor`, and pairs `dir-AP`/`dir-PA` series, with no errors (`tests/numerical/test_bids_fieldmap_tools.py`). By QSIPrep's `docs/outputs.rst` and source at 26.1.1, the files `qsiprep_inputs` and `dti_advisories` read keep their names: `space-ACPC_desc-preproc_dwi` and its `.b`, `desc-brain_mask`, the anat T1w, mask and `from-ACPC_to-anat` transform, `desc-confounds_timeseries`, `desc-image_qc`, `desc-summary_dwi`. Two did change, and are read both ways: `workflow.hmc_model` became `hmc_method`, and the about page became `desc-about`. QSIRecon's `parser.py` is identical between 26.0.0 and 26.0.1, and 26.0.1 accepts QSIPrep's `desc-preproc` dwiref name.
@@ -5229,3 +5232,65 @@ repository's (two of them are CC BY-NC 4.0), which a repository of their own als
 downloads allow no other site to read them (no CORS). Git LFS: GitHub Pages does not serve it.
 
 Verified by `docs/tests/check_montage.py` and `docs/tests/check_pages.py`.
+
+## 2026-12-22 — QSIPrep 26.2.0 is the default, and the ACPC map follows the QSIPrep version
+
+An external user reported the DTI step failing its registration gate on QSIPrep 26.1.1 output. The cause is ours. Up to 26.0, QSIPrep straightened an oblique T1w by rewriting its header: voxels kept, anatomy moved, no transform written. `acpc_to_t1_world` undoes that. From 26.1.0 QSIPrep resamples the T1w onto a straight grid and keeps world coordinates (`deoblique_grid`; the same code at 26.2.0), so undoing it adds the error it used to remove. The 2026-11-07 move to 26.1.1 checked the command line and the outputs' names, not this geometry. Tractography uses the same map and had no registration check.
+
+**Decision.**
+
+1. The map is `inv(X)` from 26.1 and the previous chain up to 26.0, chosen by the version in QSIPrep's own `log/<run>/qsiprep.toml`. A version that is not recorded is taken as current. DTI and tractography share `dti_extractor.resolve_chain`.
+2. The DTI gate's two registration limits are the only block on a wrong map, and tractography now refuses at the same ones. The error names the QSIPrep version. An advisory warns when the version is newer than 26.2 or not recorded.
+3. The default QSIPrep tag is `26.2.0` (PennLINC, 2026-11-12). From 26.2 the output grid is `--output-spaces acpc:res-<size>mm` (`1p7` for 1.7), with `MNI152NLin2009cAsym` added only for `mni_normalization` or SyN; `--output-resolution`, `--skip-anat-based-spatial-normalization` and `--anatomical-template` no longer exist. Older tags keep their flags. QSIRecon stays at 26.0.1, its latest stable release.
+
+**Evidence, none of it a run of the pipeline.**
+
+- Size of the error, old chain on a synthetic oblique T1w straightened the 26.1 way, mean over a brain-sized ellipsoid: 0.25° of tilt 0.7–0.9 mm, 1° 2.7–3.5 mm, 5° 13–17 mm, and tensors rotated by the tilt. Zero without tilt.
+- 720 commands from `build_qsiprep_cmd` per tag (every denoise and unringing method, SyN, normalization, GPU, resolutions including 1.7 and 1.71875) parse with the parser of 26.0.0, 26.1.1 and 26.2.0, and a versionless tag with 26.2.0's.
+- 26.1.1 and 26.2.0 sources compared for every file we read. Changed: the ACPC DWI, its `.b`, `.bval`, `.bvec`, sidecar, mask and dwiref gain `res-<size>`, and `qsiprep.toml` records `output_spaces` instead of `output_resolution`. Unchanged: the T1w, its mask and `from-ACPC_to-anat`, the `.b` frame, the log path and the QC files.
+- QSIRecon 26.0.1's own input collection, on a tree of empty files, finds the 26.2.0 names with and without `res-`: DWI, gradients, mask, dwiref and T1w. That is file selection, not a reconstruction.
+- The reporting user made the same correction locally and reports that one subject on 26.1.1 then passed all six gate checks (NCC 0.881 to 0.927, mean disagreement 1.28 to 0.14 mm). We have not seen the data.
+
+**Not run.** QSIPrep 26.2.0, 26.1.1 or QSIRecon 26.0.1 end to end by us: this Mac cannot run QSIPrep (ROADMAP).
+
+**Who had it.** The v3.1.3 git tag defaults to 26.0.0, but the `idossha/ti-toolbox:v3.1.3` image was republished on 2026-11-18 from a later commit whose default is 26.1.1, and the app is served from the image.
+
+**Alternatives rejected.** Keeping only the new map: 26.0 output on disk is still valid input and would be misplaced. Choosing the map by image fit, always or only without a recorded version, or measuring both to name the better one: a check that picks its own answer cannot report that QSIPrep changed, and the gate already stops a wrong map (20 mm off at 4.5° of tilt, 1.7 mm at 0.37°, limit 1 mm). Staying on 26.1.1: 26.2.0 has the same geometry, and its command line has to be supported either way. `res-native`, which keeps the old file names: it can be anisotropic, which QSIRecon rejects.
+
+Verified by `tests/test_pre_qsi_sdc.py` (`TestQsiprepFlags`), `tests/test_pre_qsi_tensor_math.py`, `tests/test_pre_qsi_dti.py`, `tests/test_tract_inputs.py` and `tests/numerical/test_dti_roundtrip.py`.
+
+## 2026-12-22 — The analyzer histogram compares two shapes; ex-search draws no distributions (amends 2026-09-18, "An analysis folder is data, one histogram and one scene")
+
+**Decision.** `histogram.png` draws the target's and the analysed tissue's field distributions, each as a share of its own volume or area, and names the tissue. A thin line marks each mean, whose value is in the legend. The bars coloured by ROI contribution, the focality cutoffs, the counts and the statistics box are gone; `results.csv` has the cutoffs' areas and the maxima. The axis ends just above the tissue's 99.9th percentile, or at the target's maximum when that is higher. `montage_distributions.png` is no longer written. `valid_skin_region.png` is a shaded surface, painted back to front from the triangles.
+
+**Why.** The old title said "Whole-Head" for grey-matter data, its legend covered the tallest bars, and a 1.6 cm³ target in 724 cm³ of grey matter could only be seen through a rainbow scale. The distributions showed nothing `final_output.csv` and the scatter do not.
+
+Verified by `tests/numerical/test_histogram_figure.py`, `tests/numerical/test_skin_region_figure.py`, `tests/test_plotting.py` and `tests/test_stats_null_plot.py`.
+
+## 2026-12-22 — The group figure draws subjects as dots; size against mass uses magnitudes
+
+**Decision.** `group_comparison.pdf` draws one dot per subject, a line at the group mean and a band of ±1 standard deviation; its axes do not start at zero. `cluster_size_mass_correlation.pdf` draws |mass| for every permutation that formed a cluster and gives Pearson r without a p-value.
+
+**Why.** The bars faded subjects below the mean and used four colours without a meaning. The engine keeps the winning cluster's signed mass, and the plot's `mass > 0` filter dropped every negative one. Size and mass describe the same cluster, so testing their correlation says nothing.
+
+Verified by `tests/numerical/test_group_analysis_real.py`, `tests/numerical/test_size_mass_figure.py` and `tests/test_plotting.py`.
+
+## 2026-12-22 — Nilearn visuals draws its own slices, placed by the field, without atlas outlines (amends 2026-10-21, "Nilearn visuals: data-driven cutoffs by default")
+
+**Decision.** `tit/plotting/nilearn/img_slices.py` draws eight MNI slices with `tit.plotting.slices`: a panel sits where a set share of the field at or above the minimum cutoff lies below it along its axis. All panels share one scale. The atlas outlines, `atlases.py`, `atlas_name` and `selected_regions` are gone. Nilearn still supplies the MNI brain, the glass brain and the fsaverage maps.
+
+**Why.** Fixed positions left most of 21 small panels without field, and the outlines competed with it. The maintainer chose no outlines over one thin grey line.
+
+**Alternatives rejected.** Dropping Nilearn: it is about 24 MB in the image, and its brain projection and surfaces would have to be rebuilt and validated here. A minimum distance between slices: it pushed slices past a small field.
+
+Verified by `tests/numerical/test_nilearn_slices.py` and `tests/test_nilearn_config_cross_field.py`.
+
+## 2026-12-22 — The multi-threshold sweep drops the name Pareto everywhere, and its plot
+
+**Decision.** Labels, docs, the results file and the identifiers say multi-threshold: job kind and mode `flex_multi_threshold`, config and `flex_meta.json` key `multi_threshold`, `FlexConfig.MultiThresholdConfig`, `run_multi_threshold`, `tit/opt/flex/multi_threshold.py`. `pareto_sweep_plot.png` is gone. Files written under the former names still open: `tit.jobs.spec.current_names` translates them where they are read, which is job records, proposals, `flex_meta.json` and `deserialize_config(FlexConfig, ...)` when it is not strict. Validate and submit accept only the new names; a rerun sends the translated record. There are no Python aliases. The ex-search scatter keeps its Pareto front, which is one: the montages no other beats on both strength and focality.
+
+**Why.** The sweep computes no front. Each pair's score is measured against its own thresholds, so a line through the scores invites a comparison they do not support.
+
+**Alternatives rejected.** Renaming only what people read: the misleading name would stay in every script, config and job record. Accepting both names on submit: new records would carry the old one.
+
+Verified by `tests/test_flex_former_names.py`, `tests/test_opt_multi_threshold.py` and `tests/test_flex_multistep_reports.py`.

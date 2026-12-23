@@ -2,9 +2,8 @@
 """
 Tests for tit/analyzer/group.py — multi-subject group analysis.
 
-Covers: _resolve_output_dir (lines 126-128), _generate_comparison_plot
-(lines 155-206), _add_std_lines (lines 211-221), _build_summary_df,
-run_group_analysis, and GroupResult.
+Covers: _resolve_output_dir, _build_summary_df, run_group_analysis and GroupResult.
+The figure is checked with real matplotlib in tests/numerical/test_group_analysis_real.py.
 """
 
 import sys
@@ -23,9 +22,7 @@ from tit.analyzer.analyzer import AnalysisResult
 from tit.analyzer.group import (
     GroupResult,
     _build_summary_df,
-    _generate_comparison_plot,
     _resolve_output_dir,
-    _add_std_lines,
     _NUMERIC_COLS,
     run_group_analysis,
 )
@@ -195,76 +192,6 @@ class TestBuildSummaryDf:
         assert "ROI_Mean" in _NUMERIC_COLS
         assert "ROI_Max" in _NUMERIC_COLS
         assert "GM_Mean" in _NUMERIC_COLS
-
-
-@pytest.mark.unit
-class TestGenerateComparisonPlot:
-    """Lines 155-206: _generate_comparison_plot creates a 2x2 bar chart.
-
-    Since both pandas and matplotlib are mocked, we test via patching
-    to verify the function calls the right APIs.
-    """
-
-    def test_returns_plot_path(self, tmp_path):
-        """Plot path is output_dir / group_comparison.pdf."""
-        import matplotlib.pyplot as plt
-
-        # Reset any leaked side_effect from other test files
-        plt.savefig.side_effect = None
-        plt.savefig.reset_mock()
-
-        mock_fig = MagicMock()
-        mock_axes = np.array([[MagicMock(), MagicMock()], [MagicMock(), MagicMock()]])
-        plt.subplots.return_value = (mock_fig, mock_axes)
-
-        # Create a minimal mock DataFrame
-        mock_df = MagicMock()
-        subject_df = MagicMock()
-        mock_df.__getitem__ = MagicMock(side_effect=lambda k: subject_df)
-        subject_df.__ne__ = MagicMock(return_value=MagicMock())
-
-        plot_path = _generate_comparison_plot(mock_df, tmp_path)
-        assert plot_path == tmp_path / "group_comparison.pdf"
-
-
-@pytest.mark.unit
-class TestAddStdLines:
-    """Lines 211-221: _add_std_lines draws reference lines on axis."""
-
-    def test_no_lines_when_std_zero(self):
-        ax = MagicMock()
-        _add_std_lines(ax, mean_val=5.0, std_val=0.0)
-        ax.axhline.assert_not_called()
-
-    def test_no_lines_when_std_negative(self):
-        ax = MagicMock()
-        _add_std_lines(ax, mean_val=5.0, std_val=-1.0)
-        ax.axhline.assert_not_called()
-
-    def test_draws_four_lines_for_positive_std(self):
-        ax = MagicMock()
-        _add_std_lines(ax, mean_val=10.0, std_val=2.0)
-
-        # Should draw 4 lines: +1 sigma, -1 sigma, +2 sigma, -2 sigma
-        assert ax.axhline.call_count == 4
-
-        # Verify the y-values of the horizontal lines
-        y_values = [c.kwargs["y"] for c in ax.axhline.call_args_list]
-        assert pytest.approx(12.0) in y_values  # mean + 1*std
-        assert pytest.approx(8.0) in y_values  # mean - 1*std
-        assert pytest.approx(14.0) in y_values  # mean + 2*std
-        assert pytest.approx(6.0) in y_values  # mean - 2*std
-
-    def test_correct_colors_for_lines(self):
-        ax = MagicMock()
-        _add_std_lines(ax, mean_val=5.0, std_val=1.0)
-
-        colors = [c.kwargs["color"] for c in ax.axhline.call_args_list]
-        # First two lines (1 sigma) are gray, next two (2 sigma) are red
-        assert colors[0] == "gray"
-        assert colors[1] == "gray"
-        assert colors[2] == "red"
-        assert colors[3] == "red"
 
 
 @pytest.mark.unit

@@ -184,7 +184,7 @@ FIXED_MIN: dict[str, float] = {
     "mex": 2.0 / EMULATION_FACTOR,
     "flex": 1.0 / EMULATION_FACTOR,
     "flex_adaptive": 1.0 / EMULATION_FACTOR,
-    "flex_pareto": 1.0 / EMULATION_FACTOR,
+    "flex_multi_threshold": 1.0 / EMULATION_FACTOR,
     # No "analyzer": there is no measured analyzer baseline, and `eta_minutes` returns None for
     # it. A constant here would only look like a model.
 }
@@ -203,7 +203,7 @@ PER_UNIT_MIN: dict[str, float] = {
     #: per multistart run at the default DE budget (see FLEX_REFERENCE_EVALS).
     "flex": 12.0 / EMULATION_FACTOR,
     "flex_adaptive": 12.0 / EMULATION_FACTOR,
-    "flex_pareto": 12.0 / EMULATION_FACTOR,
+    "flex_multi_threshold": 12.0 / EMULATION_FACTOR,
 }
 #: An anisotropic (DTI) conductivity model costs more per solve than the isotropic default.
 ANISOTROPY_FACTOR = 1.3
@@ -382,7 +382,7 @@ def eta_minutes(
         if combos is None:
             return None
         per_job = FIXED_MIN[kind] + PER_UNIT_MIN[kind] * combos
-    elif kind in ("flex", "flex_adaptive", "flex_pareto"):
+    elif kind in ("flex", "flex_adaptive", "flex_multi_threshold"):
         per_job = FIXED_MIN[kind] + PER_UNIT_MIN[kind] * _flex_units(config)
     else:
         return None

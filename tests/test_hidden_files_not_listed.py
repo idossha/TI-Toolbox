@@ -114,7 +114,7 @@ def project(tmp_path: Path):
 
     flex_run = Path(pm.flex_search_run("ernie", "20260101_000000"))
     _write(flex_run / "flex_meta.json", json.dumps({"goal": "mean"}))
-    _write(flex_run / "pareto_front.png", b"png")
+    _write(flex_run / "convergence.png", b"png")
     _plant(flex_run, ".png", b"png")
 
     sim = Path(pm.simulation("ernie", "L_Insula"))
@@ -186,7 +186,7 @@ LISTINGS = [
     ("/api/catalog/leadfields?subject=ernie", "GSN-HydroCel-185", ()),
     ("/api/catalog/reports?subject=ernie", "simulation_report", ()),
     ("/api/catalog/freehand?subject=ernie", "my_freehand", ()),
-    ("/api/catalog/flex-runs?subject=ernie", "pareto_front.png", ()),
+    ("/api/catalog/flex-runs?subject=ernie", "convergence.png", ()),
     (
         "/api/catalog/analyses?subject=ernie&simulation=L_Insula",
         "cortical_thalamus_aparc",

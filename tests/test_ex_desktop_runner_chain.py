@@ -248,7 +248,6 @@ def chain(request, tmp_path_factory):
         mp.setattr(mex_engine, "envelope_max", envelope_max)
         # matplotlib is mocked on the host; the PNGs are not a reader of the results.
         for figure in (
-            "plot_montage_distributions",
             "plot_intensity_vs_focality",
             "plot_electrode_score_heatmap",
             "plot_montage_score_map",
@@ -443,7 +442,8 @@ def test_the_report_leads_with_the_hand_winner(chain):
     html = Path(reports[0]).read_text()
     electrodes, currents = chain.winner
     name = " ‖ ".join(
-        "{}(+)–{}(−)".format(*electrodes[i : i + 2]) for i in range(0, len(electrodes), 2)
+        "{}(+)–{}(−)".format(*electrodes[i : i + 2])
+        for i in range(0, len(electrodes), 2)
     )
     assert f"{name} leads {len(chain.hand):,} montages" in html
     best = chain.hand[chain.winner]

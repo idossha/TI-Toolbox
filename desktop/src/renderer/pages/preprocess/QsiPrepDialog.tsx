@@ -43,7 +43,7 @@ export function QsiPrepDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="QSIPrep configuration"
-      description="DWI preprocessing, run via Docker on an x86-64 (Linux or Windows) host; QSIPrep cannot run on Apple Silicon."
+      description="DWI preprocessing, run via Docker. On Apple Silicon it needs QSIPrep 26.1 or later and runs slower."
       footer={
         <>
           <Button

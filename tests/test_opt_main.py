@@ -204,11 +204,11 @@ class TestFlexMainFunction:
         return data
 
     @patch("tit.paths.get_path_manager")
-    @patch("tit.opt.flex.__main__.run_pareto_sweep")
+    @patch("tit.opt.flex.__main__.run_multi_threshold")
     @patch("tit.opt.flex.__main__.run_adaptive_focality")
     @patch("tit.opt.flex.__main__.run_flex_search")
     def test_main_dispatches_to_run_flex_search_by_default(
-        self, mock_flex, mock_adaptive, mock_pareto, mock_gpm, tmp_path
+        self, mock_flex, mock_adaptive, mock_multi_threshold, mock_gpm, tmp_path
     ):
         """config.mode defaults to 'flex' -- the plain run_flex_search path."""
         from tit.opt.config import FlexResult
@@ -233,14 +233,14 @@ class TestFlexMainFunction:
         assert exc_info.value.code == 0
         mock_flex.assert_called_once()
         mock_adaptive.assert_not_called()
-        mock_pareto.assert_not_called()
+        mock_multi_threshold.assert_not_called()
 
     @patch("tit.paths.get_path_manager")
-    @patch("tit.opt.flex.__main__.run_pareto_sweep")
+    @patch("tit.opt.flex.__main__.run_multi_threshold")
     @patch("tit.opt.flex.__main__.run_adaptive_focality")
     @patch("tit.opt.flex.__main__.run_flex_search")
     def test_main_dispatches_flex_adaptive_kind_to_the_adaptive_driver(
-        self, mock_flex, mock_adaptive, mock_pareto, mock_gpm, tmp_path
+        self, mock_flex, mock_adaptive, mock_multi_threshold, mock_gpm, tmp_path
     ):
         from tit.opt.config import FlexConfig, FlexResult
         from tit.opt.flex.__main__ import main
@@ -263,29 +263,29 @@ class TestFlexMainFunction:
         assert exc_info.value.code == 0
         mock_adaptive.assert_called_once()
         mock_flex.assert_not_called()
-        mock_pareto.assert_not_called()
+        mock_multi_threshold.assert_not_called()
         # The dispatched-to config really is the deserialized FlexConfig.
         dispatched_config = mock_adaptive.call_args.args[0]
         assert dispatched_config.mode is FlexConfig.Mode.FLEX_ADAPTIVE
 
     @patch("tit.paths.get_path_manager")
-    @patch("tit.opt.flex.__main__.run_pareto_sweep")
+    @patch("tit.opt.flex.__main__.run_multi_threshold")
     @patch("tit.opt.flex.__main__.run_adaptive_focality")
     @patch("tit.opt.flex.__main__.run_flex_search")
-    def test_main_dispatches_flex_pareto_kind_to_the_pareto_driver(
-        self, mock_flex, mock_adaptive, mock_pareto, mock_gpm, tmp_path
+    def test_main_dispatches_flex_multi_threshold_kind_to_the_multi_threshold_driver(
+        self, mock_flex, mock_adaptive, mock_multi_threshold, mock_gpm, tmp_path
     ):
         from tit.opt.config import FlexResult
         from tit.opt.flex.__main__ import main
 
-        mock_pareto.return_value = FlexResult(
+        mock_multi_threshold.return_value = FlexResult(
             success=True,
             output_folder="/out",
             function_values=[-0.01],
             best_value=-0.01,
             best_run_index=0,
         )
-        config_data = self._dispatch_config_data("flex_pareto")
+        config_data = self._dispatch_config_data("flex_multi_threshold")
         config_path = tmp_path / "config.json"
         config_path.write_text(json.dumps(config_data))
 
@@ -294,7 +294,7 @@ class TestFlexMainFunction:
                 with pytest.raises(SystemExit) as exc_info:
                     main()
         assert exc_info.value.code == 0
-        mock_pareto.assert_called_once()
+        mock_multi_threshold.assert_called_once()
         mock_flex.assert_not_called()
         mock_adaptive.assert_not_called()
 

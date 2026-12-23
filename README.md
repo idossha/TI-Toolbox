@@ -35,9 +35,6 @@ The concept DOI [10.5281/zenodo.21627945](https://doi.org/10.5281/zenodo.2162794
 always resolves to the latest release; each release also receives its own
 version-specific DOI, listed on that page.
 
-Machine-readable metadata is in [`CITATION.cff`](CITATION.cff); GitHub renders it
-under "Cite this repository" in the sidebar.
-
 ## Licence
 
 TI-Toolbox's code is GPL-3.0 ([LICENSE](LICENSE)). Data that comes with it keeps its own licence, listed in [NOTICE](NOTICE);

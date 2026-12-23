@@ -109,7 +109,7 @@ def test_the_guard_reads_the_docstrings_it_claims_to() -> None:
         "MANIFEST_FILENAME",
         "MANIFEST_VERSION",
     ]
-    assert "save_results" in by_module["tit/opt/flex/pareto.py"]
+    assert "save_results" in by_module["tit/opt/flex/multi_threshold.py"]
     assert "run_flex_search" in by_module["tit/opt/flex/__init__.py"]
 
 

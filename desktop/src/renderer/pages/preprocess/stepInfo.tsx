@@ -111,7 +111,7 @@ export const STEP_INFO: Record<string, StepInfo> = {
     title: "Diffusion",
     text:
       "Optional. **QSIPrep** comes first: everything below it starts from its output. It runs in " +
-      "**its own container** (Docker socket access, x86-64 host only).\n\n" +
+      "**its own container** (Docker socket access).\n\n" +
       "From there, **Extract DTI tensor** fits the anisotropic conductivity tensor SimNIBS can use " +
       "instead of the isotropic default, **Tractography** tracks the whole brain and builds the " +
       "connectome the Optimizer's Network target chooses from, and **QSIRecon** is an optional extra " +
@@ -226,8 +226,8 @@ export const STEP_INFO: Record<string, StepInfo> = {
       "Preprocesses the raw diffusion series — denoising, Gibbs unringing, susceptibility distortion " +
       "correction (TOPUP with a reverse phase-encoding fieldmap, else fieldmap-less SyN), motion/eddy " +
       "correction, and resampling to an ACPC-aligned grid at the native voxel size. Runs in the " +
-      "**QSIPrep container** and needs an **x86-64 (Linux/Windows) host**: it cannot run on Apple " +
-      "Silicon. The longest step in pre-processing by a wide margin.",
+      "**QSIPrep container**; on Apple Silicon it needs **QSIPrep 26.1 or later** and runs " +
+      "slower. The longest step in pre-processing by a wide margin.",
     inputs: [
       { label: "Raw DWI + bval/bvec", path: "sub-<id>/[ses-<s>/]dwi/" },
       { label: "T1w image", path: "sub-<id>/[ses-<s>/]anat/*_T1w.nii.gz" },

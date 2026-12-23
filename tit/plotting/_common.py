@@ -31,6 +31,39 @@ def ensure_headless_matplotlib_backend(backend: str = "Agg") -> None:
     matplotlib.use(backend)  # type: ignore[attr-defined]
 
 
+#: The look shared by the result figures: plain sans text, no box round the plot.
+#: Liberation Sans is the image's metric-compatible Arial.
+FIGURE_RC = {
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Arial", "Liberation Sans", "DejaVu Sans"],
+    "font.size": 10,
+    "text.color": "#15181d",
+    "axes.labelcolor": "#15181d",
+    "axes.edgecolor": "#767f8d",
+    "axes.linewidth": 0.8,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "xtick.color": "#5a6473",
+    "ytick.color": "#5a6473",
+    "legend.frameon": False,
+}
+
+
+def set_titles(ax, title: str, subtitle: str = "") -> None:
+    """A bold title at the left with an optional grey line under it."""
+    ax.set_title(title, loc="left", weight="bold", pad=24 if subtitle else 10)
+    if subtitle:
+        ax.annotate(
+            subtitle,
+            (0, 1),
+            xytext=(0, 9),
+            xycoords="axes fraction",
+            textcoords="offset points",
+            color="#5a6473",
+            fontsize=9.5,
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class SaveFigOptions:
     """Options forwarded to ``Figure.savefig``.

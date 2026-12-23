@@ -12,7 +12,7 @@ import type { FlexConfigWire } from "./api";
 export type OptGoal = "mean" | "max" | "focality" | "focality_tf";
 export type FieldPostproc = "max_TI" | "dir_TI_normal" | "dir_TI_tangential";
 export type NonRoiMethod = "everything_else" | "specific";
-export type FocalityMode = "manual" | "adaptive" | "pareto";
+export type FocalityMode = "manual" | "adaptive" | "multi_threshold";
 export type ElectrodeShape = "ellipse" | "rect";
 
 export interface FlexFormState {
@@ -43,8 +43,8 @@ export interface FlexFormState {
   manualThresholds: string;
   adaptiveNonRoiPct: number;
   adaptiveRoiPct: number;
-  paretoRoiPcts: string;
-  paretoNonRoiPcts: string;
+  multiThresholdRoiPcts: string;
+  multiThresholdNonRoiPcts: string;
 
   // Hyper Parameters.
   nMultistart: number;
@@ -72,7 +72,7 @@ type FlexDefaults = components["schemas"]["FlexConfig"];
 export function defaultFlexFormState(): FlexFormState {
   const d = appDefaults("flex", "FlexConfig") as FlexDefaults;
   const adaptive = (appDefaults("flex_adaptive", "FlexConfig") as FlexDefaults).adaptive!;
-  const pareto = (appDefaults("flex_pareto", "FlexConfig") as FlexDefaults).pareto as { roi_pcts: number[]; nonroi_pcts: number[] };
+  const multiThreshold = (appDefaults("flex_multi_threshold", "FlexConfig") as FlexDefaults).multi_threshold as { roi_pcts: number[]; nonroi_pcts: number[] };
   const [mutationMin, mutationMax] = (d.mutation as string).split(",").map(Number) as [number, number];
   const [dimensionWidth, dimensionHeight] = d.electrode.dimensions as [number, number];
   return {
@@ -100,8 +100,8 @@ export function defaultFlexFormState(): FlexFormState {
     manualThresholds: "",
     adaptiveNonRoiPct: adaptive.nonroi_percentage,
     adaptiveRoiPct: adaptive.roi_percentage,
-    paretoRoiPcts: pareto.roi_pcts.join(","),
-    paretoNonRoiPcts: pareto.nonroi_pcts.join(","),
+    multiThresholdRoiPcts: multiThreshold.roi_pcts.join(","),
+    multiThresholdNonRoiPcts: multiThreshold.nonroi_pcts.join(","),
 
     nMultistart: d.n_multistart,
     maxIterations: d.max_iterations as number,
@@ -122,10 +122,10 @@ export function defaultFlexFormState(): FlexFormState {
 }
 
 /** Threshold modes dispatch to the existing adaptive and multi-threshold drivers. */
-export function jobKindFor(form: FlexFormState): "flex" | "flex_adaptive" | "flex_pareto" {
+export function jobKindFor(form: FlexFormState): "flex" | "flex_adaptive" | "flex_multi_threshold" {
   if (form.goal !== "focality") return "flex";
   if (form.focalityMode === "adaptive") return "flex_adaptive";
-  if (form.focalityMode === "pareto") return "flex_pareto";
+  if (form.focalityMode === "multi_threshold") return "flex_multi_threshold";
   return "flex";
 }
 
@@ -139,7 +139,7 @@ export function parsePctList(text: string): number[] {
 }
 
 export function sweepCombinationCount(form: FlexFormState): number {
-  return parsePctList(form.paretoRoiPcts).length * parsePctList(form.paretoNonRoiPcts).length;
+  return parsePctList(form.multiThresholdRoiPcts).length * parsePctList(form.multiThresholdNonRoiPcts).length;
 }
 
 /** Build the existing FlexConfig shape, including its threshold driver settings. */
@@ -190,8 +190,8 @@ export function buildFlexConfig(subjectId: string, form: FlexFormState, roi: Roi
   if (kind === "flex_adaptive") {
     base.adaptive = { nonroi_percentage: form.adaptiveNonRoiPct, roi_percentage: form.adaptiveRoiPct };
   }
-  if (kind === "flex_pareto") {
-    base.pareto = { roi_pcts: parsePctList(form.paretoRoiPcts), nonroi_pcts: parsePctList(form.paretoNonRoiPcts) };
+  if (kind === "flex_multi_threshold") {
+    base.multi_threshold = { roi_pcts: parsePctList(form.multiThresholdRoiPcts), nonroi_pcts: parsePctList(form.multiThresholdNonRoiPcts) };
   }
   return base;
 }
@@ -283,16 +283,16 @@ export function thresholdsReason(text: string): string | null {
   return null;
 }
 
-/** `FlexConfig.ParetoSweepConfig`: both lists non-empty, every value in (0, 100), every non-ROI
+/** `FlexConfig.MultiThresholdConfig`: both lists non-empty, every value in (0, 100), every non-ROI
  *  percentage below every ROI percentage. A token that is not a number is an error, never dropped. */
-export function paretoReason(form: FlexFormState): string | null {
-  for (const [label, text] of [["ROI thresholds", form.paretoRoiPcts], ["Non-ROI thresholds", form.paretoNonRoiPcts]] as const) {
+export function multiThresholdReason(form: FlexFormState): string | null {
+  for (const [label, text] of [["ROI thresholds", form.multiThresholdRoiPcts], ["Non-ROI thresholds", form.multiThresholdNonRoiPcts]] as const) {
     const tokens = text.split(",").map((s) => s.trim()).filter((s) => s.length > 0);
     if (tokens.length === 0) return `${label}: enter at least one percentage.`;
     const bad = tokens.find((t) => !(Number(t) > 0 && Number(t) < 100));
     if (bad !== undefined) return `${label}: '${bad}' is not a percentage between 0 and 100.`;
   }
-  if (Math.max(...parsePctList(form.paretoNonRoiPcts)) >= Math.min(...parsePctList(form.paretoRoiPcts))) {
+  if (Math.max(...parsePctList(form.multiThresholdNonRoiPcts)) >= Math.min(...parsePctList(form.multiThresholdRoiPcts))) {
     return "Every non-ROI threshold must be below every ROI threshold.";
   }
   return null;
@@ -310,6 +310,6 @@ export function flexFormReason(form: FlexFormState): string | null {
   if (form.goal !== "focality") return null;
   if (form.focalityMode === "manual") return thresholdsReason(form.manualThresholds);
   if (form.focalityMode === "adaptive" && form.adaptiveNonRoiPct >= form.adaptiveRoiPct) return "The non-ROI share must be below the ROI share.";
-  if (form.focalityMode === "pareto") return paretoReason(form);
+  if (form.focalityMode === "multi_threshold") return multiThresholdReason(form);
   return null;
 }

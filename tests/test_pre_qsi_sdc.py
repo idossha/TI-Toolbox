@@ -227,7 +227,25 @@ class TestArm64HostRefused:
     def test_aarch64_refused_with_reason(self, tmp_path):
         ok, message = self._run(tmp_path, "aarch64")
         assert ok is False
-        assert "x86-64" in message and "AVX" in message
+        assert "26.1 or later" in message and "AVX" in message
+
+    @pytest.mark.parametrize(
+        "tag, needs_x86",
+        [("26.0.0", True), ("26.1.1", False), ("26.2.0", False), ("latest", False)],
+    )
+    def test_only_versions_before_26_1_need_x86(self, tmp_path, tag, needs_x86):
+        from tit.pre.qsi.qsiprep import run_qsiprep
+        from tit.pre.utils import PreprocessError
+
+        with (
+            patch(
+                "tit.pre.qsi.qsiprep.validate_dood_environment",
+                return_value=(False, "stop here"),
+            ) as check,
+            pytest.raises(PreprocessError, match="stop here"),
+        ):
+            run_qsiprep(str(tmp_path), "001", logger=MagicMock(), image_tag=tag)
+        assert check.call_args.kwargs["require_x86_64"] is needs_x86
 
     def test_x86_64_accepted(self, tmp_path):
         assert self._run(tmp_path, "x86_64") == (True, None)
@@ -255,13 +273,19 @@ class TestQsiprepFlags:
     def _value(cmd, flag):
         return cmd[cmd.index(flag) + 1]
 
+    @staticmethod
+    def _spaces(cmd):
+        rest = cmd[cmd.index("--output-spaces") + 1 :]
+        end = next((i for i, a in enumerate(rest) if a.startswith("-")), len(rest))
+        return rest[:end]
+
     def test_explicit_defaults(self, builder):
         cmd = self._cmd(builder)
         assert self._value(cmd, "--hmc-method") == "eddy"
         assert self._value(cmd, "--sdc-method") == "topup"
         assert self._value(cmd, "--b0-threshold") == "100"
         assert self._value(cmd, "--denoise-method") == "dwidenoise"
-        assert "--skip-anat-based-spatial-normalization" in cmd
+        assert self._spaces(cmd) == ["acpc:res-2mm"]
         assert "--sdc-anat-reference" not in cmd
 
     def test_syn_sdc_keeps_mni_normalization(self, builder):
@@ -269,7 +293,7 @@ class TestQsiprepFlags:
         cmd = self._cmd(builder, use_syn_sdc=True)
         assert self._value(cmd, "--sdc-fieldmapless-method") == "syn"
         assert self._value(cmd, "--sdc-anat-reference") == "invt1w"
-        assert "--skip-anat-based-spatial-normalization" not in cmd
+        assert self._spaces(cmd) == ["acpc:res-2mm", "MNI152NLin2009cAsym"]
 
     @pytest.mark.parametrize("tag", ["26.0.0", "1.1.1", "0.22.0"])
     def test_an_older_image_keeps_the_flags_it_understands(self, builder, tag):
@@ -281,7 +305,7 @@ class TestQsiprepFlags:
         assert self._value(cmd, "--use-syn-sdc") == "warn"
         assert "--sdc-fieldmapless-method" not in cmd
 
-    @pytest.mark.parametrize("tag", ["26.1.0", "26.1.1", "27.0.0", "latest"])
+    @pytest.mark.parametrize("tag", ["26.1.0", "26.1.1", "26.2.0", "27.0.0", "latest"])
     def test_flags_removed_in_26_1_are_never_sent_to_it(self, builder, tag):
         cmd = self._cmd(builder, image_tag=tag, use_syn_sdc=True, use_gpu=True)
         for removed in (
@@ -294,11 +318,47 @@ class TestQsiprepFlags:
 
     def test_mni_normalization_opt_in(self, builder):
         cmd = self._cmd(builder, mni_normalization=True)
+        assert self._spaces(cmd) == ["acpc:res-2mm", "MNI152NLin2009cAsym"]
+
+    @pytest.mark.parametrize("tag", ["26.2.0", "27.0.0", "latest"])
+    @pytest.mark.parametrize(
+        "mm, token",
+        [
+            (1, "acpc:res-1mm"),
+            (2.0, "acpc:res-2mm"),
+            (1.7, "acpc:res-1p7mm"),
+            (1.71875, "acpc:res-1p71875mm"),
+            (10.0, "acpc:res-10mm"),
+        ],
+    )
+    def test_output_spaces_replaces_the_flags_26_2_removed(
+        self, builder, tag, mm, token
+    ):
+        # The size grammar of qsiprep/utils/spaces.py at 26.2.0: digits, "p" for the
+        # decimal point, "mm".
+        cmd = self._cmd(builder, image_tag=tag, output_resolution=mm)
+        assert self._spaces(cmd) == [token]
+        for removed in (
+            "--output-resolution",
+            "--skip-anat-based-spatial-normalization",
+            "--anatomical-template",
+        ):
+            assert removed not in cmd
+
+    @pytest.mark.parametrize("tag", ["26.0.0", "26.1.0", "26.1.1"])
+    def test_before_26_2_resolution_and_normalization_are_their_own_flags(
+        self, builder, tag
+    ):
+        cmd = self._cmd(builder, image_tag=tag, output_resolution=1.7)
+        assert self._value(cmd, "--output-resolution") == "1.7"
+        assert "--skip-anat-based-spatial-normalization" in cmd
+        assert "--output-spaces" not in cmd
+        cmd = self._cmd(builder, image_tag=tag, mni_normalization=True)
         assert "--skip-anat-based-spatial-normalization" not in cmd
 
     def test_resolved_resolution_and_unringing(self, builder):
         cmd = self._cmd(builder, output_resolution=1.7, unringing_method="rpg")
-        assert self._value(cmd, "--output-resolution") == "1.7"
+        assert self._spaces(cmd) == ["acpc:res-1p7mm"]
         assert self._value(cmd, "--unringing-method") == "rpg"
 
 

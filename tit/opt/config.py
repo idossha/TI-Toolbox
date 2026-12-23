@@ -253,7 +253,7 @@ class FlexConfig:
         ``None`` and the placeholders ``""``, ``"dynamic"``, ``"auto"`` mean
         unset and are stored as ``None``.  A single ``"focality"`` run
         requires them -- SimNIBS has no default -- while ``mode="flex_adaptive"`` /
-        ``"flex_pareto"`` (or a config carrying *adaptive* / *pareto*
+        ``"flex_multi_threshold"`` (or a config carrying *adaptive* / *multi_threshold*
         settings, whose mode the job kind supplies) derive them per step.
     intensity_weight : float
         Weight ``w`` in ``[0, 1]`` trading ROI intensity against focality
@@ -350,15 +350,15 @@ class FlexConfig:
     mode : Mode
         Which driver runs this config: a single run (``"flex"``, the
         default), :func:`tit.opt.flex.drivers.run_adaptive_focality`
-        (``"flex_adaptive"``), or :func:`tit.opt.flex.drivers.run_pareto_sweep`
-        (``"flex_pareto"``). Set by the job kind
+        (``"flex_adaptive"``), or :func:`tit.opt.flex.drivers.run_multi_threshold`
+        (``"flex_multi_threshold"``). Set by the job kind
         (``tit.jobs.kinds.MODULE_FOR_KIND``); ``tit.opt.flex.__main__``
         dispatches on it.
     adaptive : AdaptiveFocalityConfig or None
         Threshold percentages for ``mode="flex_adaptive"``. Defaulted when
         left ``None`` under that mode.
-    pareto : ParetoSweepConfig or None
-        Threshold percentage grid for ``mode="flex_pareto"``. Defaulted
+    multi_threshold : MultiThresholdConfig or None
+        Threshold percentage grid for ``mode="flex_multi_threshold"``. Defaulted
         when left ``None`` under that mode.
 
     Raises
@@ -381,7 +381,7 @@ class FlexConfig:
         *detailed_results* is combined with a callable-goal configuration
         (``goal="focality_tf"``, *optimize_current_ratio* or
         *observe_background*), or if *mode* is
-        ``"flex_adaptive"``/``"flex_pareto"`` while *goal* is not
+        ``"flex_adaptive"``/``"flex_multi_threshold"`` while *goal* is not
         ``"focality"``.
 
     Examples
@@ -483,7 +483,7 @@ class FlexConfig:
 
     class Mode(StrEnum):
         """Which flex-search driver runs this config (``tit.jobs.kinds.MODULE_FOR_KIND``
-        maps ``flex``/``flex_adaptive``/``flex_pareto`` job kinds to this same module;
+        maps ``flex``/``flex_adaptive``/``flex_multi_threshold`` job kinds to this same module;
         ``tit.opt.flex.__main__`` dispatches on this field to pick the driver).
 
         Attributes
@@ -494,17 +494,17 @@ class FlexConfig:
             Two-step adaptive focality: a ``"mean"`` run to find the achievable ROI
             intensity, then a ``"focality"`` run with thresholds derived from
             :attr:`FlexConfig.adaptive`. Requires ``goal="focality"``.
-        FLEX_PARETO : str
+        FLEX_MULTI_THRESHOLD : str
             A ``"mean"`` calibration run followed by a grid of ``"focality"`` runs
-            over :attr:`FlexConfig.pareto`'s threshold percentages. Requires
+            over :attr:`FlexConfig.multi_threshold`'s threshold percentages. Requires
             ``goal="focality"``.
         """
 
         FLEX = "flex"
         FLEX_ADAPTIVE = "flex_adaptive"
-        FLEX_PARETO = "flex_pareto"
+        FLEX_MULTI_THRESHOLD = "flex_multi_threshold"
 
-    # ── Nested driver configs (adaptive / Pareto sweep) ────────────────
+    # ── Nested driver configs (adaptive / multi-threshold) ────────────────
 
     @dataclass
     class AdaptiveFocalityConfig:
@@ -552,14 +552,14 @@ class FlexConfig:
                 )
 
     @dataclass
-    class ParetoSweepConfig:
-        """Threshold grid for :func:`tit.opt.flex.drivers.run_pareto_sweep`.
+    class MultiThresholdConfig:
+        """Threshold grid for :func:`tit.opt.flex.drivers.run_multi_threshold`.
 
         The driver runs one ``"focality"`` optimization per (roi_pct, nonroi_pct)
         combination in the Cartesian product of *roi_pcts* and *nonroi_pcts| --
         ``len(roi_pcts) * len(nonroi_pcts)`` runs total, in addition to the single
         step-1 ``"mean"`` calibration run. See
-        :func:`tit.opt.flex.pareto.compute_sweep_grid`.
+        :func:`tit.opt.flex.multi_threshold.compute_sweep_grid`.
 
         Attributes
         ----------
@@ -888,7 +888,7 @@ class FlexConfig:
     # ── driver dispatch (tit.opt.flex.__main__ / tit.opt.flex.drivers) ──
     mode: Mode = Mode.FLEX
     adaptive: "FlexConfig.AdaptiveFocalityConfig | None" = None
-    pareto: "FlexConfig.ParetoSweepConfig | None" = None
+    multi_threshold: "FlexConfig.MultiThresholdConfig | None" = None
 
     def __post_init__(self):
         if isinstance(self.goal, str):
@@ -901,8 +901,10 @@ class FlexConfig:
             self.mode = FlexConfig.Mode(self.mode)
         if isinstance(self.adaptive, dict):
             self.adaptive = FlexConfig.AdaptiveFocalityConfig(**self.adaptive)
-        if isinstance(self.pareto, dict):
-            self.pareto = FlexConfig.ParetoSweepConfig(**self.pareto)
+        if isinstance(self.multi_threshold, dict):
+            self.multi_threshold = FlexConfig.MultiThresholdConfig(
+                **self.multi_threshold
+            )
         if self.mode is not FlexConfig.Mode.FLEX:
             if self.goal is not FlexConfig.OptGoal.FOCALITY:
                 raise ValueError(
@@ -912,8 +914,11 @@ class FlexConfig:
                 )
             if self.mode is FlexConfig.Mode.FLEX_ADAPTIVE and self.adaptive is None:
                 self.adaptive = FlexConfig.AdaptiveFocalityConfig()
-            if self.mode is FlexConfig.Mode.FLEX_PARETO and self.pareto is None:
-                self.pareto = FlexConfig.ParetoSweepConfig()
+            if (
+                self.mode is FlexConfig.Mode.FLEX_MULTI_THRESHOLD
+                and self.multi_threshold is None
+            ):
+                self.multi_threshold = FlexConfig.MultiThresholdConfig()
         # Any focality goal (ROC or threshold-free) needs a non-ROI region; default to
         # "everything else" so a config that omits the method still runs.
         if self.is_focality and self.non_roi_method is None:
@@ -950,7 +955,7 @@ class FlexConfig:
         derived_thresholds = (
             self.mode is not FlexConfig.Mode.FLEX
             or self.adaptive is not None
-            or self.pareto is not None
+            or self.multi_threshold is not None
         )
         # The ratio search scores candidates itself, so the ROC goal can no
         # longer lean on SimNIBS's own threshold handling. Catch it here:
@@ -987,7 +992,7 @@ class FlexConfig:
                 "goal='focality' with fixed thresholds (mode='flex') requires "
                 "thresholds: one value (non-ROI max = ROI min) or two (non-ROI "
                 "max, ROI min) in V/m, e.g. '0.1,0.2'. SimNIBS has no default. "
-                "Use mode='flex_adaptive' or 'flex_pareto' to derive them, or "
+                "Use mode='flex_adaptive' or 'flex_multi_threshold' to derive them, or "
                 "goal='focality_tf', which needs none."
             )
         self.current_mA = _positive(self.current_mA, "current_mA")

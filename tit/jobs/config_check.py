@@ -34,7 +34,7 @@ CONFIG_CLASS_FOR_KIND: dict[str, str] = {
     "sim": "SimulationConfig",
     "flex": "FlexConfig",
     "flex_adaptive": "FlexConfig",
-    "flex_pareto": "FlexConfig",
+    "flex_multi_threshold": "FlexConfig",
     "ex": "ExConfig",
     "mex": "MExConfig",
     "pre": "PreprocessConfig",
@@ -48,7 +48,7 @@ def runner_view(kind: str, config: dict[str, Any]) -> dict[str, Any]:
     (``JobManager._runner_config_path``), and FlexConfig's mode/goal and per-mode threshold
     rules depend on it, so :func:`check_job_config`, ``POST /api/validate`` and
     ``POST /api/plan`` all judge that config rather than the body without it (before, validate
-    and plan called a ``flex_pareto`` config with ``goal='mean'`` fine and submit refused it).
+    and plan called a ``flex_multi_threshold`` config with ``goal='mean'`` fine and submit refused it).
     A single ``flex`` run ignores the adaptive / multi-threshold driver settings, so they are
     cleared: they cannot stand in for the thresholds it needs. Any other kind is returned
     unchanged; *config* is never mutated.
@@ -57,7 +57,7 @@ def runner_view(kind: str, config: dict[str, Any]) -> dict[str, Any]:
         return config
     data = {**config, "mode": kind}
     if kind == "flex":
-        data["adaptive"] = data["pareto"] = None
+        data["adaptive"] = data["multi_threshold"] = None
     return data
 
 

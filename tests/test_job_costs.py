@@ -164,7 +164,7 @@ def test_sim_memory_does_not_scale_with_montages_run_one_after_another():
     assert five.cpus == one.cpus
 
 
-@pytest.mark.parametrize("kind", ["flex", "flex_adaptive", "flex_pareto"])
+@pytest.mark.parametrize("kind", ["flex", "flex_adaptive", "flex_multi_threshold"])
 def test_flex_memory_never_decreases_with_more_restarts(kind):
     claims = [costs.default_cost(kind, {"n_multistart": n}).mem_gb for n in range(1, 9)]
     assert claims == sorted(claims)

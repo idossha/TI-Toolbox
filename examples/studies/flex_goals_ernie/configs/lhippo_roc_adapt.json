@@ -52,6 +52,6 @@
     "roi_percentage": 80.0,
     "nonroi_percentage": 20.0
   },
-  "pareto": null,
+  "multi_threshold": null,
   "project_dir": "/mnt/000"
 }

@@ -78,7 +78,7 @@ DEFAULT_COSTS: dict[str, Cost] = {
     "sim": Cost(cpus=1, mem_gb=SIM_MEM_GB),
     "flex": _FLEX_ONE_RESTART,
     "flex_adaptive": _FLEX_ONE_RESTART,
-    "flex_pareto": _FLEX_ONE_RESTART,
+    "flex_multi_threshold": _FLEX_ONE_RESTART,
     "ex": Cost(cpus=2, mem_gb=EX_BASE_MEM_GB + 2 * EX_MEM_PER_WORKER_GB),
     "mex": Cost(cpus=2, mem_gb=MEX_FORKED_MEM_GB),
     "leadfield": Cost(cpus=2, mem_gb=8),

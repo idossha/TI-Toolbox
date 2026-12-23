@@ -114,7 +114,7 @@ export const BY_KIND: Readonly<Record<string, readonly QueryKey[]>> = {
   // A flex run is also a montage source for the Simulator (`flex-runs` / `flex-mapping`).
   flex: [...SEARCH_RESULTS, ["flex-runs"], ["flex-mapping"]],
   flex_adaptive: [...SEARCH_RESULTS, ["flex-runs"], ["flex-mapping"]],
-  flex_pareto: [...SEARCH_RESULTS, ["flex-runs"], ["flex-mapping"]],
+  flex_multi_threshold: [...SEARCH_RESULTS, ["flex-runs"], ["flex-mapping"]],
   ex: SEARCH_RESULTS,
   mex: SEARCH_RESULTS,
   leadfield: [["leadfields"], ["leadfield-eta"], ["plan"]],

@@ -36,7 +36,6 @@ from tit.analyzer.visualizer import save_histogram
 from tit.plotting import (
     plot_permutation_null_distribution,
     plot_cluster_size_mass_correlation,
-    plot_montage_distributions,
     plot_intensity_vs_focality,
 )
 ```

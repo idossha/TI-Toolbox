@@ -417,7 +417,7 @@ test("threshold focality restores fixed, adaptive and multi-threshold controls",
   await field("Non-ROI thresholds", dialog).getByRole("textbox").fill("10,20");
   await expect(dialog.getByText(/4 threshold combinations/)).toBeVisible();
   await closeOptEditor(page);
-  await expect(row).toHaveAttribute("data-kind", "flex_pareto");
+  await expect(row).toHaveAttribute("data-kind", "flex_multi_threshold");
 });
 
 test("Ex: subjects remain selectable and missing leadfields can be generated before running", async () => {

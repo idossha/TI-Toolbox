@@ -29,7 +29,7 @@ source before scheduling them; remove a row when it ships.
 
 | Area | Follow-up |
 |---|---|
-| QSIPrep 26.1 | First end-to-end run of 26.1.1 and QSIRecon 26.0.1 on an x86 host, then `use_gpu` on an NVIDIA host, reading the DTI step and its report on the output; neither has run |
+| QSIPrep 26.2 | First end-to-end run of 26.2.0 and QSIRecon 26.0.1 on an x86 host with an oblique T1w, then `use_gpu` on an NVIDIA host, reading the DTI step, its report and Tractography on the output; none has run here. An external user reports one subject on 26.1.1 passing every DTI gate check with the same map correction |
 | QSIPrep gradient and readout-time guardrails ([DECISIONS.md](DECISIONS.md), "QSIPrep gradient and readout-time pitfalls") | (a) A host test that reads `tit/` source and fails on any read of a QSIPrep `.bvec` or an `-fslgrad`, beside the existing pin that `qsiprep_inputs` returns the `.b`. (b) Any future hand-off of a QSIPrep `.bvec` to FSL or MRtrix `-fslgrad` negates x first when det(affine) > 0, with a synthetic LPS+ and LAS test. (c) A blocking mirrored-table check: the track stage's 8-flip check shares the `.b` with its reference and cannot see a mirrored table; promote the DTI advisory's continuity flip test, or a `dwigradcheck`-style length test, to fail the track and DTI runs when a flipped table wins by a set margin. (d) `ensure_total_readout_time`: with any non-topup fieldmap (GRE) prefer `EffectiveEchoSpacing × (ReconMatrixPE − 1)` over `EstimatedTotalReadoutTime` and record which was used; plan GRE fieldmaps in `plan_distortion_correction` so the command and QSIPrep agree on the correction; correct the docstring (the placeholder case runs SyN); write the derived value somewhere other than the user's raw sidecar, or say so in the app. (e) On each QSIPrep version bump, re-read the `.bvec` convention (#592, #619), the `TotalReadoutTime` crash and the SyN readout path, and re-run the sub-CHN `.b` = diag(-1, -1, 1)·bvec check. Also open: whether sub-CHN's input data carry a z flip |
 | Optimizer | Ex symmetric-bucket controls; consistent naming for Flex `output_folder` and Ex `run_name`; mixed-kind group submission; prove interrupted candidate recording remains parseable and complete; validate full optimization → candidate → preview → simulation → analysis provenance, including cancellation, retry and all-invalid histories |
 | Analyzer | Expose Python multi-sphere ROI union in the config and UI |
@@ -73,7 +73,7 @@ Markello & Misic 2021, doi:10.1016/j.neuroimage.2021.118052). Bundle level is th
 the cross-tool entry in [DECISIONS.md](DECISIONS.md).
 
 **DWI logistics.**
-- QSIPrep refuses arm64 hosts, so it needs an x86-64 Docker host with the TI-Toolbox image; pilot one subject.
+- QSIPrep before 26.1 is refused on arm64 hosts; later versions run there under emulation. Pilot one subject.
 - The project's T1 must be the image charm used (a copy of `m2m_<id>/T1.nii.gz`), or the ACPC to T1 transform is silently wrong.
 - The DWI JSON needs `PhaseEncodingDirection` and `TotalReadoutTime` or `EffectiveEchoSpacing`. Run `validate_bids_dwi` and
   `ensure_total_readout_time(repair=False)` before the long run. With no reverse-PE fieldmap, SyN correction runs, with poorer

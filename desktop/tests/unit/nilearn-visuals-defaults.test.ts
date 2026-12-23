@@ -21,8 +21,6 @@ describe("Nilearn visuals panel config validates against contracts/generated/con
       pairs: [{ subjectId: "ernie", simulationName: "Thalamus" }],
       subdirName: "thalamus_montage_v1",
       usePercentiles: false,
-      atlasName: "harvard_oxford_sub",
-      selectedRegion: "__all__",
     });
     // Regression guard: this config used to be built with a `pairs` field —
     // `NilearnConfig.subject_simulation_pairs` is the real field name (ra_13 finding #10).
@@ -39,8 +37,6 @@ describe("Nilearn visuals panel config validates against contracts/generated/con
       usePercentiles: false,
       minCutoff: undefined,
       maxCutoff: 0.15,
-      atlasName: "harvard_oxford_sub",
-      selectedRegion: "__all__",
     });
     expect(config).toMatchObject({ min_cutoff: null, max_cutoff: 0.15 });
     expect(validate("NilearnConfig", config)).toMatchObject({ valid: true, errors: [] });
@@ -56,8 +52,6 @@ describe("Nilearn visuals panel config validates against contracts/generated/con
       usePercentiles: true,
       minCutoff: 10,
       maxCutoff: 99.9,
-      atlasName: "schaefer_2018",
-      selectedRegion: "__all__",
     });
     expect(validate("NilearnConfig", config)).toMatchObject({ valid: true, errors: [] });
   });

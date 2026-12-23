@@ -9,7 +9,7 @@ Pins (2026-10-22, package p12):
   missing ``01`` shows "failed" in row 2 and does not shift row 3;
 * the verdict tiles and currents come from the best restart's *accepted* candidate, and a failed
   run (``best_run_index`` -1) states the manifest's ``current_mA``, not a rejected trial's split;
-* a Pareto sweep folder (``candidate_history/point_NNN/NN``) is read through its ``pareto``
+* a multi-threshold folder (``candidate_history/point_NNN/NN``) is read through its ``multi_threshold``
   section, never as restarts, and ``main`` renders all five sections.
 
 Every number below is written into the fixture by hand in this file (candidate rows, manifest
@@ -175,9 +175,9 @@ def test_a_failed_run_states_the_manifest_current_not_a_rejected_split(tmp_path)
     ]  # a rejected trial is not the run's result
 
 
-def _pareto_dir(tmp_path: Path) -> Path:
-    """A sweep folder as ``run_pareto_sweep`` leaves it: three points' histories under
-    ``point_NNN/00`` and the best point's (index 1) manifest with the sweep in ``pareto``.
+def _multi_threshold_dir(tmp_path: Path) -> Path:
+    """A sweep folder as ``run_multi_threshold`` leaves it: three points' histories under
+    ``point_NNN/00`` and the best point's (index 1) manifest with the sweep in ``multi_threshold``.
     """
     run = _flex_dir(tmp_path, goal="focality")
     for f in (run / "candidate_history" / "00").iterdir():
@@ -214,7 +214,7 @@ def _pareto_dir(tmp_path: Path) -> Path:
         current_split=None,
         optimize_current_ratio=False,
         n_multistart=1,
-        pareto={
+        multi_threshold={
             "roi_pcts": [80.0],
             "nonroi_pcts": [20.0, 30.0, 40.0],
             "achievable_roi_mean_vm": achievable,
@@ -237,10 +237,10 @@ def _pareto_dir(tmp_path: Path) -> Path:
     return run
 
 
-def test_a_pareto_sweep_folder_reports_its_best_point_and_the_sweep(tmp_path):
+def test_a_multi_threshold_sweep_folder_reports_its_best_point_and_the_sweep(tmp_path):
     from tit.reporting.generators import flex_search as flex
 
-    run = _pareto_dir(tmp_path)
+    run = _multi_threshold_dir(tmp_path)
     out = tmp_path / "out"
     assert flex.main(["/nonexistent-project", "X", str(run), "--out", str(out)]) == 0
     (page,) = out.glob("flex_search_report_*.html")
@@ -268,15 +268,15 @@ def test_a_pareto_sweep_folder_reports_its_best_point_and_the_sweep(tmp_path):
     assert _kv(html, "Thresholds") == "non-ROI maximum 0.12 V/m, ROI minimum 0.32 V/m"
 
 
-def test_a_pareto_folder_without_its_sweep_section_still_renders(tmp_path):
-    """A sweep written before the manifest carried ``pareto`` (Dataset 000 has none, the shape
+def test_a_multi_threshold_folder_without_its_sweep_section_still_renders(tmp_path):
+    """A sweep written before the manifest carried ``multi_threshold`` (Dataset 000 has none, the shape
     is from the audit): ``point_NNN`` is never a restart, so the page renders with one run.
     """
     from tit.reporting.generators import flex_search as flex
 
-    run = _pareto_dir(tmp_path)
+    run = _multi_threshold_dir(tmp_path)
     meta = json.loads((run / "flex_meta.json").read_text())
-    meta["pareto"] = None
+    meta["multi_threshold"] = None
     (run / "flex_meta.json").write_text(json.dumps(meta))
     html = _html(run)
     _structure(html, SECTIONS, flex.SIZE_BUDGET, require_status=False)

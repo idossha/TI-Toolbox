@@ -1,8 +1,8 @@
 """Multi-subject group analysis.
 
 Runs per-subject ROI analyses in-process via :class:`Analyzer`, aggregates the
-results into a summary CSV with an AVERAGE row, and produces a 2x2 comparison
-bar-chart saved as PDF.
+results into a summary CSV with an AVERAGE row, and draws one dot per
+subject for each measure, saved as PDF.
 
 Public API
 ----------
@@ -29,11 +29,12 @@ import pandas as pd
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
 
 from tit.analyzer.analyzer import Analyzer, AnalysisResult
+from tit.analyzer.visualizer import field_unit
 from tit.logger import add_file_handler
 from tit.paths import PathManager, get_path_manager
+from tit.plotting._common import FIGURE_RC, SaveFigOptions, savefig_close
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +66,7 @@ class GroupResult:
     summary_csv_path : pathlib.Path
         Path to the summary CSV (one row per subject plus an AVERAGE row).
     comparison_plot_path : pathlib.Path or None
-        Path to the 2x2 comparison bar-chart PDF, or ``None`` if plotting
+        Path to the PDF comparing the subjects, or ``None`` if plotting
         failed.
 
     See Also
@@ -99,8 +100,8 @@ def run_group_analysis(
     """Run the same ROI analysis across multiple subjects and summarise.
 
     Dispatches to ``analyze_sphere`` or ``analyze_cortex`` on each subject,
-    builds a summary CSV (with an AVERAGE row), and generates a 2x2
-    comparison bar-chart PDF.
+    builds a summary CSV (with an AVERAGE row), and draws a PDF
+    comparing the subjects.
 
     Parameters
     ----------
@@ -489,86 +490,68 @@ def _build_summary_df(
 
 
 def _generate_comparison_plot(df: pd.DataFrame, output_dir: Path) -> Path:
-    """2x2 bar chart: Mean, Max, Focality, Normal_Mean per subject.
+    """One dot per subject: mean, maximum, focality and mean normal component.
 
-    The Normal Mean panel is left out when no subject has normal statistics; a subject
-    without them has no bar there, and the group mean and spread are over the rest.
+    A line marks the group mean and a band one standard deviation either side; both are
+    printed above the panel. The normal-component panel is left out when no subject has
+    normal statistics; a subject without them has no dot there, and the group mean and
+    spread are over the rest.
     """
     subject_df = df[df["Subject"] != "AVERAGE"]
-    metrics = ["ROI_Mean", "ROI_Max", "ROI_Focality", "Normal_Mean"]
-    labels = ["Mean (V/m)", "Max (V/m)", "Focality", "Normal Mean (V/m)"]
-    colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"]
-    if subject_df["Normal_Mean"].isna().all():
-        metrics, labels, colors = metrics[:3], labels[:3], colors[:3]
-
-    fig, axes = plt.subplots(2, 2, figsize=(15, 10))
-    fig.suptitle("Group Field Value Comparison", fontsize=16, fontweight="bold")
     subjects = subject_df["Subject"].tolist()
-    x_pos = np.arange(len(subjects))
+    unit = field_unit(subject_df["Field"].iloc[0])
+    panels = {
+        "ROI_Mean": f"Mean ({unit})",
+        "ROI_Max": f"Maximum ({unit})",
+        "ROI_Focality": f"Focality (target / {subject_df['Tissue'].iloc[0]})",
+        "Normal_Mean": "Normal mean (V/m)",
+    }
+    if subject_df["Normal_Mean"].isna().all():
+        del panels["Normal_Mean"]
 
-    for ax in axes.flat[len(metrics) :]:
-        fig.delaxes(ax)
-    for ax, metric, label, color in zip(axes.flat, metrics, labels, colors):
-        values = subject_df[metric].values.astype(float)
-        present = values[np.isfinite(values)]
-        mean_val = float(np.mean(present))
-        std_val = float(np.std(present, ddof=1)) if len(present) > 1 else 0.0
-
-        bars = ax.bar(x_pos, values, color=color, alpha=0.7)
-        for bar, val in zip(bars, values):
-            bar.set_alpha(0.8 if val >= mean_val else 0.4)
-
-        ax.axhline(
-            y=mean_val,
-            color="black",
-            linestyle="-",
-            linewidth=2,
-            alpha=0.8,
-            label=f"Mean ({mean_val:.3f})",
+    x = np.arange(len(subjects))
+    with plt.rc_context(FIGURE_RC):
+        # Wide enough that the subject labels never touch.
+        fig, axes = plt.subplots(
+            2,
+            2,
+            figsize=(max(8.4, 1.6 + 0.36 * len(subjects)), 6.4),
+            layout="constrained",
         )
-        _add_std_lines(ax, mean_val, std_val)
-        ax.set_title(f"ROI {label}", fontweight="bold")
-        ax.set_ylabel(label)
-        ax.set_xticks(x_pos)
-        ax.set_xticklabels(subjects, ha="right", rotation=45)
-        ax.grid(True, alpha=0.3)
-
-    fig.legend(
-        handles=[
-            Line2D(
-                [0], [0], color="black", linestyle="-", linewidth=2, label="Group Mean"
-            ),
-            Line2D([0], [0], color="gray", linestyle="--", label="\u00b11 Std Dev"),
-            Line2D([0], [0], color="red", linestyle="--", label="\u00b12 Std Dev"),
-        ],
-        loc="upper right",
-        bbox_to_anchor=(0.98, 0.95),
-    )
-    plt.tight_layout()
-    plt.subplots_adjust(top=0.93)
-
-    plot_path = output_dir / "group_comparison.pdf"
-    plt.savefig(plot_path, dpi=300, bbox_inches="tight")
-    plt.close(fig)
-    return plot_path
-
-
-def _add_std_lines(ax, mean_val: float, std_val: float) -> None:
-    """Draw +/-1 sigma and +/-2 sigma reference lines."""
-    if std_val <= 0:
-        return
-    for mult, color in [(1, "gray"), (2, "red")]:
-        ax.axhline(
-            y=mean_val + mult * std_val,
-            color=color,
-            linestyle="--",
-            linewidth=1,
-            alpha=0.6,
+        # The top tenth holds the title.
+        fig.get_layout_engine().set(hspace=0.06, wspace=0.06, rect=(0, 0, 1, 0.9))
+        for ax in axes.flat[len(panels) :]:
+            ax.remove()
+        for ax, (metric, label) in zip(axes.flat, panels.items()):
+            values = subject_df[metric].to_numpy(dtype=float)
+            present = values[np.isfinite(values)]
+            mean = present.mean()
+            summary = f"{mean:#.3g}"
+            if len(present) > 1:
+                sd = present.std(ddof=1)
+                summary += f" \u00b1 {sd:#.2g}"
+                ax.axhspan(mean - sd, mean + sd, color="#e9edf6", linewidth=0)
+            if len(present) < len(values):
+                summary += f"  (n = {len(present)})"
+            ax.axhline(mean, color="#3b5ba9", linewidth=1.2)
+            ax.scatter(x, values, s=34, color="#3b5ba9", zorder=3)
+            ax.set_title(label, loc="left", fontsize=10)
+            ax.set_title(summary, loc="right", fontsize=10, color="#5a6473")
+            ax.set_xticks(x, subjects, rotation=45, ha="right", fontsize=8)
+            ax.set_xlim(-0.5, len(subjects) - 0.5)
+            ax.yaxis.set_major_locator(plt.MaxNLocator(4))
+            ax.margins(y=0.12)
+        subtitle = f"{len(subjects)} subjects; line: group mean, band: \u00b11 SD"
+        if len(subjects) == 1:
+            subtitle = "1 subject"
+        fig.text(
+            0.01, 0.96, "The target's field in each subject", weight="bold", size=12
         )
-        ax.axhline(
-            y=mean_val - mult * std_val,
-            color=color,
-            linestyle="--",
-            linewidth=1,
-            alpha=0.6,
+        fig.text(0.01, 0.92, subtitle, color="#5a6473", size=9.5)
+        return Path(
+            savefig_close(
+                fig,
+                str(output_dir / "group_comparison.pdf"),
+                opts=SaveFigOptions(dpi=300),
+            )
         )

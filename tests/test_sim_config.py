@@ -243,7 +243,7 @@ class TestSimulationConfig:
         defs = schema["$defs"]
         for cls in ("SimulationConfig", "ElectrodeConfig", "LeadfieldConfig"):
             assert defs[cls]["properties"]["gel_thickness"]["default"] == 1.0, cls
-        for kind in ("flex", "flex_adaptive", "flex_pareto"):
+        for kind in ("flex", "flex_adaptive", "flex_multi_threshold"):
             assert (
                 schema["x-app-defaults"][kind]["electrode"]["gel_thickness"] == 1
             ), kind

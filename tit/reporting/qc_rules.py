@@ -92,6 +92,18 @@ RULES: dict[str, dict[str, dict]] = {
             "note": "no published margin",
             "plain": "The gradient directions as given fit the anatomy better than any flipped or swapped version.",
         },
+        "qsiprep_version_checked": {
+            "label": "QSIPrep version known to TI-Toolbox",
+            "rule": "<=",
+            # Newest QSIPrep minor whose anatomical geometry (Conform, the ACPC transform
+            # files) was read from source. Raise it only after reading the next one.
+            "value": "26.2",
+            "unit": "",
+            "role": "advisory",
+            "cite": [],
+            "note": "",
+            "plain": "TI-Toolbox's reading of QSIPrep's image orientation was checked up to this version. With a newer or unrecorded one, look at the registration and fibre-direction figures before using the tensor.",
+        },
         "tract_frac_expected": {
             "label": "Tract orientation",
             "rule": ">=",

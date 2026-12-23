@@ -1,18 +1,14 @@
 {
-  "id": "panels-nilearn/percentiles-region",
+  "id": "panels-nilearn/percentiles",
   "page": "panels-nilearn",
-  "title": "Percentile cutoffs 90-99 and one atlas region",
+  "title": "Percentile cutoffs 90-99",
   "jobs": [
     {
       "config": {
-        "atlas_name": "harvard_oxford_sub",
         "create_glass_brain": true,
         "glass_brain_cmap": "hot",
         "max_cutoff": 99,
         "min_cutoff": 90,
-        "selected_regions": [
-          3
-        ],
         "subdir_name": "corpus_figs",
         "subject_simulation_pairs": [
           {
@@ -40,9 +36,6 @@
         "001",
         "M1"
       ]
-    ],
-    "selected_regions": [
-      3
     ],
     "subdir": "corpus_figs",
     "use_percentiles": true

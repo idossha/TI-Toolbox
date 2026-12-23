@@ -4,8 +4,8 @@ What this pins, 2026-10-22: a name in ``tit/plotting/nilearn/__init__.py``'s ``_
 *live* when
 
 1. code in ``tit/`` outside the module that defines it (and outside the package
-   ``__init__.py`` that re-exports it) refers to it -- the runner calling a renderer, a
-   module building on ``NilearnVisualizer``; or
+   ``__init__.py`` that re-exports it) refers to it -- the runner calling a renderer, or another
+   module drawing with it; or
 2. ``docs/wiki`` mentions it -- the scripting API the user guide promises; or
 3. the body of another live exported function refers to it (``render_fsaverage_map`` draws
    every map ``render_surface_stats_result`` writes).

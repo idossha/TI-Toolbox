@@ -300,7 +300,13 @@ process attribution with a more convenient result.
 
 `tests/test_tract_routes.py` pins `/api/tract/*`, the job kind and `TVSL1` on a tractogram written
 byte by byte; `tests/numerical/test_tract_mask.py` pins the mask against the known coordinates with
-real DIPY (image leg). `desktop/tests/e2e/scene-lines.spec.ts` is the analytic pane check: two
+real DIPY (image leg). `tests/numerical/test_roi_plate_many_components.py` (host numerical leg) pins
+the ROI scene's framing of a mask with thousands of components: the plan equals the earlier
+per-component implementation, kept in the test, and a 6,001-component mask frames within 60 s.
+`tests/numerical/test_tract_metric_nulls.py` pins `ti_along`, `ti_max`, `ti_avg` and
+`align_index` through `point_metrics` and `streamline_table` against values derived from their definitions
+(parallel, perpendicular, one channel zero, the crossing angle swept, a helix), and the null that gives
+`align_index` its meaning: random or shuffled tangents centre it on 1. `desktop/tests/e2e/scene-lines.spec.ts` is the analytic pane check: two
 synthetic streamlines' midpoint pixels equal their swatches and picks return each group. The mock flow
 is `desktop/tests/e2e/network-target.spec.ts`. `desktop/tests/e2e/real/network-target.spec.ts` runs the
 whole path on the subject `TIT_E2E_TARGET_SUBJECT` names, one with m2m, QSIPrep output, tractography and a
@@ -415,6 +421,10 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   module docstring has the scratch-venv recipe. The BIDS file names and sidecar keys themselves are
   pinned from the spec text in `tests/test_pre_dicom.py::TestReversePhaseEncodingFieldmap`, because
   the validator does not enforce the `_epi` `dir-` requirement.
+- `tests/test_pre_qsi_sdc.py::TestQsiprepFlags` pins the QSIPrep command line per version as text (26.0, 26.1,
+  26.2 and later). No test runs QSIPrep's own parser, so before the default tag moves, parse the commands
+  `build_qsiprep_cmd` makes for every option with `qsiprep.cli.parser._build_parser` of the new version and of each
+  older one still supported, in a scratch venv, and compare the names and geometry of the files the DTI step reads.
 - `tests/numerical/test_fsaverage_msh.py` pins the fsaverage projection `.msh` against real SimNIBS
   (subprocess; skips without it, so run it with `simnibs_python`): the morph's output index is the
   template vertex index, lh-then-rh layout, the vendored `resources/fsaverage` equals the template, the

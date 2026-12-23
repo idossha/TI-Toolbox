@@ -37,7 +37,7 @@ export function flexFormFromConfig(c: Config, kind: string): FlexFormState {
   const dims = list(e.dimensions);
   const mutation = typeof c.mutation === "string" ? c.mutation.split(",").map(Number) : [];
   const adaptive = object(c.adaptive) ? c.adaptive : {};
-  const pareto = object(c.pareto) ? c.pareto : {};
+  const multiThreshold = object(c.multi_threshold) ? c.multi_threshold : {};
   const goal = (["mean", "max", "focality", "focality_tf"] as const).find((g) => g === c.goal) ?? d.goal;
   return {
     ...d,
@@ -57,12 +57,12 @@ export function flexFormFromConfig(c: Config, kind: string): FlexFormState {
     ratioTotalMA: num(c.ratio_total_mA, d.ratioTotalMA),
     nonRoiMethod: c.non_roi_method === "specific" ? "specific" : "everything_else",
     intensityWeight: goal === "focality_tf" ? num(c.intensity_weight, d.intensityWeight) : d.intensityWeight,
-    focalityMode: kind === "flex_adaptive" ? "adaptive" : kind === "flex_pareto" ? "pareto" : goal === "focality" ? "manual" : d.focalityMode,
+    focalityMode: kind === "flex_adaptive" ? "adaptive" : kind === "flex_multi_threshold" ? "multi_threshold" : goal === "focality" ? "manual" : d.focalityMode,
     manualThresholds: str(c.thresholds, d.manualThresholds),
     adaptiveNonRoiPct: num(adaptive.nonroi_percentage, d.adaptiveNonRoiPct),
     adaptiveRoiPct: num(adaptive.roi_percentage, d.adaptiveRoiPct),
-    paretoRoiPcts: Array.isArray(pareto.roi_pcts) ? pareto.roi_pcts.join(",") : d.paretoRoiPcts,
-    paretoNonRoiPcts: Array.isArray(pareto.nonroi_pcts) ? pareto.nonroi_pcts.join(",") : d.paretoNonRoiPcts,
+    multiThresholdRoiPcts: Array.isArray(multiThreshold.roi_pcts) ? multiThreshold.roi_pcts.join(",") : d.multiThresholdRoiPcts,
+    multiThresholdNonRoiPcts: Array.isArray(multiThreshold.nonroi_pcts) ? multiThreshold.nonroi_pcts.join(",") : d.multiThresholdNonRoiPcts,
     nMultistart: num(c.n_multistart, d.nMultistart),
     maxIterations: num(c.max_iterations, d.maxIterations),
     populationSize: num(c.population_size, d.populationSize),

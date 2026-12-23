@@ -366,7 +366,7 @@ def _dir_artifacts(
     """PNG/CSV/JSON/PDF files under *root* (shallow-recursive) as ``Artifact`` dicts.
 
     Shared by :func:`flex_runs` and :func:`ex_runs` for the v1 ``artifacts``
-    array (Pareto-front/convergence/skin-visualization PNGs,
+    array (figure PNGs,
     ``final_output.csv``, the ``flex_meta.json``/``run_config.json``
     manifest) -- run outputs the Results/Optimizer pages list directly
     instead of only a "reveal in folder" link.

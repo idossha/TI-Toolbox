@@ -6,7 +6,7 @@ What this pins (2026-12-18)
     carry ``__MACOSX/``. Before this change a head-model folder holding only ``.DS_Store``
     blocked charm and QSIPrep, the simulation planner said "will overwrite" over it, ``._x.hdf5``
     was a leadfield, ``._<run>.json`` was read as a free-hand montage, a ``._`` twin of the
-    preprocessed DWI made the DTI step refuse "one DWI series per subject", and a flex/Pareto
+    preprocessed DWI made the DTI step refuse "one DWI series per subject", and a flex/multi-threshold
     best run was promoted with its junk.
 
 How
@@ -145,8 +145,12 @@ def skin_mesh_fallback_case(tmp_path: Path, junk: bool):
     return read
 
 
-def pareto_promote_case(tmp_path: Path, junk: bool):
-    from tit.opt.flex.pareto import ParetoSweepResult, SweepPoint, _promote_best_run
+def multi_threshold_promote_case(tmp_path: Path, junk: bool):
+    from tit.opt.flex.multi_threshold import (
+        MultiThresholdResult,
+        SweepPoint,
+        _promote_best_run,
+    )
 
     base = tmp_path / "sweep"
     best = base / "point_000"
@@ -158,7 +162,10 @@ def pareto_promote_case(tmp_path: Path, junk: bool):
         _junk(best / "sub", "x.txt", b"x")
         (best / "__MACOSX").mkdir()
     point = SweepPoint(80.0, 20.0, 0.1, 0.02, 0, str(best), -0.05, "done")
-    _promote_best_run(ParetoSweepResult(config=None, points=[point]), str(base))
+    _promote_best_run(
+        MultiThresholdResult(config=None, achievable_roi_mean=0.1, points=[point]),
+        str(base),
+    )
     return sorted(
         str(p.relative_to(base)) for p in base.rglob("*") if best not in p.parents
     )
@@ -237,7 +244,7 @@ TWINS = [
     list_leadfields_case,
     blender_mesh_candidates_case,
     skin_mesh_fallback_case,
-    pareto_promote_case,
+    multi_threshold_promote_case,
     dicom_iter_files_case,
     dti_inputs_case,
     freehand_montage_case,

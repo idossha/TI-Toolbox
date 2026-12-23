@@ -1486,3 +1486,15 @@ Every route that lists files or folders from disk leaves out names starting with
 and the artifact events `tit.jobs.events.emit_new_artifacts` registers (analyzer, group statistics,
 Blender). Simulations, EEG nets, notebooks, flex/ex run artifacts and job artifacts already did. No
 schema changes; nothing regenerated.
+
+## 2026-12-22 — QSIPrep 26.2.0 is the default image tag
+
+`QSIPrepSettings.image_tag` and `QSIPrepConfig.image_tag` default to `26.2.0` (was `26.1.1`). No field is added or removed, and a saved or explicit tag still applies. Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-12-22 — `NilearnConfig` loses `atlas_name` and `selected_regions`
+
+The Nilearn slice PDF draws no atlas outlines, so both fields are removed and a config that still names one is refused as an unknown key. Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+## 2026-12-22 — `flex_pareto` is `flex_multi_threshold`
+
+The `JobKind` value, `FlexConfig.mode` value and group kind `flex_pareto` become `flex_multi_threshold`; `FlexConfig.pareto` becomes `multi_threshold`, its `$defs` entry `ParetoSweepConfig` becomes `MultiThresholdConfig`, and `x-app-defaults` follows. A request with a former name is refused with a 422. Stored job records, proposals and `flex_meta.json` files with the former names are read and served under the new ones. Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.

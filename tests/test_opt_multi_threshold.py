@@ -1,4 +1,4 @@
-"""Tests for tit/opt/flex/pareto.py -- Pareto sweep grid, its validation, and output."""
+"""Tests for tit/opt/flex/multi_threshold.py -- multi-threshold sweep grid, its validation, and output."""
 
 import json
 import os
@@ -13,14 +13,12 @@ project_root = Path(__file__).resolve().parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from tit.opt.flex.pareto import (
-    ParetoSweepConfig,
-    ParetoSweepResult,
+from tit.opt.flex.multi_threshold import (
+    MultiThresholdResult,
     SweepPoint,
     build_focality_config,
-    build_pareto_manifest_data,
+    build_multi_threshold_manifest_data,
     compute_sweep_grid,
-    generate_pareto_plot,
     save_results,
     _promote_best_run,
 )
@@ -53,14 +51,11 @@ def _make_sweep_result(
 ):
     roi_pcts = roi_pcts or [80.0, 60.0]
     nonroi_pcts = nonroi_pcts or [20.0, 40.0]
-    config = ParetoSweepConfig(
-        roi_pcts=roi_pcts,
-        nonroi_pcts=nonroi_pcts,
-        achievable_roi_mean=achievable,
-        base_output_folder=base,
-    )
+    config = FlexConfig.MultiThresholdConfig(roi_pcts=roi_pcts, nonroi_pcts=nonroi_pcts)
     points = compute_sweep_grid(roi_pcts, nonroi_pcts, achievable, base)
-    return ParetoSweepResult(config=config, points=points)
+    return MultiThresholdResult(
+        config=config, achievable_roi_mean=achievable, points=points
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -143,26 +138,26 @@ class TestComputeSweepGrid:
 
 
 # ---------------------------------------------------------------------------
-# Grid validation (FlexConfig.ParetoSweepConfig, before any run starts)
+# Grid validation (FlexConfig.MultiThresholdConfig, before any run starts)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
 class TestSweepGridRejectedAtConfigTime:
     def test_valid_grid_passes(self):
-        cfg = FlexConfig.ParetoSweepConfig(
+        cfg = FlexConfig.MultiThresholdConfig(
             roi_pcts=[90, 80, 70], nonroi_pcts=[10, 20, 30]
         )
         assert len(compute_sweep_grid(cfg.roi_pcts, cfg.nonroi_pcts, 0.1, "/tmp")) == 9
 
     def test_equal_percentages_rejected(self):
         with pytest.raises(ValueError, match=r"\(50\.0, 50\.0\)"):
-            FlexConfig.ParetoSweepConfig(roi_pcts=[50], nonroi_pcts=[50])
+            FlexConfig.MultiThresholdConfig(roi_pcts=[50], nonroi_pcts=[50])
 
     def test_mixed_grid_names_only_the_bad_pair(self):
         # (80,20) (80,40) (30,20) are fine; only non-ROI 40 >= ROI 30 is not.
         with pytest.raises(ValueError) as exc:
-            FlexConfig.ParetoSweepConfig(roi_pcts=[80, 30], nonroi_pcts=[20, 40])
+            FlexConfig.MultiThresholdConfig(roi_pcts=[80, 30], nonroi_pcts=[20, 40])
         assert "[(30.0, 40.0)]" in str(exc.value)
 
 
@@ -205,15 +200,15 @@ class TestBuildFocalityConfig:
 
 
 # ---------------------------------------------------------------------------
-# build_pareto_manifest_data
+# build_multi_threshold_manifest_data
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
-class TestBuildParetoManifestData:
+class TestBuildMultiThresholdManifestData:
     def test_no_done_points(self):
         result = _make_sweep_result()
-        data = build_pareto_manifest_data(result)
+        data = build_multi_threshold_manifest_data(result)
         assert data["best_point"] is None
         assert len(data["points"]) == 4
 
@@ -223,7 +218,7 @@ class TestBuildParetoManifestData:
         result.points[0].focality_score = -0.05
         result.points[1].status = "done"
         result.points[1].focality_score = -0.03
-        data = build_pareto_manifest_data(result)
+        data = build_multi_threshold_manifest_data(result)
         assert data["best_point"] is not None
         assert data["best_point"]["focality_score"] == -0.05  # min
         assert data["best_point"]["roi_pct"] == result.points[0].roi_pct
@@ -232,7 +227,7 @@ class TestBuildParetoManifestData:
         result = _make_sweep_result()
         result.points[0].status = "done"
         result.points[0].focality_score = -0.04
-        data = build_pareto_manifest_data(result)
+        data = build_multi_threshold_manifest_data(result)
         assert "roi_pcts" in data
         assert "nonroi_pcts" in data
         assert "achievable_roi_mean_vm" in data
@@ -241,45 +236,6 @@ class TestBuildParetoManifestData:
             assert "roi_pct" in pt
             assert "nonroi_pct" in pt
             assert "status" in pt
-
-
-# ---------------------------------------------------------------------------
-# generate_pareto_plot
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-class TestGenerateParetoPlot:
-    def test_creates_plot(self, tmp_path):
-        result = _make_sweep_result()
-        result.points[0].status = "done"
-        result.points[0].focality_score = -0.05
-        result.points[1].status = "done"
-        result.points[1].focality_score = -0.03
-        out = str(tmp_path / "plot.png")
-
-        fig_mock = MagicMock()
-        ax_mock = MagicMock()
-        with patch("tit.opt.flex.pareto.plt") as mock_plt:
-            mock_plt.subplots.return_value = (fig_mock, ax_mock)
-            mock_plt.cm.tab10.colors = [(1, 0, 0)] * 10
-            generate_pareto_plot(result, out)
-            fig_mock.savefig.assert_called_once_with(out, dpi=150)
-            mock_plt.close.assert_called_once_with(fig_mock)
-
-    def test_no_done_points_still_plots(self, tmp_path):
-        result = _make_sweep_result()
-        out = str(tmp_path / "plot.png")
-
-        fig_mock = MagicMock()
-        ax_mock = MagicMock()
-        with patch("tit.opt.flex.pareto.plt") as mock_plt:
-            mock_plt.subplots.return_value = (fig_mock, ax_mock)
-            mock_plt.cm.tab10.colors = [(1, 0, 0)] * 10
-            generate_pareto_plot(result, out)
-            fig_mock.savefig.assert_called_once()
-            # No plot lines since no done points
-            ax_mock.plot.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -348,39 +304,35 @@ class TestPromoteBestRun:
 
 @pytest.mark.unit
 class TestSaveResults:
-    @patch("tit.opt.flex.pareto.generate_pareto_plot")
-    def test_saves_json_and_plot(self, mock_plot, tmp_path):
+    def test_saves_json_and_no_plot(self, tmp_path):
         out = str(tmp_path / "output")
         result = _make_sweep_result(base=out)
         result.points[0].status = "done"
         result.points[0].focality_score = -0.04
 
-        json_path, plot_path = save_results(result, out)
+        json_path = save_results(result, out)
         assert os.path.isfile(json_path)
-        assert json_path.endswith("pareto_results.json")
-        assert plot_path.endswith("pareto_sweep_plot.png")
-        mock_plot.assert_called_once()
+        assert json_path.endswith("multi_threshold_results.json")
+        assert not list(Path(out).glob("*.png"))
 
-    @patch("tit.opt.flex.pareto.generate_pareto_plot")
-    def test_json_content(self, mock_plot, tmp_path):
+    def test_json_content(self, tmp_path):
         out = str(tmp_path / "output")
         result = _make_sweep_result(base=out)
         result.points[0].status = "done"
         result.points[0].focality_score = -0.04
 
-        json_path, _ = save_results(result, out)
+        json_path = save_results(result, out)
         with open(json_path) as f:
             data = json.load(f)
         assert "achievable_roi_mean_vm" in data
         assert "points" in data
         assert data["best_run"]["focality_score"] == -0.04
 
-    @patch("tit.opt.flex.pareto.generate_pareto_plot")
-    def test_no_done_points_no_best_run(self, mock_plot, tmp_path):
+    def test_no_done_points_no_best_run(self, tmp_path):
         out = str(tmp_path / "output")
         result = _make_sweep_result(base=out)
 
-        json_path, _ = save_results(result, out)
+        json_path = save_results(result, out)
         with open(json_path) as f:
             data = json.load(f)
         assert data["best_run"] is None

@@ -58,7 +58,7 @@ SIMPLE_KIND_CLASS: dict[str, str] = {
     "sim": "SimulationConfig",
     "flex": "FlexConfig",
     "flex_adaptive": "FlexConfig",
-    "flex_pareto": "FlexConfig",
+    "flex_multi_threshold": "FlexConfig",
     "ex": "ExConfig",
     "mex": "MExConfig",
     "leadfield": "LeadfieldConfig",
@@ -344,7 +344,7 @@ def validate(kind: str, body: ValidateRequest) -> ValidateResult:
     config = {k: v for k, v in body.config.items() if k not in ignored}
     try:
         parsed = deserialize_config(cls, runner_view(kind, config), strict=True)
-        if kind in {"ex", "mex", "flex", "flex_adaptive", "flex_pareto"}:
+        if kind in {"ex", "mex", "flex", "flex_adaptive", "flex_multi_threshold"}:
             from tit.opt.masks import validate_mask_paths
 
             validate_mask_paths(parsed)

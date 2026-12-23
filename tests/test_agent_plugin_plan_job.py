@@ -4,10 +4,10 @@ What this pins: ``agent-plugin/mcp/jobs_server.py``'s plan_job / submit_job driv
 against the real FastAPI app (``tit.server.app.create_app``) with the fake runner, as in
 ``tests/test_agent_plugin_jobs.py::test_against_the_real_server_jobs_are_recorded_as_agent``:
 
-* an invalid flex / flex_adaptive / flex_pareto config answers ``ok: false`` with the
+* an invalid flex / flex_adaptive / flex_multi_threshold config answers ``ok: false`` with the
   validate route's own field errors -- not a raw ``HTTP 422`` tool error from the run-folder
   probe that used to run first, and the errors are the refused kind's own (focality without
-  thresholds is refused as ``flex`` and valid as ``flex_adaptive``/``flex_pareto``, so a
+  thresholds is refused as ``flex`` and valid as ``flex_adaptive``/``flex_multi_threshold``, so a
   probe that fails for another reason is never blamed on missing thresholds);
 * a config that plans zero jobs is not ``ok`` and carries no ETA, as the tool description
   and the README's tools table say;
@@ -40,7 +40,11 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 JOBS_SERVER = REPO / "agent-plugin" / "mcp" / "jobs_server.py"
 TOKEN = "plan-job-test-token"
-FLEX_KINDS = ("flex", "flex_adaptive", "flex_pareto")  # tit.jobs.kinds.FLEX_KINDS
+FLEX_KINDS = (
+    "flex",
+    "flex_adaptive",
+    "flex_multi_threshold",
+)  # tit.jobs.kinds.FLEX_KINDS
 ROI = {"_type": "SphericalROI", "x": -30.0, "y": 5.0, "z": 5.0, "radius": 10.0}
 
 
@@ -158,7 +162,7 @@ def _validate(as_user, kind, config, subject="101"):
     return as_user("POST", f"/api/validate/{kind}", body)
 
 
-@pytest.mark.parametrize("kind", ("flex_adaptive", "flex_pareto"))
+@pytest.mark.parametrize("kind", ("flex_adaptive", "flex_multi_threshold"))
 def test_one_config_is_refused_as_flex_and_planned_as_a_driver_kind(live, kind):
     """The same fields can be valid as one flex kind and invalid as another; plan_job must
     answer each kind with that kind's own verdict."""
@@ -178,7 +182,7 @@ def test_one_config_is_refused_as_flex_and_planned_as_a_driver_kind(live, kind):
     assert plan["errors"] == [] and [j["kind"] for j in plan["jobs"]] == [kind]
 
 
-@pytest.mark.parametrize("kind", ("flex_adaptive", "flex_pareto"))
+@pytest.mark.parametrize("kind", ("flex_adaptive", "flex_multi_threshold"))
 def test_a_probe_failure_is_explained_by_the_refused_kinds_own_validator(
     live, tmp_path, kind
 ):

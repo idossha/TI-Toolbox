@@ -9,7 +9,13 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
-from ._common import SaveFigOptions, ensure_headless_matplotlib_backend, savefig_close
+from ._common import (
+    FIGURE_RC,
+    SaveFigOptions,
+    ensure_headless_matplotlib_backend,
+    savefig_close,
+    set_titles,
+)
 
 
 def null_plot_series(
@@ -96,74 +102,62 @@ def plot_permutation_null_distribution(
     )
     ensure_headless_matplotlib_backend()
     import matplotlib.pyplot as plt
-    import seaborn as sns
 
-    sns.set_style("whitegrid")
-    sns.set_context("notebook", font_scale=1.0)
+    null = series["null"]
+    # Bins follow the data (Freedman-Diaconis), within limits that keep a picture.
+    n_bins = min(60, max(10, len(np.histogram_bin_edges(null, "fd")) - 1))
+    observed = list(zip(map(float, series["observed_x"]), series["significant"]))
 
-    fig, ax = plt.subplots(figsize=(10, 6))
-
-    # Labels based on cluster statistic
-    x_label = series["x_label"]
-    if cluster_stat == "size":
-        title = "Permutation Null Distribution of Maximum Cluster Sizes"
-        threshold_label = f"Discrete Threshold (p<{alpha}): {threshold:.1f} voxels"
-    else:
-        title = "Permutation Null Distribution of Maximum Cluster Mass"
-        threshold_label = f"Discrete Threshold (p<{alpha}): {threshold:.2f}"
-    null_distribution = series["null"]
-
-    # Histogram
-    if sns is not None:
-        sns.histplot(
-            null_distribution,
-            bins=200,
-            alpha=0.7,
-            color="gray",
-            edgecolor="black",
-            label="Null Distribution",
-            ax=ax,
+    with plt.rc_context(FIGURE_RC):
+        fig, ax = plt.subplots(figsize=(7.2, 4.0))
+        counts, _, _ = ax.hist(
+            null, bins=n_bins, color="#aeb6c2", edgecolor="white", linewidth=0.8
         )
-    else:
-        ax.hist(
-            null_distribution,
-            bins=200,
-            alpha=0.7,
-            color="gray",
-            edgecolor="black",
-            label="Null Distribution",
+        height = float(np.max(counts)) * 1.2
+        ax.set_ylim(0, height)
+        ax.axvline(threshold, color="#15181d", linewidth=1.2, linestyle=(0, (4, 3)))
+        value = (
+            f"{threshold:,.0f} voxels" if cluster_stat == "size" else f"{threshold:.2f}"
+        )
+        ax.annotate(
+            f"{alpha * 100:g} % threshold\n{value}",
+            (threshold, height),
+            xytext=(4, 0),
+            textcoords="offset points",
+            fontsize=9,
+            va="top",
         )
 
-    # Threshold line
-    ax.axvline(
-        threshold, color="red", linestyle="--", linewidth=2, label=threshold_label
-    )
-
-    # Observed clusters
-    sig_plotted = False
-    nonsig_plotted = False
-    for x, is_significant in zip(series["observed_x"], series["significant"]):
-        color = "green" if is_significant else "orange"
-        label = None
-        if is_significant and not sig_plotted:
-            label = f"Significant Clusters (p<{alpha})"
-            sig_plotted = True
-        elif (not is_significant) and (not nonsig_plotted):
-            label = f"Non-significant Clusters (p≥{alpha})"
-            nonsig_plotted = True
-
-        ax.axvline(
-            float(x), color=color, linestyle="-", linewidth=2, alpha=0.7, label=label
+        for significant, color, label in (
+            (False, "#5a6473", "observed cluster, not significant"),
+            (True, "#3b5ba9", "observed cluster, significant"),
+        ):
+            group = [x for x, flag in observed if flag == significant]
+            if group:
+                ax.scatter(
+                    group,
+                    [height * 0.03] * len(group),
+                    marker="v",
+                    s=70,
+                    color=color,
+                    edgecolors="white",
+                    linewidths=0.6,
+                    zorder=5,
+                    label=label,
+                )
+        if observed:
+            ax.legend(
+                loc="upper center", bbox_to_anchor=(0.5, -0.15), ncols=2, fontsize=9
+            )
+        ax.set_xlabel(series["x_label"])
+        ax.set_ylabel("Permutations")
+        set_titles(
+            ax,
+            "Observed clusters against chance",
+            f"{len(null):,} permutations"
+            + ("" if observed else "; no observed cluster"),
         )
-
-    ax.set_xlabel(x_label, fontsize=12)
-    ax.set_ylabel("Frequency", fontsize=12)
-    ax.set_title(title, fontsize=14, fontweight="bold")
-    ax.legend(loc="upper right", fontsize=10)
-    ax.grid(True, alpha=0.3)
-    fig.tight_layout()
-
-    return savefig_close(fig, output_file, fmt="pdf", opts=SaveFigOptions(dpi=dpi))
+        return savefig_close(fig, output_file, fmt="pdf", opts=SaveFigOptions(dpi=dpi))
 
 
 def plot_cluster_size_mass_correlation(
@@ -174,88 +168,32 @@ def plot_cluster_size_mass_correlation(
     dpi: int = 300,
 ) -> str | None:
     """
-    Plot correlation between cluster size and cluster mass from permutation null distribution.
+    Plot the size of each permutation's largest cluster against its mass.
+
+    Masses are signed, so their magnitude is drawn: a two-sided or ``"less"`` test
+    has negative clusters too. A permutation that formed no cluster (size 0) is left
+    out. Returns ``None`` when fewer than two permutations formed one.
     """
-    from scipy.stats import pearsonr
+    formed = np.asarray(cluster_sizes) > 0
+    sizes = np.asarray(cluster_sizes, dtype=float)[formed]
+    masses = np.abs(np.asarray(cluster_masses, dtype=float)[formed])
+    if len(sizes) < 2:
+        return None
 
     ensure_headless_matplotlib_backend()
     import matplotlib.pyplot as plt
 
-    import seaborn as sns
-
-    sns.set_style("whitegrid")
-    sns.set_context("notebook", font_scale=1.0)
-
-    # Remove zeros
-    mask = (cluster_sizes > 0) & (cluster_masses > 0)
-    sizes_nonzero = cluster_sizes[mask]
-    masses_nonzero = cluster_masses[mask]
-    if len(sizes_nonzero) < 2:
-        return None
-
-    r_value, p_value = pearsonr(sizes_nonzero, masses_nonzero)
-
-    fig, ax = plt.subplots(figsize=(10, 8))
-
-    if sns is not None:
-        sns.regplot(
-            x=sizes_nonzero,
-            y=masses_nonzero,
-            ax=ax,
-            scatter_kws={
-                "alpha": 0.6,
-                "s": 50,
-                "color": "steelblue",
-                "edgecolors": "black",
-                "linewidths": 0.5,
-            },
-            line_kws={"color": "red", "linewidth": 2},
-        )
-    else:
-        ax.scatter(
-            sizes_nonzero,
-            masses_nonzero,
-            alpha=0.6,
-            s=50,
-            c="steelblue",
-            edgecolors="black",
-            linewidths=0.5,
-        )
-        z = np.polyfit(sizes_nonzero, masses_nonzero, 1)
-        xs = np.linspace(
-            float(np.min(sizes_nonzero)), float(np.max(sizes_nonzero)), 100
-        )
-        ax.plot(xs, z[0] * xs + z[1], color="red", linewidth=2)
-
-    z = np.polyfit(sizes_nonzero, masses_nonzero, 1)
-    ax.set_xlabel("Maximum Cluster Size (voxels)", fontsize=12, fontweight="bold")
-    ax.set_ylabel(
-        "Maximum Cluster Mass (sum of t-statistics)", fontsize=12, fontweight="bold"
-    )
-    ax.set_title(
-        f"Cluster Size vs Cluster Mass Correlation\nPearson r = {r_value:.3f} (p = {p_value:.2e})",
-        fontsize=14,
-        fontweight="bold",
-    )
-
-    textstr = (
-        f"n = {len(sizes_nonzero)} permutations\n"
-        f"r = {r_value:.3f}\n"
-        f"p = {p_value:.2e}\n"
-        f"Linear fit: y = {z[0]:.2f}x + {z[1]:.2f}"
-    )
-    props = dict(boxstyle="round", facecolor="wheat", alpha=0.8)
-    ax.text(
-        0.05,
-        0.95,
-        textstr,
-        transform=ax.transAxes,
-        fontsize=11,
-        verticalalignment="top",
-        bbox=props,
-    )
-
-    ax.grid(True, alpha=0.3)
-    fig.tight_layout()
-
-    return savefig_close(fig, output_file, fmt="pdf", opts=SaveFigOptions(dpi=dpi))
+    subtitle = f"Largest cluster in each of {len(sizes):,} permutations"
+    with plt.rc_context(FIGURE_RC):
+        fig, ax = plt.subplots(figsize=(6.2, 4.4))
+        ax.scatter(sizes, masses, s=12, color="#3b5ba9", alpha=0.35, linewidths=0)
+        # A line and r need sizes and masses that vary.
+        if np.ptp(sizes) > 0 and np.ptp(masses) > 0:
+            ends = np.array([sizes.min(), sizes.max()])
+            fit = np.polyval(np.polyfit(sizes, masses, 1), ends)
+            ax.plot(ends, fit, color="#15181d", linewidth=1)
+            subtitle += f", Pearson r = {np.corrcoef(sizes, masses)[0, 1]:.3f}"
+        ax.set_xlabel("Cluster size (voxels)")
+        ax.set_ylabel("Cluster mass (|sum of t|)")
+        set_titles(ax, "Cluster size against cluster mass", subtitle)
+        return savefig_close(fig, output_file, fmt="pdf", opts=SaveFigOptions(dpi=dpi))

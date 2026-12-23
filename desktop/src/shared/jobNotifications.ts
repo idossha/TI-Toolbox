@@ -68,7 +68,7 @@ export const JOB_KIND_LABELS: Record<string, string> = {
   sim: "Simulation",
   flex: "Flex optimization",
   flex_adaptive: "Adaptive flex optimization",
-  flex_pareto: "Pareto sweep",
+  flex_multi_threshold: "Multi-threshold search",
   ex: "Exhaustive search",
   mex: "Multipolar exhaustive search",
   leadfield: "Leadfield",

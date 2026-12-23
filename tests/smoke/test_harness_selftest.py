@@ -465,11 +465,11 @@ def _job_kinds_from_source() -> set[str]:
 def test_every_job_kind_the_server_accepts_has_a_smoke_row():
     """The `report` failure class: a kind that is planned and submittable but never run.
 
-    Exemptions are named, not implied: flex_adaptive/flex_pareto are the same runner as `flex`
+    Exemptions are named, not implied: flex_adaptive/flex_multi_threshold are the same runner as `flex`
     with one config field changed.
     """
     covered = {r.kind for r in ROWS}
-    exempt = {"flex_adaptive", "flex_pareto"}
+    exempt = {"flex_adaptive", "flex_multi_threshold"}
     known = _job_kinds_from_source() - exempt
     assert known, "no job kinds parsed out of tit/jobs/spec.py"
     assert not (known - covered), f"job kinds with no smoke row: {sorted(known - covered)}"

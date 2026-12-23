@@ -9,9 +9,9 @@ Route (DECISIONS.md, 2026-09-27 "DTI via DIPY on QSIPrep output"):
 1. DIPY ``TensorModel`` WLS fit on the ACPC-space DWI, shells b <= 1500 only, with
    QSIPrep's ``.b`` gradient table (MRtrix convention: scanner/world RAS), so the
    fitted quadratic form is already a world-frame tensor.
-2. The exact QSIPrep ACPC -> raw-T1 map from QSIPrep's own files
-   (:func:`tit.pre.qsi.tensor_math.acpc_to_t1_world`). A same-modality NCC rigid
-   refinement of QSIPrep's ACPC T1 against the m2m T1 is a QC check, never the map.
+2. The exact QSIPrep ACPC -> raw-T1 map from QSIPrep's own files, for the QSIPrep version
+   that wrote them (:func:`resolve_chain`, shared with :mod:`tit.tract`). A same-modality
+   NCC rigid refinement of QSIPrep's ACPC T1 against the m2m T1 is a QC check, never the map.
 3. Normalised trilinear resampling onto the m2m ``T1.nii.gz`` grid, every tensor
    rotated by the polar factor of the map, then a brain mask.
 4. Stored in the frame SimNIBS ``cond2elmdata(correct_FSL=True)`` reads back as the
@@ -39,6 +39,7 @@ from tit.bids import BidsInputError, select_anat
 from tit.pre.utils import PreprocessError
 
 from . import tensor_math as tm
+from .utils import qsiprep_release
 
 #: Tensor fit shell cut-off (s/mm^2). DIPY WLS on b <= 1500 matches DSI Studio's
 #: OLS on b <= 1750 within 0.5 deg on CHN (dti_eval q1/fit_shells.txt).
@@ -237,6 +238,57 @@ def check_registration(
     return ncc(chain), float(np.linalg.norm(shift, axis=0).mean())
 
 
+def resolve_chain(
+    qsiprep_sub: Path, inputs: dict, t1
+) -> tuple[np.ndarray, float, float]:
+    """The ACPC -> T1 world map of one subject and its :func:`check_registration` numbers.
+
+    *inputs* is :func:`qsiprep_inputs`; *t1* the loaded m2m T1 (on the raw T1w's grid).
+    The recorded QSIPrep version decides the map; none recorded means a current one.
+    """
+    import nibabel as nib
+
+    from .dti_advisories import qsiprep_run
+
+    release = qsiprep_release(qsiprep_run(qsiprep_sub)[0])
+    chain = tm.acpc_to_t1_world(
+        t1.affine,
+        t1.shape[:3],
+        read_itk_transform(inputs["xfm"]),
+        header_deobliqued=release is not None and release < (26, 1),
+    )
+    acpc_t1 = nib.load(str(inputs["acpc_t1"]))
+    ncc, disp = check_registration(
+        chain,
+        np.asanyarray(acpc_t1.dataobj, dtype=np.float32),
+        acpc_t1.affine,
+        np.asanyarray(nib.load(str(inputs["acpc_mask"])).dataobj) > 0,
+        np.asanyarray(t1.dataobj, dtype=np.float32),
+        t1.affine,
+    )
+    return chain, float(ncc), disp
+
+
+def registration_advice(qsiprep_sub: Path) -> str:
+    """What to check when QSIPrep's output does not line up with the head model."""
+    from tit.reporting.qc_rules import value
+
+    from .dti_advisories import qsiprep_run, version_checked
+
+    version = qsiprep_run(qsiprep_sub)[0]
+    advice = (
+        "Check QSIPrep's report for this subject, and that charm ran on the same T1w "
+        "QSIPrep used. QSIPrep version: "
+        f"{version or 'not recorded, read as the current one'}."
+    )
+    if not version_checked(version):
+        advice += (
+            " Its image orientation may have changed: TI-Toolbox checked QSIPrep up to "
+            f"{value('dti', 'qsiprep_version_checked')}."
+        )
+    return advice
+
+
 # ── resampling ───────────────────────────────────────────────────────────
 
 
@@ -326,9 +378,15 @@ def _glob(directory: Path, pattern: str) -> list[Path]:
 
 
 def qsiprep_inputs(qsiprep_sub: Path) -> dict[str, Path]:
-    """Locate the QSIPrep files the DTI step reads, or raise naming the missing one."""
+    """Locate the QSIPrep files the DTI step reads, or raise naming the missing one.
+
+    The table and mask are the DWI's own (same name up to ``_desc-``), so two outputs in one
+    folder (another resolution, or one from before 26.2) can never be mixed: they are refused.
+    """
+    from .dti_advisories import ACPC_DWI, ACPC_T1
+
     dwi = _one(
-        _glob(qsiprep_sub, "**/dwi/*_space-ACPC_desc-preproc_dwi.nii.gz"),
+        _glob(qsiprep_sub, f"**/dwi/{ACPC_DWI}"),
         "preprocessed DWI",
         qsiprep_sub,
     )
@@ -344,7 +402,7 @@ def qsiprep_inputs(qsiprep_sub: Path) -> dict[str, Path]:
             anat,
         ),
         "acpc_t1": _one(
-            _glob(anat, "*_space-ACPC_desc-preproc_T1w.nii.gz"),
+            _glob(anat, ACPC_T1),
             "ACPC T1w",
             anat,
         ),
@@ -384,6 +442,7 @@ def record_advisories(
     *,
     recorded_by: str,
     logger: logging.Logger,
+    raw_t1: Path | None = None,
 ) -> None:
     """Add advisories, measurements and provenance to a QC record, in place.
 
@@ -404,9 +463,11 @@ def record_advisories(
         qc.update(
             adv.compute(vols, qsiprep_sub, Path(pm.bids_subject(subject_id)), ref_fa)
         )
-        dwi = next(
-            iter(_glob(qsiprep_sub, "**/dwi/*_space-ACPC_desc-preproc_dwi.nii.gz")),
-            None,
+        dwi = next(iter(_glob(qsiprep_sub, f"**/dwi/{adv.ACPC_DWI}")), None)
+        if raw_t1 is None:
+            raw_t1 = select_anat(project_dir, subject_id, "T1w", None)
+        qc["frames"] = adv.frames(
+            raw_t1, m2m_dir, Path(pm.bids_subject(subject_id)), qsiprep_sub, dwi
         )
         inputs = {
             "tensor": m2m_dir / const.FILE_DTI_TENSOR,
@@ -476,7 +537,8 @@ def extract_dti_tensor(
             f"sub-{subject_id}_T1w not found in {pm.bids_anat(subject_id)}; the "
             "transform chain starts from the T1w QSIPrep used."
         )
-    inputs = qsiprep_inputs(Path(pm.qsiprep_subject(subject_id)))
+    qsiprep_sub = Path(pm.qsiprep_subject(subject_id))
+    inputs = qsiprep_inputs(qsiprep_sub)
 
     t1 = nib.load(str(t1_path))
     raw = nib.load(str(raw_t1_path))
@@ -498,20 +560,8 @@ def extract_dti_tensor(
         inputs["dwi"], inputs["grad"], inputs["dwi_mask"]
     )
 
-    chain = tm.acpc_to_t1_world(
-        raw.affine, raw.shape[:3], read_itk_transform(inputs["xfm"])
-    )
-    acpc_t1 = nib.load(str(inputs["acpc_t1"]))
-    acpc_mask = np.asanyarray(nib.load(str(inputs["acpc_mask"])).dataobj) > 0
     logger.info("DTI: checking the QSIPrep ACPC -> T1 chain against an NCC refinement")
-    ncc, disp = check_registration(
-        chain,
-        np.asanyarray(acpc_t1.dataobj, dtype=np.float32),
-        acpc_t1.affine,
-        acpc_mask,
-        np.asanyarray(t1.dataobj, dtype=np.float32),
-        t1.affine,
-    )
+    chain, ncc, disp = resolve_chain(qsiprep_sub, inputs, t1)
 
     logger.info("DTI: resampling onto the m2m T1 grid with tensor rotation")
     tensors, valid = resample_tensor(
@@ -530,7 +580,7 @@ def extract_dti_tensor(
     fa, md = tm.fa_md(eigenvalues)
     wm_in_mask = (labels == 1)[mask]
     qc = DtiQc(
-        ncc_chain=float(ncc),
+        ncc_chain=ncc,
         chain_vs_ncc_mm=disp,
         pct_pd=(
             float(100 * (eigenvalues[:, -1] > 0).mean()) if len(eigenvalues) else 0.0
@@ -559,7 +609,7 @@ def extract_dti_tensor(
         logger.info(f"DTI tensor saved to: {output_path}")
         del stored
 
-    from .dti_advisories import DtiVolumes
+    from .dti_advisories import DtiVolumes, acpc_t1_on_grid
 
     warp_path = m2m_dir / "toMNI" / "Conform2MNI_nonl.nii.gz"
     vols = DtiVolumes.from_arrays(
@@ -572,6 +622,7 @@ def extract_dti_tensor(
             if warp_path.is_file()
             else None
         ),
+        acpc_t1=acpc_t1_on_grid(inputs["acpc_t1"], chain, t1),
     )
     del t6w
     record = asdict(qc)
@@ -585,6 +636,7 @@ def extract_dti_tensor(
         subject_id,
         recorded_by="extract_dti_tensor",
         logger=logger,
+        raw_t1=raw_t1_path,
     )
     qc_path.write_text(json.dumps(record, indent=1) + "\n")
 
@@ -600,7 +652,6 @@ def extract_dti_tensor(
             "DTI QC gate failed ("
             + ", ".join(qc.failures)
             + f"); see {qc_path} and the DTI QC report. "
-            "The tensor was not written. Check QSIPrep's report for this subject, and "
-            "that charm ran on the same T1w QSIPrep used."
+            f"The tensor was not written. {registration_advice(qsiprep_sub)}"
         )
     return output_path

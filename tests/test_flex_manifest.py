@@ -144,7 +144,7 @@ class TestManifestIO:
         assert data["result"]["best_value"] == -0.049
         assert data["result"]["best_run_index"] == 2
         assert data["result"]["all_values"] == [-0.045, -0.042, -0.049]
-        assert data["pareto"] is None
+        assert data["multi_threshold"] is None
         assert data["label"] == label
 
     def test_read_manifest_missing_file(self, tmp_path):
@@ -227,15 +227,15 @@ class TestManifestIO:
 
         assert read_manifest(str(tmp_path))["current_split"] is None
 
-    def test_single_run_manifest_has_an_empty_pareto_section(self, tmp_path):
-        """Only a sweep's promoted copy carries ``pareto`` (pareto.save_results fills it)."""
+    def test_single_run_manifest_has_an_empty_multi_threshold_section(self, tmp_path):
+        """Only a sweep's promoted copy carries ``multi_threshold`` (``save_results`` fills it)."""
         roi = SphericalROI(x=-42.0, y=-20.0, z=55.0, radius=10.0)
         config = _make_config(roi, goal="focality")
         write_manifest(str(tmp_path), config, _make_result(values=[-0.0042]), "label")
         data = read_manifest(str(tmp_path))
 
-        assert "pareto" in data
-        assert data["pareto"] is None
+        assert "multi_threshold" in data
+        assert data["multi_threshold"] is None
 
 
 # ---------------------------------------------------------------------------

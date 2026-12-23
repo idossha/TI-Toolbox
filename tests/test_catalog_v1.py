@@ -809,7 +809,9 @@ def test_put_freehand_rejects_repeated_labels(
         headers=BEARER,
     )
     assert r.status_code == 422
-    assert r.json()["detail"] == f"electrode labels must be unique; repeated: {repeated}"
+    assert (
+        r.json()["detail"] == f"electrode labels must be unique; repeated: {repeated}"
+    )
     saved = client.get(
         "/api/catalog/freehand", params={"subject": "ernie"}, headers=BEARER
     ).json()
@@ -923,7 +925,9 @@ def test_atlas_regions_lists_only_regions_some_vertex_carries(
     Path(seg_dir, "lh.ernie_HCP_MMP1.annot").write_bytes(b"")
     fsio_mock = MagicMock()
     monkeypatch.setitem(sys.modules, "nibabel.freesurfer.io", fsio_mock)
-    monkeypatch.setattr(sys.modules["nibabel.freesurfer"], "io", fsio_mock, raising=False)
+    monkeypatch.setattr(
+        sys.modules["nibabel.freesurfer"], "io", fsio_mock, raising=False
+    )
     fsio_mock.read_annot.return_value = (
         np.array([0, 0, 1, 3, 3, -1]),
         None,
@@ -948,7 +952,9 @@ def test_cortical_atlas_is_offered_only_where_its_annot_exists(
     and a2009s with ``path: ""`` and no regions (2026-11-17). An atlas with one hemisphere's
     file is offered for that hemisphere only."""
     params = {"subject": "ernie", "space": "subject", "kind": "cortical"}
-    assert client.get("/api/catalog/atlases", params=params, headers=BEARER).json() == []
+    assert (
+        client.get("/api/catalog/atlases", params=params, headers=BEARER).json() == []
+    )
 
     seg_dir = os.path.join(get_path_manager().m2m("ernie"), "segmentation")
     os.makedirs(seg_dir, exist_ok=True)
@@ -984,7 +990,8 @@ def test_every_listed_volume_atlas_answers_its_regions(
 ) -> None:
     """FastSurfer's ``aparc.DKTatlas+aseg.deep.mgz`` and a custom ``masks/<file>`` are listed
     under ids the name check refused, so their regions were a 422 and the picker said "Could
-    not load regions for this atlas" (Dataset 000's sub-ernie, 2026-11-17). Labels authored."""
+    not load regions for this atlas" (Dataset 000's sub-ernie, 2026-11-17). Labels authored.
+    """
     pm = get_path_manager()
     cache = "# header\n 1 10 100 50.0 Left-Thalamus\n"
     for directory, name in (
@@ -1525,8 +1532,8 @@ def test_flex_run_artifacts_lists_pngs_json_and_manifest(
 ) -> None:
     pm = get_path_manager()
     run_dir = pm.flex_search_run("ernie", "20260101_000000")
-    Path(run_dir, "pareto_sweep_plot.png").write_bytes(b"png")
-    Path(run_dir, "pareto_results.json").write_text("{}")
+    Path(run_dir, "candidate_panel.png").write_bytes(b"png")
+    Path(run_dir, "multi_threshold_results.json").write_text("{}")
     skin_dir = os.path.join(run_dir, "skin_visualization")
     os.makedirs(skin_dir, exist_ok=True)
     Path(skin_dir, "skin_surface_2d.png").write_bytes(b"png")
@@ -1536,9 +1543,9 @@ def test_flex_run_artifacts_lists_pngs_json_and_manifest(
     ).json()
     run = next(r for r in body if r["name"] == "20260101_000000")
     kinds = {os.path.basename(a["path"]): a["kind"] for a in run["artifacts"]}
-    assert kinds["pareto_sweep_plot.png"] == "image"
+    assert kinds["candidate_panel.png"] == "image"
     assert kinds["skin_surface_2d.png"] == "image"
-    assert kinds["pareto_results.json"] == "json"
+    assert kinds["multi_threshold_results.json"] == "json"
     assert kinds["flex_meta.json"] == "manifest"
 
 
@@ -1672,7 +1679,12 @@ def test_settings_get_ignores_a_stale_allow_unsafe_overrides_key(
     from tit.server.routes import settings as settings_route
 
     settings_route._save_project_settings(
-        {"panels": [], "image_tag": None, "allow_unsafe_overrides": True, "theme": "system"}
+        {
+            "panels": [],
+            "image_tag": None,
+            "allow_unsafe_overrides": True,
+            "theme": "system",
+        }
     )
 
     body = client.get("/api/settings", headers=BEARER).json()
@@ -1694,10 +1706,13 @@ def test_system_terminate_refuses_non_toolbox_process(client: TestClient) -> Non
     """A live process matching none of `RELEVANT_KEYWORDS` is refused and left running.
 
     The target is a `sleep` this test spawns and owns. It used to be `os.getppid()`, and the
-    route really signals: a parent shell whose command line held a keyword got SIGTERM."""
+    route really signals: a parent shell whose command line held a keyword got SIGTERM.
+    """
     child = subprocess.Popen(["sleep", "60"])
     try:
-        r = client.post("/api/system/terminate", json={"pid": child.pid}, headers=BEARER)
+        r = client.post(
+            "/api/system/terminate", json={"pid": child.pid}, headers=BEARER
+        )
         assert r.status_code == 403, r.json()
         assert child.poll() is None
     finally:
@@ -1733,7 +1748,9 @@ def test_project_status_round_trips_prompt_answers(client: TestClient) -> None:
     before = client.get("/api/project/status", headers=BEARER)
     assert before.status_code == 200
     assert before.json().get("example_subject_prompted") is not True
-    r = client.patch("/api/project/status", json={"example_subject_prompted": True}, headers=BEARER)
+    r = client.patch(
+        "/api/project/status", json={"example_subject_prompted": True}, headers=BEARER
+    )
     assert r.status_code == 200
     assert r.json()["example_subject_prompted"] is True
     after = client.get("/api/project/status", headers=BEARER)
@@ -1742,7 +1759,9 @@ def test_project_status_round_trips_prompt_answers(client: TestClient) -> None:
     assert "last_updated" in after.json()
 
 
-def test_example_data_catalogue_lists_every_part_with_status(client: TestClient) -> None:
+def test_example_data_catalogue_lists_every_part_with_status(
+    client: TestClient,
+) -> None:
     """``GET /api/example-data`` is what the desktop's chooser and Help tab draw: the datasets,
     their independently downloadable parts, and a per-part installed flag read off disk with any
     live progress -- no network."""
@@ -1751,7 +1770,12 @@ def test_example_data_catalogue_lists_every_part_with_status(client: TestClient)
     body = r.json()
     assert [d["id"] for d in body["datasets"]] == ["ernie", "mni152"]
     part_ids = [p["id"] for d in body["datasets"] for p in d["parts"]]
-    assert part_ids == ["ernie/nifti", "ernie/headmodel", "mni152/nifti", "mni152/headmodel"]
+    assert part_ids == [
+        "ernie/nifti",
+        "ernie/headmodel",
+        "mni152/nifti",
+        "mni152/headmodel",
+    ]
     assert [s["id"] for s in body["status"]] == part_ids
     for dataset in body["datasets"]:
         assert dataset["bytes"] == sum(p["bytes"] for p in dataset["parts"])
@@ -1762,7 +1786,12 @@ def test_example_data_catalogue_lists_every_part_with_status(client: TestClient)
     for entry in body["status"]:
         assert isinstance(entry["installed"], bool)
         # Nothing is running, so the progress fields are the idle quadruple.
-        assert (entry["downloading"], entry["queued"], entry["received"], entry["total"]) == (
+        assert (
+            entry["downloading"],
+            entry["queued"],
+            entry["received"],
+            entry["total"],
+        ) == (
             False,
             False,
             0,
@@ -1784,7 +1813,15 @@ def _idle_example_data_state():
 def _no_network_fetch(monkeypatch, record: list[str] | None = None):
     """Replace ``tit.examples.fetch`` so a route test never touches the real store."""
 
-    def fake(dataset_id, part_id=None, project_dir=None, *, force=False, progress=None, log=None):
+    def fake(
+        dataset_id,
+        part_id=None,
+        project_dir=None,
+        *,
+        force=False,
+        progress=None,
+        log=None,
+    ):
         if record is not None:
             record.append(f"{dataset_id}/{part_id}")
         return project_dir
@@ -1819,7 +1856,9 @@ def test_example_data_is_not_a_job(client: TestClient, monkeypatch) -> None:
     n_before = job_count()
     r = client.post("/api/example-data/ernie/nifti", headers=BEARER)
     assert r.status_code == 200
-    assert "kind" not in r.json(), "a job status would carry a kind; this is a part status"
+    assert (
+        "kind" not in r.json()
+    ), "a job status would carry a kind; this is a part status"
     if n_before is not None:
         assert job_count() == n_before, "starting a download must queue no job"
 
@@ -1837,7 +1876,15 @@ def test_example_data_start_reports_state_and_queues_the_rest(
     release = threading.Event()
     started: list[str] = []
 
-    def slow_fetch(dataset_id, part_id=None, project_dir=None, *, force=False, progress=None, log=None):
+    def slow_fetch(
+        dataset_id,
+        part_id=None,
+        project_dir=None,
+        *,
+        force=False,
+        progress=None,
+        log=None,
+    ):
         full = f"{dataset_id}/{part_id}"
         started.append(full)
         if progress:
@@ -1856,7 +1903,9 @@ def test_example_data_start_reports_state_and_queues_the_rest(
         for _ in range(200):
             entry = next(
                 e
-                for e in client.get("/api/example-data", headers=BEARER).json()["status"]
+                for e in client.get("/api/example-data", headers=BEARER).json()[
+                    "status"
+                ]
                 if e["id"] == "ernie/nifti"
             )
             if entry["downloading"] and entry["total"]:
@@ -1868,7 +1917,9 @@ def test_example_data_start_reports_state_and_queues_the_rest(
         # A second request for another part while busy: queued, not an error, not a second thread.
         second = client.post("/api/example-data/mni152/nifti", headers=BEARER)
         assert second.status_code == 200
-        assert second.json()["downloading"] is False, "the other part is not the one running"
+        assert (
+            second.json()["downloading"] is False
+        ), "the other part is not the one running"
         assert second.json()["queued"] is True
         assert started == ["ernie/nifti"], "no competing download was started"
     finally:
@@ -1883,11 +1934,21 @@ def test_example_data_reports_a_failed_fetch(client: TestClient, monkeypatch) ->
     """A fetch that raises is reported on the part's own row, not swallowed into a log."""
     from tit.server.routes import example_data as route
 
-    def boom(dataset_id, part_id=None, project_dir=None, *, force=False, progress=None, log=None):
+    def boom(
+        dataset_id,
+        part_id=None,
+        project_dir=None,
+        *,
+        force=False,
+        progress=None,
+        log=None,
+    ):
         raise OSError("the store is unreachable")
 
     monkeypatch.setattr("tit.examples.fetch", boom)
-    assert client.post("/api/example-data/ernie/nifti", headers=BEARER).status_code == 200
+    assert (
+        client.post("/api/example-data/ernie/nifti", headers=BEARER).status_code == 200
+    )
     if route._STATE.thread:
         route._STATE.thread.join(timeout=10)
     entry = next(
@@ -1939,8 +2000,12 @@ def test_example_data_route_needs_no_project_init_state(
 
 
 def test_example_data_rejects_an_unknown_dataset_or_part(client: TestClient) -> None:
-    assert client.post("/api/example-data/nope/nifti", headers=BEARER).status_code == 422
-    assert client.post("/api/example-data/ernie/nope", headers=BEARER).status_code == 422
+    assert (
+        client.post("/api/example-data/nope/nifti", headers=BEARER).status_code == 422
+    )
+    assert (
+        client.post("/api/example-data/ernie/nope", headers=BEARER).status_code == 422
+    )
 
 
 def test_capabilities_has_jupyter_bool(client: TestClient) -> None:

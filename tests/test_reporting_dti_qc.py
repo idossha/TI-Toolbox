@@ -43,8 +43,9 @@ FAKE = b"RIFF\x00\x00\x00\x00WEBPVP8 "
 
 
 def _images() -> dict:
-    plane = {"t1": FAKE, "fa": FAKE, "labels": [f"z = {i:+d}" for i in range(6)], "cols": 3, "tile": (100, 80), "shape": (204, 248)}
+    plane = {"t1": FAKE, "fa": FAKE, "labels": [f"z = {i:+d}" for i in range(6)], "cols": 3, "tile": (100, 80), "shape": (204, 248), "edges": "LRAP"}
     return {"is_mni": True, "registration": {"axial": plane, "coronal": plane, "sagittal": plane},
+            "chain": None, "sticks": dict.fromkeys(("axial", "coronal", "sagittal"), FAKE),
             "dec": {"z": [16, 20, 24], "frames": [FAKE] * 3}, "sphere": b"\x89PNG",
             "sphere_axes": {"R": [0.5, -0.2], "A": [0.4, -0.3], "S": [0.0, 0.8]}}
 
@@ -87,6 +88,13 @@ def _record(overrides: dict | None = None, sdc_applied: bool = False) -> dict:
                    "provenance": {"recorded_by": "test", "created": "2026-09-28 00:00:00", "versions": {"ti_toolbox": "3.0.1", "dipy": "1.12.0"},
                                   "config": {"DTI_BMAX": 1500}, "config_hash": "ab" * 32,
                                   "inputs": {"tensor": {"path": "<project>/t.nii.gz", "sha256": "cd" * 32, "bytes": 1000}}}})
+    return record
+
+
+def _with_frames() -> dict:
+    record = _record()
+    record["frames"] = [{"name": n, "file": "x.nii.gz", "axes": a, "shape": [256, 256, 208], "zooms": [1.0, 1.0, 1.0], "tilt_deg": t,
+                         "handedness": h} for n, a, t, h in (("Raw T1w", "PSR", 5.0, "left"), ("QSIPrep DWI (AC-PC)", "LPS", 0.0, "right"))]
     return record
 
 
@@ -256,6 +264,32 @@ class TestSharedLayer:
         assert html.count("@font-face") == 4 and html.count("font/woff2") == 4
 
 
+class TestOrientation:
+    """(2026-12-22) What a user sees of the orientation, and of a QSIPrep version we have not checked."""
+
+    def test_frames_table_transform_and_stick_figures(self):
+        images = _images()
+        images["chain"] = {k: {**p, "acpc": FAKE, "labels": p["labels"][:3]} for k, p in images["registration"].items()}
+        html = gen.build_html(_with_frames(), images, "X")
+        page = _parse(html)
+        assert "frames" in page.ids and "#frames" in page.toc
+        frames = html.split('id="frames"')[1].split("</section>")[0]
+        assert all(text in frames for text in ("PSR", "LPS", "5.00°", "left-handed"))
+        assert page.figures == page.captions == _parse(gen.build_html(_record(), _images(), "X")).figures + 1
+        assert "T1w against the head-model T1" in html and "Fibre directions as lines" in html
+
+    def test_an_older_record_has_no_empty_section(self):
+        html = gen.build_html(_record(), _images(), "X")
+        assert 'id="frames"' not in html and "#frames" not in _parse(html).toc
+
+    @pytest.mark.parametrize("version,status", [("26.2.0", "pass"), ("26.3.0", "warn"), (None, "warn")])
+    def test_a_qsiprep_newer_than_checked_needs_attention(self, version, status):
+        record = _record()
+        record["acquisition"]["qsiprep"]["version"] = version
+        rows = adv.advisories(record["metrics"], record["sdc"], record["motion"], record["acquisition"], 0.36)
+        assert {r["id"]: r["status"] for r in rows}["qsiprep_version_checked"] == status
+
+
 class TestReportFile:
     def test_failed_record_still_writes_a_report(self, tmp_path):
         with patch("tit.plotting.dti_qc.render_all", return_value=_images()):
@@ -310,9 +344,8 @@ def test_extract_writes_record_and_report_then_raises(tmp_path, ncc, passes):
             patch("nibabel.load", side_effect=fake_load),
             patch("scipy.ndimage.binary_dilation", side_effect=lambda a, iterations: a),
             patch.object(dx, "fit_tensor", return_value=(tensors, np.eye(4), np.ones(shape, bool))),
-            patch.object(dx, "read_itk_transform", return_value=np.eye(4)),
-            patch.object(dx.tm, "acpc_to_t1_world", return_value=np.eye(4)),
-            patch.object(dx, "check_registration", return_value=(ncc, 0.04)),
+            patch.object(dx, "resolve_chain", return_value=(np.eye(4), ncc, 0.04)),
+            patch("tit.pre.qsi.dti_advisories.acpc_t1_on_grid", return_value=None),
             patch.object(dx, "resample_tensor", return_value=(tensors, np.ones(shape, bool))),
             patch.object(dx, "_save_nifti_gz", side_effect=lambda *a: order.append("tensor")),
             patch("tit.pre.qsi.dti_advisories.DtiVolumes.from_arrays", return_value="vols"),

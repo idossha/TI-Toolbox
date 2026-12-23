@@ -45,6 +45,6 @@
       -84.39278350962034
     ]
   },
-  "pareto": null,
+  "multi_threshold": null,
   "label": "label-subcortical_focality"
 }

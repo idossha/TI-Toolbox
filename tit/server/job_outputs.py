@@ -42,7 +42,7 @@ RUN_FOLDER_FIELD = {
     "mex": "run_name",
     "flex": "output_folder",
     "flex_adaptive": "output_folder",
-    "flex_pareto": "output_folder",
+    "flex_multi_threshold": "output_folder",
 }
 
 

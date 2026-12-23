@@ -26,6 +26,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from tit.jobs.spec import current_names
 from tit.reporting.generators import common
 from tit.reporting.generators.common import fmt
 from tit.reporting.generators.simulation import parse_fields_summary
@@ -90,10 +91,10 @@ def goal_words(meta: dict) -> tuple[str, str, float]:
 
 
 def _history_root(run_dir: Path, meta: dict) -> Path:
-    """Where this run's restarts live: ``candidate_history/``, or for a Pareto sweep folder the
-    promoted point's ``candidate_history/point_NNN/`` (named in the manifest's ``pareto``).
+    """Where this run's restarts live: ``candidate_history/``, or for a multi-threshold folder the
+    promoted point's ``candidate_history/point_NNN/`` (named in the manifest's ``multi_threshold``).
     """
-    best_point = (meta.get("pareto") or {}).get("best_point") or {}
+    best_point = (meta.get("multi_threshold") or {}).get("best_point") or {}
     index = best_point.get("run_index")
     root = run_dir / "candidate_history"
     return root / f"point_{index:03d}" if isinstance(index, int) else root
@@ -104,7 +105,7 @@ def _best_rows(run_dir: Path, meta: dict) -> list[dict]:
     (``candidates.csv``) and its manifest from ``candidate_history/<i:02d>``.
 
     Restarts are keyed by their directory name, never by position: a ``.DS_Store``, an
-    AppleDouble ``._00``, a Pareto ``point_NNN`` folder or a stale ``03`` beyond ``all_values``
+    AppleDouble ``._00``, a sweep's ``point_NNN`` folder or a stale ``03`` beyond ``all_values``
     is not a restart, and a missing ``01`` leaves row 2 empty instead of shifting row 3.
     A restart that accepted no candidate has no row: its rejected trials are not its result.
     """
@@ -177,7 +178,7 @@ def _run_figure(rec: dict, fig_no, name: str, title: str, caption: str) -> str:
 def collect(run_dir: str | Path) -> dict:
     """Everything the report shows, from one flex-search run folder."""
     run_dir = Path(run_dir)
-    meta = json.loads((run_dir / "flex_meta.json").read_text())
+    meta = current_names(json.loads((run_dir / "flex_meta.json").read_text()))
     pos_file = run_dir / "electrode_positions.json"
     positions = json.loads(pos_file.read_text()) if pos_file.is_file() else {}
     carriers = []
@@ -249,11 +250,11 @@ def _thresholds(meta: dict) -> str | None:
     return None
 
 
-def _sweep_table(pareto: dict) -> str:
-    """One row per threshold pair of a Pareto (multi-threshold) sweep."""
-    best = (pareto.get("best_point") or {}).get("run_index")
+def _sweep_table(sweep: dict) -> str:
+    """One row per threshold pair of a multi-threshold sweep."""
+    best = (sweep.get("best_point") or {}).get("run_index")
     rows = []
-    for p in pareto.get("points") or []:
+    for p in sweep.get("points") or []:
         score = p.get("focality_score")
         rows.append(
             [
@@ -278,7 +279,7 @@ def _sweep_table(pareto: dict) -> str:
         rows,
         caption=(
             "Threshold sweep: percentages of the achievable target mean, "
-            f"{pareto.get('achievable_roi_mean_vm', 0):.3f} V/m, from the mean calibration run. "
+            f"{sweep.get('achievable_roi_mean_vm', 0):.3f} V/m, from the mean calibration run. "
             "The promoted montage has the highest ROC score; scores at different thresholds "
             "score different things, so read each beside its thresholds."
         ),
@@ -520,8 +521,8 @@ def build_html(rec: dict, subject_id: str, generated: datetime | None = None) ->
         right={1, 2, 3, 4, 5},
         sortable=len(run_rows) > 1,
     )
-    if meta.get("pareto"):
-        runs += _sweep_table(meta["pareto"])
+    if meta.get("multi_threshold"):
+        runs += _sweep_table(meta["multi_threshold"])
     runs_sec = c.section(
         "runs",
         "Optimiser runs",

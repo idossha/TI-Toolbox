@@ -9,7 +9,7 @@ Thin headless runner around this package's ``create_pdf_entry_point_group`` /
 
 Implements the "Nilearn Visuals" panel of the desktop app: group-average the requested
 subject/simulation MNI NIfTIs (``TI_max``, or ``mTI_max`` for an mTI run), then render the
-multi-slice PDF (and, optionally, a glass-brain PDF) from that average.
+slice PDF (and, optionally, a glass-brain PDF) from that average.
 """
 
 from __future__ import annotations
@@ -155,7 +155,6 @@ def main() -> None:
                 for pair in subject_configs:
                     f.write(f"{pair['subject_id']}: {pair['simulation_name']}\n")
                 f.write(f"\nCutoff range: {min_cutoff:.4f} - {max_cutoff:.4f} V/m\n")
-                f.write(f"Atlas: {config.atlas_name}\n")
             events.emit_artifact(params_path, kind="txt", label="parameters")
 
             pdf_path = create_pdf_entry_point_group(
@@ -164,11 +163,10 @@ def main() -> None:
                 output_dir,
                 min_cutoff,
                 max_cutoff,
-                config.atlas_name,
-                config.selected_regions,
-                output_callback=logger.info,
+                n_fields=len(subject_configs),
             )
             if pdf_path:
+                logger.info(f"Slice PDF: {pdf_path}")
                 events.emit_artifact(pdf_path, kind="pdf", label="multi-slice views")
 
             glass_brain_path = None

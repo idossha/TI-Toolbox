@@ -56,6 +56,6 @@
       -0.4
     ]
   },
-  "pareto": null,
+  "multi_threshold": null,
   "label": "label-sphere_union"
 }

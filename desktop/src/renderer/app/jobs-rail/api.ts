@@ -32,7 +32,7 @@ export const JOB_KINDS: JobKind[] = [
   "sim",
   "flex",
   "flex_adaptive",
-  "flex_pareto",
+  "flex_multi_threshold",
   "ex",
   "mex",
   "leadfield",

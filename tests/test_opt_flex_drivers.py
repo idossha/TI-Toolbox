@@ -1,11 +1,11 @@
-"""Tests for tit/opt/flex/drivers.py -- adaptive focality and Pareto sweep drivers.
+"""Tests for tit/opt/flex/drivers.py -- adaptive focality and multi-threshold drivers.
 
 Focuses on the two audit-bug fixes this module exists to make impossible:
 
 1. Achievable intensity comes from the mean-optimization run's own
    ``FlexResult``, never a filesystem scan for "the newest manifest with
    goal='mean'" (the legacy Qt fallback's bug -- see the module docstring).
-2. A Pareto sweep is not driven by any multi-subject loop at all: one
+2. A multi-threshold sweep is not driven by any multi-subject loop at all: one
    :class:`FlexConfig` (one ``subject_id``) in, one full sweep out.
 """
 
@@ -20,7 +20,7 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from tit.opt.config import FlexConfig, FlexResult
-from tit.opt.flex.drivers import run_adaptive_focality, run_pareto_sweep
+from tit.opt.flex.drivers import run_adaptive_focality, run_multi_threshold
 
 SphericalROI = FlexConfig.SphericalROI
 FlexElectrodeConfig = FlexConfig.ElectrodeConfig
@@ -156,21 +156,21 @@ class TestRunAdaptiveFocality:
 
 
 # ---------------------------------------------------------------------------
-# run_pareto_sweep
+# run_multi_threshold
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
-class TestRunParetoSweep:
+class TestRunMultiThreshold:
     def _patched_pm(self, tmp_path):
         pm = type("FakePM", (), {"flex_search": lambda self, sid: str(tmp_path)})()
         return pm
 
     def test_runs_mean_plus_full_grid_and_picks_the_best_point(self, tmp_path):
         config = _make_config(
-            mode="flex_pareto",
+            mode="flex_multi_threshold",
             output_folder=str(tmp_path / "sweep"),
-            pareto=FlexConfig.ParetoSweepConfig(
+            multi_threshold=FlexConfig.MultiThresholdConfig(
                 roi_pcts=[80.0, 60.0], nonroi_pcts=[20.0, 40.0]
             ),
         )
@@ -193,14 +193,14 @@ class TestRunParetoSweep:
                 side_effect=[mean_result, *point_results],
             ) as mock_run,
             patch(
-                "tit.opt.flex.pareto.save_results",
-                return_value=("/out/pareto_results.json", "/out/pareto_sweep_plot.png"),
+                "tit.opt.flex.multi_threshold.save_results",
+                return_value="/out/multi_threshold_results.json",
             ),
         ):
-            result = run_pareto_sweep(config)
+            result = run_multi_threshold(config)
 
         assert mock_run.call_count == 1 + 4
-        # All 4 point calls used goal='focality' (tit.opt.flex.pareto.build_focality_config
+        # All 4 point calls used goal='focality' (tit.opt.flex.multi_threshold.build_focality_config
         # sets the raw string "focality" via a shallow copy that skips __post_init__
         # coercion -- pre-existing, matching behaviour, not something this driver changes).
         for call in mock_run.call_args_list[1:]:
@@ -213,7 +213,9 @@ class TestRunParetoSweep:
         )
 
     def test_mean_failure_returns_immediately_without_running_the_grid(self, tmp_path):
-        config = _make_config(mode="flex_pareto", output_folder=str(tmp_path / "sweep"))
+        config = _make_config(
+            mode="flex_multi_threshold", output_folder=str(tmp_path / "sweep")
+        )
         mean_result = _flex_result(best_value=0.0, success=False, output_folder="/mo")
 
         with (
@@ -224,7 +226,7 @@ class TestRunParetoSweep:
                 "tit.opt.flex.flex.run_flex_search", return_value=mean_result
             ) as mock_run,
         ):
-            result = run_pareto_sweep(config)
+            result = run_multi_threshold(config)
 
         assert mock_run.call_count == 1
         assert result.success is False
@@ -232,9 +234,11 @@ class TestRunParetoSweep:
 
     def test_every_point_failing_reports_overall_failure(self, tmp_path):
         config = _make_config(
-            mode="flex_pareto",
+            mode="flex_multi_threshold",
             output_folder=str(tmp_path / "sweep"),
-            pareto=FlexConfig.ParetoSweepConfig(roi_pcts=[80.0], nonroi_pcts=[20.0]),
+            multi_threshold=FlexConfig.MultiThresholdConfig(
+                roi_pcts=[80.0], nonroi_pcts=[20.0]
+            ),
         )
         mean_result = _flex_result(best_value=-4.0)
         failed_point = _flex_result(best_value=0.0, success=False)
@@ -248,11 +252,11 @@ class TestRunParetoSweep:
                 side_effect=[mean_result, failed_point],
             ),
             patch(
-                "tit.opt.flex.pareto.save_results",
-                return_value=("/out/pareto_results.json", "/out/pareto_sweep_plot.png"),
+                "tit.opt.flex.multi_threshold.save_results",
+                return_value="/out/multi_threshold_results.json",
             ),
         ):
-            result = run_pareto_sweep(config)
+            result = run_multi_threshold(config)
 
         assert result.success is False
         assert result.function_values == []
@@ -261,9 +265,11 @@ class TestRunParetoSweep:
     def test_never_reads_a_manifest_from_disk(self, tmp_path):
         """Same regression coverage as the adaptive driver (audit bug #1)."""
         config = _make_config(
-            mode="flex_pareto",
+            mode="flex_multi_threshold",
             output_folder=str(tmp_path / "sweep"),
-            pareto=FlexConfig.ParetoSweepConfig(roi_pcts=[80.0], nonroi_pcts=[20.0]),
+            multi_threshold=FlexConfig.MultiThresholdConfig(
+                roi_pcts=[80.0], nonroi_pcts=[20.0]
+            ),
         )
         mean_result = _flex_result(best_value=-4.0)
         point_result = _flex_result(best_value=-0.5)
@@ -277,12 +283,12 @@ class TestRunParetoSweep:
                 side_effect=[mean_result, point_result],
             ),
             patch(
-                "tit.opt.flex.pareto.save_results",
-                return_value=("/out/pareto_results.json", "/out/pareto_sweep_plot.png"),
+                "tit.opt.flex.multi_threshold.save_results",
+                return_value="/out/multi_threshold_results.json",
             ),
             patch("tit.opt.flex.manifest.read_manifest") as mock_read_manifest,
         ):
-            run_pareto_sweep(config)
+            run_multi_threshold(config)
 
         mock_read_manifest.assert_not_called()
 

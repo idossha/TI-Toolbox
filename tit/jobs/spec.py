@@ -28,7 +28,7 @@ JOB_KINDS: tuple[str, ...] = (
     "sim",
     "flex",
     "flex_adaptive",
-    "flex_pareto",
+    "flex_multi_threshold",
     "ex",
     "mex",
     "leadfield",
@@ -51,7 +51,7 @@ CONTRACT_JOB_KINDS: frozenset[str] = frozenset(
         "sim",
         "flex",
         "flex_adaptive",
-        "flex_pareto",
+        "flex_multi_threshold",
         "ex",
         "mex",
         "leadfield",
@@ -75,7 +75,7 @@ JobKind = Literal[
     "sim",
     "flex",
     "flex_adaptive",
-    "flex_pareto",
+    "flex_multi_threshold",
     "ex",
     "mex",
     "leadfield",
@@ -112,6 +112,24 @@ TERMINAL_STATES: frozenset[str] = frozenset(
 )
 
 CREATED_BY_VALUES: tuple[str, ...] = ("gui", "browser", "api", "notebook", "agent")
+
+
+def current_names(data: dict[str, Any]) -> dict[str, Any]:
+    """A copy of *data* with the multi-threshold flex-search's former names translated.
+
+    Files written up to v3.1.3 hold ``flex_pareto`` as a ``kind`` or ``mode`` and ``pareto`` as a
+    config or ``flex_meta.json`` key. Applied where such a file is read (job records, proposals,
+    runner configs, manifests) and to the ``config`` inside it, never to a new request.
+    """
+    out = dict(data)
+    if "pareto" in out:
+        out.setdefault("multi_threshold", out.pop("pareto"))
+    for key in ("kind", "mode"):
+        if out.get(key) == "flex_pareto":
+            out[key] = "flex_multi_threshold"
+    if isinstance(out.get("config"), dict):
+        out["config"] = current_names(out["config"])
+    return out
 
 
 def new_job_id() -> str:
@@ -296,7 +314,7 @@ class JobSpec:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "JobSpec":
         """Parse a ``spec.json`` body; ``ValueError``/``TypeError``/``KeyError`` if malformed."""
-        data = _record(data, "spec.json")
+        data = current_names(_record(data, "spec.json"))
         cost = data.get("cost") or {"cpus": 1.0, "mem_gb": 1.0}
         return cls(
             id=_text(data, "id"),
@@ -416,7 +434,7 @@ class JobStatus:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "JobStatus":
         """Parse a ``status.json`` body; ``ValueError``/``TypeError``/``KeyError`` if malformed."""
-        data = _record(data, "status.json")
+        data = current_names(_record(data, "status.json"))
         return cls(
             id=_text(data, "id"),
             kind=_text(data, "kind"),

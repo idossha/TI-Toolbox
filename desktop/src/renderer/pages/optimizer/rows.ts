@@ -33,7 +33,7 @@ import { exCost, mexCost, type ExPlanCount } from "./cost";
  * an exhaustive sweep over a precomputed leadfield — and nothing more.
  *
  * Coordinator, 2026-09-06, on a Method select listing five entries: the five job kinds this page
- * submits are not five methods. `flex_adaptive` / `flex_pareto` are what a flex search *becomes*
+ * submits are not five methods. `flex_adaptive` / `flex_multi_threshold` are what a flex search *becomes*
  * when its focality thresholds are derived or swept, and `mex` is what an exhaustive search
  * *becomes* when it is given four pairs instead of two. Both are **derived** from options the user
  * already sets in the row's editor (`rowJobKind`), exactly as the Simulator infers TI from mTI from
@@ -43,7 +43,7 @@ import { exCost, mexCost, type ExPlanCount } from "./cost";
 export type OptMethod = "flex" | "ex";
 
 /** What actually goes on the wire, and to `POST /api/plan/{kind}`. Never chosen directly. */
-export type OptJobKind = "flex" | "flex_adaptive" | "flex_pareto" | "ex" | "mex";
+export type OptJobKind = "flex" | "flex_adaptive" | "flex_multi_threshold" | "ex" | "mex";
 
 export const OPT_METHODS: { value: OptMethod; label: string; title: string }[] = [
   { value: "flex", label: "Flex", title: "Differential-evolution search over free electrode positions" },
@@ -61,7 +61,7 @@ export function isFlexMethod(method: OptMethod): boolean {
  * The job kind a row submits as, **derived** from what the row's editor holds:
  *
  *  * Flex — `jobKindFor(form)`: the focality mode. `focality` + manual thresholds is plain `flex`;
- *    `adaptive` and `pareto` are their own orchestration kinds. Unchanged from 2.5.0.
+ *    `adaptive` and `multi_threshold` are their own orchestration kinds. Unchanged from 2.5.0.
  *  * Ex — the electrode count. Four electrodes (two pairs) is a two-channel TI search (`ex`);
  *    eight (four pairs) is the multipolar mTI search (`mex`). The same inference the Simulator
  *    makes from a montage's pairs.
@@ -170,7 +170,7 @@ export function rowGoal(row: OptimizerRow): OptGoal | null {
 export function rowVariantLabel(row: OptimizerRow): string {
   if (row.method === "flex") {
     const kind = rowJobKind(row);
-    return kind === "flex_adaptive" ? "adaptive" : kind === "flex_pareto" ? "multi-threshold" : "";
+    return kind === "flex_adaptive" ? "adaptive" : kind === "flex_multi_threshold" ? "multi-threshold" : "";
   }
   return `${row.exPairs} channels (${row.exPairs === 4 ? "mTI" : "TI"})`;
 }

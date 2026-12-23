@@ -1,7 +1,7 @@
 """Result persistence and visualization for TI exhaustive search.
 
 Handles writing run metadata (JSON), per-montage CSV tables, and
-histogram / scatter-plot visualizations after an exhaustive search
+scatter-plot and electrode-map visualizations after an exhaustive search
 completes.
 
 Public API
@@ -13,7 +13,7 @@ build_csv_rows
 save_csv
     Write ``final_output.csv``.
 generate_plots
-    Create histogram and scatter-plot PNGs.
+    Create the strength-against-focality scatter plot.
 generate_electrode_maps
     Create the electrode heatmap and strength/focality montage maps.
 regenerate_plots
@@ -247,16 +247,22 @@ def save_csv(results: dict, roi_name: str, output_dir: str, logger: Any) -> str:
     return path
 
 
+def _montage_label(mesh_name: str) -> str:
+    """``F7\u2013P7 with F8\u2013P8`` for a result's mesh name."""
+    name = re.sub(r"TI_field_(.*?)\.msh", r"\1", mesh_name).replace("_and_", " <> ")
+    try:
+        labels = parse_montage_string(name)
+    except ValueError:
+        return name
+    pairs = [f"{a}\u2013{b}" for a, b in zip(labels[::2], labels[1::2])]
+    lines = [" with ".join(pairs[i : i + 2]) for i in range(0, len(pairs), 2)]
+    return "\n".join(lines)
+
+
 def generate_plots(
-    results: dict,
-    roi_name: str,
-    output_dir: str,
-    logger: Any,
-    timax_vals: list[float],
-    timean_vals: list[float],
-    foc_vals: list[float],
+    results: dict, roi_name: str, output_dir: str, logger: Any
 ) -> list[str]:
-    """Generate histogram and scatter-plot PNGs for search results.
+    """Draw ``intensity_vs_focality_scatter.png`` for the search results.
 
     Parameters
     ----------
@@ -265,64 +271,37 @@ def generate_plots(
     roi_name : str
         ROI name prefix for metric key lookup.
     output_dir : str
-        Directory where images will be saved.
+        Directory where the image will be saved.
     logger : logging.Logger
         Logger instance.
-    timax_vals : list of float
-        TI-max values across montages.
-    timean_vals : list of float
-        TI-mean values across montages.
-    foc_vals : list of float
-        Focality values across montages.
 
     Returns
     -------
     list of str
         Paths to the saved plot files.
     """
-    from tit.plotting.ti_metrics import (
-        plot_intensity_vs_focality,
-        plot_montage_distributions,
-    )
+    from tit.plotting.ti_metrics import plot_intensity_vs_focality
 
-    saved = []
-    if not (timax_vals or timean_vals or foc_vals):
-        return saved
-
-    logger.info("Generating visualizations...")
-
-    hist_path = os.path.join(output_dir, "montage_distributions.png")
-    saved.append(
-        plot_montage_distributions(
-            timax_values=timax_vals,
-            timean_values=timean_vals,
-            focality_values=foc_vals,
-            output_file=hist_path,
-            dpi=300,
-        )
-    )
-
-    intensity, focality, composite = [], [], []
-    for data in results.values():
+    intensity, focality, labels = [], [], []
+    for mesh_name, data in results.items():
         ti_mean = data.get(f"{roi_name}_TImean_ROI")
         foc = data.get(f"{roi_name}_Focality")
         if ti_mean is not None and foc is not None:
             intensity.append(ti_mean)
             focality.append(foc)
-            composite.append(ti_mean * foc)
+            labels.append(_montage_label(mesh_name))
+    if not intensity:
+        return []
 
-    scatter_path = os.path.join(output_dir, "intensity_vs_focality_scatter.png")
-    saved.append(
-        plot_intensity_vs_focality(
-            intensity=intensity,
-            focality=focality,
-            composite=composite,
-            output_file=scatter_path,
-            dpi=300,
-        )
+    logger.info("Generating visualizations...")
+    path = plot_intensity_vs_focality(
+        intensity=intensity,
+        focality=focality,
+        labels=labels,
+        output_file=os.path.join(output_dir, "intensity_vs_focality_scatter.png"),
+        dpi=300,
     )
-
-    return saved
+    return [path] if path else []
 
 
 _MONTAGE_SUFFIX = re.compile(r"_I1?-[\d.]+mA(?:_I2-[\d.]+mA)?$")
@@ -603,9 +582,7 @@ def process_and_save(
         results, roi_name
     )
     csv_path = save_csv(results, roi_name, output_dir, logger)
-    viz_paths = generate_plots(
-        results, roi_name, output_dir, logger, timax_vals, timean_vals, foc_vals
-    )
+    viz_paths = generate_plots(results, roi_name, output_dir, logger)
     if results:
         eeg_positions_csv = _eeg_positions_csv_for_config(config)
         if eeg_positions_csv is None:

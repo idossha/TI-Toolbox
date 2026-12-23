@@ -368,8 +368,8 @@ function optimizerFlexCases(): CorpusCase[] {
     flexCase("focality-manual-blank", "Focality, manual mode with the thresholds box left blank", { goal: "focality", focalityMode: "manual", manualThresholds: "" }, sphere, { kind: "flex" }),
     flexCase("focality-adaptive", "Focality, adaptive thresholds", { goal: "focality", focalityMode: "adaptive" }, sphere, { kind: "flex_adaptive" }),
     flexCase("focality-adaptive-ratio", "Focality, adaptive thresholds, ratio optimised", { goal: "focality", focalityMode: "adaptive", optimizeCurrentRatio: true }, sphere, { kind: "flex_adaptive" }),
-    flexCase("focality-pareto", "Focality, multi-threshold sweep", { goal: "focality", focalityMode: "pareto" }, sphere, { kind: "flex_pareto" }),
-    flexCase("focality-pareto-ratio", "Focality, multi-threshold sweep, ratio optimised", { goal: "focality", focalityMode: "pareto", optimizeCurrentRatio: true }, sphere, { kind: "flex_pareto" }),
+    flexCase("focality-multi-threshold", "Focality, multi-threshold sweep", { goal: "focality", focalityMode: "multi_threshold" }, sphere, { kind: "flex_multi_threshold" }),
+    flexCase("focality-multi-threshold-ratio", "Focality, multi-threshold sweep, ratio optimised", { goal: "focality", focalityMode: "multi_threshold", optimizeCurrentRatio: true }, sphere, { kind: "flex_multi_threshold" }),
     flexCase("focality-tf-specific-nonroi", "focality_tf with a specific (atlas) non-ROI", { goal: "focality_tf", nonRoiMethod: "specific" }, sphere, { kind: "flex", nonRoi: corticalOne }),
     flexCase("rect-10x6", "Rectangular 10x6 electrodes", { goal: "mean", electrodeShape: "rect", dimensionWidth: 10, dimensionHeight: 6 }, sphere, { kind: "flex" }),
     flexCase("ellipse-8x10", "Ellipse with unequal dimensions 8x10", { goal: "mean", electrodeShape: "ellipse", dimensionWidth: 8, dimensionHeight: 10 }, sphere, { kind: "flex" }),
@@ -706,7 +706,7 @@ async function nilearnCase(
   slug: string,
   title: string,
   pairs: { subjectId: string; simulationName: string }[],
-  typed: { subdir?: string; usePercentiles?: boolean; minCutoff?: number; maxCutoff?: number; region?: string } = {},
+  typed: { subdir?: string; usePercentiles?: boolean; minCutoff?: number; maxCutoff?: number } = {},
 ): Promise<CorpusCase> {
   vi.useFakeTimers();
   vi.mocked(nilearnApi.planNilearn).mockClear();
@@ -715,7 +715,6 @@ async function nilearnCase(
   if (typed.usePercentiles !== undefined) session.usePercentiles = typed.usePercentiles;
   if (typed.minCutoff !== undefined) session.minCutoff = typed.minCutoff;
   if (typed.maxCutoff !== undefined) session.maxCutoff = typed.maxCutoff;
-  if (typed.region !== undefined) session.region = typed.region;
   const panel = await renderPanel(nilearnPage as unknown as PanelPage, session);
   const sent = vi.mocked(nilearnApi.planNilearn).mock.calls.at(-1);
   panel.unmount();
@@ -729,8 +728,6 @@ async function nilearnCase(
     usePercentiles: typed.usePercentiles ?? false,
     minCutoff: typed.minCutoff,
     maxCutoff: typed.maxCutoff,
-    atlasName: "harvard_oxford_sub",
-    selectedRegion: typed.region ?? "__all__",
   });
   if (accepts) expect(sent, `${slug}: the panel planned the config it would submit`).toEqual([built, subjects]);
   else expect(panel.disabled, `${slug}: a blocked panel disables Run`).toBe(true);
@@ -746,7 +743,6 @@ async function nilearnCase(
       use_percentiles: typed.usePercentiles ?? false,
       min_cutoff: typed.minCutoff ?? null,
       max_cutoff: typed.maxCutoff ?? null,
-      selected_regions: typed.region === undefined ? null : [Number(typed.region)],
     },
   };
 }
@@ -915,7 +911,7 @@ describe("desktop config corpus", () => {
     checkPage("panels-nilearn", [
       await nilearnCase("one-pair", "One subject/simulation pair", [{ subjectId: "001", simulationName: "M1" }]),
       await nilearnCase("two-pairs", "Two pairs averaged", [{ subjectId: "001", simulationName: "M1" }, { subjectId: "002", simulationName: "M1" }]),
-      await nilearnCase("percentiles-region", "Percentile cutoffs 90-99 and one atlas region", [{ subjectId: "001", simulationName: "M1" }], { usePercentiles: true, minCutoff: 90, maxCutoff: 99, region: "3" }),
+      await nilearnCase("percentiles", "Percentile cutoffs 90-99", [{ subjectId: "001", simulationName: "M1" }], { usePercentiles: true, minCutoff: 90, maxCutoff: 99 }),
       await nilearnCase("no-simulation", "A subject row with no simulation picked", [{ subjectId: "001", simulationName: "" }]),
     ]);
   });

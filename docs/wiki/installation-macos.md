@@ -25,8 +25,9 @@ architecture.
 
 **Apple Silicon limits:**
 
-- QSIPrep, the first DTI step, does not run on Apple Silicon: see
-  [Platform]({{ site.baseurl }}/wiki/diffusion-processing/#platform) for the way round it.
+- QSIPrep, the first DTI step, needs version 26.1 or later (26.2.0 is the default) and at least
+  16 GB of Docker memory; see the
+  [Platform]({{ site.baseurl }}/wiki/diffusion-processing/#platform).
 - FastSurfer can optionally use the native Apple GPU; see
   [Enable Apple GPU]({{ site.baseurl }}/wiki/fastsurfer/#enable-apple-gpu).
 

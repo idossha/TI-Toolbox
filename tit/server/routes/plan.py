@@ -31,7 +31,7 @@ Per-kind output-dir resolution
     top-level field is absent -- see :func:`_montage_sources_for_request`. Either shape is
     ignored by :func:`~tit.config_io.deserialize_config` when read from ``config`` (not a
     ``SimulationConfig`` field).
-``flex`` / ``flex_adaptive`` / ``flex_pareto``
+``flex`` / ``flex_adaptive`` / ``flex_multi_threshold``
     ``config.output_folder`` when set, else a previewed
     :func:`~tit.opt.flex.utils.generate_run_dirname` name under ``flex-search/<subject>/`` (the
     real run may pick a different timestamp if run later -- flagged as a warning).
@@ -1337,7 +1337,7 @@ def plan_jobs(
 
     try:
         config = deserialize_config(cls, runner_view(kind, config_dict))
-        if kind in {"ex", "mex", "flex", "flex_adaptive", "flex_pareto"}:
+        if kind in {"ex", "mex", "flex", "flex_adaptive", "flex_multi_threshold"}:
             from tit.opt.masks import validate_mask_paths
 
             validate_mask_paths(config)
@@ -1363,7 +1363,7 @@ def plan_jobs(
             warnings,
             montage_sources_field=body.montage_sources,
         )
-    elif kind in ("flex", "flex_adaptive", "flex_pareto"):
+    elif kind in ("flex", "flex_adaptive", "flex_multi_threshold"):
         jobs, resolved = _plan_flex(kind, pm, config, subject_ids, warnings)
     elif kind == "ex":
         jobs, resolved = _plan_ex(kind, pm, config, subject_ids, warnings)

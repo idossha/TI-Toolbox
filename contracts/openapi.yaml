@@ -5103,7 +5103,7 @@ components:
         artifacts:
           type: array
           items: { $ref: "#/components/schemas/Artifact" }
-          description: run outputs (Pareto-front/convergence PNGs, CSVs, manifests) to list, not just reveal-in-folder
+          description: run outputs (figures, CSVs, manifests) to list, not just reveal-in-folder
     FlexMapping:
       type: object
       required: [eeg_net, pairs]
@@ -5449,7 +5449,7 @@ components:
           sim,
           flex,
           flex_adaptive,
-          flex_pareto,
+          flex_multi_threshold,
           ex,
           mex,
           leadfield,
@@ -5661,7 +5661,7 @@ components:
           sim,
           flex,
           flex_adaptive,
-          flex_pareto,
+          flex_multi_threshold,
           ex,
           mex,
           leadfield,
@@ -5861,7 +5861,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [pre, sim, flex, flex_adaptive, flex_pareto, ex, mex, tract]
+          enum: [pre, sim, flex, flex_adaptive, flex_multi_threshold, ex, mex, tract]
           description: >-
             Every kind that runs one independent job per subject. The whole group is created queued
             and runs one job at a time: the scheduler runs one job per product (Preprocess,

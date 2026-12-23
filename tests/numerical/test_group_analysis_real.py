@@ -68,11 +68,13 @@ import numpy as np
 Analyzer._maybe_transform_coords = lambda self, c, space: np.asarray(c, dtype=float)
 
 titles = []
-real_savefig = group.plt.savefig
-def savefig(path, *a, **k):
-    titles.append([ax.get_title() for ax in group.plt.gcf().axes])
-    return real_savefig(path, *a, **k)
-group.plt.savefig = savefig
+dots = []
+real_savefig = group.savefig_close
+def savefig(fig, *a, **k):
+    titles.append({ax.get_title("left"): ax.get_title("right") for ax in fig.axes})
+    dots.append([ax.collections[-1].get_offsets().filled(np.nan)[:, 1].tolist() for ax in fig.axes])
+    return real_savefig(fig, *a, **k)
+group.savefig_close = savefig
 
 out = {}
 if mode == "voxel":
@@ -99,7 +101,7 @@ else:
     group._generate_comparison_plot(df, root)
     out["csv"] = str(path)
     out["pdf"] = str(root / "group_comparison.pdf")
-out["titles"] = titles
+out["titles"], out["dots"] = titles, dots
 print("RESULT " + json.dumps(out))
 """
 
@@ -211,11 +213,11 @@ def test_voxel_normal_cells_are_empty_and_the_pdf_has_no_normal_panel(
     pdf = Path(out["runs"][0]["pdf"])
     assert _is_pdf(pdf)
     titles = out["titles"][0]
-    assert sorted(t for t in titles if t) == [
-        "ROI Focality",
-        "ROI Max (V/m)",
-        "ROI Mean (V/m)",
-    ]
+    assert list(titles) == ["Mean (V/m)", "Maximum (V/m)", "Focality (target / WM)"]
+    # One dot per subject, at the value the summary gives it.
+    assert out["dots"][0][0] == pytest.approx(
+        [float(rows[sid]["ROI_Mean"]) for sid in SUBJECTS], rel=1e-5
+    )
 
 
 def test_a_wm_summary_names_its_tissue_and_field_at_six_digits(voxel_runs) -> None:
@@ -286,4 +288,5 @@ def test_mesh_subject_without_normals_is_left_out_of_the_normal_average(
     )
     assert float(rows["AVERAGE"]["ROI_Mean"]) == pytest.approx(0.2, abs=5e-4)
     assert _is_pdf(Path(out["pdf"]))
-    assert "ROI Normal Mean (V/m)" in out["titles"][0]
+    # Mean and sample SD of 0.3 and 0.5, over the two subjects that have the component.
+    assert out["titles"][0]["Normal mean (V/m)"] == "0.400 \u00b1 0.14  (n = 2)"

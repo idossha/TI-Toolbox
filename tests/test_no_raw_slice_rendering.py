@@ -32,11 +32,19 @@ ALLOWED = {
         "tit/plotting/dti_qc.py",
         "orientation_sphere",
     ): "a synthetic sphere, not a volume",
+    (
+        "tit/plotting/dti_qc.py",
+        "stick_panel",
+    ): "draws direction lines over a slice oriented() already put to scale",
     ("tit/plotting/ti_metrics.py", "_draw_layout_background"): "a 2-D cap template PNG",
     (
         "tit/pre/tissue_analyzer.py",
         "_draw_figure",
     ): "draws mosaics of panels oriented() already put to scale",
+    (
+        "tit/plotting/nilearn/img_slices.py",
+        "_draw",
+    ): "lays out panels oriented() already put to scale",
     (
         "tit/plotting/tract_connectome.py",
         "plot_connectome",

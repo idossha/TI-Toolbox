@@ -9,85 +9,107 @@ import math
 from pathlib import Path
 from typing import Sequence
 
-from ._common import SaveFigOptions, ensure_headless_matplotlib_backend, savefig_close
+from ._common import (
+    FIGURE_RC,
+    SaveFigOptions,
+    ensure_headless_matplotlib_backend,
+    savefig_close,
+    set_titles,
+)
 
 logger = logging.getLogger(__name__)
 
 
-def plot_montage_distributions(
-    *,
-    timax_values: Sequence[float],
-    timean_values: Sequence[float],
-    focality_values: Sequence[float],
-    output_file: str,
-    dpi: int = 300,
-) -> str | None:
+def pareto_front(x: Sequence[float], y: Sequence[float]) -> list[int]:
+    """Indices of the points no other point beats on both values, largest ``x`` first.
+
+    Of points with equal values only the first is returned.
     """
-    Create 3 side-by-side histograms for TImax, TImean and Focality distributions.
-    """
-    if (not timax_values) and (not timean_values) and (not focality_values):
-        return None
-
-    ensure_headless_matplotlib_backend()
-    import matplotlib.pyplot as plt
-
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4))
-    configs = [
-        (timax_values, axes[0], "TImax (V/m)", "TImax Distribution", "#2196F3"),
-        (timean_values, axes[1], "TImean (V/m)", "TImean Distribution", "#4CAF50"),
-        (focality_values, axes[2], "Focality", "Focality Distribution", "#FF9800"),
-    ]
-
-    for values, ax, xlabel, title, color in configs:
-        if values:
-            ax.hist(values, bins=20, color=color, edgecolor="black", alpha=0.7)
-            ax.set_xlabel(xlabel, fontsize=12)
-            ax.set_ylabel("Frequency", fontsize=12)
-            ax.set_title(title, fontsize=14, fontweight="bold")
-            ax.grid(axis="y", alpha=0.3)
-
-    fig.tight_layout()
-    return savefig_close(fig, output_file, opts=SaveFigOptions(dpi=dpi))
+    front: list[int] = []
+    best_y = -math.inf
+    for i in sorted(range(len(x)), key=lambda i: (-x[i], -y[i])):
+        if y[i] > best_y:
+            front.append(i)
+            best_y = y[i]
+    return front
 
 
 def plot_intensity_vs_focality(
     *,
     intensity: Sequence[float],
     focality: Sequence[float],
-    composite: Sequence[float] | None,
     output_file: str,
+    labels: Sequence[str] | None = None,
     dpi: int = 300,
 ) -> str | None:
     """
-    Scatter plot of intensity vs focality, optionally colored by composite index.
+    Scatter plot of the mean ROI field against focality, one dot per montage.
+
+    A black line joins the Pareto front. A red ring marks the largest
+    ``intensity * focality`` (the ``Composite_Index`` of ``final_output.csv``),
+    named by its entry in ``labels``. Montages with a non-finite value are left out.
     """
-    if (not intensity) or (not focality):
+    points = [
+        (float(x), float(y), labels[i] if labels else "")
+        for i, (x, y) in enumerate(zip(intensity, focality))
+        if math.isfinite(x) and math.isfinite(y)
+    ]
+    if not points:
         return None
+    xs, ys, names = (list(column) for column in zip(*points))
+    front = pareto_front(xs, ys)
+    best = max(range(len(xs)), key=lambda i: xs[i] * ys[i])
 
     ensure_headless_matplotlib_backend()
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(6, 5))
-    if composite and any(c is not None for c in composite):
-        sc = ax.scatter(
-            intensity,
-            focality,
-            c=composite,
-            cmap="viridis",
-            s=40,
-            edgecolor="black",
-            alpha=0.7,
+    with plt.rc_context(FIGURE_RC):
+        fig, ax = plt.subplots(figsize=(6.2, 4.8))
+        many = len(xs) > 500
+        ax.scatter(
+            xs,
+            ys,
+            s=7 if many else 26,
+            color="#3b5ba9",
+            alpha=0.28 if many else 0.6,
+            linewidths=0,
         )
-        fig.colorbar(sc, ax=ax).set_label("Composite Index", fontsize=12)
-    else:
-        ax.scatter(intensity, focality, s=40, edgecolor="black", alpha=0.7)
-
-    ax.set_xlabel("TImean_ROI (V/m)", fontsize=12)
-    ax.set_ylabel("Focality", fontsize=12)
-    ax.set_title("Intensity vs Focality", fontsize=14, fontweight="bold")
-    ax.grid(alpha=0.3)
-    fig.tight_layout()
-    return savefig_close(fig, output_file, opts=SaveFigOptions(dpi=dpi))
+        ax.plot(
+            [xs[i] for i in front],
+            [ys[i] for i in front],
+            color="#15181d",
+            linewidth=1,
+            marker="o",
+            markersize=3.2,
+            label="Pareto front",
+        )
+        ax.scatter(
+            [xs[best]],
+            [ys[best]],
+            s=95,
+            facecolors="none",
+            edgecolors="#c2410c",
+            linewidths=2,
+            zorder=5,
+            label="max strength × focality",
+        )
+        if names[best]:
+            ax.annotate(
+                names[best],
+                (xs[best], ys[best]),
+                xytext=(9, 6),
+                textcoords="offset points",
+                color="#c2410c",
+                fontsize=9,
+            )
+        ax.margins(y=0.09)
+        ax.set_xlabel("Mean field in the target (V/m)")
+        ax.set_ylabel("Focality (target / grey matter)")
+        # Below the axes: inside them it can cover montages.
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.13), ncols=2, fontsize=9)
+        count = f"{len(xs):,} montage" + ("" if len(xs) == 1 else "s")
+        set_titles(ax, "Strength against focality", count)
+        return savefig_close(fig, output_file, opts=SaveFigOptions(dpi=dpi))
 
 
 # ── Electrode-map figures (ported from Larissa Albantakis's branch) ──────────

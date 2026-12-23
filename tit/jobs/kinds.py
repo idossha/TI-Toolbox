@@ -37,7 +37,7 @@ MODULE_FOR_KIND: dict[str, str] = {
     "sim": "tit.sim",
     "flex": "tit.opt.flex",
     "flex_adaptive": "tit.opt.flex",
-    "flex_pareto": "tit.opt.flex",
+    "flex_multi_threshold": "tit.opt.flex",
     "ex": "tit.opt.ex",
     "mex": "tit.opt.mex",
     "leadfield": "tit.opt.leadfield_runner",
@@ -54,7 +54,7 @@ MODULE_FOR_KIND: dict[str, str] = {
 # All three run -m tit.opt.flex; the job manager writes the kind into the runner config as
 # FlexConfig.mode (whose values are these kind names), which picks the driver. Without it an
 # adaptive or multi-threshold job ran one focality search with no thresholds.
-FLEX_KINDS = ("flex", "flex_adaptive", "flex_pareto")
+FLEX_KINDS = ("flex", "flex_adaptive", "flex_multi_threshold")
 
 
 class KindError(ValueError):

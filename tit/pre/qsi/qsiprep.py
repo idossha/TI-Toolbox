@@ -26,6 +26,7 @@ from .utils import (
     native_dwi_resolution,
     plan_distortion_correction,
     pull_image_if_needed,
+    qsiprep_release,
     validate_dood_environment,
     validate_bids_dwi,
     validate_qsiprep_output,
@@ -99,9 +100,9 @@ def run_qsiprep(
     Run QSIPrep preprocessing for a subject's DWI data.
 
     This function spawns a QSIPrep Docker container as a sibling to the
-    current SimNIBS container using Docker-out-of-Docker (DooD). QSIPrep needs
-    an x86-64 Docker host (its SynthSeg step needs AVX); an arm64 host is
-    refused before anything runs.
+    current SimNIBS container using Docker-out-of-Docker (DooD). An arm64
+    Docker host (Apple Silicon) runs QSIPrep 26.1 and later under emulation;
+    older versions need AVX for SynthSeg and are refused before anything runs.
 
     Susceptibility distortion correction is always on: TOPUP with the subject's
     reverse phase-encoding fieldmap (``IntendedFor`` written into its sidecar when
@@ -159,7 +160,9 @@ def run_qsiprep(
     with track_operation(_const.TELEMETRY_OP_PRE_QSIPREP):
         logger.info(f"Starting QSIPrep for subject {subject_id}")
         ok, preflight_error = validate_dood_environment(
-            project_dir, require_gpu=use_gpu, require_x86_64=True
+            project_dir,
+            require_gpu=use_gpu,
+            require_x86_64=(qsiprep_release(image_tag) or (26, 1)) < (26, 1),
         )
         if not ok:
             raise PreprocessError(f"QSI Docker preflight failed: {preflight_error}")

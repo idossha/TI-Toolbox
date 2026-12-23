@@ -5,7 +5,7 @@ Tests for the tit.plotting package.
 Covers:
 - tit/plotting/_common.py: SaveFigOptions, ensure_headless_matplotlib_backend, savefig_close
 - tit/plotting/stats.py: plot_permutation_null_distribution, plot_cluster_size_mass_correlation
-- tit/plotting/ti_metrics.py: plot_montage_distributions, plot_intensity_vs_focality
+- tit/plotting/ti_metrics.py: pareto_front, plot_intensity_vs_focality
 """
 
 import os
@@ -16,8 +16,8 @@ from unittest.mock import MagicMock, patch, call
 import numpy as np
 import pytest
 
-# Ensure seaborn is mocked before any tit.plotting imports (not in conftest)
-for _mod in ("seaborn", "scipy.ndimage", "scipy.stats"):
+# Mocked before any tit.plotting import (not in conftest)
+for _mod in ("scipy.ndimage", "scipy.stats"):
     sys.modules.setdefault(_mod, MagicMock())
 
 
@@ -180,12 +180,12 @@ class TestPlotPermutationNullDistribution:
 
     def test_basic_size_stat(self, tmp_path):
         import matplotlib.pyplot as plt
-        import seaborn as sns
 
         from tit.plotting.stats import plot_permutation_null_distribution
 
         mock_fig = MagicMock()
         mock_ax = MagicMock()
+        mock_ax.hist.return_value = (np.array([1.0, 2.0]), None, None)
         plt.subplots.return_value = (mock_fig, mock_ax)
         mock_ax.get_legend_handles_labels.return_value = (["h1"], ["l1"])
 
@@ -206,17 +206,17 @@ class TestPlotPermutationNullDistribution:
 
         assert result == output_file
         mock_fig.savefig.assert_called_once()
-        # Should call axvline for threshold + 2 observed clusters
-        assert mock_ax.axvline.call_count >= 3
+        assert mock_ax.axvline.call_count == 1  # the threshold
+        assert mock_ax.scatter.call_count == 2  # one group of triangles each
 
     def test_mass_stat_labels(self, tmp_path):
         import matplotlib.pyplot as plt
-        import seaborn as sns
 
         from tit.plotting.stats import plot_permutation_null_distribution
 
         mock_fig = MagicMock()
         mock_ax = MagicMock()
+        mock_ax.hist.return_value = (np.array([1.0, 2.0]), None, None)
         plt.subplots.return_value = (mock_fig, mock_ax)
 
         null_dist = np.random.rand(500) * 50
@@ -236,12 +236,12 @@ class TestPlotPermutationNullDistribution:
 
     def test_no_observed_clusters(self, tmp_path):
         import matplotlib.pyplot as plt
-        import seaborn as sns
 
         from tit.plotting.stats import plot_permutation_null_distribution
 
         mock_fig = MagicMock()
         mock_ax = MagicMock()
+        mock_ax.hist.return_value = (np.array([1.0, 2.0]), None, None)
         plt.subplots.return_value = (mock_fig, mock_ax)
 
         null_dist = np.random.rand(200) * 10
@@ -255,18 +255,18 @@ class TestPlotPermutationNullDistribution:
         )
 
         assert result == output_file
-        # axvline called once for threshold only (no observed clusters)
         assert mock_ax.axvline.call_count == 1
+        mock_ax.scatter.assert_not_called()
 
     def test_cluster_without_p_value(self, tmp_path):
         """When p_value is missing, significance is determined by stat_value > threshold."""
         import matplotlib.pyplot as plt
-        import seaborn as sns
 
         from tit.plotting.stats import plot_permutation_null_distribution
 
         mock_fig = MagicMock()
         mock_ax = MagicMock()
+        mock_ax.hist.return_value = (np.array([1.0, 2.0]), None, None)
         plt.subplots.return_value = (mock_fig, mock_ax)
 
         null_dist = np.random.rand(200) * 10
@@ -284,18 +284,17 @@ class TestPlotPermutationNullDistribution:
         )
 
         assert result == output_file
-        # threshold + 2 clusters = 3 axvline calls
-        assert mock_ax.axvline.call_count == 3
+        assert [c.args[0] for c in mock_ax.scatter.call_args_list] == [[3.0], [15.0]]
 
     def test_multiple_significant_clusters_label_once(self, tmp_path):
-        """Only the first significant and first non-significant cluster get labels."""
+        """Each group of clusters is labelled once."""
         import matplotlib.pyplot as plt
-        import seaborn as sns
 
         from tit.plotting.stats import plot_permutation_null_distribution
 
         mock_fig = MagicMock()
         mock_ax = MagicMock()
+        mock_ax.hist.return_value = (np.array([1.0, 2.0]), None, None)
         plt.subplots.return_value = (mock_fig, mock_ax)
 
         null_dist = np.random.rand(200) * 10
@@ -315,29 +314,13 @@ class TestPlotPermutationNullDistribution:
         )
 
         assert result == output_file
-        # 1 threshold + 4 clusters
-        assert mock_ax.axvline.call_count == 5
-
-        # Check that only the first sig and first non-sig got labels
-        label_calls = [
-            c
-            for c in mock_ax.axvline.call_args_list
-            if c.kwargs.get("label") is not None
-        ]
-        # Should have exactly 2 labeled axvline calls (plus the threshold which has a label)
-        # Actually threshold also has label, so 3 labeled calls total
-        # But we check cluster labels only (not the threshold one)
-        cluster_labels = [
-            c.kwargs.get("label")
-            for c in mock_ax.axvline.call_args_list[1:]  # skip threshold
-            if c.kwargs.get("label") is not None
-        ]
-        assert len(cluster_labels) == 2
+        drawn = [c.args[0] for c in mock_ax.scatter.call_args_list]
+        assert drawn == [[3.0, 2.0], [15.0, 12.0]]
 
 
 @pytest.mark.unit
 class TestPlotClusterSizeMassCorrelation:
-    """Tests for plot_cluster_size_mass_correlation."""
+    """No figure without two clusters; drawing is in numerical/test_size_mass_figure.py."""
 
     def test_returns_none_when_insufficient_data(self, tmp_path):
         from tit.plotting.stats import plot_cluster_size_mass_correlation
@@ -360,48 +343,6 @@ class TestPlotClusterSizeMassCorrelation:
         result = plot_cluster_size_mass_correlation(sizes, masses, output_file)
         assert result is None
 
-    def test_basic_correlation_plot(self, tmp_path):
-        import matplotlib.pyplot as plt
-        import seaborn as sns
-
-        from tit.plotting.stats import plot_cluster_size_mass_correlation
-
-        mock_fig = MagicMock()
-        mock_ax = MagicMock()
-        plt.subplots.return_value = (mock_fig, mock_ax)
-
-        sizes = np.array([10, 20, 30, 40, 50], dtype=float)
-        masses = np.array([15, 25, 35, 45, 55], dtype=float)
-        output_file = str(tmp_path / "corr.pdf")
-
-        with patch("scipy.stats.pearsonr", return_value=(0.95, 0.001)):
-            result = plot_cluster_size_mass_correlation(
-                sizes, masses, output_file, dpi=150
-            )
-
-        assert result == output_file
-        mock_fig.savefig.assert_called_once()
-
-    def test_zeros_filtered_out(self, tmp_path):
-        import matplotlib.pyplot as plt
-        import seaborn as sns
-
-        from tit.plotting.stats import plot_cluster_size_mass_correlation
-
-        mock_fig = MagicMock()
-        mock_ax = MagicMock()
-        plt.subplots.return_value = (mock_fig, mock_ax)
-
-        # Includes zeros that should be filtered
-        sizes = np.array([0, 10, 0, 20, 30], dtype=float)
-        masses = np.array([0, 15, 0, 25, 35], dtype=float)
-        output_file = str(tmp_path / "corr_filtered.pdf")
-
-        with patch("scipy.stats.pearsonr", return_value=(0.8, 0.05)):
-            result = plot_cluster_size_mass_correlation(sizes, masses, output_file)
-
-        assert result == output_file
-
 
 # ============================================================================
 # ti_metrics.py tests
@@ -409,207 +350,67 @@ class TestPlotClusterSizeMassCorrelation:
 
 
 @pytest.mark.unit
-class TestPlotMontageDistributions:
-    """Tests for plot_montage_distributions."""
+class TestParetoFront:
+    """tit.plotting.ti_metrics.pareto_front, against points placed by hand."""
 
-    def test_returns_none_for_all_empty(self, tmp_path):
-        from tit.plotting.ti_metrics import plot_montage_distributions
+    def test_keeps_only_points_nothing_beats_on_both(self):
+        from tit.plotting.ti_metrics import pareto_front
 
-        result = plot_montage_distributions(
-            timax_values=[],
-            timean_values=[],
-            focality_values=[],
-            output_file=str(tmp_path / "dist.pdf"),
-        )
-        assert result is None
+        #      front  beaten  front  beaten (equal x)  front
+        x = [1.0, 1.0, 2.0, 2.0, 3.0]
+        y = [9.0, 4.0, 6.0, 5.0, 1.0]
+        assert pareto_front(x, y) == [4, 2, 0]
 
-    def test_basic_distributions(self, tmp_path):
-        import matplotlib.pyplot as plt
+    def test_equal_points_are_listed_once(self):
+        from tit.plotting.ti_metrics import pareto_front
 
-        from tit.plotting.ti_metrics import plot_montage_distributions
-
-        mock_fig = MagicMock()
-        mock_axes = [MagicMock(), MagicMock(), MagicMock()]
-        plt.subplots.return_value = (mock_fig, mock_axes)
-
-        output_file = str(tmp_path / "dist.pdf")
-        result = plot_montage_distributions(
-            timax_values=[1.0, 2.0, 3.0],
-            timean_values=[0.5, 1.0, 1.5],
-            focality_values=[0.1, 0.2, 0.3],
-            output_file=output_file,
-            dpi=150,
-        )
-
-        assert result == output_file
-        mock_fig.savefig.assert_called_once()
-        # All three axes should have hist called
-        for ax in mock_axes:
-            ax.hist.assert_called_once()
-
-    def test_partial_data(self, tmp_path):
-        """Only some distributions have data."""
-        import matplotlib.pyplot as plt
-
-        from tit.plotting.ti_metrics import plot_montage_distributions
-
-        mock_fig = MagicMock()
-        mock_axes = [MagicMock(), MagicMock(), MagicMock()]
-        plt.subplots.return_value = (mock_fig, mock_axes)
-
-        output_file = str(tmp_path / "partial.pdf")
-        result = plot_montage_distributions(
-            timax_values=[1.0, 2.0],
-            timean_values=[],
-            focality_values=[0.1],
-            output_file=output_file,
-        )
-
-        assert result == output_file
-        # timax and focality should have hist; timean should not
-        mock_axes[0].hist.assert_called_once()
-        mock_axes[1].hist.assert_not_called()
-        mock_axes[2].hist.assert_called_once()
-
-    def test_single_value_each(self, tmp_path):
-        """Edge case: single data point per distribution."""
-        import matplotlib.pyplot as plt
-
-        from tit.plotting.ti_metrics import plot_montage_distributions
-
-        mock_fig = MagicMock()
-        mock_axes = [MagicMock(), MagicMock(), MagicMock()]
-        plt.subplots.return_value = (mock_fig, mock_axes)
-
-        output_file = str(tmp_path / "single.pdf")
-        result = plot_montage_distributions(
-            timax_values=[5.0],
-            timean_values=[3.0],
-            focality_values=[0.5],
-            output_file=output_file,
-        )
-
-        assert result == output_file
+        assert pareto_front([2.0, 2.0], [3.0, 3.0]) == [0]
 
 
 @pytest.mark.unit
 class TestPlotIntensityVsFocality:
     """Tests for plot_intensity_vs_focality."""
 
-    def test_returns_none_for_empty_intensity(self, tmp_path):
+    @pytest.mark.parametrize(
+        "intensity, focality",
+        [([], [0.1]), ([1.0], []), ([float("nan")], [1.0])],
+    )
+    def test_returns_none_without_a_finite_point(self, tmp_path, intensity, focality):
         from tit.plotting.ti_metrics import plot_intensity_vs_focality
 
-        result = plot_intensity_vs_focality(
-            intensity=[],
-            focality=[0.1, 0.2],
-            composite=None,
-            output_file=str(tmp_path / "scatter.pdf"),
+        out = str(tmp_path / "scatter.png")
+        assert (
+            plot_intensity_vs_focality(
+                intensity=intensity, focality=focality, output_file=out
+            )
+            is None
         )
-        assert result is None
 
-    def test_returns_none_for_empty_focality(self, tmp_path):
-        from tit.plotting.ti_metrics import plot_intensity_vs_focality
-
-        result = plot_intensity_vs_focality(
-            intensity=[1.0, 2.0],
-            focality=[],
-            composite=None,
-            output_file=str(tmp_path / "scatter.pdf"),
-        )
-        assert result is None
-
-    def test_basic_scatter_without_composite(self, tmp_path):
+    def test_marks_the_front_and_the_largest_product(self, tmp_path):
         import matplotlib.pyplot as plt
 
         from tit.plotting.ti_metrics import plot_intensity_vs_focality
 
-        mock_fig = MagicMock()
-        mock_ax = MagicMock()
-        plt.subplots.return_value = (mock_fig, mock_ax)
-
-        output_file = str(tmp_path / "scatter.pdf")
+        fig, ax = MagicMock(), MagicMock()
+        plt.subplots.return_value = (fig, ax)
+        out = str(tmp_path / "scatter.png")
+        # Products 3, 8, 6; the NaN montage is left out and does not shift the names.
         result = plot_intensity_vs_focality(
-            intensity=[1.0, 2.0, 3.0],
-            focality=[0.1, 0.2, 0.3],
-            composite=None,
-            output_file=output_file,
+            intensity=[1.0, float("nan"), 2.0, 3.0],
+            focality=[3.0, 9.0, 4.0, 2.0],
+            labels=["a", "nan", "b", "c"],
+            output_file=out,
         )
 
-        assert result == output_file
-        mock_ax.scatter.assert_called_once()
-        mock_fig.savefig.assert_called_once()
-
-    def test_scatter_with_composite(self, tmp_path):
-        import matplotlib.pyplot as plt
-
-        from tit.plotting.ti_metrics import plot_intensity_vs_focality
-
-        mock_fig = MagicMock()
-        mock_ax = MagicMock()
-        mock_sc = MagicMock()
-        mock_ax.scatter.return_value = mock_sc
-        plt.subplots.return_value = (mock_fig, mock_ax)
-
-        output_file = str(tmp_path / "scatter_composite.pdf")
-        result = plot_intensity_vs_focality(
-            intensity=[1.0, 2.0, 3.0],
-            focality=[0.1, 0.2, 0.3],
-            composite=[0.5, 0.6, 0.7],
-            output_file=output_file,
-        )
-
-        assert result == output_file
-        # Scatter should be called with composite coloring
-        mock_ax.scatter.assert_called_once()
-        scatter_kwargs = mock_ax.scatter.call_args
-        assert scatter_kwargs.kwargs.get("c") == [0.5, 0.6, 0.7] or scatter_kwargs[
-            1
-        ].get("c") == [0.5, 0.6, 0.7]
-        # Colorbar should be added
-        mock_fig.colorbar.assert_called_once()
-
-    def test_scatter_with_all_none_composite(self, tmp_path):
-        """Composite list with all None values should skip colorbar."""
-        import matplotlib.pyplot as plt
-
-        from tit.plotting.ti_metrics import plot_intensity_vs_focality
-
-        mock_fig = MagicMock()
-        mock_ax = MagicMock()
-        plt.subplots.return_value = (mock_fig, mock_ax)
-
-        output_file = str(tmp_path / "scatter_none.pdf")
-        result = plot_intensity_vs_focality(
-            intensity=[1.0, 2.0],
-            focality=[0.1, 0.2],
-            composite=[None, None],
-            output_file=output_file,
-        )
-
-        assert result == output_file
-        # With all-None composite, it should use the else branch (no colorbar)
-        mock_fig.colorbar.assert_not_called()
-
-    def test_scatter_with_empty_composite_list(self, tmp_path):
-        """Empty composite list is falsy, should skip colorbar."""
-        import matplotlib.pyplot as plt
-
-        from tit.plotting.ti_metrics import plot_intensity_vs_focality
-
-        mock_fig = MagicMock()
-        mock_ax = MagicMock()
-        plt.subplots.return_value = (mock_fig, mock_ax)
-
-        output_file = str(tmp_path / "scatter_empty_comp.pdf")
-        result = plot_intensity_vs_focality(
-            intensity=[1.0, 2.0],
-            focality=[0.1, 0.2],
-            composite=[],
-            output_file=output_file,
-        )
-
-        assert result == output_file
-        mock_fig.colorbar.assert_not_called()
+        assert result == out
+        _, ring = ax.scatter.call_args_list
+        assert ring.args == ([2.0], [4.0])
+        assert ring.kwargs["label"] == "max strength × focality"
+        (front,) = ax.plot.call_args_list
+        assert front.args == ([3.0, 2.0], [2.0, 4.0])
+        assert front.kwargs["label"] == "Pareto front"
+        texts = [c.args[0] for c in ax.annotate.call_args_list]
+        assert texts == ["b", "3 montages"]
 
 
 # ============================================================================
@@ -646,7 +447,7 @@ class TestPlottingPackageExports:
                     "plot_cluster_size_mass_correlation",
                 ),
             ),
-            (ti_metrics, ("plot_montage_distributions", "plot_intensity_vs_focality")),
+            (ti_metrics, ("plot_intensity_vs_focality",)),
         ):
             for name in names:
                 assert getattr(tit.plotting, name) is getattr(module, name), name

@@ -4,8 +4,8 @@ Built on :mod:`tit.reporting.html.components` (ARCHITECTURE.md §14). The number
 ``DTI_coregT1_qc.json``, written by :func:`tit.pre.qsi.dti_extractor.extract_dti_tensor`; the
 images come from :mod:`tit.plotting.dti_qc`; every rule's label, role, citation and plain text from
 ``tit.reporting.qc_rules.RULES["dti"]``. The default view is the verdict, the user-facing gate,
-advisories that need attention, preprocessing, one registration and one fibre-orientation figure,
-and FA/MD by tissue; the rest sits in collapsed Technical details.
+advisories that need attention, preprocessing, the orientation of every image, the transform and
+registration flickers, the fibre directions as colour and as line segments, and FA/MD by tissue; the rest sits in collapsed Technical details.
 
 Rebuild a report from an existing tensor and QC record (nothing is re-fitted)::
 
@@ -94,6 +94,71 @@ def gate_checks(qc: dict) -> list[Check]:
             )
         )
     return rows
+
+
+_PLANES = [("axial", "Axial"), ("coronal", "Coronal"), ("sagittal", "Sagittal")]
+
+
+def _edge_labels(r: dict, gap: int = 4) -> str:
+    """The anatomical letter at each edge of every tile of one mosaic."""
+    (th, tw), (height, width) = r["tile"], r["shape"][:2]
+    out = ""
+    for n in range(len(r["labels"])):
+        row, col = divmod(n, r["cols"])
+        x, y = col * (tw + gap), row * (th + gap)
+        spots = (
+            (x, y + th / 2, "4px,-50%"),
+            (x + tw, y + th / 2, "calc(-100% - 4px),-50%"),
+            (x + tw / 2, y, "-50%,2px"),
+            (x + tw / 2, y + th, "-50%,calc(-100% - 2px)"),
+        )
+        for letter, (px, py, shift) in zip(r["edges"], spots):
+            out += c.label(
+                letter,
+                f"left:{100 * px / width:.2f}%;top:{100 * py / height:.2f}%;transform:translate({shift});font-weight:600",
+            )
+    return out
+
+
+def _flicker_panels(planes: dict, key: str, name_b: str, alt: str) -> str:
+    """One tab panel per plane: the head-model T1 against ``planes[plane][key]``."""
+    out = ""
+    for plane, name in _PLANES:
+        r = planes[plane]
+        labels = c.tile_labels(r["labels"], r["cols"], r["tile"], r["shape"])
+        flick = c.flicker(
+            r["t1"], r[key], "T1w", name_b, f"{name} {alt}", labels + _edge_labels(r)
+        )
+        out += f'<div data-panel="{plane}">{flick}</div>'
+    return out
+
+
+def _frames_section(frames: list[dict]) -> str:
+    """How every image from the scanner to the tensor is oriented."""
+    rows = [
+        [
+            f'<span class="name">{esc(f["name"])}</span>',
+            f"<b>{esc(f['axes'])}</b>",
+            " × ".join(f"{z:g}" for z in f["zooms"]),
+            " × ".join(map(str, f["shape"])),
+            f"{f['tilt_deg']:.2f}°",
+            f"{esc(f['handedness'])}-handed",
+        ]
+        for f in frames
+    ]
+    return c.section(
+        "frames",
+        "Orientation and frames",
+        c.table(
+            ["Image", "Axes", "Voxel (mm)", "Grid", "Tilt", "Handedness"],
+            rows,
+            right={2, 3, 4},
+            caption="Axes: the anatomical direction each voxel axis runs towards (R right, A anterior, S superior, "
+            "and L, P, I their opposites). Tilt: the largest angle between a voxel axis and the scanner axis nearest to it. "
+            "Images may differ here; what matters is that the transform between them accounts for it, which the figures check.",
+        ),
+        lead="How each image is stored, from the scanner to the tensor.",
+    )
 
 
 def _motion_chart(
@@ -315,16 +380,27 @@ def build_html(
         lead="From the scanner to the tensor SimNIBS reads.",
     )
 
-    # ── 3. registration ──
-    planes = [("axial", "Axial"), ("coronal", "Coronal"), ("sagittal", "Sagittal")]
-    panels = ""
-    for key, name in planes:
-        r = images["registration"][key]
-        labels = c.tile_labels(r["labels"], r["cols"], r["tile"], r["shape"])
-        flick = c.flicker(
-            r["t1"], r["fa"], "T1w", "FA", f"{name} registration mosaic", labels
+    # ── 3. orientation of every image, registration ──
+    frames_sec = _frames_section(qc["frames"]) if qc.get("frames") else ""
+    chain_fig = ""
+    if images.get("chain"):
+        chain_fig = c.figure(
+            next(fig_no),
+            "QSIPrep's T1w against the head-model T1",
+            _flicker_panels(images["chain"], "acpc", "QSIPrep T1w", "transform mosaic"),
+            "The same scan twice: the head-model T1, and QSIPrep's T1w brought back by the transform the tensor uses. "
+            "Switching images should change brightness only. If the brain or the folds jump or turn, the transform is wrong "
+            "and so is the tensor. Press space on a focused image to switch.",
+            c.segmented(_PLANES, "Plane", "data-tab")
+            + c.segmented(
+                [("a", "T1w"), ("b", "QSIPrep T1w"), ("auto", "Flicker")],
+                "Image shown",
+                "data-mode",
+            ),
+            cls="flick-fig",
+            attrs='data-default="auto"',
         )
-        panels += f'<div data-panel="{key}">{flick}</div>'
+    panels = _flicker_panels(images["registration"], "fa", "FA", "registration mosaic")
     contours = c.legend([("WM boundary", "--wm-c"), ("pial boundary", "--pial-c")])
     reg_fig = c.figure(
         next(fig_no),
@@ -333,7 +409,7 @@ def build_html(
         f"The same charm contours on both images: {contours}"
         "On FA, bright white matter should fill the yellow outline; white matter spilling out on one side is residual distortion. "
         f"Slices at fixed {mni} coordinates; subject left is on image left. Press space on a focused image to switch.",
-        c.segmented(planes, "Plane", "data-tab")
+        c.segmented(_PLANES, "Plane", "data-tab")
         + c.segmented(
             [("a", "T1w"), ("b", "FA"), ("auto", "Flicker")], "Image shown", "data-mode"
         ),
@@ -350,7 +426,11 @@ def build_html(
     )
     reg_label = "Residual distortion" if reg_st == "warn" else "Aligned"
     reg_sec = c.section(
-        "registration", "Registration", reg_fig, st=reg_st, st_label=reg_label
+        "registration",
+        "Registration",
+        chain_fig + reg_fig,
+        st=reg_st,
+        st_label=reg_label,
     )
 
     # ── 4. fibre orientation ──
@@ -389,6 +469,24 @@ def build_html(
         "Colour is the direction of the main fibre axis in world coordinates — red left–right, green anterior–posterior, blue "
         f"superior–inferior — scaled by FA. The corpus callosum should cross red and the corticospinal tracts run blue. Drag the slider ({mni} z).",
         cls="dec-fig",
+    )
+    sticks = "".join(
+        f'<div data-panel="{key}"><div class="lightbox"><div class="lb-inner">'
+        f"{c.img(images['sticks'][key], f'{name} slice with the main fibre direction as line segments, whole and enlarged')}"
+        "</div></div></div>"
+        for key, name in _PLANES
+    )
+    dec_fig += c.figure(
+        next(fig_no),
+        "Fibre directions as lines",
+        sticks,
+        "Each line is the main fibre axis in one voxel, coloured as above; fibres through the slice are dots. Right: the boxed area enlarged. "
+        "Lines should run along the bundles. <b>Axial:</b> they fan from the genu of the corpus callosum forward into both frontal lobes. "
+        "<b>Coronal:</b> callosal lines arch up and out, corticospinal lines spread outwards towards the top. "
+        "<b>Sagittal:</b> cingulum lines arch over the callosum. Lines that cut across a bundle, or fans that close where they should open, mean a flipped or swapped axis. "
+        "The colour map above cannot show a flip: it looks the same.",
+        c.segmented(_PLANES, "Plane", "data-tab"),
+        cls="stick-fig",
     )
     ori = [
         a.status
@@ -626,6 +724,7 @@ def build_html(
             "Preprocessing",
             "warn" if sdc.get("reported") and not sdc.get("applied") else None,
         ),
+        *([("frames", "Orientation and frames", None)] if frames_sec else []),
         ("registration", "Registration", reg_st),
         ("orientation", "Fibre orientation", ori_st),
         ("diffusivity", "FA and MD", md_st),
@@ -639,6 +738,7 @@ def build_html(
         body=masthead
         + verdict_sec
         + prep_sec
+        + frames_sec
         + reg_sec
         + ori_sec
         + dist_sec
@@ -692,7 +792,7 @@ def main(argv: list[str] | None = None) -> int:
     """Rebuild a DTI QC report from the written tensor and QC record; advisories are measured if missing."""
     from tit import constants as const
     from tit.paths import get_path_manager
-    from tit.pre.qsi.dti_advisories import load_volumes
+    from tit.pre.qsi.dti_advisories import ACPC_T1, _last, load_volumes
     from tit.pre.qsi.dti_extractor import record_advisories
 
     parser = argparse.ArgumentParser(
@@ -707,9 +807,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     t0 = time.time()
-    m2m = Path(get_path_manager(args.project_dir).m2m(args.subject_id))
+    pm = get_path_manager(args.project_dir)
+    m2m = Path(pm.m2m(args.subject_id))
     qc = json.loads((m2m / const.FILE_DTI_QC).read_text())
-    vols = load_volumes(m2m)
+    # QSIPrep's output may be gone; the transform figure is then left out.
+    acpc_t1 = _last(Path(pm.qsiprep_subject(args.subject_id)), f"anat/{ACPC_T1}")
+    chain = qc.get("acpc_to_t1")
+    vols = load_volumes(m2m, acpc_t1=(acpc_t1, chain) if acpc_t1 and chain else None)
     if "advisories" not in qc:
         record_advisories(
             qc,
