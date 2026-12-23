@@ -14,11 +14,12 @@ tests/test_analyzer_ti_normal.py)
        ``normal_mean``/``normal_max``.
     3. ``msh_field_names`` reads the field names of binary meshes SimNIBS wrote (SimNIBS 4.6's
        ASCII writer raises TypeError, so ASCII is pinned by the hand-written host fixture).
-    4. Dataset 000 (``TIT_DATASET_000``): sub-CHN's left_insula_mean is a run made before the
-       surface carried ``TI_normal`` (its central surface carries only TI_max, its normal mesh
-       only TI_normal; sub-101's Thalamus_example, the run this case was written on, is gone);
-       analysed in a tmp project, its surface is rebuilt from its volume mesh
-       with the old ``TI_normal`` (``tit.volume_fields``), and a DK40 lh.insula analysis of
+    4. Dataset 000 (``TIT_DATASET_000``): a run made before the surface carried ``TI_normal``
+       (its volume mesh and central surface carry only TI_max, its normal mesh only TI_normal).
+       The runs of that layout (sub-101's Thalamus_example, sub-CHN's left_insula_mean) are gone,
+       so since 2026-12-23 SimNIBS's ``mesh_io`` lays sub-101's candidate_63ab7e4f106c07f3 out
+       that way in a tmp project: its real meshes and values, split into the old files.
+       Analysed there, its surface is rebuilt from its volume mesh with the old ``TI_normal`` (``tit.volume_fields``), and a DK40 lh.insula analysis of
        TI_normal reports roi_max <= the TI_max analysis's roi_max (TI_normal is the envelope
        along one direction, TI_max its maximum over directions; wiki analyzer.md). The dataset
        is only read.
@@ -282,8 +283,8 @@ def test_msh_field_names_reads_simnibs_written_meshes(tmp_path):
 # -- 4. Dataset 000 ------------------------------------------------------------------------------
 
 _DATASET = os.environ.get("TIT_DATASET_000", "")
-#: A run whose surface predates TI_normal, on a subject whose m2m has the DK40 annotations.
-_RUN_SID, _RUN_SIM = "CHN", "left_insula_mean"
+#: A finished run on a subject whose m2m has the DK40 annotations.
+_RUN_SID, _RUN_SIM = "101", "candidate_63ab7e4f106c07f3"
 _RUN = (
     Path(_DATASET)
     / "derivatives"
@@ -296,6 +297,26 @@ needs_dataset = pytest.mark.skipif(
     not (_DATASET and _RUN.is_dir()),
     reason=f"skipping: set TIT_DATASET_000 to a Dataset 000 copy with sub-{_RUN_SID}/{_RUN_SIM}",
 )
+
+#: argv: the run's mesh folder, the tmp run's, the simulation. Writes the pre-v3.1.2 layout.
+_OLD_LAYOUT_SCRIPT = r"""
+import sys
+from pathlib import Path
+from simnibs.mesh_tools import mesh_io
+
+src, dst, sim = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+volume = mesh_io.read_msh(str(src / f"{sim}_TI.msh"))
+volume.elmdata = [d for d in volume.elmdata if d.field_name == "TI_max"]
+mesh_io.write_msh(volume, str(dst / f"{sim}_TI.msh"))
+surface = mesh_io.read_msh(str(src / "surfaces" / f"{sim}_TI_central.msh"))
+fields = {d.field_name: d for d in surface.nodedata}
+for name, path in (
+    ("TI_max", dst / "surfaces" / f"{sim}_TI_central.msh"),
+    ("TI_normal", dst / f"{sim}_normal.msh"),
+):
+    surface.nodedata = [fields[name]]
+    mesh_io.write_msh(surface, str(path))
+"""
 
 _REALDATA_SCRIPT = r"""
 import json, sys
@@ -329,16 +350,17 @@ def _tree_state(root: Path) -> dict[str, tuple[int, int]]:
 def test_dataset000_surface_fields_and_ti_normal_below_ti_max(tmp_path):
     from tit.tools.msh_fields import msh_field_names
 
-    central = _RUN / "TI" / "mesh" / "surfaces" / f"{_RUN_SIM}_TI_central.msh"
-    normal = _RUN / "TI" / "mesh" / f"{_RUN_SIM}_normal.msh"
     subject = Path(_DATASET) / "derivatives" / "SimNIBS" / f"sub-{_RUN_SID}"
     head_model = subject / f"m2m_{_RUN_SID}"
-    before = _mtimes([central, normal])
+    source = _RUN / "TI" / "mesh"
+    read = [
+        source / f"{_RUN_SIM}_TI.msh",
+        source / "surfaces" / f"{_RUN_SIM}_TI_central.msh",
+    ]
+    before = _mtimes(read)
     # The head model is linked, not copied, into the tmp project below: guard all of it.
     head_before = _tree_state(head_model)
     assert len(head_before) > 1  # has files to guard
-    assert msh_field_names(central) == {"TI_max"}
-    assert msh_field_names(normal) == {"TI_normal"}
 
     _require("simnibs.utils.transformations, pandas, matplotlib")
     import shutil
@@ -348,14 +370,17 @@ def test_dataset000_surface_fields_and_ti_normal_below_ti_max(tmp_path):
     sim = tmp_subject / "Simulations" / _RUN_SIM
     (sim / "TI" / "mesh" / "surfaces").mkdir(parents=True)
     (sim / "documentation").mkdir()
-    shutil.copy(central, sim / "TI" / "mesh" / "surfaces" / central.name)
-    shutil.copy(normal, sim / "TI" / "mesh" / normal.name)
     shutil.copy(_RUN / "documentation" / "config.json", sim / "documentation")
+    meshes = sim / "TI" / "mesh"
+    made = _python(_OLD_LAYOUT_SCRIPT, str(source), str(meshes), _RUN_SIM, timeout=600)
+    assert made.returncode == 0, made.stdout[-3000:] + made.stderr[-3000:]
+    volume = meshes / f"{_RUN_SIM}_TI.msh"
+    central = meshes / "surfaces" / f"{_RUN_SIM}_TI_central.msh"
+    assert msh_field_names(volume) == msh_field_names(central) == {"TI_max"}
+    assert msh_field_names(meshes / f"{_RUN_SIM}_normal.msh") == {"TI_normal"}
     # The volume mesh is only read (the surface is interpolated from it); its carriers cannot
     # be produced (no channel meshes here), so nothing is written to it.
-    volume = _RUN / "TI" / "mesh" / f"{_RUN_SIM}_TI.msh"
-    before[str(volume)] = volume.stat().st_mtime
-    (sim / "TI" / "mesh" / volume.name).symlink_to(volume)
+    volume_before = _mtimes([volume])
     # The head model is only read (atlas2subject); link it rather than copy gigabytes.
     (tmp_subject / f"m2m_{_RUN_SID}").symlink_to(head_model)
 
@@ -367,7 +392,7 @@ def test_dataset000_surface_fields_and_ti_normal_below_ti_max(tmp_path):
     assert out["TI_normal"]["roi_max"] <= out["TI_max"]["roi_max"]
     assert out["TI_max"]["normal_max"] == pytest.approx(out["TI_normal"]["roi_max"])
     assert out["TI_max"]["normal_mean"] == pytest.approx(out["TI_normal"]["roi_mean"])
-    assert _mtimes([central, normal, volume]) == before  # the dataset was only read
-    rebuilt = sim / "TI" / "mesh" / "surfaces" / central.name
-    assert msh_field_names(rebuilt) == {"TI_max", "TI_normal"}
+    assert _mtimes(read) == before  # the dataset was only read
+    assert _mtimes([volume]) == volume_before
+    assert msh_field_names(central) == {"TI_max", "TI_normal"}
     assert _tree_state(head_model) == head_before  # nothing written through the symlink

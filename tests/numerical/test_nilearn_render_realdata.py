@@ -1,9 +1,12 @@
 """Nilearn Visuals on Dataset 000, end to end: the right average, cutoffs and non-blank figures.
 
 Pins, 2026-10-22. ``tit.plotting.nilearn.__main__.main`` is run, as the job runs it, on a
-config averaging the ``L_Insula`` MNI grey-matter ``TI_max`` fields of sub-101 and sub-LA
-(Dataset 000, read through symlinks; both on the 182x218x182 1 mm MNI grid), with the network
-blocked. Then:
+config averaging two MNI grey-matter volumes of Dataset 000 (read through symlinks; both on the
+182x218x182 1 mm MNI grid), with the network blocked. Since 2026-12-23 they are the ``TI_max`` and
+the ``hf_peak`` volumes of sub-ernie's ``TI_mix_demo``, the only run left that saved MNI volumes:
+in the tmp project the second stands in as the ``TI_max`` file of a subject called ``standin``.
+The job reads the files as they are, so averaging, cutoffs and figures are checked on two different
+real fields exactly as with two subjects (sub-101 and sub-LA, whose volumes are gone). Then:
 
 1. it exits 0 and every file it writes is in the folder ``/api/plan/nilearn`` names
    (``tit.server.routes.plan._plan_nilearn``): the averaged NIfTI, the parameters file, the
@@ -49,8 +52,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 _DATASET = os.environ.get("TIT_DATASET_000", "")
-_SIM = "L_Insula"
-_SUBJECTS = ("101", "LA")
+_SIM = "TI_mix_demo"
+#: Subject in the tmp project -> the sub-ernie field its ``TI_max`` file holds.
+_SUBJECTS = {"ernie": "TI_max", "standin": "hf_peak"}
 _FILE = f"grey_{_SIM}_TI_MNI_MNI_TI_max.nii.gz"
 
 
@@ -58,23 +62,18 @@ def _source(sid: str) -> Path:
     return (
         Path(_DATASET)
         / "derivatives/SimNIBS"
-        / f"sub-{sid}"
-        / "Simulations"
+        / "sub-ernie/Simulations"
         / _SIM
         / "TI/niftis"
-        / _FILE
+        / f"grey_{_SIM}_TI_MNI_MNI_{_SUBJECTS[sid]}.nii.gz"
     )
 
 
-# Dataset 000 lost both inputs: sub-101's L_Insula was re-run without NIfTIs on 2026-11-01 and
-# sub-LA's simulations are gone; no other run in it saved an MNI volume.
 _SKIP = not _DATASET or not all(_source(s).is_file() for s in _SUBJECTS)
 pytestmark = pytest.mark.skipif(
     _SKIP,
-    reason="skipping: TIT_DATASET_000 unset, or Dataset 000 no longer has derivatives/SimNIBS/"
-    "sub-101/Simulations/L_Insula/TI/niftis/grey_L_Insula_TI_MNI_MNI_TI_max.nii.gz and "
-    "derivatives/SimNIBS/sub-LA/Simulations/L_Insula/TI/niftis/"
-    "grey_L_Insula_TI_MNI_MNI_TI_max.nii.gz",
+    reason="skipping: TIT_DATASET_000 unset, or Dataset 000 no longer has the MNI TI_max and "
+    "hf_peak grey-matter volumes of sub-ernie/Simulations/TI_mix_demo",
 )
 
 #: Runs one phase of the job with the real stack, network blocked. argv: phase, facts.json,
@@ -169,6 +168,8 @@ def _independent_mean() -> tuple[np.ndarray, np.ndarray]:
     for img in imgs[1:]:
         assert img.shape == imgs[0].shape
         np.testing.assert_allclose(img.affine, imgs[0].affine)
+        # Two different fields: an average that read one input twice would not pass below.
+        assert not np.array_equal(img.dataobj, imgs[0].dataobj)
     mean = np.mean([img.get_fdata(dtype=np.float64) for img in imgs], axis=0)
     return mean, imgs[0].affine
 
@@ -293,7 +294,7 @@ def test_the_parameters_file_states_the_data_driven_cutoffs(run, mean):
     assert p95 < p999 <= peak
     text = (run["planned_dir"] / "group_averaged_2_subjects_parameters.txt").read_text()
     assert f"Cutoff range: {p95:.4f} - {p999:.4f} V/m" in text
-    assert "101: L_Insula" in text and "LA: L_Insula" in text
+    assert f"ernie: {_SIM}" in text and f"standin: {_SIM}" in text
 
 
 def test_the_glass_brain_shows_more_than_a_blank_render(run, mean):

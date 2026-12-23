@@ -19,7 +19,13 @@ What this pins
        A spherical ROI fits its sphere: its world extent per axis is at most
        ``2r + one voxel``.
     5. The whole-tissue numbers (``gm_*``, percentiles, focality areas) do not depend on the
-       ROI: every analysis of one subject/simulation/space/field/tissue reports the same ones.
+       ROI: every analysis of one subject/simulation/space/field/tissue reports the same ones,
+       and a voxel analysis of grey matter reports those of the ``grey_`` field NIfTI alone,
+       computed here from the file and the definitions in the analyzer docstring (mean and max
+       of the positive voxels; pXX the smallest value with XX % of them at or below it; focality
+       the volume at or above 50/75/90/95 % of p99.9). The second half needs no pair of
+       analyses: on 2026-12-23 Dataset 000 has none (sub-ernie ``TImix_validation`` holds one
+       analysis per space and field), and two different fields, TI_max and TI_mix, to check.
     6. ``analysis.json``'s ``field_name`` is ``results.csv``'s, and the catalog
        (:func:`tit.catalog.analyses`) lists every analysis folder.
 
@@ -223,6 +229,27 @@ def test_voxel_results_match_the_overlay_read_independently(runs) -> None:
             assert np.all(extent <= 2 * radius + step + 1e-6), (str(d), extent)
 
 
+def _tissue_numbers(nifti: Path) -> dict[str, float]:
+    """The whole-tissue numbers of a tissue-only field NIfTI, from the documented definitions."""
+    arr, srow = _read_nifti1(nifti)
+    values = np.sort(arr[arr > 0])
+    n = values.size
+    cm3 = abs(float(np.linalg.det(srow[:, :3]))) / 1000.0
+    # Per mille in integers: the k-th smallest value has k/n of the voxels at or below it.
+    p95, p99, p999 = (values[-(-n * mille // 1000) - 1] for mille in (950, 990, 999))
+    return {
+        "gm_mean": float(values.mean()),
+        "gm_max": float(values[-1]),
+        "percentile_95": float(p95),
+        "percentile_99": float(p99),
+        "percentile_99_9": float(p999),
+        **{
+            f"focality_{pct}_area": np.count_nonzero(values >= pct / 100.0 * p999) * cm3
+            for pct in (50, 75, 90, 95)
+        },
+    }
+
+
 def test_whole_tissue_numbers_do_not_depend_on_the_roi(runs) -> None:
     groups: dict[tuple, list] = defaultdict(list)
     for d, res, meta in runs:
@@ -230,11 +257,24 @@ def test_whole_tissue_numbers_do_not_depend_on_the_roi(runs) -> None:
         tissue = tuple(meta.get("tissue_types") or ["GM"])
         groups[(str(sim_dir), _space(d), res["field_name"], tissue)].append((d, res))
     shared = [g for g in groups.values() if len(g) > 1]
-    if not shared:
-        pytest.skip(
-            "skipping: Dataset 000 no longer has two analyses of one simulation, space, field "
-            "and tissue to compare"
-        )
+    fields = 0
+    for (sim_dir, space, field, tissue), group in groups.items():
+        sim = Path(sim_dir)
+        nifti = sim / "TI" / "niftis" / f"grey_{sim.name}_TI_subject_{field}.nii.gz"
+        if space != "voxel" or tissue != ("GM",) or not nifti.is_file():
+            continue
+        fields += 1
+        expected = _tissue_numbers(nifti)
+        assert set(expected) == set(_WHOLE_TISSUE)
+        for d, res in group:
+            for key in _WHOLE_TISSUE:
+                # float32 field, float64 here: the mean's rounding is the tolerance.
+                assert math.isclose(_f(res, key), expected[key], rel_tol=1e-6), (
+                    str(d),
+                    key,
+                    expected[key],
+                )
+    assert shared or fields, "has whole-tissue numbers to check"
     for group in shared:
         (d0, first), rest = group[0], group[1:]
         for d, res in rest:

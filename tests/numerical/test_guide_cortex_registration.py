@@ -152,7 +152,8 @@ def test_cortex_and_volume_surfaces_share_the_heads_frame(
 def test_a_subjects_own_midlayer_lands_on_its_grey_matter() -> None:
     import nibabel as nib
 
-    m2m = _dataset() / "sub-CHN" / "m2m_CHN"
+    # sub-001: a head of its own (neither guide is made from it); sub-CHN is gone.
+    m2m = _dataset() / "sub-001" / "m2m_001"
     tissues = m2m / "final_tissues.nii.gz"
     if not tissues.is_file():
         pytest.skip(f"skipping: {tissues} is not in this dataset")
@@ -163,5 +164,5 @@ def test_a_subjects_own_midlayer_lands_on_its_grey_matter() -> None:
         ]
     )
     on_grey = float((_at(nib.load(str(tissues)), points) == GM).mean())
-    print(f"CHN cortex: {on_grey:.3f} on GM")
+    print(f"sub-001 cortex: {on_grey:.3f} on GM")
     assert on_grey > 0.85

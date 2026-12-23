@@ -367,59 +367,65 @@ def test_mti_with_more_than_nine_channels_names_each_carrier_by_its_own_letter(i
     assert not [p.name for p in hf.iterdir() if "TDCS" in p.name]
 
 
-# ── real data: the stale folder the bug was found in ─────────────────────────────────────────
+# ── real data: the file names of finished runs ───────────────────────────────────────────────
 
 _DATASET = os.environ.get("TIT_DATASET_000", "")
-_REAL = Path(_DATASET, "derivatives/SimNIBS/sub-101/Simulations/L_Insula")
-#: The stale MNI volume that made the folder the bug's specimen.
-_STALE_MNI = "derivatives/SimNIBS/sub-101/Simulations/L_Insula/TI/niftis/*_MNI_MNI_TI_max.nii.gz"
+_SIMS = "derivatives/SimNIBS/sub-ernie/Simulations"
+#: One run with MNI, hf and TI_mix NIfTIs, one with Analyses/ and an fsaverage projection.
+_REAL = [Path(_DATASET, _SIMS, name) for name in ("TI_mix_demo", "TImix_validation")]
 
 
 @pytest.mark.skipif(not _DATASET, reason="skipping: TIT_DATASET_000 is unset")
-def test_clearing_the_real_stale_folder_leaves_only_its_history_and_analyses(tmp_path):
-    """Dataset 000 sub-101/L_Insula held outputs of three runs (2026-07-20 hf fields,
-    2026-09-09 MNI volumes, 2026-09-23 TI_max). Its file names are mirrored as empty files
-    (2.3 GB is not copied; the dataset is only listed), and clearing them must leave the
-    session records, config.json and Analyses/ -- and nothing with _MNI or hf_ in its name.
-    A re-run cleared that folder on 2026-10-22 (it is now ``L_Insula_old``, with nothing stale
-    left in it) and ``L_Insula`` was simulated afresh on 2026-11-01, so on today's Dataset 000
-    this skips; the synthetic tests above pin the same clearing.
+def test_clearing_real_runs_leaves_only_their_history_and_analyses(tmp_path):
+    """The bug's specimen, Dataset 000 sub-101/L_Insula with the outputs of three runs, was cleared
+    by a re-run on 2026-10-22. Since 2026-12-23 two finished sub-ernie runs stand in: between them
+    they hold every kind of output it had. Their file names are mirrored as empty files (gigabytes
+    are not copied; the dataset is only listed), and clearing them must leave the session records,
+    config.json and Analyses/ -- and nothing with _MNI or hf_ in its name.
     """
     from tit.sim.utils import clear_previous_outputs, existing_result_meshes
 
-    if not any(Path(_DATASET).glob(_STALE_MNI)):
-        pytest.skip("skipping: Dataset 000 no longer has " + _STALE_MNI)
+    if not all(real.is_dir() for real in _REAL):
+        pytest.skip(
+            "skipping: Dataset 000 no longer has " + " and ".join(map(str, _REAL))
+        )
 
-    real = sorted(p for p in _REAL.rglob("*") if p.is_file())
-    stamps = {p: p.stat().st_mtime_ns for p in real}
-    mirror = tmp_path / "L_Insula"
-    for p in real:
-        (mirror / p.relative_to(_REAL)).parent.mkdir(parents=True, exist_ok=True)
-        (mirror / p.relative_to(_REAL)).touch()
-    names = {str(p.relative_to(_REAL)) for p in real}
-    assert any("_MNI_MNI_TI_max" in n for n in names), "has the stale MNI volume"
-    assert any("hf_peak" in n for n in names), "has the stale hf_peak volume"
-    # The guard sees the run's result meshes: the .msh files directly in TI/mesh.
-    meshes = {n for n in names if n.startswith("TI/mesh/") and n.count("/") == 2} - {
-        n for n in names if not n.endswith(".msh")
-    }
-    assert "TI/mesh/L_Insula_TI.msh" in meshes
-    found = existing_result_meshes(str(mirror))
-    assert {str(Path(m).relative_to(mirror)) for m in found} == meshes
+    seen = set()
+    for real_dir in _REAL:
+        real = sorted(p for p in real_dir.rglob("*") if p.is_file())
+        stamps = {p: p.stat().st_mtime_ns for p in real}
+        mirror = tmp_path / real_dir.name
+        for p in real:
+            (mirror / p.relative_to(real_dir)).parent.mkdir(parents=True, exist_ok=True)
+            (mirror / p.relative_to(real_dir)).touch()
+        names = {str(p.relative_to(real_dir)) for p in real}
+        seen |= names
+        # The guard sees the run's result meshes: the .msh files directly in TI/mesh.
+        meshes = {
+            n
+            for n in names
+            if n.startswith("TI/mesh/") and n.count("/") == 2 and n.endswith(".msh")
+        }
+        assert f"TI/mesh/{real_dir.name}_TI.msh" in meshes
+        found = existing_result_meshes(str(mirror))
+        assert {str(Path(m).relative_to(mirror)) for m in found} == meshes
 
-    clear_previous_outputs(str(mirror))
+        clear_previous_outputs(str(mirror))
 
-    left = {str(p.relative_to(mirror)) for p in mirror.rglob("*") if p.is_file()}
-    expected = {
-        n
-        for n in names
-        if n.startswith(("documentation/", "Analyses/")) or "/" not in n
-    }
-    assert left == expected
-    assert existing_result_meshes(str(mirror)) == []
-    # Analyses/ may name an MNI sphere; nothing else may carry an MNI or carrier field.
-    outputs = [n for n in left if not n.startswith("Analyses/")]
-    assert not [n for n in outputs if "_MNI" in n or "hf_" in n]
-    assert {
-        p: p.stat().st_mtime_ns for p in real
-    } == stamps  # the dataset was only read
+        left = {str(p.relative_to(mirror)) for p in mirror.rglob("*") if p.is_file()}
+        expected = {
+            n
+            for n in names
+            if n.startswith(("documentation/", "Analyses/")) or "/" not in n
+        }
+        assert left == expected
+        assert existing_result_meshes(str(mirror)) == []
+        # Analyses/ may name an MNI sphere; nothing else may carry an MNI or carrier field.
+        outputs = [n for n in left if not n.startswith("Analyses/")]
+        assert not [n for n in outputs if "_MNI" in n or "hf_" in n]
+        # The dataset was only read.
+        assert {p: p.stat().st_mtime_ns for p in real} == stamps
+    assert any("_MNI_MNI_TI_max" in n for n in seen), "has an MNI volume"
+    assert any("hf_peak" in n for n in seen), "has an hf_peak volume"
+    for folder in ("documentation/", "Analyses/", "fsaverage/", "high_Frequency/"):
+        assert any(n.startswith(folder) for n in seen), f"has a {folder} to check"
