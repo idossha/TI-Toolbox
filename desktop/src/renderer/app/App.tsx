@@ -8,6 +8,7 @@ import { Shell } from "./Shell";
 import { ToastHost } from "../ui/Toast";
 import { landingPage, useEnabledPages } from "./registry";
 import { AppUpdatePrompt } from "./appUpdate";
+import { TelemetryPrompt } from "./telemetryPrompt";
 
 // Only the very first paint's initial route: MemoryRouter's `initialEntries` is read once, at
 // construction, so it must be a plain value computed before the QueryClient has any data — the
@@ -27,6 +28,7 @@ export function App() {
     <>
       {isProjectHome ? <ProjectHome /> : <ConnectedApp />}
       <AppUpdatePrompt />
+      <TelemetryPrompt />
     </>
   );
 }

@@ -28,6 +28,8 @@ from pathlib import Path
 
 import numpy as np
 
+from tit import constants as const
+from tit.telemetry import track_operation
 from tit.calc import envelope, envelope_max, envelope_mean
 
 from . import geometry
@@ -258,6 +260,7 @@ def rank_montages(
     }
 
 
+@track_operation(const.TELEMETRY_OP_TRACT_TARGET)
 def run_target(subject_id: str, cfg, step_mm: float = 0.5) -> dict:
     """The ``target`` stage: the bundle's density mask, and the ranking when a leadfield is set."""
     from tit.paths import get_path_manager

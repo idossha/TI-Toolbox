@@ -14,7 +14,9 @@ Telemetry is **off by default**. Events are sent only when the user-level `enabl
 true; the adjacent `consent_shown` value records whether the choice has been presented. The
 supported controls update both values together.
 
-- In the application, use **Settings ▸ Project ▸ Telemetry ▸ Send anonymous usage data**. The
+- The application asks once, the first time a project opens: **Share usage data** or **No thanks**.
+  Closing the question is not an answer; nothing is sent and it asks again at the next start.
+- Change the answer at any time in **Settings ▸ Project ▸ Telemetry ▸ Send anonymous usage data**. The
   choice applies to every project opened by that user, from the next job or notebook kernel that
   starts: each process reads the setting once, so a job already running may still send its
   completion event.
@@ -59,22 +61,34 @@ Every event contains:
 | `platform` | Host CPU architecture normalized to values such as `x86_64` or `arm64` |
 | `interface` | Where the work came from: `gui` (a job started in the app), `agent` (a job an AI assistant submitted or proposed), `api` (a job submitted through the Python job API) or `cli` (anything run outside a job, such as a script or notebook) |
 
-Tracked operations send a `start` event and then a `success` or `error` event. Their event-specific
-fields are:
+Tracked operations send a `start` event and then a `success`, `error` or `cancelled` event. Their
+event-specific fields are:
 
 | Field | When present | Meaning |
 |---|---|---|
-| `status` | Every operation event | `start`, `success`, or `error` |
+| `status` | Every operation event | `start`, `success`, `error`, or `cancelled` |
 | `run_id` | Every operation event | Random UUID joining one start event to its completion event |
-| `duration_s` | Success or error | Rounded wall-clock duration in seconds |
+| `duration_s` | Every completion event | Rounded wall-clock duration in seconds |
 | `error_type` | Error | Exception class name |
 | `error_detail` | Error | Exception message trimmed to 80 characters after slash-prefixed path text is replaced with `<path>` and subject identifiers (`sub-<id>`, "subject <id>") are removed |
 | `error_fingerprint` | Error | First 16 hexadecimal characters of a hash over the exception type, final traceback location (file basename, function, line), and sanitized detail |
 
-The first opt-in also sends one `first_open` event. Current operation categories cover TI/mTI
-simulation; flex and exhaustive optimization; individual and group analysis; preprocessing and
-its CHARM, FastSurfer, DICOM, QSIPrep and QSIRecon stages; statistics; and
-montage, region and vector exports.
+When a job in the application ends, the server also sends one `job` event. It is the only record of
+a job that was cancelled or stopped by the system, for example for lack of memory:
+
+| Field | Meaning |
+|---|---|
+| `job_kind` | Kind of job, such as `sim`, `flex`, `pre` or `analyzer` |
+| `status` | `success`, `error`, `cancelled`, or `lost` |
+| `error_type` | On error: `exit_<code>`, `signal_<number>`, `interrupted`, or an internal error category |
+| `run_id`, `interface`, `duration_s` | As above; `run_id` is the job's random id |
+
+Starting the application sends one `gui_launch` event, and the first opt-in sends one
+`telemetry_opt_in` event; both carry only the fields every event has. Current operation categories
+cover TI/mTI simulation; flex, exhaustive and multipolar optimization and leadfields; individual and
+group analysis; preprocessing and its CHARM, FastSurfer, FreeSurfer, DICOM, QSIPrep, QSIRecon and
+tissue-analysis stages; tractography and network targets; EEG forward models and fsaverage
+projection; statistics; and montage, region, vector, subcortical and network exports.
 
 The payload contains no dedicated field for a project path or name, subject identifier, directory
 tree, scientific result, montage, electrode position, ROI, stimulation parameter, hostname,

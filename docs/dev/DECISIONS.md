@@ -5287,3 +5287,13 @@ Verified by `tests/test_flex_no_field_warning.py` and `tests/numerical/test_flex
 At 20/80 the parahippocampal optimum was "no field"; at 30/70 every target has a real optimum, with a mean ROI field 66 to 87 % of the achievable one. Scores of different pairs are not comparable with each other: a wider pair is easier to satisfy. One head; no deep target was measured.
 
 **Alternatives rejected.** 40/60 and 50/50 are easier to search but ask for little contrast between target and rest.
+
+## 2026-12-23 — The app asks once about usage data, and the server reports how each job ended
+
+**Decision.** The renderer asks for telemetry consent once per user, while `telemetry.consented` is false; closing the dialog is not an answer. `PUT /api/settings` records an answer only when `enabled` changes or `consented` is true. `tit.jobs.manager` sends one `job` event per ended job, `tit.server` one `gui_launch` per start, and every public operation is wrapped in `track_operation`. The opt-in event is `telemetry_opt_in`.
+
+**Why.** Telemetry is off by default and v3 never asked, so only users who found the switch were counted; saving any other setting recorded "no" for them. A runner that is cancelled or killed for lack of memory cannot report its own end: in the v2.3 data, 22 % of users' flex-search runs have a start and no end. `first_open` is a name GA4 reserves; its validator answers `NAME_RESERVED` and none ever arrived.
+
+**Alternatives rejected.** On by default with an opt-out: consent stays explicit. A handler for SIGTERM in each runner: SIGKILL cannot be handled. Only `job` events: scripts and notebooks run outside a job, and the exception type is known only in the runner.
+
+Verified by `tests/test_telemetry.py`, `tests/test_jobs_manager.py` and `desktop/tests/unit/telemetry-prompt.test.tsx`.

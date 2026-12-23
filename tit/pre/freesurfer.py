@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import uuid
 
+from tit.telemetry import track_operation
 from tit import constants as const
 from tit.host_path import bind_mount, flavour, get_host_project_dir
 from tit.paths import get_path_manager, validate_subject_id
@@ -87,6 +88,7 @@ def _remove_container(name: str, logger: logging.Logger) -> None:
         logger.warning("Could not remove FreeSurfer worker %s: %s", name, exc)
 
 
+@track_operation(const.TELEMETRY_OP_PRE_FREESURFER)
 def run_freesurfer(
     subject_id: str,
     *,

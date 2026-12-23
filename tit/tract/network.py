@@ -21,6 +21,9 @@ import os
 
 import numpy as np
 
+from tit import constants as const
+from tit.telemetry import track_operation
+
 logger = logging.getLogger(__name__)
 
 #: FreeSurfer aseg labels that are not a grey-matter region a streamline connects:
@@ -281,6 +284,7 @@ def network_fingerprint(pm, subject_id: str) -> str:
     )
 
 
+@track_operation(const.TELEMETRY_OP_TRACT_NETWORK)
 def run_network(subject_id: str, cfg) -> dict:
     """The ``network`` stage: label every streamline end, number the edges, write
     ``network.npz``, ``connectome_count.npz`` and ``network.json`` beside the tractogram.

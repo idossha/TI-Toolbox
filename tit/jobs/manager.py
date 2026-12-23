@@ -22,10 +22,13 @@ import logging
 import queue
 import threading
 import time
+from datetime import datetime
 from typing import Any
 
 import psutil
 
+from tit import constants as const
+from tit import telemetry
 from tit.cpu import cpu_limit
 from tit.jobs import kinds, locks, scheduler
 from tit.jobs.kinds import may_spawn_docker_siblings
@@ -91,6 +94,47 @@ RESTART_QUEUED_NOTE = "interrupted before start: server restarted"
 DOCKER_RECONCILE_TIMEOUT_S = 3.0
 #: How long start() waits for reconciliation before serving requests anyway (see start()).
 RECONCILE_STARTUP_TIMEOUT_S = 30.0
+
+
+#: Job state -> the ``status`` its telemetry event carries. ``skipped`` never ran: not reported.
+_TELEMETRY_STATUS = {
+    "succeeded": "success",
+    "failed": "error",
+    "cancelled": "cancelled",
+    "lost": "lost",
+}
+
+
+def _report_job(status: JobStatus) -> None:
+    """One ``job`` telemetry event for a job that ended (nothing without the user's consent).
+
+    Sent from here because a runner that was cancelled, or killed for lack of memory, cannot
+    report its own end. Carries no message, path or subject: the kind, how it ended, how long.
+    """
+    outcome = _TELEMETRY_STATUS.get(status.state)
+    if outcome is None:
+        return
+    params: dict[str, str | int] = {
+        "job_kind": status.kind,
+        "status": outcome,
+        "run_id": status.id,
+        "interface": status.created_by or "gui",
+    }
+    if status.started_at and status.finished_at:
+        # A record from an earlier server life may hold anything; it just has no duration then.
+        with contextlib.suppress(ValueError, TypeError):
+            ran = datetime.fromisoformat(status.finished_at) - datetime.fromisoformat(
+                status.started_at
+            )
+            params["duration_s"] = max(0, round(ran.total_seconds()))
+    if outcome == "error":
+        code = status.exit_code
+        if code:
+            params["error_type"] = f"signal_{-code}" if code < 0 else f"exit_{code}"
+        elif status.error is not None:
+            interrupted = status.error.message in (RESTART_NOTE, RESTART_QUEUED_NOTE)
+            params["error_type"] = "interrupted" if interrupted else status.error.type
+    telemetry.track_event(const.TELEMETRY_OP_JOB, params)
 
 
 class JobManager:
@@ -1129,6 +1173,7 @@ class JobManager:
         self._cancelled.discard(status.id)
         self._persist_status(status)
         self._publish_status(status)
+        _report_job(status)
 
     def _drain_events(self, status: JobStatus) -> None:
         tailer = self._tailers.get(status.id)

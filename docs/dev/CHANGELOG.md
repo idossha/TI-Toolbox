@@ -115,6 +115,8 @@ settings.
 
 - **Fixed: `--image` and `--port` apply when the project is chosen in the app** — `loader.sh` and `loader.py` used them, and `TIT_IMAGE_TAG`, only together with `--project`; otherwise the release image ran on the default port.
 - **Fixed: leaving a page while it is still loading a file no longer stops the server** — after a plan had been computed, this could leave the app waiting on every request until restarted.
+- **Added: the app asks once whether to share anonymous usage data** — nothing is sent until you choose **Share usage data**, and **Settings ▸ Project ▸ Telemetry** changes the answer later. Changing another setting no longer records a "no" for you.
+- **Changed: usage data covers every operation and how each job ended** — with sharing on, multipolar search, leadfields, tractography, EEG forward models, correlation, tissue analysis and the remaining exports are now counted, as are app starts and jobs that were cancelled or ran out of memory. The new fields are a job's kind, outcome, exit code and duration. **[Telemetry & Privacy]({{ site.baseurl }}/wiki/telemetry/)** lists everything sent.
 
 ---
 

@@ -27,6 +27,8 @@ import shutil
 from pathlib import Path
 from typing import Any, Callable
 
+from tit import constants as const
+from tit.telemetry import track_operation
 from tit.opt.leadfield_config import LeadfieldConfig
 from tit.paths import eeg_net_stem, get_path_manager, iter_real
 
@@ -232,6 +234,7 @@ class LeadfieldGenerator:
     # Generation
     # ------------------------------------------------------------------
 
+    @track_operation(const.TELEMETRY_OP_LEADFIELD)
     def generate(
         self,
         output_dir: str | Path | None = None,

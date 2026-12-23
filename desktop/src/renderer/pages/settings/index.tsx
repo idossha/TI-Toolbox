@@ -301,7 +301,7 @@ function SettingsPage() {
                 <Switch
                   id="settings-telemetry"
                   checked={form.telemetry.enabled}
-                  onCheckedChange={(enabled) => patch({ telemetry: { consented: enabled, enabled } })}
+                  onCheckedChange={(enabled) => patch({ telemetry: { consented: true, enabled } })}
                   aria-label="Send anonymous usage data"
                 />
                 <label htmlFor="settings-telemetry" className="field-label" style={{ cursor: "pointer" }}>

@@ -118,7 +118,11 @@ def _read_settings() -> dict[str, Any]:
     tconf = telemetry.load_config()
     project = _load_project_settings()
     return {
-        "telemetry": {"consented": tconf.consent_shown, "enabled": tconf.enabled},
+        "telemetry": {
+            # The host's TIT_NO_TELEMETRY already answers the question the app would ask.
+            "consented": tconf.consent_shown or telemetry.opted_out_by_env(),
+            "enabled": tconf.enabled,
+        },
         # Panel ids no longer known are dropped rather than handed out. `subject-info` was a
         # panel until it was deleted on 2026-09-05, and any project whose settings.json still
         # names it got a document back that `PUT` then refused with 422 -- so the Settings page,
@@ -184,15 +188,15 @@ def put_settings(body: dict[str, Any]) -> Settings:
         # Absent (an older client) is off: the safe direction for a permission.
         "agent_auto_submit": body.get("agent_auto_submit") is True,
     }
-    if "enabled" in telemetry_body:
-        # tit.telemetry.set_enabled also marks consent_shown=True, invalidates
-        # the in-process cache, and fires the one-time first_open event --
-        # exactly the GUI's "Settings -> Privacy toggle" semantics.
-        telemetry.set_enabled(telemetry_body["enabled"])
-    elif telemetry_body.get("consented"):
-        tconf = telemetry.load_config()
-        tconf.consent_shown = True
-        telemetry.save_config(tconf)
+    # The app sends the whole document back for any change, so an unanswered question must
+    # survive a theme change: only a new value or an explicit "consented" is an answer.
+    # set_enabled marks the question answered and sends the one-time opt-in event.
+    now = _read_settings()["telemetry"]
+    enabled = telemetry_body.get("enabled", now["enabled"])
+    if enabled != now["enabled"] or (
+        telemetry_body.get("consented") and not now["consented"]
+    ):
+        telemetry.set_enabled(enabled)
 
     _save_project_settings(project_settings)
     return Settings.model_validate(_read_settings())
