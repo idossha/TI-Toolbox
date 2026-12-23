@@ -60,6 +60,7 @@ Every event contains:
 | `os_version` | Host OS release |
 | `platform` | Host CPU architecture normalized to values such as `x86_64` or `arm64` |
 | `interface` | Where the work came from: `gui` (a job started in the app), `agent` (a job an AI assistant submitted or proposed), `api` (a job submitted through the Python job API) or `cli` (anything run outside a job, such as a script or notebook) |
+| `channel` | `release`, or `development` when TI-Toolbox runs from a source checkout or on a CI machine |
 
 Tracked operations send a `start` event and then a `success`, `error` or `cancelled` event. Their
 event-specific fields are:
@@ -70,7 +71,7 @@ event-specific fields are:
 | `run_id` | Every operation event | Random UUID joining one start event to its completion event |
 | `duration_s` | Every completion event | Rounded wall-clock duration in seconds |
 | `error_type` | Error | Exception class name |
-| `error_detail` | Error | Exception message trimmed to 80 characters after slash-prefixed path text is replaced with `<path>` and subject identifiers (`sub-<id>`, "subject <id>") are removed |
+| `error_detail` | Error | Exception message trimmed to 80 characters after slash-prefixed path text is replaced with `<path>` and subject identifiers (`sub-<id>`, "subject <id>"), data-file names, email and network addresses, and montage, simulation and participant names are removed |
 | `error_fingerprint` | Error | First 16 hexadecimal characters of a hash over the exception type, final traceback location (file basename, function, line), and sanitized detail |
 
 When a job in the application ends, the server also sends one `job` event. It is the only record of
@@ -95,7 +96,8 @@ tree, scientific result, montage, electrode position, ROI, stimulation parameter
 username, Python version, or full traceback. Error events do include the short detail described
 above; it is not the full message or traceback, but free-form exception text can contain context,
 and the sanitizer specifically replaces slash-prefixed path text and subject identifiers of the
-forms `sub-<id>` and "subject <id>"; other identifying text in a message is not detected.
+forms `sub-<id>` and "subject <id>", data-file names, email and network addresses, and montage,
+simulation and participant names. A name in any other form is not detected.
 
 Events are posted to Google Analytics 4. No IP-address field is included in the JSON payload;
 Google necessarily receives the network connection and may derive approximate geographic

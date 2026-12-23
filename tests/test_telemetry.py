@@ -8,6 +8,8 @@ All HTTP calls are mocked — no real network traffic.
 import json
 import os
 import re
+import subprocess
+import sys
 from io import StringIO
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -212,8 +214,40 @@ class TestSystemParams:
 
     def test_keys_present(self):
         params = _system_params()
-        expected = {"tit_version", "os_name", "os_version", "platform", "interface"}
+        expected = {
+            "tit_version",
+            "os_name",
+            "os_version",
+            "platform",
+            "interface",
+            "channel",
+        }
         assert set(params.keys()) == expected
+
+    @pytest.mark.parametrize(
+        ("git", "ci", "channel"),
+        [
+            (None, None, "release"),
+            ("folder", None, "development"),
+            ("file", None, "development"),  # a git worktree
+            (None, "true", "development"),
+        ],
+    )
+    def test_channel_separates_development_from_release(
+        self, monkeypatch, tmp_path, git, ci, channel
+    ):
+        import tit
+
+        (tmp_path / "tit").mkdir()
+        if git == "folder":
+            (tmp_path / ".git").mkdir()
+        elif git == "file":
+            (tmp_path / ".git").write_text("gitdir: elsewhere")
+        monkeypatch.setattr(tit, "__file__", str(tmp_path / "tit" / "__init__.py"))
+        monkeypatch.delenv("CI", raising=False)
+        if ci:
+            monkeypatch.setenv("CI", ci)
+        assert _system_params()["channel"] == channel
 
     def test_interface_default_cli(self, monkeypatch):
         monkeypatch.delenv("TIT_INTERFACE", raising=False)
@@ -790,3 +824,67 @@ class TestSettingsAnswer:
         monkeypatch.setenv(const.ENV_NO_TELEMETRY, "1")
         assert get_settings().telemetry.consented is True
         assert load_config().consent_shown is False
+
+
+@pytest.mark.parametrize("under_pytest", [True, False])
+def test_a_test_run_never_reaches_google_even_without_the_conftest_guard(under_pytest):
+    """Runs that skipped conftest.py reported the suite's made-up failures as real usage."""
+    code = (
+        "import urllib.request as r, tit.telemetry as t;"
+        "r.urlopen = lambda *a, **k: print('SENT') or open('/dev/null');"
+        "t._send_ga4({'client_id': 'x', 'events': []})"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "PYTEST_VERSION"}
+    if under_pytest:
+        env["PYTEST_VERSION"] = pytest.__version__
+        assert (
+            os.environ["PYTEST_VERSION"] == pytest.__version__
+        )  # what pytest itself exports
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert ("SENT" in out.stdout) is not under_pytest
+
+
+@pytest.mark.parametrize(
+    ("message", "sent"),
+    [
+        ("contact jane.doe@example.edu", "contact <email>"),
+        ("192.168.1.20 unreachable", "<host> unreachable"),
+        ("host brainlab-07.example.edu refused", "host <host> refused"),
+        (
+            "No such file or directory: 'jane_doe_T1.nii.gz'",
+            "No such file or directory: '<file>'",
+        ),
+        ("Montage 'Smith_left' not found", "Montage '<name>' not found"),
+        ("ROI for participant P-0042 is empty", "ROI for participant <name> is empty"),
+        # What a maintainer needs to understand a failure stays readable.
+        ("'LPA'", "'LPA'"),
+        (
+            "Region 'ALIC_R' not found in atlas DK40",
+            "Region 'ALIC_R' not found in atlas DK40",
+        ),
+        (
+            "config.json missing required field: 'eeg_net'",
+            "config.json missing required field: 'eeg_net'",
+        ),
+        ("No module named 'dipy'", "No module named 'dipy'"),
+        ("user cancelled the run", "user cancelled the run"),
+        (
+            "index -1 is out of bounds for axis 0 with size 0",
+            "index -1 is out of bounds for axis 0 with size 0",
+        ),
+        (
+            "AssertionError in TI_utils.py:get_field",
+            "AssertionError in TI_utils.py:get_field",
+        ),
+    ],
+)
+def test_error_detail_carries_no_personal_names_but_stays_readable(message, sent):
+    from tit.telemetry import _error_detail
+
+    assert _error_detail(ValueError(message)) == sent

@@ -51,6 +51,12 @@ as report dimensions. The current implementation uses this event-scoped mapping:
 | Error Fingerprint | `error_fingerprint` |
 | Run ID | `run_id` |
 | Job Kind | `job_kind` |
+| Channel | `channel` |
+
+`channel` keeps maintainers' own runs out of the user numbers: a source checkout or CI sends
+`development`, and the dashboard's **Who** filter shows `users` by default. A pytest run, and any
+process it starts, sends nothing (`_send_ga4` refuses when `PYTEST_VERSION` is set). When testing a
+built image, start it with `TIT_NO_TELEMETRY=1`: it carries no checkout, so it counts as `release`.
 
 New definitions can take 24–48 hours to appear in reporting. `report_type` and `n_subjects` from
 older dashboard notes are not emitted by the current telemetry implementation and must not be
@@ -67,8 +73,8 @@ GA4 exports a daily batch, and a stream for the current day, to the **`tit-telem
 `analytics_<PROPERTY_ID>`, its tables are `events_YYYYMMDD`, and its location is **US**; BigQuery
 dataset location is immutable after creation. GA4's event-data retention is set to 14 months; the
 exported tables have no expiry. GA4 does not backfill days before a working link, and the export
-stops when Google Cloud billing does, while GA4 goes on collecting. To read such a gap back from GA4,
-every event parameter must be registered there as a custom dimension: register a new one when adding
+stops when Google Cloud billing does, while GA4 goes on collecting. To read such a gap back from GA4
+(`scripts/recover_from_ga.py` in the stats repository), every event parameter must be registered there as a custom dimension: register a new one when adding
 it to `tit/telemetry.py`.
 
 The maintained Cloud Run dashboard and daily `daily_metrics` aggregation live in

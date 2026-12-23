@@ -9,6 +9,7 @@ Collected Data
 --------------
 - TI-Toolbox version, OS / platform
 - Interface (``gui``, ``agent``, ``api`` or ``cli``)
+- Channel (``release``, or ``development`` for a source checkout or CI)
 - One ``gui_launch`` event per app start, and one ``job`` event per finished app job (its kind,
   how it ended, exit code or signal, duration) -- the only trace of a job that was cancelled or
   killed, whose own process cannot report
@@ -346,6 +347,16 @@ def _canonical_arch() -> str:
     return _OS_ARCH_CANONICAL.get(raw.strip().lower(), "unknown")
 
 
+def _channel() -> str:
+    """``"development"`` for a source checkout or a CI machine, else ``"release"``.
+
+    Keeps maintainers' own runs out of the user numbers. The Docker image and an installed package
+    carry no ``.git``; a developer's mounted checkout does (a folder, or a file in a worktree).
+    """
+    checkout = (Path(tit.__file__).resolve().parent.parent / ".git").exists()
+    return "development" if checkout or os.environ.get("CI") else "release"
+
+
 def _system_params() -> dict[str, str]:
     """Return a dict of non-identifying system metadata.
 
@@ -361,7 +372,7 @@ def _system_params() -> dict[str, str]:
     -------
     dict[str, str]
         Keys: ``tit_version``, ``os_name``, ``os_version``, ``platform``,
-        ``interface``.
+        ``interface``, ``channel``.
     """
     return {
         "tit_version": tit.__version__,
@@ -369,6 +380,7 @@ def _system_params() -> dict[str, str]:
         "os_version": os.environ.get("TIT_HOST_OS_VERSION", platform.release()),
         "platform": _canonical_arch(),
         "interface": os.environ.get("TIT_INTERFACE", "cli"),
+        "channel": _channel(),
     }
 
 
@@ -392,11 +404,16 @@ def _send_ga4(payload: dict[str, Any]) -> None:
     Runs synchronously — callers are responsible for offloading to a
     background thread.  Silently swallows all exceptions.
 
+    Never sends from a test run: pytest sets ``PYTEST_VERSION`` for itself and every process it
+    starts, so this holds without the suite's own conftest guard.
+
     Parameters
     ----------
     payload : dict
         GA4 MP JSON body (must include ``client_id`` and ``events``).
     """
+    if "PYTEST_VERSION" in os.environ:
+        return
     url = (
         f"{const.GA4_ENDPOINT}"
         f"?measurement_id={const.GA4_MEASUREMENT_ID}"
@@ -449,8 +466,49 @@ _SUBJECT_PATTERNS = (
 )
 
 
+#: Other text a user chose or that names a person or machine, outside any path: email and IP
+#: addresses, host names, data files, and the name after a word such as ``montage`` or ``participant``.
+_NAME_PATTERNS = (
+    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "<email>"),
+    (re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])"), "<host>"),
+    (
+        re.compile(
+            r"\b(?:[\w-]+\.)+(?:com|edu|gov|org|net|local|lan|internal)\b", re.I
+        ),
+        "<host>",
+    ),
+    (
+        re.compile(
+            r"(?<![\w.-])(?!config\.json\b)[\w.-]+"
+            r"\.(?:nii|gz|mgz|mgh|msh|geo|dcm|csv|tsv|json|hdf5|h5|mat|txt|zip|tar|bval|bvec|annot|label|gii|stl|ply)\b",
+            re.I,
+        ),
+        "<file>",
+    ),
+    (
+        re.compile(
+            r"\b(montage|simulation|participant|patient|user|username|host|hostname|project|run|roi|mask)"
+            r"(\s*[:=]?\s*)(['\"])[^'\"]+\3",
+            re.I,
+        ),
+        r"\1\2\3<name>\3",
+    ),
+    (
+        re.compile(
+            r"\b(participant|patient|user|username|hostname)(\s*[:=]\s*|\s+)(?=\S*\d)[\w-]+",
+            re.I,
+        ),
+        r"\1\2<name>",
+    ),
+)
+
+
+#: Characters of a message searched for :data:`_NAME_PATTERNS`.
+_NAME_SCAN_LIMIT = 2000
+
+
 def _scrub(text: str) -> str:
-    """*text* with paths and subject identifiers replaced by ``<path>`` / ``<id>``.
+    """*text* with paths, subject identifiers and other names replaced by ``<path>``, ``<id>``, ….
 
     Subject ids are also removed wherever they appear bare, for the job's own subjects
     (``TIT_JOB_SUBJECT_IDS``, set by ``tit.jobs.runner.runner_env``).
@@ -461,6 +519,11 @@ def _scrub(text: str) -> str:
     active = os.environ.get("TIT_JOB_SUBJECT_IDS", "").split(",")
     for sid in sorted(filter(None, active), key=len, reverse=True):
         text = re.sub(rf"(?<![\w<-]){re.escape(sid)}(?![\w>-])", "<id>", text)
+    # The callers keep 80 characters; these patterns are quadratic in an unbroken run, so a base64
+    # dump would stall the failing job.
+    text = text[:_NAME_SCAN_LIMIT]
+    for pattern, replacement in _NAME_PATTERNS:
+        text = pattern.sub(replacement, text)
     return text
 
 
