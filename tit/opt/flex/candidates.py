@@ -166,6 +166,7 @@ class CandidateRecorder:
         self.rejected: Counter = Counter()
         self.directory: Path | None = None
         self.accepted_id: str | None = None
+        self.roi_means: dict[str, float | None] = {}
         self.active = False
         self.fields_valid = False
         self.recording_state = "open"
@@ -326,6 +327,7 @@ class CandidateRecorder:
             stream.write(json.dumps(record, allow_nan=False) + "\n")
         with (self.directory / "candidates.csv").open("a", newline="") as stream:
             csv.DictWriter(stream, fieldnames=_COLUMNS).writerow(row)
+        self.roi_means[candidate_id] = metrics["roi_mean"]
         self.valid += 1
         self._manifest()
 
@@ -352,6 +354,7 @@ class CandidateRecorder:
                         self.accepted_id = candidate["candidate_id"]
                         opt._accepted_candidate_id = self.accepted_id
                         opt._accepted_candidate_valid = True
+                        opt._accepted_roi_mean = self.roi_means.get(self.accepted_id)
                         opt._accepted_current_split_mA = tuple(
                             candidate["current_split_mA"]
                         )

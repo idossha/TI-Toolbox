@@ -107,6 +107,17 @@ export function snapWarning(placement: FlexPlacement | undefined): string | null
   );
 }
 
+/** The run's own warning about its result (`flex_meta.json` `result.warning`), if it has one. */
+export function FlexResultWarning({ run }: { run: FlexRun | undefined }) {
+  const text = (run?.manifest as { result?: { warning?: string | null } } | undefined)?.result?.warning;
+  if (!text) return null;
+  return (
+    <span className="field-note" role="status" data-testid="flex-result-warning" style={{ color: "var(--warning)" }}>
+      {text}
+    </span>
+  );
+}
+
 /**
  * The snap warning for a flex job mapped onto `net`, under the job's pairs. Reads the run's own
  * `mappings` (a net mapped on demand appears there once the flex-runs list refetches).

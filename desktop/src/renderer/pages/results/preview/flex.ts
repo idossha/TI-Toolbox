@@ -32,6 +32,8 @@ export interface FlexSummary {
   rows: SummaryRow[];
   /** The optimiser's own goal-function value; negative for a maximised focality goal. */
   bestValue?: number;
+  /** The run's own sentence about its result, e.g. a winner no better than no field. */
+  warning?: string;
 }
 
 function num(value: unknown): number | undefined {
@@ -137,7 +139,7 @@ export function flexManifestSummary(manifest: unknown): FlexSummary {
   const created = formatDate(str(m.created));
   if (created) rows.push({ label: "Created", value: created });
 
-  return { rows, bestValue };
+  return { rows, bestValue, warning: str(result?.warning) };
 }
 
 /** `<run>/summary.txt` — the path the preview reads the optimiser log header from. */

@@ -88,6 +88,7 @@ def test_a_run_whose_restarts_all_failed_writes_a_strict_manifest(
         "best_value": None,
         "best_run_index": -1,
         "all_values": [None, None],
+        "warning": None,
     }
 
 

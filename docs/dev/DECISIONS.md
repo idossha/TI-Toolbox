@@ -5260,3 +5260,13 @@ Verified by `tests/test_submit_refusals.py`.
 **Alternatives rejected.** Always 1 mm: it would change the result of every 0.7 to 0.9 mm scan. Claiming 16 GB for every FastSurfer job: 1 mm peaks at 4.84 GiB, so it would only serialise jobs. Reading the voxel size again at admission, to cover a T1w that the same plan still has to convert from DICOM: such a job keeps the 8 GB claim.
 
 Verified by `tests/test_pre_fastsurfer.py`, `tests/test_native_fastsurfer.py` and `desktop/src/main/fastsurferWorker.test.ts`.
+
+## 2026-12-23 — A threshold-focality winner no better than no field is reported, not rejected
+
+**Decision.** When a `focality` run's `best_value` is at least `100 × (1 − √2) − 0.5` (about -41.92), `tit.opt.flex` logs a warning and writes the same sentence to `flex_meta.json` (`result.warning`, additive, null otherwise), `summary.txt` and the report; the app shows it in Results and on the Simulator row. Multi-threshold points carry `no_better_than_no_field`. The objective, default thresholds, winner and success state do not change.
+
+**Why.** A field that reaches neither threshold has ROC distance 1 and scores -41.42, better than a strong montage that covers 86 % of the ROI and all of the non-ROI. In sub-101 (left insula) the 0.1/0.2 V/m, adaptive 20/80 % and multi-threshold 20/80 % searches won with -41.42, -41.42 and -41.25, and no recorded candidate of the three beat no field; the 40/80 % pair reached -88.07. The 0.5 margin equals half a percent of the ROI above its threshold with nothing outside: wider than rounding (SimNIBS's no-field score is one float step below the constant), far from a real winner.
+
+**Alternatives rejected.** An exact comparison: it misses the rounded score and passes a winner that reaches a sliver of the ROI. Failing the job: the montage and history are valid output. New default thresholds: they change every existing workflow, and no pair suits every target.
+
+Verified by `tests/test_flex_no_field_warning.py` and `tests/numerical/test_flex_no_field_roc.py`.

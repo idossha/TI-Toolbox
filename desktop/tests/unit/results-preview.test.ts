@@ -106,6 +106,15 @@ describe("flex run — sub-ernie/flex-search/VAL_lhipp_flex_focality", () => {
     expect(flexManifestSummary(manifest).bestValue).toBeCloseTo(-91.5566569, 6);
   });
 
+  it("carries the run's own warning, and none when the run wrote null or no field", () => {
+    const result = { success: true, best_value: -41.42135623730952 };
+    expect(flexManifestSummary({ result: { ...result, warning: "No montage in this search ..." } }).warning).toBe(
+      "No montage in this search ...",
+    );
+    expect(flexManifestSummary({ result: { ...result, warning: null } }).warning).toBeUndefined();
+    expect(flexManifestSummary({ result }).warning).toBeUndefined();
+  });
+
   it("survives a manifest that is missing, empty or the wrong type", () => {
     expect(flexManifestSummary(undefined).rows).toEqual([]);
     expect(flexManifestSummary([]).rows).toEqual([]);

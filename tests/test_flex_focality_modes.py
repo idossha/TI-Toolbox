@@ -109,7 +109,7 @@ def _run_desktop_job(
 
     runs: list[tuple[str, object]] = []
 
-    def fake_run_flex_search(config, *, report=True):
+    def fake_run_flex_search(config, *, report=True, reachable_roi_mean=None):
         from tit.opt.flex.builder import build_optimization
 
         opt = build_optimization(config)

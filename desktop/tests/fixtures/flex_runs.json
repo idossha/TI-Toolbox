@@ -65,7 +65,8 @@
           "all_values": [
             -91.5566569075475,
             -84.39278350962034
-          ]
+          ],
+          "warning": null
         },
         "multi_threshold": null,
         "label": "label-subcortical_union_mapped"

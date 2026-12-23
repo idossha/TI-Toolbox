@@ -257,3 +257,24 @@ describe("the Results tree", () => {
     expect(container.querySelector('[data-testid="results-node-simulation:ernie:Thalamus"]')).not.toBeNull();
   });
 });
+
+describe("a flex run with a warning", () => {
+  it("shows the run's own sentence above its candidates", async () => {
+    const warning = "No montage in this search scored clearly better than no field at all with thresholds 0.0567 / 0.2269 V/m.";
+    api.getSimulationsFor.mockResolvedValue([]);
+    api.getFlexRuns.mockImplementation(async (s: string) => (s === "ernie" ? [{ name: "deep", path: "/mnt/p/deep", goal: "focality", roi: {}, created: "2026-12-23T02:49:18", manifest: { goal: "focality", result: { success: true, best_value: -41.42135623730952, warning } }, mappings: [], optimized: null, artifacts: [] }] : []));
+    subjects.list = [ERNIE];
+    const Page = page.Component;
+    act(() =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={["/results"]}>
+            <Page />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      ),
+    );
+    await settle();
+    expect(container.querySelector('[data-testid="results-notice"]')?.textContent).toBe(warning);
+  });
+});

@@ -192,6 +192,22 @@ describe("the Simulator's flex job shows the warning", () => {
     expect(shown(run, "BioSemi-64.csv")).toBeNull();
   });
 
+  it("a run whose winner is no better than no field shows the run's own sentence, others show nothing", async () => {
+    const text = "No montage in this search scored clearly better than no field at all with thresholds 0.0567 / 0.2269 V/m.";
+    const shown = () => container.querySelector("[data-testid='flex-result-warning']")?.textContent ?? null;
+    const run = (warning: string | null) => ({ ...flexRun([]), manifest: { current_mA: 1, result: { success: true, warning } } });
+    api.getFlexRuns.mockResolvedValue([run(text)]);
+    renderTable([flexRow({ xyzPairs: OPTIMISED_XYZ })]);
+    await flush();
+    expect(shown()).toBe(text);
+
+    queryClient.clear();
+    api.getFlexRuns.mockResolvedValue([run(null)]);
+    renderTable([flexRow({ xyzPairs: OPTIMISED_XYZ })]);
+    await flush();
+    expect(shown()).toBeNull();
+  });
+
   it("a snapped optimiser candidate gets no warning from its run's winner mapping", async () => {
     // "Use in Simulator" on a flex candidate: a flex row carrying `candidate`, snapped to NET. Its
     // montage is named after the run, so the job finds the run, whose NET mapping (the winner's,
