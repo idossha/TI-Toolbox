@@ -60,6 +60,20 @@ def test_a_ti_run_and_an_mti_run_average_voxelwise(init_pm, runner):
     np.testing.assert_allclose(img.affine, AFFINE)
 
 
+def test_a_voxel_one_pair_lacks_is_empty_not_a_mean_with_zero(init_pm, runner):
+    """Each head's grey matter covers other MNI voxels; half a field there is no field value."""
+    a, b = np.full((5, 6, 7), 0.2), np.full((5, 6, 7), 0.4)
+    a[0], b[1] = 0, 0
+    for sim, data in (("A", a), ("B", b)):
+        path = f"TI/niftis/grey_{sim}_TI_MNI_MNI_TI_max.nii.gz"
+        _write(Path(init_pm.simulation("001", sim)) / path, data)
+
+    got = runner._average_fields([_pair("001", "A"), _pair("001", "B")]).get_fdata()
+
+    assert not got[:2].any()
+    np.testing.assert_allclose(got[2:], 0.3, rtol=1e-6)
+
+
 def test_a_pair_on_another_grid_is_refused_by_name(init_pm, runner):
     shifted = AFFINE.copy()
     shifted[:3, 3] += [0.0, 4.0, 0.0]
