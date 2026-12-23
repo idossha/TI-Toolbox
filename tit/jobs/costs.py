@@ -11,10 +11,10 @@ the server's own PSS samples (``status.json`` ``rss_peak``) in Dataset 000, Octo
 - ``sim``, one montage each (jobs 34ffcc59, b8fa6613, f56383c0): 7.77, 7.57 and 8.30 GB, so
   :data:`SIM_MEM_GB` is 9 -- flat, because ``tit/sim/__main__`` runs a config's montages one
   after another.
-- ``flex``: 5.84 GB with one restart (e689f217), 15.19 GB with four (ad8cf881). Each restart
+- ``flex``: 5.84 and 7.04 GB with one restart (e689f217, 8b93ca9b), 15.19 GB with four (ad8cf881). Each restart
   builds a new SimNIBS optimisation and the earlier ones' memory is not given back, so the peak
-  grows with ``n_multistart`` (about 3.1 GB per restart over a 2.7 GB base); the claim is
-  :data:`FLEX_BASE_MEM_GB` + :data:`FLEX_MEM_PER_RESTART_GB` per restart, both rounded up.
+  grows with ``n_multistart`` (about 3.1 GB per restart over a base of up to 4 GB); the claim is
+  :data:`FLEX_BASE_MEM_GB` + :data:`FLEX_MEM_PER_RESTART_GB` per restart, rounded up.
 - ``ex``/``mex``: the job loads its whole leadfield (sub-101's 75-electrode EEG10-10 one is
   3.5 GB of float64) and forks one worker per CPU it is admitted with
   (:mod:`tit.opt.ex.parallel`); each worker adds its own full-mesh field arrays. The same
@@ -49,7 +49,7 @@ from tit.surfer_settings import effective_threads
 #: One simulation's memory, whatever the montage count (see the module docstring).
 SIM_MEM_GB = 9
 #: Flex memory is ``FLEX_BASE_MEM_GB + FLEX_MEM_PER_RESTART_GB * n_multistart``.
-FLEX_BASE_MEM_GB = 3
+FLEX_BASE_MEM_GB = 4
 FLEX_MEM_PER_RESTART_GB = 3.5
 #: Ex/mEx memory is ``EX_BASE_MEM_GB + EX_MEM_PER_WORKER_GB * cpus`` (one worker per CPU).
 # shortcut: the base holds one 75-electrode leadfield (3.5 GB loaded); a denser net's is larger
