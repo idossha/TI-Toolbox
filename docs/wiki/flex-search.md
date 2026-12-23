@@ -17,7 +17,7 @@ permalink: /wiki/flex-search/
 Flex-search places two channels (four electrodes) freely on the subject's valid scalp and uses differential evolution, solving the FEM for every candidate, to find the placement that best meets a goal in a target region. Unlike [ex-search]({{ site.baseurl }}/wiki/ex-search/) it is not restricted to an EEG net, and unlike ex-search it is stochastic: a finished run is the best placement it evaluated, not a proven global optimum.
 
 - **Goals**: Mean TImax, Max TImax (99.9th percentile), threshold-free focality, threshold-based focality.
-- **Field post-processing**: `max_TI` (the maximum TI envelope over all directions), `dir_TI_normal` (the envelope along the cortical surface normal) or `dir_TI_tangential` (the maximum envelope over the directions within the cortical surface plane). The two directional fields need cortical regions: a volume has no surface to take a direction from. The math is under [Direction on the Field definitions page]({{ site.baseurl }}/wiki/field-definitions/#direction-ti).
+- **Field post-processing**: `max_TI` (the maximum TI envelope over all directions), `dir_TI_normal` (the envelope along the cortical surface normal) or `dir_TI_tangential` (the maximum envelope over the directions within the cortical surface plane). The math is under [Direction on the Field definitions page]({{ site.baseurl }}/wiki/field-definitions/#direction-ti).
 - **Conductivity**: isotropic (`scalar`) or volume-normalized anisotropic (`vn`).
 - **Optional**: a joint search over the two channels' current split, several independent optimization runs, and a simulation of the winner on the free or EEG-net-mapped positions.
 
@@ -87,8 +87,6 @@ Under **Threshold mode**:
 - **Adaptive thresholds** (default): a first Mean TImax run finds the achievable ROI intensity, then a focality run uses thresholds at a share of it. Defaults: ROI 80 %, non-ROI 20 %.
 - **Multi-threshold**: one Mean TImax calibration run, then one focality run per ROI × non-ROI pair of percentages. Defaults: ROI 80, non-ROI 20, 30, 40 (three runs). The form shows the number of combinations and the total cost.
 
-**No field at all scores -41.4** (`best_value`, lower is better; the report shows it as 41.4, higher is better), so a montage is only useful below that. For deep targets the default 20 % / 80 % pair is often unreachable: the field outside the target passes 20 % almost everywhere, and the search settles on electrodes close together with almost no field in the target. When the winner is not at least 0.5 better than no field, the job log, `summary.txt`, the report, **Results** and the Simulator row say so, and a multi-threshold run marks each such pair. Raise the non-ROI threshold, lower the ROI threshold, or use **Threshold-free focality**.
-
 <div class="image-container">
   <img src="{{ site.baseurl }}/assets/imgs/flex-search/focality_thresholds.png" alt="Focality Threshold Analysis" style="width: 100%; max-width: 620px;">
 </div>
@@ -102,7 +100,7 @@ Both focality goals compare the ROI to a **Non-ROI**:
 - **Everything else** (default): the complement of the ROI.
 - **Specific region**: a second picker with the same four modes.
 
-A specific region can be a different type from the ROI (for example a sphere ROI against a cortical atlas region); each is built as what it is. Non-ROI spheres keep their own Subject/MNI space and their own surface/volumetric setting. A volumetric non-ROI is evaluated on its **own tissue** setting, whatever the ROI's is.
+A specific region can be a different type from the ROI (for example a sphere ROI against a cortical atlas region); each is built as what it is. Non-ROI spheres keep their own Subject/MNI space and their own surface/volumetric setting. A volumetric non-ROI is evaluated on the **ROI's tissue** when the ROI is also volumetric; against a cortical-surface ROI it uses its own tissue setting.
 
 ## Which focality goal?
 
@@ -188,7 +186,7 @@ Open a finished run in **Results ▸ Evaluated candidates**. The table and its s
 
 **Report.** Every run writes a flex-search report: the target, what the score means, the optimized electrode centres with the valid-scalp figure, the dose, and one row per optimization run. It draws no EEG cap, because flex positions are free; mapped labels, when mapping ran, are in `electrode_mapping_<net>.json` (older runs wrote `electrode_mapping.json`, which is still read). See [Reports]({{ site.baseurl }}/wiki/reports/).
 
-**`flex_meta.json`.** Every run writes this manifest to its folder; the app reads it instead of parsing folder names. It records the goal, post-processing, current, electrode, ROI and non-ROI, thresholds, intensity weight, current-ratio settings and chosen `current_split`, number of runs, minimum electrode distance, and the result (`success`, `best_value`, `best_run_index`, `all_values`, and `warning` when a threshold-based winner is no better than no field). Evaluated candidates are under `candidate_history/`. See [Results]({{ site.baseurl }}/wiki/results/#on-disk) for the folder layout.
+**`flex_meta.json`.** Every run writes this manifest to its folder; the app reads it instead of parsing folder names. It records the goal, post-processing, current, electrode, ROI and non-ROI, thresholds, intensity weight, current-ratio settings and chosen `current_split`, number of runs, minimum electrode distance, and the result (`success`, `best_value`, `best_run_index`, `all_values`). Evaluated candidates are under `candidate_history/`. See [Results]({{ site.baseurl }}/wiki/results/#on-disk) for the folder layout.
 
 ## Example outputs
 
