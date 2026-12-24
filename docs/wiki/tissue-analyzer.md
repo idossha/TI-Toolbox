@@ -42,7 +42,7 @@ To run it with the other stages, pass `run_tissue_analysis=True` to [`run_pipeli
 
 ## What you get
 
-{% include figure.html src="/assets/imgs/tissue-analyzer/tissue-thickness.png" alt="The tissue analysis figure for subject LA: one row each for bone, CSF and skin, with axial, coronal and sagittal slices of the tissue coloured by thickness over the T1, a colour bar in millimetres and a histogram of the thickness values" caption="`tissue_thickness.png` for subject LA. Each row is one tissue: its slices colored by thickness, and a histogram of its thickness values with the median as a line and the interquartile range as a grey bar. The dashed line is the lower limit of the analyzed region; light grey is tissue outside it." class="figure--wide figure--paper" %}
+{% include figure.html src="/assets/imgs/tissue-analyzer/tissue-thickness.png" alt="The tissue analysis figure for the example head, ernie: one row each for bone, CSF and skin, with axial, coronal and sagittal slices of the tissue coloured by thickness over the T1, a colour bar in millimetres and a histogram of the thickness values" caption="`tissue_thickness.png` for the example head, ernie. Each row is one tissue: its slices colored by thickness, and a histogram of its thickness values with the median as a line and the interquartile range as a grey bar. The dashed line is the lower limit of the analyzed region; light grey is tissue outside it." class="figure--wide figure--paper" %}
 
 You get this figure, every number as a table, and a thickness map in millimeters.
 
