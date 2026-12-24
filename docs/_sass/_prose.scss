@@ -38,12 +38,39 @@
   .figure { margin: 0; }
 }
 
-// Small pictures read as a set (stages, slices): three across, two on a phone.
-.figures--thumbs {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.2rem;
-  .figure img { width: auto; } // as wide as the slot, up to its own pixels: never blurred past them
-  @media (max-width: 520px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+// Small pictures, each made from the one an arrow comes from: two parts of two by two, side by side, or one
+// under the other in a narrow article. `to-right` and `to-below` on a figure draw its arrows.
+.flow {
+  --gap: 1.9rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap) 2.6rem;
+  margin: 2.2rem 0;
+  @container (max-width: 38rem) {
+    grid-template-columns: minmax(0, 1fr);
+    .flow__part + .flow__part { margin-top: 1rem; }
+  }
+}
+.flow__part {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-row: span 2;
+  grid-template-rows: subgrid; // the rows of both parts start at one height, however long a caption is
+  gap: var(--gap);
+  max-width: calc(440px + var(--gap)); // a picture is never drawn past its own 220 px
+  .figure { position: relative; margin: 0; container-type: inline-size; }
+  .figure img { width: 100%; }
+  .figure figcaption { margin-top: 0.5rem; line-height: 1.4; }
+  .to-right::after, .to-below::before {
+    content: "";
+    position: absolute;
+    width: 1.3rem;
+    height: 0.6rem;
+    background: var(--color-border-strong);
+    clip-path: polygon(0 42%, 60% 42%, 60% 0, 100% 50%, 60% 100%, 60% 58%, 0 58%);
+  }
+  .to-right::after { top: calc(50cqw - 0.3rem); left: calc(100% + (var(--gap) - 1.3rem) / 2); }
+  .to-below::before { top: calc(100% + (var(--gap) - 0.6rem) / 2); left: calc(50% - 0.65rem); rotate: 90deg; }
 }
 
 // Steps of one picture, read left to right: always in one row, or one under the other on a phone.

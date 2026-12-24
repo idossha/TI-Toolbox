@@ -24,16 +24,22 @@ CHARM creates the head model required for simulations. Reconstruction, segmentat
 - **Convert DICOM to NIfTI**, or use a NIfTI you already have. Everything else starts here.
 - **SimNIBS charm** builds the head model, then `subject_atlas` writes the subject's atlas. The [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/) runs on that head model.
 - **FastSurfer segmentation**, or the optional **FreeSurfer** reconstruction, gives finer regions. FastSurfer reads the converted T1 and runs beside charm. See [FastSurfer and FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/).
-- **QSIPrep** preprocesses a diffusion scan in its own container. **Extract DTI tensor** fits the conductivity tensor from its output with DIPY, and also needs the CHARM head model. **QSIRecon** is optional, for tractography, scalar maps and connectivity. See [QSIPrep and QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/).
-- **Tractography** tracks the whole brain from QSIPrep's output and builds the network between atlas regions that the optimizers can target. See [Tractography]({{ site.baseurl }}/wiki/tractography/).
+- **QSIPrep** preprocesses a diffusion scan in its own container. **Extract DTI tensor** fits the conductivity tensor from its output with DIPY, and also needs the CHARM head model. See [QSIPrep]({{ site.baseurl }}/wiki/diffusion-processing/).
+- **Tractography** tracks the whole brain from QSIPrep's output and the head model, and builds the network between atlas regions that the optimizers can target. See [Tractography]({{ site.baseurl }}/wiki/tractography/).
+- We also offer **QSIRecon**, for those who need other reconstructions of their diffusion data, such as NODDI, scalar maps or connectivity. See [QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/#stage-3-optional-qsirecon).
 
-<div class="figures figures--thumbs">
-{% include figure.html src="/assets/imgs/v3/preprocess-workflow/nifti.webp" alt="Sagittal slice of the converted T1-weighted NIfTI" caption="The converted T1 NIfTI." %}
-{% include figure.html src="/assets/imgs/v3/preprocess-workflow/charm.webp" alt="CHARM head mesh with translucent scalp and skull" caption="The CHARM head model." %}
-{% include figure.html src="/assets/imgs/v3/preprocess-workflow/atlas.webp" alt="Subject atlas outlined on an axial T1 slice" caption="The subject's atlas, from the head model." %}
+<div class="flow" role="group" aria-label="What the stages make, and from what">
+<div class="flow__part">
+{% include figure.html src="/assets/imgs/v3/preprocess-workflow/nifti.webp" alt="Sagittal slice of the converted T1-weighted NIfTI" caption="The converted T1 NIfTI." class="to-right to-below" %}
+{% include figure.html src="/assets/imgs/v3/preprocess-workflow/charm.webp" alt="CHARM head mesh with translucent scalp and skull" caption="The CHARM head model." class="to-below" %}
 {% include figure.html src="/assets/imgs/v3/preprocess-workflow/fastsurfer.webp" alt="FastSurfer DKT parcellation over a coronal T1 slice" caption="FastSurfer's DKT regions." %}
-{% include figure.html src="/assets/imgs/v3/preprocess-workflow/qsiprep.webp" alt="QSIPrep preprocessed DWI reference (b0) slice" caption="QSIPrep's diffusion reference (b0)." %}
+{% include figure.html src="/assets/imgs/v3/preprocess-workflow/atlas.webp" alt="Subject atlas outlined on an axial T1 slice" caption="The subject's atlas, from the head model." %}
+</div>
+<div class="flow__part">
+{% include figure.html src="/assets/imgs/v3/preprocess-workflow/qsiprep.webp" alt="QSIPrep preprocessed DWI reference (b0) slice" caption="QSIPrep's diffusion reference (b0)." class="to-right to-below" %}
 {% include figure.html src="/assets/imgs/v3/preprocess-workflow/dti.webp" alt="Direction-coloured FA map of the DTI tensor with principal-direction lines on an axial slice" caption="The DTI tensor, coloured by direction." %}
+{% include figure.html src="/assets/imgs/v3/preprocess-workflow/tractography.webp" alt="A see-through brain from behind, with streamlines from both thalami up and back into the cortex, coloured by direction" caption="Tractography, here from the thalami to the posterior cortex." %}
+</div>
 </div>
 
 ## Put the scans in place {#required-input-data-structure}
@@ -46,22 +52,21 @@ The toolbox expects the raw scans in a BIDS (Brain Imaging Data Structure) sourc
 project_root/
 └── sourcedata/
     └── sub-{subject_id}/
-        ├── T1w/
-        │   ├── dicom/          # Raw T1w .dcm/.dicom files (searched recursively)
-        │   └── *.zip|*.tar|*.tar.gz|*.tgz  # Optional T1w DICOM archives (extracted to extracted_archives/)
-        ├── T2w/                # Optional, same layout
+        ├── T1w/                # T1-weighted scan (→ anat/sub-{id}_T1w.nii.gz)
+        │   └── dicom/          # Raw T1w DICOM files
+        ├── T2w/                # Optional, same layout (→ anat/sub-{id}_T2w.nii.gz)
         ├── ct/                 # Optional CT (→ anat/sub-{id}_ct.nii.gz, a local non-BIDS extension)
         ├── dwi/                # Optional diffusion DICOMs (→ dwi/sub-{id}_dwi.nii.gz + .bval/.bvec/.json)
         └── fmap/               # Optional short reverse phase-encoding scan for the DWI, e.g. PA
                                 #   (→ fmap/sub-{id}_dir-PA_epi.nii.gz + .json, + .bval/.bvec if written)
 ```
 
-Each modality folder is searched recursively, so DICOM files placed directly in `T1w/` also work; the `dicom/` subfolder is the recommended layout. Converted files are named `sub-{id}_T1w.nii.gz`, `sub-{id}_T2w.nii.gz`, etc., and land in the project's `sub-{id}/anat/`, `dwi/` and `fmap/` folders (outside `sourcedata/`).
+Each modality folder is searched recursively, so DICOM files placed directly in `T1w/` also work; the `dicom/` subfolder is the recommended layout. Each arrow (→) names the converted file, which lands under the project's `sub-{id}/` folder, outside `sourcedata/`.
 
 <details markdown="1">
 <summary>Diffusion scans with reverse phase encoding</summary>
 
-Put the main DWI series (e.g. AP) in `dwi/dicom/` and the short reverse phase-encoding scan (b=0 volumes, or a few b=0 and b>0 volumes; e.g. PA) in `fmap/dicom/`. Conversion writes it as the BIDS "pepolar" fieldmap `fmap/sub-{id}_dir-PA_epi.nii.gz` that [QSIPrep documents](https://qsiprep.readthedocs.io/en/latest/usage.html#siemens-reverse-phase-encoded-field-maps) for this case, with its JSON sidecar and an `IntendedFor` naming the DWI (`"dwi/sub-{id}_dwi.nii.gz"`, relative to the subject folder, because QSIPrep does not read BIDS URIs there). The `dir-` label is the direction the phase encoding travels in the image (`AP`, `PA`, `LR`, `RL`, `SI` or `IS`), worked out from the sidecar's `PhaseEncodingDirection` and the image orientation; if either is missing, the file is left unnamed and the log says what to add. A fieldmap series that holds both polarities, such as GE's `epi_pepolar` sequence, is split by dcm2niix and each half is named by its own direction (`dir-AP` and `dir-PA`).
+Put the main DWI series (e.g. AP) in `dwi/dicom/` and the short reverse phase-encoding scan (b=0 volumes, or a few b=0 and b>0 volumes; e.g. PA) in `fmap/dicom/`. Conversion writes it as the BIDS "pepolar" fieldmap that [QSIPrep documents](https://qsiprep.readthedocs.io/en/latest/usage.html#siemens-reverse-phase-encoded-field-maps) for this case, and its JSON sidecar gets an `IntendedFor` naming the DWI (`"dwi/sub-{id}_dwi.nii.gz"`, relative to the subject folder, because QSIPrep does not read BIDS URIs there). The `dir-` label is the direction the phase encoding travels in the image (`AP`, `PA`, `LR`, `RL`, `SI` or `IS`), worked out from the sidecar's `PhaseEncodingDirection` and the image orientation; if either is missing, the file is left unnamed and the log says what to add. A fieldmap series that holds both polarities, such as GE's `epi_pepolar` sequence, is split by dcm2niix and each half is named by its own direction (`dir-AP` and `dir-PA`).
 
 If instead you acquired the full diffusion series twice with opposite phase encoding, put both in `dwi/dicom/`: they are written as `dwi/sub-{id}_dir-AP_dwi.nii.gz` and `dwi/sub-{id}_dir-PA_dwi.nii.gz`, which QSIPrep pairs for TOPUP. A short reverse phase-encoding scan does not belong in `dwi/`: QSIPrep would preprocess it as a diffusion run and combine it with the main one.
 
@@ -69,25 +74,25 @@ If instead you acquired the full diffusion series twice with opposite phase enco
 
 ### Supported input formats
 
-A T1-weighted scan (typically MPRAGE) is required; a T2-weighted scan (typically CUBE/SPACE) is recommended.
+A T1-weighted scan is required; a T2-weighted scan is recommended.
 
-- **DICOM files** (`.dcm`, `.dicom`) under `sourcedata/sub-{subject_id}/{T1w,T2w}/dicom/`
-- **Compressed DICOM archives** (`.zip`, `.tar`, `.tar.gz`, `.tgz`) placed directly in a modality folder or its `dicom/` folder
-- **NIfTI files** (`.nii`, `.nii.gz`), if already converted
+Each `sourcedata/` modality folder may hold:
 
-A DICOM is recognised by its `.dcm` or `.dicom` extension or, without one (Siemens `.IMA`,
-extensionless exports), by the marker inside the file. If nothing in a folder that holds files can
-be converted, the job stops and names the folder.
+- **DICOM files**, recognised by a `.dcm` or `.dicom` extension or, without one (Siemens `.IMA`,
+  extensionless exports), by the marker inside the file.
+- **Compressed DICOM archives** (`.zip`, `.tar`, `.tar.gz`, `.tgz`), each extracted to
+  `extracted_archives/` beside it.
+- **NIfTI files** (`.nii`, `.nii.gz`), copied to the converted name (a `.nii` is gzipped). If the
+  folder also holds DICOMs, the DICOMs are converted and the NIfTI is ignored.
 
-**Starting from a NIfTI you already have.** Either put it in `sourcedata/sub-{id}/T1w/`, where
-conversion copies it (and gzips a `.nii`) to `sub-{id}/anat/sub-{id}_T1w.nii.gz`, or place
-`sub-{id}_T1w.nii[.gz]` directly in `sub-{id}/anat/` to skip conversion. If a modality folder holds
-both DICOMs and a NIfTI, the DICOMs are converted and the NIfTI is ignored.
+If a scan cannot be converted, the job stops and names its folder. A modality folder that holds only
+other files (notes, say) is skipped with a line in the log, unless no modality folder holds a scan:
+then the job stops too and names that folder.
 
 ### Where your scans may live
 
-Raw NIfTIs can be placed straight in the subject folder instead of `sourcedata/`. Both the subject
-folder and a session folder are read:
+A NIfTI that already has its BIDS name needs no `sourcedata/` copy and no conversion. Put it in the
+subject folder or in a session folder:
 
 ```
 sub-{id}/anat/sub-{id}_T1w.nii.gz
@@ -96,21 +101,20 @@ sub-{id}/ses-01/dwi/sub-{id}_ses-01_dwi.nii.gz      # + .bval, .bvec, .json
 sub-{id}/ses-01/fmap/sub-{id}_ses-01_dir-PA_epi.nii.gz
 ```
 
-| Scan | Name ends in | Folder |
-|---|---|---|
-| T1w | `_T1w.nii` or `.nii.gz` | `anat/` |
-| T2w | `_T2w.nii` or `.nii.gz` | `anat/` |
-| CT | `_ct.nii` or `.nii.gz` | `anat/` |
-| Diffusion | `_dwi.nii` or `.nii.gz` | `dwi/` |
-| Reverse phase-encoding fieldmap | `_epi.nii` or `.nii.gz` | `fmap/` |
-
-Before the suffix, any of `ses-`, `acq-`, `run-` and the other BIDS entities may appear,
+A scan is recognised by its folder and the end of its name, the same ones conversion writes:
+`_T1w`, `_T2w` and `_ct` in `anat/`, `_dwi` in `dwi/` and `_epi` in `fmap/`, with either NIfTI
+extension. Before the suffix, any of `ses-`, `acq-`, `run-` and the other BIDS entities may appear,
 with letters and digits as labels. FLAIR is never used as a T2w. Files under `derivatives/`
 and `sourcedata/`, hidden files and `._*` copies are not scans. A `.bval`, `.bvec` or `.json` may sit
 beside the image or higher up (session, subject or project level); the nearest one is used.
 
-**When a subject has several candidates.** The plain `sub-{id}/anat/sub-{id}_T1w.nii.gz` (or `.nii`)
-is used without asking, `.nii.gz` first. Otherwise, with more than one T1w or T2w, nothing runs and the
+The pipeline finds its T1w, T2w, diffusion and fieldmap inputs with
+[pybids](https://github.com/bids-standard/pybids), the library fMRIPrep and QSIPrep read theirs
+with. Session folders, `acq-`/`run-` names and a sidecar placed higher up need v3.2.0 or later, the
+first version that uses it.
+
+**When a subject has several candidates.** The plain `sub-{id}/anat/sub-{id}_T1w` is used without
+asking, `.nii.gz` before `.nii`. Otherwise, with more than one T1w or T2w, nothing runs and the
 error lists the candidates: in the app, **Input scans** shows one choice per scan type (for example
 `ses-01 · acq-mprage`) and **Run** waits for it; in a script, pass `bids_filters`, the shape of
 fMRIPrep's `--bids-filter-file`:
@@ -133,7 +137,7 @@ whichever you choose; the dialog shows them under **Kept**.
 
 ## Head models and atlas alignment
 
-CHARM accepts T1w alone or T1w with T2w. The pipeline runs `subject_atlas` after CHARM to generate
+The pipeline runs `subject_atlas` after CHARM to generate
 atlas annotations. Head models are stored in `derivatives/SimNIBS/sub-<id>/m2m_<id>/`.
 
 MNI/template and volume-atlas targets depend on the head model's transforms and registration
