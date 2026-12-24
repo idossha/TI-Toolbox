@@ -543,7 +543,7 @@ HEADER_TOOLS = """() => { const input = document.getElementById('search-input'),
   return { placeholder: input.placeholder, label: input.getAttribute('aria-label'), need: pen.measureText(input.placeholder).width,
     room: input.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), edge: Math.round(edge),
     theme: tool(document.getElementById('theme-toggle')), github: tool(document.querySelector('.site-nav__tools .github')) }; }"""
-HEADER_WIDTHS = (1021, 1024, 1100, 1160, 1240)
+HEADER_WIDTHS = (1021, 1024, 1100, 1200, 1240)
 
 
 def check_header_tools(browser, server: Server, pages: list[str]) -> list[str]:

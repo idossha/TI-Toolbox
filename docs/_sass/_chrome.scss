@@ -148,9 +148,9 @@ html:not(.js) .has-menu:is(:hover, :focus-within) > .site-nav__menu,
   span:last-child { margin-right: 0; }
 }
 // Where the header runs short the counts give way first, then the search field's width (below);
-// the links, the theme switch and GitHub never do. 1160 px is where all of them last fit, the field at its narrower
+// the links, the theme switch and GitHub never do. 1200 px is where all of them last fit, the field at its narrower
 // (docs/tests/check_pages.py, check_header_tools).
-@media (min-width: 1021px) and (max-width: 1159px) { .github__counts { display: none; } }
+@media (min-width: 1021px) and (max-width: 1199px) { .github__counts { display: none; } }
 
 // One of the two icons shows: the theme a press switches to.
 .theme-toggle .theme-toggle__light { display: none; }
