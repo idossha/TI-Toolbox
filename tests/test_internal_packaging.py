@@ -93,7 +93,10 @@ class InternalPackagingTests(unittest.TestCase):
             "#### App\n\n- **Fixed: a thing.**\n\n---\n\n"
             f"### v2.5.0 — May 1, 2026 {update.LATEST_PILL} {{#v250--may-1-2026}}\n\nOld.\n"
         )
-        with unittest.mock.patch.object(update, "DRY_RUN", False), contextlib.chdir(self.root):
+        with (
+            unittest.mock.patch.object(update, "DRY_RUN", False),
+            contextlib.chdir(self.root),
+        ):
             update.update_changelog_file("3.0.0", "SUMMARY", "June 2, 2026")
         text = changelog.read_text()
         self.assertNotIn("Unreleased", text)
