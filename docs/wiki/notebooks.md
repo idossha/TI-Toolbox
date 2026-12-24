@@ -98,6 +98,54 @@ print(roi.roi_mean, roi.roi_max, roi.roi_focality)
 
 Everything else is in the [API reference]({{ site.baseurl }}/api/). A runnable copy of this workflow is the example notebook below.
 
+## More simulation scripts
+
+To run a script from a terminal in the container, use `simnibs_python my_script.py`. A saved config runs with `simnibs_python -m tit.sim config.json`, which is what the app does for each job.
+
+### Carrier-only control
+
+```python
+from tit.sim import SimulationConfig, run_simulation
+
+cfg = SimulationConfig(
+    subject_id="101",
+    montages=montages,              # two-channel TI montages only
+    intensities=[1.0, 1.0],
+    carrier_only=True,
+    output_fields=["hf_peak", "hf_rms"],
+)
+run_simulation(cfg)
+```
+
+It takes two-channel TI montages only, and refuses the envelope fields. What it is for is under [Carrier-only control]({{ site.baseurl }}/wiki/simulator/#carrier-only-control).
+
+### Map fields to fsaverage
+
+`SimulationConfig` does this by default in a script (`map_to_fsavg=True`). To map a simulation you already have:
+
+```python
+from tit import get_path_manager
+from tit.source.config import FsavgMapConfig
+from tit.source.fsaverage import project_fields_to_fsaverage
+
+get_path_manager()  # auto-detects the project inside the container (/mnt/<name>)
+results = project_fields_to_fsaverage(
+    [("101", "L_Insula")],
+    FsavgMapConfig(fields=("TI_max", "TI_normal"), fsaverage_spacing=5),
+)
+```
+
+Each result is `Simulations/<sim>/fsaverage/sub-<id>_sim-<sim>_space-fsaverage<N>_fields.msh`: the left hemisphere, then the right, with one value per vertex for each field. A `.json` file beside it records what it holds. To read it and draw it on the inflated cortex:
+
+```python
+from simnibs.mesh_tools import mesh_io
+from tit.plotting.nilearn import render_fsaverage_map
+
+mesh = mesh_io.read_msh(path)
+ti_max = mesh.field["TI_max"].value  # one value per fsaverage vertex, lh then rh
+render_fsaverage_map(ti_max, 5, cmap="inferno", out_path="ti_max.pdf")
+```
+
 ## The example notebook
 
 Every project gets one seeded notebook the first time you open the page,

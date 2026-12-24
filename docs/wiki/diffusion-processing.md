@@ -162,6 +162,8 @@ Second, the fibre directions, correct (top) and with left and right flipped (bot
 
 In the head model folder: `DTI_coregT1_tensor.nii.gz`, the tensor on the T1 grid (six components, mm²/s), and `DTI_coregT1_qc.json`, the checks' numbers.
 
+{% include figure.html src="/assets/imgs/simulator/dti_CC.png" alt="The brain cut in the midline with conductivity eigenvectors drawn as short lines, and a close-up of the corpus callosum" caption="Corpus callosum: the eigenvectors that scale conductivity follow its fibres across the midline." %}
+
 The step also writes the [DTI QC report]({{ site.baseurl }}/wiki/reports/#the-five-reports), even when the gate fails, so you can see why. When you switch between its two T1 images only the brightness should change, and the fibre lines should run along the bundles: a flipped axis makes them cross, while the colours stay the same.
 
 ## Stage 3 (optional): QSIRecon
