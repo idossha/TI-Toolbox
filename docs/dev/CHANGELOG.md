@@ -12,12 +12,10 @@ Every change in every version of TI-Toolbox, newest first. For a short summary o
 
 What the next version will change; it cannot be downloaded yet. The newest release is v3.1.3, below.
 
-**Check your data now** if, in v3.1.3 or earlier, you used **Replace** with DICOM conversion, typed negative
-coordinates into a free-hand placement, ran one free-hand placement on several subjects, used E062 of the
-GSN-HydroCel-128 net, or extracted a DTI tensor from QSIPrep 26.1 or later. The first group
-says how to tell. The fixes come with the next version, so update before you re-run anything.
+**Some earlier results need a check or a re-run.** [What to check]({{ site.baseurl }}/releases/v3.2.0/#do-i-need-to-check-or-re-run-anything)
+lists them on one page; the first group below has the details.
 
-#### Data loss and results to check
+#### Results and data to check
 
 - **Fixed: Replace could permanently delete raw scans you had placed in `sub-<id>/anat/`, and then the head model** — **DICOM conversion** with **Replace** deleted scans in `anat/`, `dwi/` or `fmap/` that had no source in `sourcedata/sub-<id>/`, and reported success; CHARM then deleted `m2m_<id>/` before finding it had no T1w.
   - **Affected:** v3.0.0 to v3.1.3, for any scan type without files in `sourcedata/`, or whose source failed to convert. Skip never deleted anything.
@@ -43,16 +41,19 @@ says how to tell. The fixes come with the next version, so update before you re-
     <figcaption>QSIPrep's T1w against the head model's outlines: in place, and with a 4.5° tilt handled the wrong way. The tensors are placed by the same step.</figcaption>
   </figure>
 
-- **Fixed: a focality search measures the non-ROI in the tissue you chose for it** — it used the ROI's tissue. **Re-run** focality flex-searches with a volumetric ROI and a volumetric **Specific region** non-ROI in a different tissue, including every network target against a grey-matter volume. Others are unchanged.
+- **Fixed: a focality search measures the non-ROI in the tissue you chose** — it used the ROI's tissue instead. **Re-run** focality flex-searches with a volumetric ROI and a volumetric **Specific region** non-ROI in a different tissue. Others are unchanged.
 - **Fixed: a negative Skin region margin keeps its minus sign** — typing `-15` expanded the valid skin region instead of shrinking it. **Re-run** flex-searches where you typed a negative margin.
-- **Fixed: two requests that quietly measured something else are refused** — a hand-written simulation config with a three-electrode pair, which ran with its first two, and a script's mesh analysis of white matter, which measured grey matter. The app never sent either.
+- **Fixed: two scripted requests that measured something else are refused** — a simulation config with a three-electrode pair ran with the first two, and a mesh analysis of white matter measured grey matter. The app never sent either.
+- **Fixed: group statistics refuse the same simulation of a subject listed twice** — it counted as one more independent subject. If a past run listed one twice, **repeat it**.
+- **Fixed: Nilearn visuals averages only voxels every simulation covers** — a voxel outside one subject's grey matter counted as 0 V/m, which lowered the group average there. A single simulation is unchanged.
+- **Fixed: HCP_MMP1's unlabelled `???` can no longer be targeted** — it aimed at the medial wall. **Re-run** a job that used it.
 
 #### White-matter networks
 
 - **Added: tractography and connection networks** — **Pre-processing ▸ Diffusion ▸ Tractography** tracks a subject's whole brain from QSIPrep output and sorts the streamlines by the atlas regions they connect (DK40 by default). So far it has been run end to end on one subject. See [Tractography]({{ site.baseurl }}/wiki/tractography/).
 - **Added: target a white-matter network in the optimizers** — aim a flex-search, ex-search or mEx-search at the fibres between brain regions, by preset, region or connection, with a live 3D preview. See [Network targets]({{ site.baseurl }}/wiki/tractography-targets/).
-- **Added: render a simulation's networks** — **Extensions ▸ 3D visual exporter ▸ Networks** draws the fibres coloured by direction or `TI_max`, with an optional turntable video and Blender scene. It also takes your own TRX, TCK or TRK file; nothing can prove that such a file belongs to this subject, so check it. See [Network renders]({{ site.baseurl }}/wiki/tractography-renders/).
-- **Added: rank a two-channel ex-search run on a network** — **Results ▸ an ex-search run ▸ Rank on a network** scores its montages along the fibres, by four measures with none marked preferred. See [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/).
+- **Added: render a simulation's networks** — **Extensions ▸ 3D visual exporter ▸ Networks** draws the fibres coloured by direction or `TI_max`, with an optional turntable video and Blender scene. It also takes your own TRX, TCK or TRK file; check that it belongs to this subject, because the app cannot. See [Network renders]({{ site.baseurl }}/wiki/tractography-renders/).
+- **Added: rank a two-channel ex-search run on a network** — **Results ▸ an ex-search run ▸ Rank on a network** scores its montages along the fibres, by four measures. See [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/).
 
 <div class="figures">
 {% include figure.html src="/assets/imgs/tract-renders/step-network.webp" alt="A dark, see-through brain seen from above, front at the top. Streamlines fan out from both thalami, back and up into the glowing cortex, colored mostly green and blue" caption="A network: the fibres between the thalami and the cortex behind them, colored by direction." %}
@@ -61,12 +62,12 @@ says how to tell. The fixes come with the next version, so update before you re-
 
 #### Pre-processing
 
-- **Added: sessions, `acq-`/`run-` names and inherited sidecars** — raw scans may live in `sub-<id>/ses-<s>/` and carry `acq-`, `run-` and other BIDS entities. When a subject has several T1w or T2w scans, **Pre-processing ▸ Input scans** asks which to use. Scripts pass `bids_filters`, for example `{"t1w": {"session": "01"}}`; outside the image, `tit` now needs pybids. **Note:** a T2w with a variant name (`sub-<id>_acq-spc_T2w.nii.gz`), which CHARM ignored before, is now used, so rerunning CHARM can give a different head model.
+- **Added: sessions, `acq-`/`run-` names and inherited sidecars** — raw scans may live in `sub-<id>/ses-<s>/` and carry `acq-`, `run-` and other BIDS entities. When a subject has several T1w or T2w scans, **Pre-processing ▸ Input scans** asks which to use. Scripts pass `bids_filters`, for example `{"t1w": {"session": "01"}}`. **Note:** a T2w with a variant name (`sub-<id>_acq-spc_T2w.nii.gz`), which CHARM ignored before, is now used, so rerunning CHARM can give a different head model.
 - **Changed: QSIPrep 26.2.0 and QSIRecon 26.0.1 are the default images** — QSIPrep 26.1 changed how distortion correction is applied, so results can differ from a 26.0 run: keep one version across a study. Settings you saved keep their version. QSIRecon 26.0.1 has not yet been run on QSIPrep 26.2.0 output, so check the first subject's reports.
 - **Added: QSIPrep runs on Apple Silicon Macs** — with QSIPrep 26.1 or later and at least 16 GB of Docker memory; slower than on an Intel or AMD machine.
-- **Added: run QSIPrep's eddy on an NVIDIA GPU** — set `"use_gpu": true` in `qsiprep_config`; off by default, with no control in the app yet. CPU and GPU results are not numerically identical, so use one across a study.
+- **Added: run QSIPrep's eddy on an NVIDIA GPU** — set `"use_gpu": true` in `qsiprep_config`; off by default, with no control in the app. CPU and GPU results are not numerically identical, so use one across a study.
 - **Added: the DTI QC report shows orientation** — the axes, voxel size and tilt of every image, QSIPrep's T1w flickered against the head model's, and the fibre directions as lines, which show a flipped axis that the colour map cannot.
-- **Changed (breaking for scripts): the tissue analyzer writes a record, a table, one figure and a thickness map** — `tissue_analysis.json`, `tissue_analysis.csv`, `tissue_thickness.png` and `tissue_thickness.nii.gz` replace the folder per tissue. Method and numbers are the same. Older folders stay; **Replace** deletes them. A script that read `<tissue>_analysis.txt` should read the CSV or JSON. See [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/).
+- **Changed: the tissue analyzer writes a record, a table, one figure and a thickness map** — `tissue_analysis.json`, `tissue_analysis.csv`, `tissue_thickness.png` and `tissue_thickness.nii.gz` replace the folder per tissue. Method and numbers are the same. Older folders stay; **Replace** deletes them. See [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/).
 
   <figure class="figure figure--paper">
     <img src="{{ site.baseurl }}/assets/imgs/tissue-analyzer/tissue-thickness.png" alt="One row each for bone, CSF and skin: axial, coronal and sagittal slices of the tissue coloured by thickness, and a histogram of the thickness values" loading="lazy" style="width: 640px">
@@ -80,7 +81,6 @@ says how to tell. The fixes come with the next version, so update before you re-
 
 - **Added: an optional square-law mixing field, `TI_mix`, for two-channel TI** — tick it under **Job settings ▸ Output fields** (or add `"TI_mix"` to `output_fields`) to save `TI_mix = sqrt(2(|E1||E2| + |E1·E2|))` in V/m, and `TI_mix_normal` along the cortical normal. It describes a response that squares the field; see [Field Definitions]({{ site.baseurl }}/wiki/field-definitions/#mixing-ti). Off by default, and refused for mTI. From Python: `tit.calc.mix` and `tit.calc.mix_max`.
 - **Fixed: simulations of electrodes placed by coordinates run again** — free-hand rows, flex-search results without an EEG net and replayed optimisation candidates stopped with `'NoneType' object has no attribute 'removesuffix'`.
-- **Fixed: a simulation with a dot in its name writes its volumes** — a name such as `pilot 1.5mA` failed after the solve when **Write NIfTI volumes** was ticked.
 
 #### Optimizer and Analyzer targets
 
@@ -88,10 +88,8 @@ says how to tell. The fixes come with the next version, so update before you re-
 - **Changed: a focality search says when its best montage is no better than no field** — common for deep targets whose thresholds cannot be reached. The log, the report and **Results** say so, with what to change. In a run you already have, a `best_value` of about -41.4 or higher in `flex_meta.json` means the same.
 - **Added: a minimum electrode distance for ex-search** — **Optimizer ▸ Ex ▸ Electrodes ▸ Min distance** (mm, centre to centre; off by default) skips montages with electrodes closer than that. A leadfield that records no electrode positions must be generated again to use it. From Python: `ExConfig(..., min_electrode_distance=30)`.
 - **Fixed: flex-search works with rectangular electrodes** — since v3.0.0 every such search ran to the end and then reported that all its runs failed. Elliptical electrodes, the default, were never affected.
-- **Fixed: atlas lists offer only what a subject has, and every listed region can be targeted** — FastSurfer and FreeSurfer volume atlases and label volumes in `m2m_<id>/masks/` list their regions again. HCP_MMP1's `???` is gone: it aimed at the unlabelled medial wall, so **re-run** a job that used it.
-- **Fixed: a mirrored ex-search on a turned head pairs the right electrodes** — with `symmetric_bucket` and a subject's own dense cap (`symmetry_eeg_csv`), a head turned by about 4° or more could be mirrored one electrode row off. Scripts only.
-- **Changed (breaking for scripts): the multi-threshold flex-search is no longer called a Pareto sweep** — it finds no Pareto front. Use `run_multi_threshold`, `FlexConfig.multi_threshold` and `multi_threshold_results.json` instead of `run_pareto_sweep` and `pareto_results.json`. Saved settings, jobs and results with the old names still open. `pareto_sweep_plot.png` is gone.
-- **Removed (breaking for scripts): the `cleanup` option of `LeadfieldGenerator.generate`** — it had no effect. Drop the argument.
+- **Fixed: atlas lists offer only what a subject has, and every listed region can be targeted** — FastSurfer and FreeSurfer volume atlases and label volumes in `m2m_<id>/masks/` list their regions again.
+- **Changed: the multi-threshold flex-search is no longer called a Pareto sweep** — it finds no Pareto front. Saved settings, jobs and results with the old names still open. `pareto_sweep_plot.png` is gone.
 
 #### 3-D view
 
@@ -101,35 +99,36 @@ says how to tell. The fixes come with the next version, so update before you re-
 
 #### Results, figures and statistics
 
-- **Fixed: group statistics refuse the same simulation of a subject listed twice** — it counted as one more independent subject. If a past run listed one twice, **repeat it**.
 - **Fixed: a job that could only fail is refused when you submit it, with the reason** — for example anisotropic conductivity for a subject without its DTI tensor, or a simulation without a montage. The Python API raises the same sentences.
-- **Changed: clearer figures from the analyzer, group analysis, ex-search, flex-search and cluster permutation tests** — no computed number changes. In Python, `save_histogram` takes `measure` and `tissue` instead of `unit_label`, and `plot_intensity_vs_focality` takes `labels` instead of `composite`.
-- **Changed (breaking for scripts): Nilearn visuals' slice PDF shows eight large slices where the field is** — instead of 21 small ones at fixed positions, and without atlas outlines. `NilearnVisualizer` and the `atlas_name` and `selected_regions` settings are gone; delete those keys from scripts and configs.
-- **Fixed: Nilearn visuals averages only voxels every simulation covers** — a voxel outside one subject's grey matter counted as 0 V/m, which lowered the group average there. A single simulation is unchanged.
+- **Changed: clearer figures from the analyzer, group analysis, ex-search, flex-search and cluster permutation tests** — no computed number changes.
+- **Changed: Nilearn visuals' slice PDF shows eight large slices where the field is** — instead of 21 small ones at fixed positions, and without atlas outlines.
 - **Fixed: report slice images are drawn to scale on anisotropic scans** — the simulation and DTI QC reports stretched them; their numbers were right. Rebuild one with `simnibs_python -m tit.reporting.generators.simulation <project> <subject> <simulation>` (or `…generators.dti_qc <project> <subject>`).
-- **Fixed: the simulation report shows a current calibration error above 10 %** — **Carrier fields** listed only the channels below it.
-- **Fixed: an exported cortical region keeps the field at its border** — `<region>.ply` showed its border vertices as 0 and held one stray point. Export a region again to use its border values.
-- **Fixed: a Blender vector export of all nodes finishes** — in seconds instead of running out of memory, at about 4 GB per file for a whole surface.
 
 #### App
 
-- **Changed: the update popup says what is new** — it lists the release's highlights and downloads the installer for your computer. **Remind me later** keeps it away for a week instead of until the next start.
-- **Fixed: update notices no longer go missing** — the popup never showed if you opened a project before GitHub answered, a failed check was not retried, and an app left open for days did not hear of a new release.
+- **Changed: the update popup says what is new** — it lists the highlights and downloads the installer for your computer, and **Remind me later** keeps it away for a week. It also no longer goes missing when you open a project quickly, start offline or leave the app open for days.
 - **Added: the app asks once whether to share anonymous usage data** — nothing is sent until you choose **Share usage data**, and **Settings ▸ Project ▸ Telemetry** changes the answer later. With sharing on, it now covers every operation and how each job ended; data-file names, addresses and participant names are cleared from error messages. **[Telemetry & Privacy]({{ site.baseurl }}/wiki/telemetry/)** lists everything sent.
-- **Fixed: optimizer target masks and imported EEG caps can be opened outside the container** — on Linux only root could read them.
-- **Fixed: leaving a page while it is still loading a file no longer stops the server.**
+
+#### Breaking changes for scripts and configs
+
+- **Tissue analyzer:** read `tissue_analysis.csv` or `tissue_analysis.json` instead of `<tissue>_analysis.txt`.
+- **Multi-threshold flex-search:** use `run_multi_threshold`, `FlexConfig.multi_threshold` and `multi_threshold_results.json` instead of `run_pareto_sweep` and `pareto_results.json`.
+- **Leadfields:** drop the `cleanup` argument of `LeadfieldGenerator.generate`; it had no effect.
+- **Nilearn visuals:** `NilearnVisualizer` is gone; delete the `atlas_name` and `selected_regions` settings.
+- **Plotting:** `save_histogram` takes `measure` and `tissue` instead of `unit_label`; `plot_intensity_vs_focality` takes `labels` instead of `composite`; `plot_montage_distributions` is gone.
+- **Installation:** outside the image, `tit` needs pybids.
 
 <details markdown="1">
 <summary>Smaller changes</summary>
 
 - **Pre-processing:** **Run** asks about outputs that a run just finished instead of skipping them; an empty `dwi/` folder no longer shows the **dwi** tag; converting scans no longer leaves an empty `derivatives/SimNIBS/sub-<id>/`.
-- **Simulator:** one malformed file in `stim_configs/` no longer empties the placement list; saving a placement under an existing name updates the job rows that use it; the job table appears quickly on first visit.
-- **Optimizer:** a target of thousands of separate pieces no longer stalls a search before it starts; switching between Subject and MNI space no longer warns about regions you never selected; the assistant's time estimate for long searches is realistic; a flex-search with one run reserves 7.5 GB of memory instead of 6.5 GB.
+- **Simulator:** a simulation with a dot in its name (`pilot 1.5mA`) writes its NIfTI volumes instead of failing after the solve; one malformed file in `stim_configs/` no longer empties the placement list; saving a placement under an existing name updates the job rows that use it; the job table appears quickly on first visit.
+- **Optimizer:** masks and imported EEG caps can be opened outside the container on Linux; a target of thousands of separate pieces no longer stalls a search before it starts; switching between Subject and MNI space no longer warns about regions you never selected; the assistant's time estimate for long searches is realistic; a flex-search with one run reserves 7.5 GB of memory instead of 6.5 GB.
 - **3-D view:** the **Skin** slider can be turned back up from 0 (issue #199).
 - **Results:** **Evaluated candidates** shows and plots runs with the **Mean TImax** and **Max TImax** goals, and **Use in Simulator** no longer swaps the run's name and the EEG net; a pre-processing job's **Artifacts** tab lists what it wrote; a paired group comparison runs about ten times faster with identical results.
-- **Figures and reports:** `cluster_size_mass_correlation.pdf` shows every permutation that formed a cluster; the ex-search report gives the gel thickness alone; exporting a montage scene of a free-hand job explains why it cannot. `montage_distributions.png` (with `tit.plotting.plot_montage_distributions`) and `electrode_channel_*_array_*.png` are gone; they added nothing.
-- **Scripts:** an EEG net may be written with or without `.csv`; a subject id is written without `sub-`; a flex-search submitted through the server takes a run name as `output_folder`; a mask analysis is saved as `mask_<file>_<space>_<id>`, so repeating one writes a new folder beside the old.
-- **Launcher:** `--image`, `--port` and `TIT_IMAGE_TAG` also apply when the project is chosen in the app.
+- **Figures and reports:** the simulation report shows a current calibration error above 10 %; an exported cortical region (`<region>.ply`) keeps the field at its border, so export it again if you used border values; a Blender vector export of all nodes finishes in seconds instead of running out of memory; `cluster_size_mass_correlation.pdf` shows every permutation that formed a cluster; the ex-search report gives the gel thickness alone; exporting a montage scene of a free-hand job explains why it cannot. `montage_distributions.png` and `electrode_channel_*_array_*.png` are gone; they added nothing.
+- **Scripts:** a mirrored ex-search (`symmetric_bucket` with `symmetry_eeg_csv`) pairs the right electrodes on a head turned by about 4° or more, where it could be one electrode row off; an EEG net may be written with or without `.csv`; a subject id is written without `sub-`; a flex-search submitted through the server takes a run name as `output_folder`; a mask analysis is saved as `mask_<file>_<space>_<id>`, so repeating one writes a new folder beside the old.
+- **Server and launcher:** leaving a page while it loads a file no longer stops the server; `--image`, `--port` and `TIT_IMAGE_TAG` also apply when the project is chosen in the app.
 
 </details>
 
