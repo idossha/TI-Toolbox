@@ -3,7 +3,7 @@
 // two pairs' fields at the direction lesson's point of the opening's cut, 1 mA each, laid into their own
 // plane (lab.js inPlane): the lesson's picture is that state of the lab.
 import { POINT, loadCut } from './cut.js';
-import { BEATS, createLab, inPlane } from './lab.js';
+import { createLab, inPlane } from './lab.js';
 
 // V/m, in the plane; th is n in degrees; unit is the field at the outer ring. dev/build_site_learn.py
 // LAB_PRESETS holds the same numbers and checks what the page shows for each.
@@ -18,7 +18,13 @@ const PRESETS = {
 const HEAD_UNIT = 0.15; // V/m at the outer ring for the example head, whose fields are ten times weaker
 
 const root = document.getElementById('vectors');
-const lab = createLab(root, PRESETS.study, { drag: true });
+// An example stands chosen, and the head's note shows, while the lab's fields and n are that example's, however they came to change.
+const showing = ({ state }) => {
+  const now = JSON.stringify(state);
+  for (const b of root.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', String(JSON.stringify(PRESETS[b.dataset.preset]) === now));
+  root.classList.toggle('is-head', JSON.stringify(PRESETS.head) === now);
+};
+const lab = createLab(root, PRESETS.study, { drag: true, onChange: showing });
 const pressed = (group, on) => root.querySelectorAll(group).forEach((b) => b.setAttribute('aria-pressed', String(b === on)));
 
 async function headPreset() {
@@ -27,16 +33,30 @@ async function headPreset() {
   const [e1, e2] = inPlane(cut.vector('blue', i), cut.vector('yellow', i));
   return { e1, e2, th: 90, unit: HEAD_UNIT };
 }
+const status = root.querySelector('[data-status]');
+let wanted = ''; // the example chosen last: the head's data may arrive after another choice or a drag
 for (const button of root.querySelectorAll('[data-preset]')) {
   button.addEventListener('click', async () => {
-    const name = button.dataset.preset;
-    const state = name === 'head' ? await headPreset() : PRESETS[name];
-    lab.set(state);
-    root.classList.toggle('is-head', name === 'head');
-    pressed('[data-preset]', button);
+    const name = (wanted = button.dataset.preset);
+    status.textContent = '';
+    if (name === 'head' && !PRESETS.head) {
+      status.textContent = 'Loading\u2026';
+      let said = '';
+      try {
+        PRESETS.head = await headPreset();
+      } catch (error) {
+        console.warn(error);
+        said = 'The example head did not load.';
+      }
+      if (wanted === name) status.textContent = said;
+    }
+    if (wanted === name && PRESETS[name]) lab.set(PRESETS[name]);
   });
 }
-root.addEventListener('lab:edit', () => pressed('[data-preset]', null));
+root.addEventListener('lab:edit', () => {
+  wanted = '';
+  status.textContent = '';
+});
 for (const button of root.querySelectorAll('[data-mode]')) {
   button.addEventListener('click', () => {
     lab.setMode(button.dataset.mode);
@@ -80,7 +100,7 @@ if (!still) playing(true);
 root.addEventListener('lab:frame', ({ detail }) => {
   scrub.value = String(Math.round(detail * 1000));
   scrub.style.setProperty('--at', `${(detail * 100).toFixed(2)}%`);
-  scrub.setAttribute('aria-valuetext', `${(detail * BEATS).toFixed(2)} beats`);
+  scrub.setAttribute('aria-valuetext', root.querySelector('[data-lab="time-label"]').textContent.split(',')[0]);
 });
 document.addEventListener('visibilitychange', () => document.hidden && lab.playing && playing(false));
 root.classList.add('is-live');

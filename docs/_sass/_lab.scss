@@ -91,14 +91,17 @@
   border-top: 1px solid var(--color-border-soft);
 }
 .lab__pane { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
-.lab__trace { flex: 1 1 0; min-height: 11rem; }
+.lab__trace { flex: 1 1 0; min-height: 9.5rem; }
 .lab__legend { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; margin: 0; font-size: var(--small); line-height: 1.45; color: var(--color-text-muted); span[style]::before { content: ""; display: inline-block; width: 1.2em; height: 2px; margin-right: 0.4em; vertical-align: middle; background: var(--c); } }
 .key--hf::before { height: 0; border-top: 1.5px dashed var(--color-text-muted); background: none; }
-// Carrier-only draws no beat: the vector picture's keys of the lobe and of |a| + |b| go with it.
-.lab.is-carrier-only [data-only="ti"] { display: none; }
+// Carrier-only draws no beat: the vector picture's keys of the two lobes go with it.
+.lab.is-carrier-only [data-only="ti"], .lab:not(.is-carrier-only) [data-only="co"] { display: none; }
+// TI_normal needs the normal of a cortical surface: its row says where there is none (vectors.js, the example head).
+.lab:not(.is-head) [data-only="head"] { display: none; }
 .key--n::before { height: 0; border-top: 2px dotted var(--color-primary); background: none; }
 // How to move the vectors: one line, its words opening over the foot of the picture, so that the lab's
-// height stays the same open or shut.
+// height stays the same open or shut. Beside it, what the picture's dots are.
+.lab__foot { position: relative; font-size: var(--small); color: var(--color-text-muted); > span { position: absolute; top: 0; right: 0; } sub { line-height: 0; } }
 .lab .lab__hint {
   position: relative;
   margin: 0;

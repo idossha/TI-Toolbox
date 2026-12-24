@@ -32,10 +32,22 @@ prevents:
   its summed field and its time trace are not at one moment, it plays
   with reduced motion or not without, it draws while nobody touches it, or without JavaScript it shows a
   dead control instead of its still;
-* on the Field vectors trace the dashed hf_peak line stands where no curve drawn reaches, or a curve
-  rises above it: for every example, with a beat and without, a curve must touch it (with a beat the
-  largest |E(t)| of each carrier cycle, whose top is hf_peak; without, the field along E1 + E2); with a
-  beat that curve dips under an envelope, or is drawn under them and so hidden where it runs along one;
+* the Field vectors trace invites reading an envelope's height as TI_max or TI_normal (blind readers, 2026-12-23): an
+  envelope's swing has no band from its trough to its top, or the band, its guides or the bracket at its end stand
+  elsewhere or are not as tall as the number in the readout; an envelope that does not swing has a band or no word for it;
+* the dashed hf_peak line is not at hf_peak or lacks its value, a curve rises above it, or the trace has a further
+  curve; the dot of the moment has another colour than the carrier it runs on; its label for a screen reader is that
+  of the other mode;
+* the words under the trace call two quantities equal, or one less, whose printed numbers say otherwise, give three
+  numbers of which two do not make the third, let an envelope swing from a number to itself, name the wrong one of
+  |E1 + E2| and |E1 - E2| as hf_peak, or do not give the other one's number;
+* equal or opposed fields read NaN or a wrong TI_max, as rounding puts them into the formula's second case;
+* an example stands chosen, or the head's note that the thalamus has no cortical surface shows, when the fields or n are
+  no longer its own, or goes when a key only selects a field; an example clicked while the head's data loads is
+  overridden by it, or a file that does not arrive says nothing;
+* a readout's bar is not its number's share of |E1| + |E2|; carrier-only counts beats;
+* a ring's value in the vector picture lies under a handle or a field;
+* the page's list of what to look for turns into a table or shows its asterisks;
 * the Field vectors lab does not fit the window on arrival, under the header, at the laptop and desktop
   sizes of FIT_SIZES (the maintainer's 1223 x 756 among them), in either theme or mode, with any example,
   playing or paused or with its hint open; a part of it leaves it or scrolls; a text is under 12 px, a
@@ -493,12 +505,10 @@ def check_lab(visit: Visit, expected: dict) -> None:
             visit.faults.append(f"{name}: reads |E1| + |E2| ({says('sum')!r}) beside the field quantities")
         if want.get("toBest") is not None and abs(number("toBest") - want["toBest"]) > 0.15:
             visit.faults.append(f"{name}: reads n* {says('toBest')} from n, the toolbox gives {want['toBest']}°")
-        # The sentence under the trace says the readouts' numbers, to three decimals, and |E(t)| runs up to hf_peak.
+        # The sentence under the trace says the readouts' numbers, to three decimals.
         for key, what in (("tiMax", "max"), ("hfPeak", "peak"), ("tiNormal", "normal")):
             if key in want and says(f"caption-{what}") != f"{want[key]:.3f}":
                 visit.faults.append(f"{name}: the sentence under the trace says {what} {says(f'caption-{what}')!r}, the readout {want[key]:.3f} V/m")
-        if not 0 <= float(says("caption-low") or "nan") <= number("peak"):
-            visit.faults.append(f"{name}: the sentence has |E(t)| from {says('caption-low')!r} up to hf_peak {says('peak')!r}")
         page.locator('#vectors [data-mode="co"]').click()
         settle(page)
         if says("peak") != f"{want['hfPeakCarrierOnly']:.3f}\u00a0V/m" or says("max") != "undefined" or says("normal") != "undefined":
@@ -538,7 +548,7 @@ def check_lab(visit: Visit, expected: dict) -> None:
     if abs(number("max") - want) > 0.004 or abs(number("peak") - math.hypot(0.3, 0.3)) > 0.004 or number("normal") > 0.004:
         visit.faults.append(f"a drag of E1 to the front reads {page.evaluate(READOUT)}, expected TI_max {want:.3f}, TI_normal 0 along n")
 
-    # Words in the vector picture never overlap, and a near-parallel pair gets the parallel wording.
+    # Words in the vector picture never overlap.
     page.locator('#vectors [data-preset="study"]').click()
     settle(page)
     now = [(0.42, 0.08), (0.16, 0.26)]
@@ -557,8 +567,6 @@ def check_lab(visit: Visit, expected: dict) -> None:
             for b, rb in boxes[i + 1:]:
                 if ra["left"] < rb["right"] and rb["left"] < ra["right"] and ra["top"] < rb["bottom"] and rb["top"] < ra["bottom"]:
                     visit.faults.append(f"{name} state: the labels {a!r} and {b!r} overlap in the vector picture")
-        if ("keeps one line" in page.locator("#vectors [data-lab=caption]").text_content()) != name.startswith("near"):
-            visit.faults.append(f"{name} state: the sentence under the trace {'lacks' if name.startswith('near') else 'has'} the parallel wording")
 
     # One moment: a beat in, the carriers are back in phase and the sum is E1 + E2; half a beat in, E1 - E2.
     page.locator('#vectors [data-preset="study"]').click()
@@ -575,76 +583,328 @@ def check_lab(visit: Visit, expected: dict) -> None:
             visit.faults.append(f"at {value / 500:.1f} beats the trace's moment stands at {cursor}, not at {left + value / 1000 * (right - left)}")
 
 
-# On the trace: the dashed line's height and the top of every other curve drawn, in the trace's units, and
-# px per unit. A curve is a path, as is a swing's bracket (never above its envelope's top); the grid and the
-# moment are lines.
-HF_LINE = """() => { const tr = document.querySelector('#vectors [data-lab=trace]');
-  const paths = [...tr.querySelectorAll('path[d]')], dashed = paths.filter((e) => e.getAttribute('stroke-dasharray') === '5 4');
-  const ys = (e) => e.getAttribute('d').slice(1).split('L').map((q) => +q.split(',')[1]);
-  return { dashed: dashed.map((e) => ys(e)[0]), top: Math.min(...paths.filter((e) => !dashed.includes(e)).flatMap(ys)),
-    px: tr.clientHeight / tr.viewBox.baseVal.height }; }"""
+HANDLE = """(k) => { const c = document.querySelector(`#vectors [data-handle=${k}]`); return [+c.getAttribute('cx'), +c.getAttribute('cy')]; }"""
+# States a reader drags to, E1 and E2 in V/m and n in degrees: the maintainer's of 2026-12-20 (equal, 107 degrees
+# apart: hf_peak = TI_max), that of his screenshot of 2026-12-23 (the envelope along n peaks at 0.82, the one along
+# n* at 0.61, and swings less), and two where numbers a hair apart print as different and as the same.
+LAB_DRAGGED = {"his": ((0.497, 0.0), (-0.15, 0.48), 70), "his screenshot": ((0.305, 0.0), (0.307, 0.622), 25.3),
+               "TI_max just under hf_peak": ((0.45, 0.0), (0.2485, 0.3871), 90), "TI_normal just under TI_max": ((0.45, 0.5), (0.22, 0.0), 1.0)}
 
 
-# With a beat: the grey curve's and each envelope's height at each of their common moments (the same x), in
-# px, how far the grey curve stands below either at worst (more than 0: below), and whether it is drawn after
-# both, so that where it runs along one, and at its top on the hf_peak line, it is still seen.
-GREY = """() => { const tr = document.querySelector('#vectors [data-lab=trace]'), px = tr.clientHeight / tr.viewBox.baseVal.height;
-  const ys = (k) => tr.querySelector(`[data-trace=${k}]`).getAttribute('d').slice(1).split('L').map((q) => +q.split(',')[1]);
-  const grey = ys('magnitude'), below = Math.max(...['envelope-best', 'envelope-n'].flatMap((k) => ys(k).map((y, i) => grey[i] - y)));
-  const order = [...tr.querySelectorAll('[data-trace]')].map((e) => e.dataset.trace);
-  return { below: below * px, n: grey.length, over: order.indexOf('magnitude') > Math.max(order.indexOf('envelope-best'), order.indexOf('envelope-n')) }; }"""
+def lab_drag(page, k: str, to: tuple[float, float]) -> None:
+    """Drags E1, E2 or n's handle to ``to``, in rings of the picture."""
+    box = page.locator("#vectors [data-lab=vectors]").bounding_box()
+    at = lambda x, y: (box["x"] + (LAB_MIDDLE + x * LAB_RING) / 440 * box["width"], box["y"] + (LAB_MIDDLE - y * LAB_RING) / 440 * box["height"])  # noqa: E731
+    page.mouse.move(*at(*lab_point(page.evaluate(HANDLE, k), 1)))
+    page.mouse.down()
+    page.mouse.move(*at(*to), steps=10)
+    page.mouse.up()
+    settle(page)
 
 
-def check_hf_line(visit: Visit) -> None:
-    """The dashed hf_peak line of the trace is the top of a curve drawn there, within half a pixel:
-    hf_peak is the largest |E(t)|, which the envelopes along n* and n need not reach. With a beat the grey
-    curve, the largest |E(t)| of each carrier cycle, stands on or above both envelopes at every moment
-    (|E.n| <= |E|) and is drawn over them; also in the maintainer's state of 2026-12-20, E1 = (0.5, 0) and
-    E2 = (-0.15, 0.48), equal and 107 degrees apart, where it runs along the envelope along n* half of each
-    beat and meets hf_peak = TI_max there."""
+def lab_state(page, name: str) -> None:
+    """Loads an example, or drags the first one's fields and n to a state of LAB_DRAGGED."""
+    preset = "study" if name in LAB_DRAGGED else name
+    page.locator(f'#vectors [data-preset="{preset}"]').click()
+    page.wait_for_function("(n) => document.querySelector(`#vectors [data-preset=${n}]`).getAttribute('aria-pressed') === 'true'", arg=preset)
+    settle(page)
+    if name in LAB_DRAGGED:
+        e1, e2, th = LAB_DRAGGED[name]
+        # E1 first shrinks, so that the limit on the sum never stops E2; n is out of both fields' way first.
+        for k, to in (("n", (1.15 * math.cos(math.radians(th)), 1.15 * math.sin(math.radians(th)))), ("e1", (0.1, 0.0)), ("e2", e2), ("e1", e1)):
+            lab_drag(page, k, to)
+
+
+# The trace as drawn, in its own units: the axis (its grid's heights and the numbers beside them), each swing's band,
+# guides, bracket and words, the curves' heights, the carrier (the first curve) and the dot on it. The grid's lines
+# come first; the moment's is upright.
+TRACE = """() => { const tr = document.querySelector('#vectors [data-lab=trace]'), all = (q) => [...tr.querySelectorAll(q)];
+  const ys = (e) => e.getAttribute('d').slice(1).split('L').map((q) => +q.split(',')[1]), num = (e, k) => +e.getAttribute(k);
+  const swing = (key, along) => { const band = tr.querySelector(`[data-trace=band-${key}]`), bracket = tr.querySelector(`[data-trace=swing-${key}]`), envelope = tr.querySelector(`[data-trace=envelope-${along}]`);
+    return { band: band && [num(band, 'y') + num(band, 'height'), num(band, 'y')], across: band && [num(band, 'x'), num(band, 'x') + num(band, 'width')],
+      guides: all(`[data-trace=guide-${key}]`).map((e) => num(e, 'y1')), bracket: bracket && [Math.max(...ys(bracket)), Math.min(...ys(bracket))],
+      envelope: envelope && [Math.max(...ys(envelope)), Math.min(...ys(envelope))], colors: [band, envelope, bracket].map((e) => e && e.getAttribute(e === band ? 'fill' : 'stroke')),
+      words: all(`[data-label=${key}]`).map((e) => e.textContent) }; };
+  const flat = all('line').filter((e) => !e.dataset.trace && num(e, 'y1') === num(e, 'y2')), curves = all('path').filter((e) => e.getAttribute('stroke-dasharray') !== '5 4');
+  const ink = getComputedStyle(document.getElementById('vectors')).getPropertyValue('--color-text').trim(), dot = tr.querySelector('circle[r="4"]');
+  return { grid: flat.map((e) => num(e, 'y1')), time: [num(flat[0], 'x1'), num(flat[0], 'x2')], ticks: all('text').map((e) => e.textContent).filter((t) => /^-?[\\d.]+$/.test(t)).slice(0, flat.length).map(Number),
+    max: swing('max', 'best'), normal: swing('normal', 'n'), dashed: all('path[stroke-dasharray="5 4"]').map((e) => ys(e)[0]), top: Math.min(...curves.flatMap(ys)),
+    inked: curves.filter((e) => e.getAttribute('stroke') === ink).length, carrier: curves[0].getAttribute('stroke'), first: ys(curves[0]), dot: [dot.getAttribute('fill'), num(dot, 'cy')],
+    words: all('text').map((e) => e.textContent), label: tr.getAttribute('aria-label') || '',
+    bars: [...document.querySelectorAll('#vectors .lab__meter i')].map((e) => parseFloat(e.style.width)) }; }"""
+
+
+def check_trace(visit: Visit) -> None:
+    """The time trace and the words and bars under it, for every example and LAB_DRAGGED, with a beat and without,
+    against the fields as the vector picture draws them (each envelope runs from ||a| - |b|| to |a| + |b|)."""
     page = visit.page
     page.wait_for_selector("#vectors.is-live")
-    svg = page.locator("#vectors [data-lab=vectors]")
-
-    def drag(k: str, to: tuple[float, float]) -> None:
-        box = svg.bounding_box()
-        at = lambda x, y: (box["x"] + (LAB_MIDDLE + x * LAB_RING) / 440 * box["width"], box["y"] + (LAB_MIDDLE - y * LAB_RING) / 440 * box["height"])  # noqa: E731
-        start = lab_point(page.locator(f'#vectors [data-trace="{k}"]').evaluate(TIP), 1)
-        page.mouse.move(*at(*start))
-        page.mouse.down()
-        for i in range(1, 11):
-            page.mouse.move(*at(start[0] + (to[0] - start[0]) * i / 10, start[1] + (to[1] - start[1]) * i / 10))
-        page.mouse.up()
-
-    def his_state() -> None:
-        page.locator('#vectors [data-preset="study"]').click()
-        drag("e2", (-0.15, 0.48))
-        drag("e1", (0.5, 0.0))  # |E1| + |E2| at most the outer ring: E1 stops at 0.497
-
-    for name in (*LAB_PRESETS, "his"):
-        if name == "his":
-            his_state()
-        else:
-            page.locator(f'#vectors [data-preset="{name}"]').click()
-            page.wait_for_function("(n) => document.querySelector(`#vectors [data-preset=${n}]`).getAttribute('aria-pressed') === 'true'", arg=name)
+    fills = {}
+    for name in (*LAB_PRESETS, *LAB_DRAGGED):
+        lab_state(page, name)
+        unit = 0.15 if name == "head" else 1.0
+        e1, e2 = (lab_point(page.locator(f'#vectors [data-trace="{k}"]').evaluate(TIP), unit) for k in ("e1", "e2"))
+        n = lab_point(page.evaluate(HANDLE, "n"), 1)
+        best = lab_point(page.locator('#vectors [data-trace="ti-max-dot"]').evaluate("(e) => [+e.getAttribute('cx'), +e.getAttribute('cy')]"), 1)
+        plus, minus = math.hypot(e1[0] + e2[0], e1[1] + e2[1]), math.hypot(e1[0] - e2[0], e1[1] - e2[1])
         for mode in ("ti", "co"):
+            def fault(what: str) -> None:
+                visit.faults.append(f"{name}, {mode}: {what}")
+
             page.locator(f'#vectors [data-mode="{mode}"]').click()
             settle(page)
-            got = page.evaluate(HF_LINE)
-            if len(got["dashed"]) != 1:
-                visit.faults.append(f"{name}, {mode}: the trace has {len(got['dashed'])} dashed hf_peak lines")
+            got, reads = page.evaluate(TRACE), page.evaluate(READOUT)
+            text = " ".join(page.locator("#vectors [data-lab=caption]").text_content().split())
+            grid, ticks = sorted(got["grid"], reverse=True), sorted(got["ticks"])
+            if len(grid) < 2 or len(grid) != len(ticks):
+                fault(f"the axis has {len(grid)} lines and the numbers {ticks}")
                 continue
-            off = (got["top"] - got["dashed"][0]) * got["px"]  # px; more than 0: every curve stays below the line
-            if abs(off) > 0.5:  # px: a curve's points are written to a tenth of a unit
-                visit.faults.append(f"{name}, {mode}: the highest curve of the trace stands {off:+.1f} px from the dashed hf_peak line"
-                                    f" ({'below' if off > 0 else 'above'} it): no curve drawn reaches hf_peak")
-            if mode == "ti":
-                grey = page.evaluate(GREY)
-                if grey["below"] > 0.2 or grey["n"] < 900:  # px: the points are written to a tenth of a unit
-                    visit.faults.append(f"{name}: the largest |E(t)| per cycle is drawn {grey['below']:.1f} px under an envelope ({grey['n']} moments)")
-                if not grey["over"]:
-                    visit.faults.append(f"{name}: the largest |E(t)| per cycle is drawn under the envelopes, hidden where it runs along one")
+            scale = (grid[0] - grid[-1]) / (ticks[-1] - ticks[0])  # units per V/m
+            level = lambda y: ticks[0] + (grid[0] - y) / scale  # noqa: B023, E731
+            slack = 0.06 / scale  # V/m: a curve's and a bracket's points are written to a tenth of a unit
+            numbers = {k: (reads.get(k) or "").split("\u00a0")[0] for k in ("max", "normal", "peak")}
+            for key, d in (("max", best), ("normal", n)):
+                s, said = got[key], numbers[key]
+                if mode == "co":
+                    if s["band"] or s["guides"] or s["bracket"] or s["words"] or said != "undefined":
+                        fault(f"without a beat {key} has a swing: {s}, {said}")
+                    continue
+                a, b = (abs(e[0] * d[0] + e[1] * d[1]) / math.hypot(*d) for e in (e1, e2))
+                want = (abs(a - b), a + b)
+                if not s["envelope"] or not s["bracket"]:
+                    fault(f"{key} has no envelope or no bracket")
+                    continue
+                for what in ("envelope", "bracket"):
+                    if max(abs(level(y) - v) for y, v in zip(s[what], want)) > slack + 1e-4 * unit:
+                        fault(f"{key}'s {what} runs {[round(level(y), 4) for y in s[what]]} V/m, the fields say {want}")
+                if s["words"] != [f"TI_{key}", said, *(["no swing"] if said == "0.000" else [])]:
+                    fault(f"{key}'s bracket says {s['words']}, the readout {said}")
+                if said == "0.000":
+                    if s["band"] or s["guides"]:
+                        fault(f"{key} reads 0.000 and has a band")
+                    continue
+                if not s["band"]:
+                    fault(f"{key} reads {said} and its swing has no band")
+                    continue
+                trough, top = map(level, s["band"])
+                if abs(trough - want[0]) > 1e-4 * unit or abs(top - want[1]) > 1e-4 * unit:
+                    fault(f"{key}'s band runs {trough:.4f} to {top:.4f} V/m, the envelope {want}")
+                if abs(top - trough - float(said)) > 0.000501:
+                    fault(f"{key}'s band is {top - trough:.4f} V/m tall, the readout says {said}")
+                if len(s["guides"]) != 2 or max(abs(a - b) for a, b in zip(sorted(s["guides"], reverse=True), s["band"])) > 1e-6:
+                    fault(f"{key}'s guides stand at {s['guides']}, its band at {s['band']}")
+                if s["across"][0] > got["time"][0] + 0.1 or s["across"][1] < got["time"][1]:
+                    fault(f"{key}'s band spans {s['across']}, the time {got['time']}")
+                if len(set(s["colors"])) != 1:
+                    fault(f"{key}'s band, envelope and bracket have the colors {s['colors']}")
+            # hf_peak: a dashed line at its number, with its value, over every curve; no curve but the three and the brackets.
+            peak = max(plus, minus) if mode == "ti" else plus
+            if len(got["dashed"]) != 1 or abs(level(got["dashed"][0]) - peak) > slack + 1e-4 * unit:
+                fault(f"the dashed lines stand at {[level(y) for y in got['dashed']]} V/m, hf_peak is {peak:.4f}")
+            elif got["top"] < got["dashed"][0] - 0.11:
+                fault(f"a curve reaches {level(got['top']):.4f} V/m, over hf_peak {peak:.4f}")
+            if f"hf_peak {numbers['peak']}" not in got["words"]:
+                fault(f"the dashed line is not labelled hf_peak {numbers['peak']}: {got['words']}")
+            if got["inked"]:
+                fault("the trace has a further curve, in the text's color")
+            along = best if mode == "ti" else (e1[0] + e2[0], e1[1] + e2[1])
+            slide(page, "#lab-time", 150)
+            settle(page)
+            c1, c2 = math.cos(2 * math.pi * 30 * 0.3), math.cos(2 * math.pi * (31 if mode == "ti" else 30) * 0.3)
+            now = sum((a * c1 + b * c2) * d for a, b, d in zip(e1, e2, along)) / math.hypot(*along)
+            dot = page.evaluate(TRACE)["dot"]
+            if dot[0] != got["carrier"] or abs(abs(level(dot[1])) - abs(now)) > 2e-3 * unit:
+                fault(f"the dot of the moment is {dot[0]} at {level(dot[1]):.4f} V/m, the carrier {got['carrier']} at {now:.4f}")
+            if ("carrier-only" in got["label"].lower()) != (mode == "co") or ("TI max" in got["label"]) != (mode == "ti"):
+                fault(f"the trace's label is {got['label']!r}")
+            clock = page.locator("#vectors [data-lab=time-label]").text_content() + page.locator("#lab-time").get_attribute("aria-valuetext")
+            if clock.count("beats") != (2 if mode == "ti" else 0):
+                fault(f"the clock says {clock!r}")
+            # A bar is its number's share of |E1| + |E2|, and empty where the number prints 0.
+            full = math.hypot(*e1) + math.hypot(*e2)
+            for key, bar in zip(("normal", "max", "peak"), got["bars"]):
+                value = 0 if numbers[key] == "undefined" else float(numbers[key])
+                if abs(bar - 100 * value / full) > 0.06 / full + 0.06 or (value == 0 and bar):
+                    fault(f"{key} reads {numbers[key]} and its bar is {bar} % full, |E1| + |E2| is {full:.3f}")
+            fills[name, mode] = got["bars"][2]
+            if mode == "co":
+                continue
+            # The words.
+            troughs = {k: f"{abs(abs(e1[0] * d[0] + e1[1] * d[1]) - abs(e2[0] * d[0] + e2[1] * d[1])) / math.hypot(*d):.3f}" for k, d in (("max", best), ("normal", n))}
+            if re.search(r"from [\d.]+ to [\d.]+", text) or len(re.findall(r"\d\.\d{3}", text)) > 6:
+                fault(f"the words give a trough, a top and a swing, three rounded numbers: {text!r}")
+            if f"trough at {troughs['max']}" not in text:
+                fault(f"the words do not give the trough along n*, {troughs['max']}: {text!r}")
+            if (numbers["normal"] == "0.000") != ("so there is no beat" in text):
+                fault(f"TI_normal is {numbers['normal']} and the words are {text!r}")
+            if "swings less" in text and not float(numbers["normal"]) < float(numbers["max"]):
+                fault(f"'swings less' beside TI_max {numbers['max']} and TI_normal {numbers['normal']}")
+            if re.search(r"TImax (equals|=) (hf|it)", text) and numbers["max"] != numbers["peak"]:
+                fault(f"TI_max is said to equal hf_peak beside {numbers['max']} and {numbers['peak']}")
+            # Both terms of hf_peak, with their numbers, and neither called the larger where they print the same.
+            in_phase, anti = ("|E₁+E₂|", "in phase", plus), ("|E₁−E₂|", "in antiphase", minus)
+            (a, when, _), (b, then, low) = (in_phase, anti) if plus > minus else (anti, in_phase)
+            both = (f"hfpeak = {peak:.3f} is reached in phase, as |E₁+E₂|, and in antiphase, as |E₁−E₂|." if f"{plus:.3f}" == f"{minus:.3f}"
+                    else f"hfpeak = {peak:.3f} is {a}, carriers {when}; {then} the field reaches {b} = {low:.3f}.")
+            if both not in text or "turns" in text or "|E(t)|" in text:
+                fault(f"|E1 + E2| is {plus:.4f}, |E1 - E2| {minus:.4f} and the words are {text!r}")
         page.locator('#vectors [data-mode="ti"]').click()
+    # The longest words take no more lines than the first example's, or the trace would change its height under a drag.
+    size, tall = page.viewport_size, {}
+    for name in ("study", "his"):
+        lab_state(page, name)
+        for w, h in FIT_SIZES:
+            page.set_viewport_size({"width": w, "height": h})
+            settle(page)
+            tall.setdefault((w, h), []).append(page.locator("#vectors [data-lab=caption]").evaluate("(e) => Math.round(e.getBoundingClientRect().height)"))
+        page.set_viewport_size(size)
+        settle(page)
+    if uneven := {f"{w}x{h}": t for (w, h), t in tall.items() if t[0] != t[1]}:
+        visit.faults.append(f"the words under the trace change their height, px: {uneven}")
+    if abs(fills["opp", "ti"] / fills["opp", "co"] - 0.781 / 0.458) > 0.01:
+        visit.faults.append(f"opp: hf_peak's bars are {fills['opp', 'ti']} and {fills['opp', 'co']} % full for 0.781 and 0.458 V/m")
+    # Opposed fields by hand: their sum prints 0.000 and its bar is empty.
+    lab_state(page, "eqpar")
+    lab_drag(page, "n", (0.0, 1.15))
+    lab_drag(page, "e2", (-0.3, 0.0))
+    page.locator('#vectors [data-mode="co"]').click()
+    settle(page)
+    if page.evaluate(READOUT)["peak"] != "0.000\u00a0V/m" or page.evaluate(TRACE)["bars"][2]:
+        visit.faults.append(f"opposed fields, carrier-only: hf_peak reads {page.evaluate(READOUT)['peak']}, its bar {page.evaluate(TRACE)['bars'][2]} %")
+
+
+def check_equal_fields(visit: Visit) -> None:
+    """Equal and opposed fields off the axes, by the keys: no NaN, TI_max = 2 |E1| (no other direction does better), along
+    E1, in the order TI_normal <= TI_max <= hf_peak. First the two sequences that once read NaN and 0.000."""
+    page = visit.page
+    page.wait_for_selector("#vectors.is-live")
+
+    def look(where: str) -> None:
+        settle(page)
+        reads = page.evaluate(READOUT)
+        if "NaN" in page.locator("#vectors").inner_html():
+            visit.faults.append(f"{where}: NaN on the page ({reads})")
+            return
+        e1, e2 = (lab_point(page.locator(f'#vectors [data-trace="{k}"]').evaluate(TIP), 1) for k in ("e1", "e2"))
+        normal, most, peak = (float(reads[k].split()[0]) for k in ("normal", "max", "peak"))
+        if abs(most - ti_max_by_hand(e1, e2)) > 0.000501 or not normal <= most <= peak:
+            visit.faults.append(f"{where}: TI_normal {normal}, TI_max {most}, hf_peak {peak}; the best of all directions has {ti_max_by_hand(e1, e2):.4f}")
+        off = abs(math.degrees(math.atan2(e1[1], e1[0])))  # n lies along x, n* along E1
+        if math.dist(e1, e2) < 1e-6 and abs(float(reads["toBest"].rstrip("°")) - min(off, 180 - off)) > 0.051:
+            visit.faults.append(f"{where}: n* is {reads['toBest']} from n, E1 {off:.2f}°")
+
+    def keys(sequence: str) -> None:
+        for key in sequence.split():
+            page.keyboard.press({"^": "ArrowUp", ">": "ArrowRight", "<": "ArrowLeft"}.get(key, key))
+
+    for sequence in ("1 ^ ^ 2 ^ ^", "1 " + "> " * 18 + "^ 2 " + "> " * 21 + "^ < < <"):
+        page.locator('#vectors [data-preset="eqpar"]').click()
+        settle(page)
+        page.locator("#vectors [data-lab=vectors]").focus()
+        keys(sequence)
+        look(f"Equal, parallel, then {sequence}")
+    for sign, start in (("equal", ""), ("opposed", "2 " + "< " * 60)):
+        page.locator('#vectors [data-preset="eqpar"]').click()
+        settle(page)
+        page.locator("#vectors [data-lab=vectors]").focus()
+        keys(start)
+        for i in range(1, 31):
+            page.keyboard.press("1")
+            page.keyboard.press("ArrowUp")
+            page.keyboard.press("2")
+            page.keyboard.press("ArrowUp" if sign == "equal" else "ArrowDown")
+            look(f"{sign} fields, {i} steps up")
+
+
+def ti_max_by_hand(e1, e2) -> float:
+    """The largest beat over directions a twentieth of a degree apart: within 1e-6 of TI_max for (nearly) parallel fields."""
+    return max(2 * min(abs(e1[0] * c + e1[1] * s), abs(e2[0] * c + e2[1] * s)) for c, s in ((math.cos(t), math.sin(t)) for t in (math.radians(i / 20) for i in range(3600))))
+
+
+def check_examples(visit: Visit) -> None:
+    """An example stands chosen, and the head's note shows, while the fields and n are its own: a rotation clears it, a key
+    that only selects does not; a click on another example wins over the head's data still on its way."""
+    page = visit.page
+    page.wait_for_selector("#vectors.is-live")
+    chosen = lambda: [b.get_attribute("data-preset") for b in page.locator('#vectors [data-preset][aria-pressed="true"]').all()]  # noqa: E731
+    noted = lambda: "no cortical surface" in page.locator("#vectors [data-lab=readout]").inner_text()  # noqa: E731
+
+    def expect(where: str, names: list[str]) -> None:
+        settle(page)
+        if chosen() != names or noted() != (names == ["head"]):
+            visit.faults.append(f"{where}: {chosen()} stands chosen and the head's note is {'there' if noted() else 'not there'}, expected {names}")
+
+    page.locator("#lab-speed").select_option("2")
+    for name in LAB_PRESETS:
+        lab_state(page, name)
+        expect(name, [name])
+        page.locator("#vectors [data-lab=vectors]").focus()
+        for key in ("1", "2", "n"):
+            page.keyboard.press(key)
+        expect(f"{name}, its fields only selected by the keys", [name])
+        for spin in ("#lab-spin-n", "#lab-spin-e"):
+            lab_state(page, name)
+            before = [page.evaluate(HANDLE, "e1"), page.evaluate(HANDLE, "n")]
+            page.locator(spin).check()
+            page.locator("#vectors [data-play]").click()
+            page.wait_for_function("(was) => ['e1', 'n'].some((k, i) => { const c = document.querySelector(`#vectors [data-handle=${k}]`); return Math.hypot(c.getAttribute('cx') - was[i][0], c.getAttribute('cy') - was[i][1]) > 0.2; })", arg=before)
+            page.locator("#vectors [data-play]").click()
+            page.locator(spin).uncheck()
+            expect(f"{name}, after {spin}", [])
+        lab_state(page, name)
+        for i, (x0, y0, x1, y1) in page.locator("#vectors [data-lab=vectors] text").evaluate_all(
+                "(ts) => ts.filter((t) => t.textContent.endsWith('V/m')).map((t) => { const b = t.getBBox(); return [t.textContent, [b.x, b.y, b.x + b.width, b.y + b.height]]; })"):
+            for k in ("e1", "e2", "n"):
+                cx, cy = page.evaluate(HANDLE, k)
+                r = float(page.locator(f'#vectors [data-handle="{k}"]').get_attribute("r"))
+                if math.dist((cx, cy), (min(max(cx, x0), x1), min(max(cy, y0), y1))) < r:
+                    visit.faults.append(f"{name}: the ring's value {i} lies under {k}'s handle")
+                if k != "n" and any(x0 < LAB_MIDDLE + (cx - LAB_MIDDLE) * t / 50 < x1 and y0 < LAB_MIDDLE + (cy - LAB_MIDDLE) * t / 50 < y1 for t in range(51)):
+                    visit.faults.append(f"{name}: {k} strikes through the ring's value {i}")
+
+
+def check_late_head(visit: Visit) -> None:
+    """While the head's data is on its way the page says so, and an example clicked meanwhile stays; data that does not
+    arrive is said, and another click asks again."""
+    page = visit.page
+    page.wait_for_selector("#vectors.is-live")
+    held: list = []
+    page.route("**/opening-thalamus.bin*", held.append)
+    pressed = "[...document.querySelectorAll('#vectors [data-preset][aria-pressed=\"true\"]')].map((b) => b.dataset.preset).join()"
+    said = lambda: page.locator("#vectors .lab__presets").inner_text()  # noqa: E731
+    page.locator('#vectors [data-preset="head"]').click()
+    settle(page)
+    if "Loading" not in said():
+        visit.faults.append("the example head's data is on its way and nothing says so")
+    page.locator('#vectors [data-preset="orth"]').click()
+    settle(page)
+    with page.expect_response("**/opening-thalamus.bin*"):
+        held.pop().continue_()
+    page.wait_for_timeout(500)  # the point is that nothing happens
+    if (now := page.evaluate(pressed)) != "orth" or "Loading" in said():
+        visit.faults.append(f"clicked while the head's data was on its way, Equal, orthogonal gives way to it: {now} stands chosen")
+
+
+def check_lost_head(visit: Visit) -> None:
+    """The head's data does not arrive the first time: the page says so, and the next click asks again."""
+    page = visit.page
+    page.wait_for_selector("#vectors.is-live")
+    page.locator('#vectors [data-preset="head"]').click()
+    page.wait_for_timeout(500)
+    if "did not load" not in page.locator("#vectors .lab__presets").inner_text():
+        visit.faults.append("the example head's data did not arrive and nothing says so")
+    lab_state(page, "head")
+    if "did not load" in page.locator("#vectors .lab__presets").inner_text():
+        visit.faults.append("the example head is there and the page still says it did not load")
+
+
+def check_words(visit: Visit) -> None:
+    """The list under the lab is a list: a | in a line makes a table of it, and its bold then shows as asterisks."""
+    items = visit.page.locator("#reading + ul")
+    if items.locator("li").count() < 4 or visit.page.locator("article table, main table").count() or items.locator("em").count() or "**" in items.inner_text():
+        visit.faults.append(f"the list of what to look for is not a plain list: {items.inner_html() if items.count() else 'missing'}")
+    if "in phase" not in (items.locator("li", has_text="Carrier-only").inner_text() if items.count() else ""):
+        visit.faults.append("the list does not say that carrier-only is in phase")
 
 
 LAB_DRAWS = """window.labDraws = 0;
@@ -1402,7 +1662,13 @@ def main(site: Path, only: str = "", skip: str = "") -> int:
         run("direction", lambda v: check_direction(v, expected))
         lab = {"path": "learn/vectors/"}
         run("field vectors", lambda v: check_lab(v, expected), **lab)
-        run("field vectors, hf_peak's line", check_hf_line, **lab)
+        run("field vectors, the trace", check_trace, color_scheme="light", height=900, **lab)
+        run("field vectors, the trace, dark", check_trace, color_scheme="dark", width=1223, height=756, **lab)
+        run("field vectors, equal fields", check_equal_fields, **lab)
+        run("field vectors, the examples", check_examples, height=900, **lab)
+        run("field vectors, the head late", check_late_head, **lab)
+        run("field vectors, the head lost", check_lost_head, lose=("**/opening-thalamus.bin*", 1), **lab)
+        run("field vectors, its list", check_words, **lab)
         run("field vectors, playing", lambda v: check_lab_motion(v, True), script=[LAB_DRAWS], **lab, **moving)
         run("field vectors, reduced motion", lambda v: check_lab_motion(v, False), script=[LAB_DRAWS], **lab)
         run("field vectors, no JavaScript", lab_still, java_script_enabled=False, **lab)

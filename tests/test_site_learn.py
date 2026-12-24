@@ -244,40 +244,45 @@ class TestBeatLesson:
             assert abs(a) + abs(b) - abs(abs(a) - abs(b)) == pytest.approx(want[0], abs=1e-9)
 
     @pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's code")
-    def test_the_traces_largest_magnitude(self, learn):
-        """The Field vectors trace's grey curve (lab.js largestPerCycle), run by node over two beats at the
-        trace's 901 moments for 2000 random pairs, every example and the maintainer's state of 2026-12-20
-        (E1 = (0.50, 0), E2 = (-0.15, 0.48): equal lengths 107 degrees apart, TI_max = hf_peak): at every
-        moment it is the largest |E(t)| of that carrier cycle (a 720-step brute force over the cycle), it is
-        on or above the envelope along n* and along n (|E.n| <= |E|), it never passes hf_peak, and its top
-        is hf_peak (tit.calc)."""
-        rng = np.random.default_rng(4)
-        pairs = [(rng.normal(size=2) * rng.uniform(0.05, 1), rng.normal(size=2) * rng.uniform(0.05, 1)) for _ in range(2000)]
-        pairs += [(np.array(e1, float), np.array(e2, float)) for e1, e2, _ in learn.LAB_PRESETS.values()]
-        pairs += [(np.array([0.50, 0.0]), np.array([-0.15, 0.48]))]
+    def test_equal_and_opposed_fields(self):
+        """The lab's TI_max and n* (lab.js) for equal and opposed fields on the keys' 0.01 V/m grid, and for fields a few ulp
+        to 1e-3 off them: finite, TI_max the largest beat of a direction search (to 1e-9), n* a direction that has it and
+        TI_max at most hf_peak. Rounding puts such fields on either side of the line between the formula's two cases,
+        and the second is 0 / 0 for equal ones."""
+        ij = np.stack(np.meshgrid(np.arange(-90, 91), np.arange(-90, 91)), -1).reshape(-1, 2) / 100
+        e = ij[(np.hypot(*ij.T) >= 0.05) & (np.hypot(*ij.T) <= 0.95)]
+        rng = np.random.default_rng(5)
+        some = e[rng.choice(len(e), 400)]
+        near = [some * (1 + k * np.finfo(float).eps * rng.choice([-1, 1], some.shape)) for k in (1, 2, 4)]
+        near += [some + off * rng.normal(size=some.shape) for off in (1e-15, 1e-13, 1e-12, 1e-10, 1e-8, 1e-6, 1e-5, 1e-4, 1e-3)]
+        e1 = np.concatenate([e, *[some] * len(near)])
+        e2 = np.concatenate([e, *near])
+        e1, e2 = np.concatenate([e1, e1]), np.concatenate([e2, -e2])
+        assert len(e1) > 55_200
         code = (
             "const lab = await import('file://' + process.argv[1]); const pairs = JSON.parse((await import('node:fs')).readFileSync(0));"
-            "console.log(JSON.stringify(pairs.map(([e1, e2]) => Array.from({ length: 901 }, (_, i) =>"
-            " lab.largestPerCycle(e1, e2, 2 * Math.PI * (i / 900) * lab.BEATS)))));"
+            "console.log(JSON.stringify(pairs.map(([e1, e2]) => [lab.tiMax(e1, e2), lab.bestDir(e1, e2)])));"
         )
         run = subprocess.run(["node", "--input-type=module", "-e", code, str(ROOT / "docs/assets/js/learn/lab.js")],
-                             input=json.dumps([[p.tolist(), q.tolist()] for p, q in pairs]), capture_output=True, text=True, check=True)
-        phase = 2 * np.pi * np.arange(901) / 900 * 2  # two beats, as the trace draws them
-        w = np.linspace(0, 2 * np.pi, 720, endpoint=False)
-        for (p, q), grey in zip(pairs, json.loads(run.stdout)):
-            grey = np.array(grey)
-            E = [np.array([[*p, 0.0]]), np.array([[*q, 0.0]])]
-            hf = hf_peak(E)[0]
-            _, best = envelope_max(E, return_direction=True)
-            n = rng.normal(size=2)
-            n /= np.linalg.norm(n)
-            for d in (best[0][:2], n):
-                a, b = p @ d, q @ d
-                env = np.sqrt(np.maximum(0, a * a + b * b + 2 * a * b * np.cos(phase)))
-                assert np.all(grey >= env - 1e-9)
-            assert np.all(grey <= hf + 1e-9) and grey.max() == pytest.approx(hf, abs=1e-9)  # phases 0 and pi are on the grid
-            cycle = np.linalg.norm(p[None, None, :] * np.cos(w)[None, :, None] + q[None, None, :] * np.cos(w[None, :, None] + phase[::50, None, None]), axis=2)
-            assert np.all(cycle.max(1) <= grey[::50] + 1e-12) and np.all(cycle.max(1) >= grey[::50] * np.cos(np.pi / 720) - 1e-12)
+                             input=json.dumps(np.stack([e1, e2], 1).tolist()), capture_output=True, text=True, check=True)
+        got, best = np.array(json.loads(run.stdout), float).T
+        assert np.isfinite(got).all() and np.isfinite(best).all(), f"{(~np.isfinite(got)).sum()} of {len(got)} are not finite"
+
+        def beat(angle):
+            n = np.stack([np.cos(angle), np.sin(angle)], -1)
+            return 2 * np.minimum(abs((e1[:, None] * n).sum(-1)), abs((e2[:, None] * n).sum(-1)))
+
+        at, step = np.zeros(len(e1)), np.pi / 2  # the best of 181 directions, then again round it, ever closer
+        while step > 1e-9:
+            angles = at[:, None] + np.linspace(-step, step, 181)
+            at = angles[np.arange(len(at)), beat(angles).argmax(1)]
+            step /= 60
+        want = beat(at[:, None])[:, 0]
+        np.testing.assert_allclose(got, want, rtol=0, atol=1e-9)
+        np.testing.assert_allclose(beat(np.radians(best)[:, None])[:, 0], want, rtol=0, atol=1e-9)
+        assert np.all(got <= np.maximum(np.linalg.norm(e1 + e2, axis=1), np.linalg.norm(e1 - e2, axis=1)) + 1e-9)
+        off = np.degrees(np.arctan2(e1[:, 1], e1[:, 0])) - best
+        assert np.abs((off + 90) % 180 - 90)[np.minimum(np.linalg.norm(e1 - e2, axis=1), np.linalg.norm(e1 + e2, axis=1)) < 1e-9].max() < 1e-3  # along them, degrees
 
 
 @pytest.mark.unit
@@ -335,8 +340,8 @@ class TestEquations:
 
     def test_hf_peak_is_the_largest_magnitude(self, fields, learn):
         """hf_peak = max_t |E(t)| = max over n of the peak of E(t).n, |a| + |b| = max(|E1+E2|, |E1-E2|); the
-        trace's curve of the largest |E(t)| in each carrier cycle (lab.js: the half long axis of the ellipse
-        E1 cos w + E2 cos(w + phase)) is |E(t)|'s top in that cycle and reaches hf_peak; the envelope along n*
+        largest |E(t)| in a carrier cycle is the half long axis of the ellipse that the page draws, E1 cos w +
+        E2 cos(w + phase), and reaches hf_peak; the envelope along n*
         peaks lower in general, as in the first example, so the dashed hf_peak line stands above it there."""
         E1, E2, _ = (f[:200] for f in fields)
         hf = hf_peak([E1, E2])
