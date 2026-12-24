@@ -1,0 +1,31 @@
+# Every release, newest first: the timeline on the Releases page (_includes/timeline.html).
+# dev/update/update_version.py adds the new release on top; its `what`, at most five words, is written by hand.
+releases:
+  - { version: "3.2.0", date: "December 24, 2026", what: "Tractography and better diffusion" }
+  - { version: "3.1.3", date: "November 3, 2026", what: "Leaner simulation outputs" }
+  - { version: "3.1.2", date: "October 22, 2026", what: "Edge cases and more tests" }
+  - { version: "3.1.1", date: "October 20, 2026", what: "EEG caps panel" }
+  - { version: "3.1.0", date: "October 9, 2026", what: "AI assistant" }
+  - { version: "3.0.2", date: "September 28, 2026", what: "DTI tensors placed correctly" }
+  - { version: "3.0.1", date: "September 23, 2026", what: "Job notifications" }
+  - { version: "3.0.0", date: "September 20, 2026", what: "New desktop app" }
+  - { version: "2.5.0", date: "August 31, 2026", what: "TI_normal for mTI" }
+  - { version: "2.4.0", date: "July 20, 2026", what: "Combined ROIs, safety metrics" }
+  - { version: "2.3.2", date: "June 11, 2026", what: "EEG source modelling" }
+  - { version: "2.3.1", date: "May 8, 2026", what: "Skin region controls" }
+  - { version: "2.3.0", date: "March 17, 2026", what: "SimNIBS 4.6, diffusion pipeline" }
+  - { version: "2.2.4", date: "January 16, 2026", what: "Loader fixes" }
+  - { version: "2.2.3", date: "January 7, 2026", what: "Blender scenes" }
+  - { version: "2.2.2", date: "December 25, 2025", what: "Simulator in Python" }
+  - { version: "2.2.1", date: "December 4, 2025", what: "Electrode shape control" }
+  - { version: "2.2.0", date: "November 7, 2025", what: "Extensions, 3D export, statistics" }
+  - { version: "2.1.3", date: "October 8, 2025", what: "Dynamic focality thresholds" }
+  - { version: "2.1.2", date: "September 8, 2025", what: "Example dataset" }
+  - { version: "2.1.1", date: "August 28, 2025", what: "Search fixes" }
+  - { version: "2.1.0", date: "August 25, 2025", what: "Multi-start flex-search" }
+  - { version: "2.0.5", date: "July 10, 2025", what: "Group analysis" }
+  - { version: "2.0.4", date: "June 26, 2025", what: "Flex-search to simulator" }
+  - { version: "2.0.3", date: "June 20, 2025", what: "Simulate flex-search results" }
+  - { version: "2.0.2", date: "June 19, 2025", what: "Easier Windows setup" }
+  - { version: "2.0.1", date: "June 11, 2025", what: "Subcortical targets" }
+  - { version: "2.0.0", date: "May 28, 2025", what: "Rewrite on Docker" }

@@ -1,0 +1,11 @@
+{%- comment -%}
+  The releases of _data/releases.yml, newest first, on one line that turns at the end of each row
+  (_sass/_pages.scss). A new major or minor version has a larger dot than a patch.
+{%- endcomment -%}
+<ol class="timeline">
+  {%- for release in site.data.releases.releases %}
+  {%- assign n = release.version | split: "." %}
+  {%- if n[1] == "0" and n[2] == "0" %}{% assign size = "major" %}{% elsif n[2] == "0" %}{% assign size = "minor" %}{% else %}{% assign size = "patch" %}{% endif %}
+  <li class="timeline-{{ size }}"><a href="{{ site.baseurl }}/releases/v{{ release.version }}/"><b>{{ release.version }}</b> <time>{{ release.date | date: "%b %-d, %Y" }}</time> <span>{{ release.what }}</span></a></li>
+  {%- endfor %}
+</ol>
