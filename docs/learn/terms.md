@@ -2,10 +2,10 @@
 layout: learn
 title: Terminology
 permalink: /learn/terms/
-description: Important terms used often in temporal interference (TI) research, with their sources. For the formulas, see the [field definitions]({{ '/wiki/field-definitions/' | relative_url }}). To suggest a change, [open an issue](https://github.com/idossha/TI-Toolbox/issues).
+description: Important terms used often in temporal interference (TI) research, with their sources.
 ---
 
-The terms of temporal interference (TI) stimulation as the literature defines them, each with the sources it rests on. Where a word is used in more than one way, the entry says so. The formula of every field the toolbox computes is in the [field definitions]({{ '/wiki/field-definitions/' | relative_url }}). To suggest a correction, [open an issue](https://github.com/idossha/TI-Toolbox/issues).
+Important terms used often in temporal interference (TI) research, with their sources. For the formulas, see the [field definitions]({{ '/wiki/field-definitions/' | relative_url }}). To suggest a change, [open an issue](https://github.com/idossha/TI-Toolbox/issues).
 
 {% include learn-concepts.html %}
 
