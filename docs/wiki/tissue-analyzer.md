@@ -47,10 +47,21 @@ On **Results**, the subject's **Head model** group has a **Tissue analysis** ent
 
 ## How it is measured
 
-- **Volume** is the number of the tissue's voxels in the analyzed region times the volume of one voxel. CSF includes the ventricles.
-- **Thickness** is read in the middle of the tissue, on its medial surface: at each voxel there, it is twice the distance to the nearest voxel outside the tissue. That is the diameter of the largest ball that fits inside the tissue at that place (Hildebrand and Rüegsegger, 1997, J Microsc 185:67-75). The statistics and the histogram use these medial voxels only.
-- **The thickness map and the figure's slices** give every analyzed voxel the thickness of its nearest medial voxel; that fill is for display.
-- `tissue_analysis.json` states the method and, for each tissue, its labels and the padding and lower limit of its analyzed region.
+**Volume** is the number of the tissue's voxels in the analyzed region times the volume of one voxel. CSF includes the ventricles.
+
+$$
+V = n_{\text{voxels}} \times v_{\text{voxel}}
+$$
+
+**Thickness** is read in the middle of the tissue, on its medial surface $$M$$. At each voxel $$x$$ there, it is twice the distance to the nearest voxel outside the tissue $$T$$:
+
+$$
+t(x) = 2\, d(x), \qquad d(x) = \min_{y \notin T} \lVert x - y \rVert, \qquad x \in M
+$$
+
+That is the diameter of the largest ball that fits inside the tissue at that place (Hildebrand and Rüegsegger, 1997, J Microsc 185:67-75). The statistics and the histogram use these medial voxels only.
+
+**The thickness map and the figure's slices** give every other analyzed voxel the thickness of its nearest medial voxel; that fill is for display. `tissue_analysis.json` states the method and, for each tissue, its labels and the padding and lower limit of its analyzed region.
 
 ## Good to know
 
