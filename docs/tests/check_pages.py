@@ -86,7 +86,7 @@ EXPECTED_ABSENT = {
     "www.youtube.com": "the embedded tutorial videos",
     "www.youtube-nocookie.com": "the embedded tutorial videos",
     "i.ytimg.com": "video thumbnails",
-    "unpkg.com": "model-viewer, the 3D model on the 3D visual exporter page",
+    "unpkg.com": "model-viewer, the 3D model on the Blender and 3D export page",
     "api.github.com": "today's stars and forks beside the GitHub link (the build's numbers stay without them)",
     # With its folder: the site itself is on this host too, and must never be asked for by its full address.
     "idossha.github.io/ti-toolbox-heads": "the Montage explorer's heads (docs/README.md; check_montage.py has them)",

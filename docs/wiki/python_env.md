@@ -30,7 +30,7 @@ If you want to add a package for a new feature, follow the steps below.
   `container/blueprint/runtime-constraints.txt`. Scientific preparation uses SimNIBS 4.6
   with NumPy 2.3.5. Montage rendering runs pinned standalone Blender 4.4.3 in a background
   process with its own Python environment; do not install `bpy` into SimNIBS or downgrade
-  scientific NumPy to satisfy Blender. See [Blender Integration]({{ site.baseurl }}/wiki/blender/).
+  scientific NumPy to satisfy Blender. See [Blender and 3D export]({{ site.baseurl }}/wiki/blender/).
   See the
   [full-net montage memory guidance]({{ site.baseurl }}/wiki/blender/)
   before allocating container resources.

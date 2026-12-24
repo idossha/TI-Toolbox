@@ -97,7 +97,7 @@ wiki:
     - { title: Viewer, url: /wiki/visualizers/ }
     - { title: Results, url: /wiki/results/ }
     - { title: Reports, url: /wiki/reports/ }
-    - title: 3D visual exporter
+    - title: Blender and 3D export
       url: /wiki/blender/
       children:
         - { title: Network renders, url: /wiki/tractography-renders/ }

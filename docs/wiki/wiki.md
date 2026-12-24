@@ -29,7 +29,7 @@ The [Analyzer]({{ site.baseurl }}/wiki/analyzer/) reports the field in a region 
 
 ## Look and share
 
-The [Viewer]({{ site.baseurl }}/wiki/visualizers/) opens a subject's head, fields and electrodes in 3D. [Results]({{ site.baseurl }}/wiki/results/) lists every output a subject has, and [Reports]({{ site.baseurl }}/wiki/reports/) are the HTML summaries each run writes. For figures, the [3D visual exporter]({{ site.baseurl }}/wiki/blender/) writes models for Blender and the web and [renders white-matter networks]({{ site.baseurl }}/wiki/tractography-renders/), and [Nilearn visuals]({{ site.baseurl }}/wiki/nilearn-visuals/) draws slices and glass brains.
+The [Viewer]({{ site.baseurl }}/wiki/visualizers/) opens a subject's head, fields and electrodes in 3D. [Results]({{ site.baseurl }}/wiki/results/) lists every output a subject has, and [Reports]({{ site.baseurl }}/wiki/reports/) are the HTML summaries each run writes. For figures, the [Blender and 3D export]({{ site.baseurl }}/wiki/blender/) writes models for Blender and the web and [renders white-matter networks]({{ site.baseurl }}/wiki/tractography-renders/), and [Nilearn visuals]({{ site.baseurl }}/wiki/nilearn-visuals/) draws slices and glass brains.
 
 ## Around the app
 

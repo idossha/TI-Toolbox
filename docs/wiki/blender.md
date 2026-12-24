@@ -1,12 +1,12 @@
 ---
 layout: wiki
-title: 3D visual exporter
+title: Blender and 3D export
 permalink: /wiki/blender/
 ---
 
-The 3D visual exporter writes a simulation's cortical surfaces, field vectors, electrodes, scalp and sub-cortical structures as 3D files for Blender, CAD software and other 3D tools, and renders its white-matter networks. Use it to make figures and animations for papers and talks; run it from the app, or call its Python functions for batch jobs.
+TI-Toolbox writes a simulation's cortical surfaces, field vectors, electrodes, scalp and sub-cortical structures as 3D files for Blender, CAD software and other 3D tools, and renders its white-matter networks. Use it to make figures and animations for papers and talks; run it from the app, or call its Python functions for batch jobs.
 
-Turn on **3D visual exporter** as an [optional tool]({{ site.baseurl }}/wiki/extension/) first.
+In the app this panel is called **3D visual exporter**. Turn it on as an [optional tool]({{ site.baseurl }}/wiki/extension/) first.
 
 ## Preview and export
 
