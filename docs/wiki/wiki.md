@@ -8,7 +8,7 @@ How to use the TI-Toolbox desktop app, in the order a study runs. Point at a par
 
 {% include pipeline.html %}
 
-New to temporal interference itself? [How temporal interference works]({{ site.baseurl }}/learn/) explains it in short lessons. New to the app? The [Overview]({{ site.baseurl }}/wiki/overview/) shows how to open a project, and the [example data]({{ site.baseurl }}/wiki/example-data/) gives you a public head to try every page on. When something fails, [Troubleshooting]({{ site.baseurl }}/wiki/troubleshooting/) lists the known problems and their fixes. The [video tutorials]({{ site.baseurl }}/wiki/video-tutorials/) were recorded with v2, so the window they show differs from v3.
+New to temporal interference itself? [How temporal interference works]({{ site.baseurl }}/learn/) explains it in short lessons. New to the app? The [Overview]({{ site.baseurl }}/wiki/overview/) shows how to open a project, and the [example data]({{ site.baseurl }}/wiki/example-data/) gives you a public head to try every page on. The [AI assistant]({{ site.baseurl }}/wiki/ai-assistant/) sets up runs from a plain request, for you to approve. When something fails, [Troubleshooting]({{ site.baseurl }}/wiki/troubleshooting/) lists the known problems and their fixes. The [video tutorials]({{ site.baseurl }}/wiki/video-tutorials/) were recorded with v2, so the window they show differs from v3.
 
 ## Prepare a head
 {: .next-screen}
@@ -33,6 +33,6 @@ The [Viewer]({{ site.baseurl }}/wiki/visualizers/) opens a subject's head, field
 
 ## Around the app
 
-[Jobs]({{ site.baseurl }}/wiki/jobs/) follows every run, and [Logging]({{ site.baseurl }}/wiki/logging/) says where each run writes its log. [Notebooks and scripts]({{ site.baseurl }}/wiki/notebooks/) drive the toolbox from Python. [Optional tools]({{ site.baseurl }}/wiki/extension/) are the panels you switch on in **Settings ▸ Extensions**, and [Quick notes]({{ site.baseurl }}/wiki/quick-notes/) open from the command palette. The [AI assistant]({{ site.baseurl }}/wiki/ai-assistant/) teaches coding assistants to use the toolbox, and [Telemetry and privacy]({{ site.baseurl }}/wiki/telemetry/) says what the app sends if you allow it, and how to change your choice. Still on v2? See [Coming from v2]({{ site.baseurl }}/wiki/legacy-v2/).
+[Jobs]({{ site.baseurl }}/wiki/jobs/) follows every run, and [Logging]({{ site.baseurl }}/wiki/logging/) says where each run writes its log. [Notebooks and scripts]({{ site.baseurl }}/wiki/notebooks/) drive the toolbox from Python. [Optional tools]({{ site.baseurl }}/wiki/extension/) are the panels you switch on in **Settings ▸ Extensions**, and [Quick notes]({{ site.baseurl }}/wiki/quick-notes/) open from the command palette. [Telemetry and privacy]({{ site.baseurl }}/wiki/telemetry/) says what the app sends if you allow it, and how to change your choice. Still on v2? See [Coming from v2]({{ site.baseurl }}/wiki/legacy-v2/).
 
 To build on the toolbox, see the [developer pages]({{ site.baseurl }}/wiki/development/).

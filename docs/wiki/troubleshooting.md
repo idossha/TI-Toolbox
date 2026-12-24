@@ -6,7 +6,7 @@ permalink: /wiki/troubleshooting/
 
 Known problems with Docker, your machine, your data and the tools the toolbox runs, each with its cause and a fix that was verified. Search the page (Ctrl/Cmd-F) for the text of your error.
 
-Each entry was reproduced, or confirmed by the person who reported it, before a maintainer added it here with a link to the discussion. Assistants that use the [TI-Toolbox plugin]({{ site.baseurl }}/wiki/ai-assistant/) read this page too, through `search_wiki` and `read_wiki_page("troubleshooting")`, so a fix recorded here is one your assistant knows.
+Each entry was reproduced, or confirmed by the person who reported it, before a maintainer added it here with a link to the discussion. Assistants that use the [TI-Toolbox plugin]({{ site.baseurl }}/wiki/agent-plugin/) read this page too, through `search_wiki` and `read_wiki_page("troubleshooting")`, so a fix recorded here is one your assistant knows.
 
 ## Where are the logs
 

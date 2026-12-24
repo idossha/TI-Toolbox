@@ -80,12 +80,12 @@ test.describe.configure({ mode: "serial" });
 async function capture(
   name: string,
   el?: Locator,
-  opts: { maxHeight?: number; webp?: boolean; box?: { x: number; y: number; width: number; height: number } } = {},
+  opts: { webp?: boolean; box?: { x: number; y: number; width: number; height: number } } = {},
 ): Promise<void> {
   await page.mouse.move(4, 4);
   await page.waitForTimeout(1000);
   const box = opts.box ?? (el ? (await el.boundingBox())! : { x: 0, y: 0, ...page.viewportSize()! });
-  const clip = { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, opts.maxHeight ?? Infinity), scale: 1 };
+  const clip = { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 };
   // The device width from a first PNG (bytes 16-19 of its header): window.devicePixelRatio read
   // from the page was 1 on some pages of a 2x window, which left those pictures 2560 px wide.
   const probe = Buffer.from((await cdp.send("Page.captureScreenshot", { clip })).data, "base64");
@@ -405,15 +405,8 @@ test.describe("Pictures", () => {
     await capture("flex-search-row", row.locator("xpath=ancestor::table[1]"));
   });
 
-  test("Assistant page and a plan waiting on the Jobs page", async () => {
+  test("a plan waiting on the Jobs page", async () => {
     test.setTimeout(120_000);
-    // The start state only: starting Claude Code or Codex would open a real, signed-in session.
-    await page.getByRole("link", { name: "Assistant", exact: true }).click();
-    await expect(page.getByTestId("assistant-page")).toBeVisible();
-    await page.waitForTimeout(1500);
-    // The controls and the top of the (empty) terminal, not the whole blank pane.
-    await capture("ai-assistant-page", page.getByTestId("assistant-page"), { maxHeight: 180 });
-
     // A plan posted the way the agent plugin posts it; rejected and its record deleted afterwards,
     // so nothing runs and the project is left as it was.
     const server = process.env.TIT_E2E_SERVER_URL as string;

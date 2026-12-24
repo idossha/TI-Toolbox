@@ -62,6 +62,7 @@ wiki:
     - { title: The guide, url: /wiki/ }
     - { title: Overview, url: /wiki/overview/ }
     - { title: Example data, url: /wiki/example-data/ }
+    - { title: AI assistant, url: /wiki/ai-assistant/ }
     - { title: Troubleshooting, url: /wiki/troubleshooting/ }
     - group: Prepare a head
     - title: Pre-processing
@@ -107,7 +108,6 @@ wiki:
     - { title: Notebooks and scripts, url: /wiki/notebooks/ }
     - { title: Optional tools, url: /wiki/extension/ }
     - { title: Quick notes, url: /wiki/quick-notes/ }
-    - { title: AI assistant, url: /wiki/ai-assistant/ }
     - { title: Telemetry and privacy, url: /wiki/telemetry/ }
     - { title: Coming from v2, url: /wiki/legacy-v2/ }
     - { title: Video tutorials (v2), url: /wiki/video-tutorials/ }

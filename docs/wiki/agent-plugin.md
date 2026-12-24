@@ -4,7 +4,87 @@ title: Agent plugin
 permalink: /wiki/agent-plugin/
 ---
 
-How the AI-assistant integration is built: its files, its two MCP servers and how they are tested. To install and use it, see [AI Assistant]({{ site.baseurl }}/wiki/ai-assistant/).
+How to install the plugin outside the app, and how it is built and tested. In the desktop app, the [Assistant page]({{ site.baseurl }}/wiki/ai-assistant/) attaches it for you.
+
+## Install {#install}
+
+### Claude Code
+
+Inside a Claude Code session, run:
+
+```text
+/plugin marketplace add idossha/TI-Toolbox
+/plugin install ti-toolbox@ti-toolbox
+```
+
+Skills load on demand and the MCP server starts with each session. Python 3.9+ must be installed and available on your PATH as `python3`. **Windows:** Python there is usually `py` or `python`, not `python3`; set `TIT_PYTHON` once (`setx TIT_PYTHON py` in a Command Prompt, then open a new terminal) and the plugin's servers use it. The **Assistant** page sets it for you.
+
+The plugin includes the job server (`ti-toolbox-jobs`) and the `ti-run-pipelines` skill, so it can [run pipelines]({{ site.baseurl }}/wiki/ai-assistant/) too.
+
+Try:
+
+```text
+/ti-toolbox:troubleshoot-project /path/to/my_project 101
+```
+
+### OpenAI Codex CLI
+
+1. Clone or download the repository once:
+   ```bash
+   git clone https://github.com/idossha/TI-Toolbox.git ~/TI-Toolbox
+   ```
+2. Register the MCP server in `~/.codex/config.toml`:
+   ```toml
+   [mcp_servers.ti-toolbox]
+   command = "python3"
+   args = ["/Users/you/TI-Toolbox/agent-plugin/mcp/server.py"]
+   ```
+3. Tell Codex to read the skills, by adding to your `AGENTS.md` (in your project or `~/.codex/AGENTS.md`):
+   ```markdown
+   When working with TI-Toolbox, first read
+   ~/TI-Toolbox/agent-plugin/skills/ti-toolbox/SKILL.md and
+   ~/TI-Toolbox/agent-plugin/skills/ti-scripting/SKILL.md,
+   and use the `ti-toolbox` MCP tools instead of guessing the API.
+   ```
+4. To let Codex [run pipelines]({{ site.baseurl }}/wiki/ai-assistant/), register the second server too, and expose the `ti-run-pipelines` skill as described in the [plugin README](https://github.com/idossha/TI-Toolbox/blob/main/agent-plugin/README.md#codex-cli-or-desktop):
+   ```toml
+   [mcp_servers.ti-toolbox-jobs]
+   command = "python3"
+   args = ["/Users/you/TI-Toolbox/agent-plugin/mcp/jobs_server.py"]
+   ```
+
+### Cursor, Windsurf, Continue, and other MCP clients
+
+Add the same stdio server to your client's MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "ti-toolbox": {
+      "command": "python3",
+      "args": ["/path/to/TI-Toolbox/agent-plugin/mcp/server.py"]
+    }
+  }
+}
+```
+
+Then reference the skill files above in your project's rules/instructions file so the assistant reads them.
+
+With any of these, the job server needs the `docker` command on the assistant's `PATH`.
+
+### Settings and fixes {#settings}
+
+Without a local checkout, the plugin reads the docs and source of `main`. Set `TI_TOOLBOX_REF` to your installed release, such as `v3.1.3`, to read the matching version. Set `TI_TOOLBOX_OFFLINE=1` to forbid network access, which needs a local clone.
+
+| Symptom | Fix |
+|---------|-----|
+| "MCP server failed to start" | Run `python3 --version` (needs 3.9+). On Windows set `TIT_PYTHON` to your Python (`setx TIT_PYTHON py`) for the Claude Code plugin, or use `py`/`python` instead of `python3` in a Codex or other client config. |
+| Tools return "HTTP 403/429" | GitHub rate limit for unauthenticated requests; wait a few minutes or clone the repo and set `TI_TOOLBOX_ROOT`. |
+| `find_symbol` / `search_source` say they need a local checkout | Those two tools grep the source tree; clone the repo and set `TI_TOOLBOX_ROOT=/path/to/TI-Toolbox`. |
+| Stale answers | Delete the cache: `rm -rf ~/.cache/ti-toolbox-mcp`. |
+| "No running TI-Toolbox found" | Open the desktop app on your project (or start it with `python3 loader.py`), then ask again. |
+| "docker was not found on PATH" | Add Docker's folder (`which docker`) to the job server's environment in your assistant's MCP settings, or use the desktop app's **Assistant** page, which needs no Docker on the `PATH`. |
+| The assistant says its job was refused (HTTP 403) | Approval is on: it should propose a plan instead; look for the card on the **Jobs** page. |
 
 ## Layout
 
