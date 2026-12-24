@@ -207,6 +207,7 @@ figure.fig figcaption b{color:var(--ink);font-weight:600}
 @keyframes flick{0%{opacity:0}50%{opacity:1}}
 .flick .tag{position:absolute;right:6px;bottom:6px;font-size:12px;background:rgba(11,13,16,.72);color:var(--on-lightbox);padding:3px 8px;border-radius:3px}
 /* scrubber */
+.scrub img[hidden]{display:none}
 .scrub input[type=range]{width:100%;accent-color:var(--accent);margin:10px 0 0}
 .scrub-row{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--ink-2)}
 .scrub-row output{min-width:9ch;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -377,9 +378,8 @@ $$('[data-tabs]').forEach(g=>{const bs=$$('button[data-tab]',g),root=g.closest('
   const set=t=>{bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===t?'true':'false'));
     $$('[data-panel]',root).forEach(p=>p.hidden=p.dataset.panel!==t);};
   bs.forEach(b=>b.addEventListener('click',()=>set(b.dataset.tab)));set(bs[0].dataset.tab);});
-$$('.scrub').forEach(s=>{const d=JSON.parse($('script[type="application/json"]',s).textContent);
-  const im=$('img',s),r=$('input',s),o=$('output',s);
-  r.addEventListener('input',()=>{const i=+r.value;im.src=d.frames[i];im.alt=d.alt+' '+d.labels[i];o.textContent=d.labels[i];});});
+$$('.scrub').forEach(s=>{const fs=$$('img[data-label]',s),r=$('input',s),o=$('output',s);
+  r.addEventListener('input',()=>{const i=+r.value;fs.forEach((m,j)=>{m.hidden=j!==i;});o.textContent=fs[i].dataset.label;});});
 const tip=document.createElement('div');tip.className='tip';tip.setAttribute('role','tooltip');document.body.appendChild(tip);
 const show=t=>{tip.textContent='';t.dataset.tip.split('\n').forEach((l,i)=>{if(i)tip.appendChild(document.createElement('br'));tip.appendChild(document.createTextNode(l));});tip.classList.add('on');};
 const place=(x,y)=>{tip.style.left=Math.min(x+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(y+16+tip.offsetHeight>innerHeight?y-tip.offsetHeight-12:y+16)+'px';};

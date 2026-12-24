@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import base64
 import html
-import json
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -69,9 +68,8 @@ $$('[data-tabs]').forEach(g=>{const bs=$$('button[data-tab]',g),root=g.closest('
   const set=t=>{bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===t?'true':'false'));
     $$('[data-panel]',root).forEach(p=>p.hidden=p.dataset.panel!==t);};
   bs.forEach(b=>b.addEventListener('click',()=>set(b.dataset.tab)));set(bs[0].dataset.tab);});
-$$('.scrub').forEach(s=>{const d=JSON.parse($('script[type="application/json"]',s).textContent);
-  const im=$('img',s),r=$('input',s),o=$('output',s);
-  r.addEventListener('input',()=>{const i=+r.value;im.src=d.frames[i];im.alt=d.alt+' '+d.labels[i];o.textContent=d.labels[i];});});
+$$('.scrub').forEach(s=>{const fs=$$('img[data-label]',s),r=$('input',s),o=$('output',s);
+  r.addEventListener('input',()=>{const i=+r.value;fs.forEach((m,j)=>{m.hidden=j!==i;});o.textContent=fs[i].dataset.label;});});
 const tip=document.createElement('div');tip.className='tip';tip.setAttribute('role','tooltip');document.body.appendChild(tip);
 const show=t=>{tip.textContent='';t.dataset.tip.split('\n').forEach((l,i)=>{if(i)tip.appendChild(document.createElement('br'));tip.appendChild(document.createTextNode(l));});tip.classList.add('on');};
 const place=(x,y)=>{tip.style.left=Math.min(x+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=(y+16+tip.offsetHeight>innerHeight?y-tip.offsetHeight-12:y+16)+'px';};
@@ -302,15 +300,17 @@ def scrubber(
     alt: str,
     extra: str = "",
 ) -> str:
-    """One image and a slider; the frames live in a JSON block and are swapped by the page script."""
-    uris = [data_uri(f, "image/webp") for f in frames]
-    data = json.dumps({"frames": uris, "labels": labels, "alt": alt})
+    """One image per frame and a slider; the page script shows the chosen one and hides the rest."""
+    images = "".join(
+        f'<img src="{data_uri(frame, "image/webp")}" alt="{esc(alt)} {esc(label)}"'
+        f' data-label="{esc(label)}"{"" if i == start else " hidden"}>'
+        for i, (frame, label) in enumerate(zip(frames, labels, strict=True))
+    )
     return (
-        f'<div class="scrub"><div class="lightbox"><div class="lb-inner"><img src="{uris[start]}" alt="{esc(alt)} {esc(labels[start])}">{extra}</div></div>'
+        f'<div class="scrub"><div class="lightbox"><div class="lb-inner">{images}{extra}</div></div>'
         f'<div class="scrub-row"><label for="scrub{num}">Slice</label>'
         f'<input id="scrub{num}" type="range" min="0" max="{len(frames) - 1}" value="{start}" step="1">'
-        f'<output for="scrub{num}">{esc(labels[start])}</output></div>'
-        f'<script type="application/json">{data}</script></div>'
+        f'<output for="scrub{num}">{esc(labels[start])}</output></div></div>'
     )
 
 

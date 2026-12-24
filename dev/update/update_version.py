@@ -247,8 +247,8 @@ def update_releases_page(version, release_date):
     base = "{{ site.baseurl }}/releases"
     section = (
         f"## {version}, the latest release {{#latest}}\n\n"
-        f"Released {release_date}. The [{version} release notes]({base}/v{version}/) "
-        "say what changed and what to re-run.\n\n"
+        f"Released {release_date}. "
+        f"[Release notes]({base}/v{version}/)\n\n"
     )
     rest = content[latest.end() :]
     image = f"idossha/ti-toolbox:v{old}"

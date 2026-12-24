@@ -176,7 +176,7 @@ describe("releaseHighlights", () => {
       "- **First highlight.** Reads a [link](https://x.y) and", "  `code` over two lines. More detail.",
       "  - **Nested.** Not a highlight.",
       `- **Too long:** ${"word ".repeat(40)}.`,
-      "- **Title only**", "- plain bullet", "- **Four.** Yes!", "- **Five.** No.", "",
+      "- **Title only**", "- plain bullet", "- **Four.** Yes!", "- **Five.** No.", "- **Six.** Too many.", "",
       "#### Fixed", "", "- **Other.** Not this section.",
     ].join("\r\n");
     expect(releaseHighlights(notes)).toEqual([
@@ -184,6 +184,7 @@ describe("releaseHighlights", () => {
       { title: "Too long", text: null },
       { title: "Title only", text: null },
       { title: "Four", text: "Yes!" },
+      { title: "Five", text: "No." },
     ]);
     expect(releaseHighlights("Just text.")).toEqual([]);
   });

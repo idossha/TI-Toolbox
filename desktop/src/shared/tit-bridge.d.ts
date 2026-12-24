@@ -182,7 +182,7 @@ export interface TitAppUpdate {
   publishedAt: string | null;
   /** The installer for this computer, or null when only the release page can tell. */
   installer: { url: string; bytes: number } | null;
-  /** What's new, from the release notes' first bold-titled bullets; plain text, at most four. */
+  /** What's new, from the release notes' first bold-titled bullets; plain text, at most five. */
   highlights: { title: string; text: string | null }[];
   /** Announce it with the popup: an update is out and the user has not answered for it lately. */
   prompt: boolean;

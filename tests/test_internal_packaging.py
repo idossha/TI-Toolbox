@@ -93,7 +93,10 @@ class InternalPackagingTests(unittest.TestCase):
             "#### App\n\n- **Fixed: a thing.**\n\n---\n\n"
             f"### v2.5.0 — May 1, 2026 {update.LATEST_PILL} {{#v250--may-1-2026}}\n\nOld.\n"
         )
-        with unittest.mock.patch.object(update, "DRY_RUN", False), contextlib.chdir(self.root):
+        with (
+            unittest.mock.patch.object(update, "DRY_RUN", False),
+            contextlib.chdir(self.root),
+        ):
             update.update_changelog_file("3.0.0", "SUMMARY", "June 2, 2026")
         text = changelog.read_text()
         self.assertNotIn("Unreleased", text)
@@ -106,11 +109,11 @@ class InternalPackagingTests(unittest.TestCase):
     def test_highlights_must_fit_the_update_popup(self):
         good = "- **Networks.** Aim a [search](https://x.y/a.b) at v3.2 fibres.\n"
         page = "# Release\n\n#### Highlights\n\n{}\n#### Next\n\n- free text\n"
-        plan.check_highlights(page.format(good * 4))
+        plan.check_highlights(page.format(good * 5))
         plan.check_highlights(page.format("- **Wrapped.** Two\n  lines.\n"))
         for bad in (
             "",
-            good * 5,
+            good * 6,
             "- no title.\n",
             "- **Title only.**\n",
             "- **Two.** One. Two.\n",

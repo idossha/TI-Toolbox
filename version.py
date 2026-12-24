@@ -3,12 +3,12 @@ TI-Toolbox Version Information
 Contains version, tool, and system information for the TI-Toolbox application.
 """
 
-__version__ = "3.1.3"
+__version__ = "3.2.0"
 
 # TI-Toolbox Core Information
 TI_CSC_INFO = {
-    "version": "3.1.3",
-    "release_date": "November 03, 2026",
+    "version": "3.2.0",
+    "release_date": "December 24, 2026",
     "build": "stable",
 }
 
@@ -16,7 +16,7 @@ TI_CSC_INFO = {
 DOCKER_IMAGES = {
     "core": {
         "version": "2.5.0",
-        "tag": "idossha/ti-toolbox:v3.1.3",
+        "tag": "idossha/ti-toolbox:v3.2.0",
         "description": "Core SimNIBS image with TI tools",
         "size": "~9GB",
     },
