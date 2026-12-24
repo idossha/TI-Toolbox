@@ -23,17 +23,22 @@ What one [Analyzer]({{ site.baseurl }}/wiki/analyzer/) run reports and writes, a
 
 ## Output files {#outputs}
 
-Each analysis writes one folder, `Analyses/<Mesh|Voxel>/<name>/`:
+Each analysis writes one folder, `Analyses/<Mesh|Voxel>/<name>/`, with the metrics above, the settings, the histogram, the field inside the target and a TetraVox scene. Open a finished analysis from [Results]({{ site.baseurl }}/wiki/results/) or the job's **Open in TetraVox**.
+
+<details markdown="1">
+<summary>Files it writes</summary>
 
 | File | What it is |
 | --- | --- |
-| `results.csv` | every metric above, one row each |
+| `results.csv` | the metrics above that apply to this analysis, one row each |
 | `analysis.json` | the target and settings the run used |
 | `roi_overlay.msh` (mesh) / `roi_overlay.nii.gz` (voxel) | the field inside the target, zero elsewhere |
 | `scene.tetravox.json` | a TetraVox scene of the overlay, opened by double-clicking |
+| `histogram.png` | the field in the target and in the whole grey matter or tissue, as in the figure above |
 
-Open a finished analysis from [Results]({{ site.baseurl }}/wiki/results/) or the job's **Open in TetraVox**.
+`<name>` is the target. Another field than `TI_max`, or another tissue than grey matter, adds its name, so two analyses of one target don't replace each other.
 
+</details>
 
 ## Viewing the output {#viewing}
 

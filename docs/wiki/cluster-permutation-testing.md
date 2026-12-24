@@ -65,21 +65,102 @@ Open **Extensions ▸ Cluster permutation**, choose the **Analysis type**, fill 
    - Permutations: 1,000
    - Cluster statistic: Mass
 
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit.stats import GroupComparisonConfig, run_group_comparison
+
+config = GroupComparisonConfig(
+    analysis_name="responders",
+    subjects=GroupComparisonConfig.load_subjects("subjects.csv"),
+    test_type="unpaired",
+    cluster_stat="mass",
+    n_permutations=1000,
+)
+result = run_group_comparison(config)
+print(result.n_significant_clusters, result.output_dir)
+```
+
+`subjects.csv` is the table the app exports. A correlation reads the same file, using its `effect_size` and `weight` columns:
+
+```python
+from tit.stats import CorrelationConfig, run_correlation
+
+config = CorrelationConfig(
+    analysis_name="dose_response",
+    subjects=CorrelationConfig.load_subjects("subjects.csv"),
+    correlation_type="pearson",
+    use_weights=True,
+    n_permutations=1000,
+)
+result = run_correlation(config)
+```
+
+For the cortical surface, add `space="fsaverage"` to either one, and `fsaverage_field` for a field other than `TI_max`.
+
+</details>
+
 ## Output structure {#output-structure}
 
 Results are saved to `derivatives/ti-toolbox/stats/{analysis_type}/{analysis_name}/`.
 
 Each run writes a mask of the significant voxels, the p-value map (uncorrected, on a −log10 scale), the average field of each group with their difference or, for a correlation, the maps of r and t, two figures of the permutations, and a written report, `analysis_summary.txt`.
 
+{% include figure.html src="/assets/imgs/stats/stats_permutation_null_dist.png" alt="Histogram of the maximum cluster mass over 1,000 permutations, with the 5 % threshold as a dashed line, one observed cluster marked before it and two beyond it" caption="The largest cluster mass in each permutation (grey) and the 5 % threshold (92.84, dashed). Triangles are the observed clusters: the two blue ones lie beyond the threshold and are significant, the grey one does not reach it." class="figure--paper" width="620" %}
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+`{analysis_type}` is `group_comparison` or `correlation`. A run under an existing name replaces the earlier one.
+
+| File | What it is |
+|---|---|
+| `significant_voxels_mask.nii.gz` | The voxels in significant clusters |
+| `pvalues_map.nii.gz` | The uncorrected p-values, as −log10(p) |
+| `average_responders.nii.gz`, `average_non_responders.nii.gz`, `difference_map.nii.gz` | Group comparison: each group's average field, and responders minus non-responders |
+| `correlation_map.nii.gz`, `t_statistics_map.nii.gz` | Correlation: r and t at each voxel |
+| `correlation_map_thresholded.nii.gz` | Correlation: r in the significant clusters only |
+| `average_efield.nii.gz` | Correlation: the average field of all subjects |
+| `permutation_null_distribution.pdf` | The histogram above |
+| `cluster_size_mass_correlation.pdf` | Cluster size against cluster mass over the permutations |
+| `analysis_summary.txt` | The written report, with the settings and the random seed |
+| `permutation_details.txt`, `*.log` | The record of the permutations, and the run's log |
+
+</details>
+
 ### fsaverage surface output {#fsaverage-surface-output}
 
-With `analysis_space = "fsaverage"` the maps are node fields of one surface mesh, `surface_stats.msh`, and the clusters come as CSV tables: the significant ones, and each subject's mean field in each of them.
+When **Space** is the fsaverage surface, the maps are node fields of one surface mesh, `surface_stats.msh`, and the clusters come as CSV tables: the significant ones, and each subject's mean field in each of them.
 
-To paint the effect map and the significant clusters on the inflated cortex as PDFs, run
-`tit.plotting.nilearn.render_surface_stats_result("…/surface_stats.msh", out_dir)` under
-`simnibs_python`; it returns the paths it wrote.
+<details markdown="1">
+<summary>In a script: draw the maps on the cortex</summary>
 
-{% include figure.html src="/assets/imgs/stats/stats_permutation_null_dist.png" alt="Histogram of the maximum cluster mass over 1,000 permutations, with the 5 % threshold as a dashed line, one observed cluster marked before it and two beyond it" caption="The largest cluster mass in each permutation (grey) and the 5 % threshold (92.84, dashed). Triangles are the observed clusters: the two blue ones lie beyond the threshold and are significant, the grey one does not reach it." class="figure--paper" width="620" %}
+Paints the effect map and the significant clusters on the inflated cortex, as PDFs:
+
+```python
+from tit.plotting.nilearn import render_surface_stats_result
+
+paths = render_surface_stats_result("surface_stats.msh", out_dir="figures")
+print(paths)
+```
+
+Run it with `simnibs_python`. It returns the paths it wrote.
+
+</details>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+| File | What it is |
+|---|---|
+| `surface_stats.msh` | Every map as a node field of the fsaverage surface, with `cluster_id` numbering the significant clusters |
+| `surface_stats.json` | The settings, subjects and random seed |
+| `significant_clusters.csv` | One row per significant cluster: size, statistic and p-value |
+| `cluster_subject_values.csv` | Each subject's mean field in each significant cluster |
+| `null_distribution.csv` | The largest cluster statistic of each permutation |
+
+</details>
 
 ### Example MNI-space output
 
@@ -104,7 +185,7 @@ Both analyses follow the Maris & Oostenveld (2007) framework and differ only in 
 1. **Voxelwise test**, as above.
 2. **Clusters**: adjacent voxels of the same sign with p below the cluster threshold.
 3. **Cluster statistic**: mass (the signed sum of the t-values in the cluster) or size (its voxel count).
-4. **Null distribution**: the largest cluster statistic of each of 1,000 or more permutations.
+4. **Null distribution**: the largest cluster statistic of each permutation (1,000 by default).
 5. **Significance**: each observed cluster is compared with that distribution.
 
 </details>

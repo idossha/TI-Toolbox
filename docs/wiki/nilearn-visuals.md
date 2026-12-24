@@ -14,6 +14,35 @@ Nilearn visuals averages the chosen simulations in MNI space and draws the resul
 4. Leave both cutoffs empty for a range taken from the data, or set your own (see [Cutoffs](#threshold-settings)).
 5. Press **Generate images**.
 
+<details markdown="1">
+<summary>In a script</summary>
+
+The figures are drawn by a module that runs on a saved config:
+
+```python
+import subprocess
+
+from tit.config_io import write_config_json
+from tit.plotting.nilearn.config import NilearnConfig, NilearnSubjectSimulation
+
+config = NilearnConfig(
+    subject_simulation_pairs=[
+        NilearnSubjectSimulation("101", "L_Insula"),
+        NilearnSubjectSimulation("102", "L_Insula"),
+    ],
+    subdir_name="insula_stimulation",
+    create_glass_brain=True,        # off by default in Python
+)
+subprocess.run(
+    ["simnibs_python", "-m", "tit.plotting.nilearn", write_config_json(config)],
+    check=True,
+)
+```
+
+`min_cutoff` and `max_cutoff` set the cutoffs, in V/m, or in percentiles with `use_percentiles=True`.
+
+</details>
+
 ## Cutoffs {#threshold-settings}
 
 | Cutoff | What it does | Empty means |
@@ -33,6 +62,20 @@ In `derivatives/ti-toolbox/nilearn_visuals/<sub-directory>/`: the two PDFs, the 
 {% include figure.html src="/assets/imgs/nilearn-visuals/nilearn_visuals_multiple_views.png" alt="Eight brain slices with the strongest part of a simulated field in yellow to dark red, mostly in the left hemisphere" caption="The multi-slice view of an example simulation, with the default cutoffs (here 0.065–0.111 V/m)." class="figure--wide figure--paper" %}
 
 {% include figure.html src="/assets/imgs/nilearn-visuals/nilearn_visuals_glass_brain.png" alt="Glass-brain view of a simulated field in four projections: left, coronal, right and axial" caption="The glass brain of another example simulation (`L_Insula`), with cutoffs of 0.07–0.12 V/m: the field projected through the whole brain. The grey part of the colour bar is the hidden range. The lines are Nilearn's brain outline." class="figure--wide figure--paper" %}
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+`<N>` is the number of rows averaged.
+
+| File | What it is |
+|---|---|
+| `group_averaged_<N>_subjects_multiple_views.pdf` | The slices |
+| `group_averaged_<N>_subjects_glass_brain.pdf` | The glass brain |
+| `group_averaged_<N>_subjects.nii.gz` | The averaged field, in MNI space |
+| `group_averaged_<N>_subjects_parameters.txt` | The subjects and simulations, and the cutoffs in V/m |
+
+</details>
 
 ## Good to know {#file-format-requirements}
 

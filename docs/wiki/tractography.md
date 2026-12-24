@@ -10,11 +10,36 @@ Tractography tracks a subject's whole brain from their diffusion data and builds
 
 ## Run it
 
-It needs the subject's [QSIPrep]({{ site.baseurl }}/wiki/diffusion-processing/) output and charm head model; QSIRecon is not needed. On **Pre-processing**, tick **Tractography** in the **Diffusion** section. It runs in the same Run, after QSIPrep and charm when those are ticked too. **Configure…** sets the atlas (DK40 by default) and the number of seeds (200,000 by default).
+It needs the subject's [QSIPrep]({{ site.baseurl }}/wiki/diffusion-processing/) output and charm head model; QSIRecon is not needed. The scan needs at least 30 diffusion directions at one b-value; otherwise the step stops. On **Pre-processing**, tick **Tractography** in the **Diffusion** section. It runs in the same Run, after QSIPrep and charm when those are ticked too. **Configure…** sets the atlas (DK40 by default) and the number of seeds (200,000 by default).
 
 The step fits constrained spherical deconvolution, tracks probabilistically with charm's tissues constraining where a streamline may go, and labels each streamline's two ends with the atlas plus the subject's subcortical labels. The step stops before tracking when QSIPrep's T1w does not line up with the head model (NCC below 0.90, or more than 1 mm off on average), and says what to check. The Optimizer's **Network** target offers the same step for a subject with no network.
 
+<details markdown="1" id="from-a-script">
+<summary>In a script</summary>
+
+```python
+from tit import get_path_manager
+from tit.tract import NetworkConfig, TrackConfig, run_network, run_track
+
+get_path_manager("/mnt/my_project")  # your project path inside the container
+run_track("101", TrackConfig(n_seeds=200_000))
+run_network("101", NetworkConfig(atlas="DK40"))
+```
+
+`run_track` stops when the subject already has a tractogram; `TrackConfig(overwrite=True)` replaces it.
+
+`simnibs_python -m tit.tract config.json` runs the stages a `TractConfig` names, in order: `track`, `network`, `assess`, `target`.
+
+</details>
+
 ## What you get
+
+The step writes the streamlines and the network: which two regions each streamline connects, and how many connect each pair.
+
+A count depends on the tractography and is not a connection strength. With skip existing outputs, the tractogram is kept and the network is rebuilt only if you changed the atlas; replacing tracks again. A new network makes the masks built from the old one stale.
+
+<details markdown="1">
+<summary>Files it writes</summary>
 
 In `derivatives/SimNIBS/sub-<id>/tractography/`:
 
@@ -26,8 +51,4 @@ In `derivatives/SimNIBS/sub-<id>/tractography/`:
 | `connectome_count.npz` | Streamlines per pair of regions |
 | `qc.json` | The tracking run's checks |
 
-A count depends on the tractography and is not a connection strength. With skip existing outputs, the tractogram is kept and the network is rebuilt only if you changed the atlas; replacing tracks again. A new network makes the masks built from the old one stale.
-
-## From a script
-
-`simnibs_python -m tit.tract config.json` runs the stages a `TractConfig` names, in order: `track`, `network`, `assess`, `target`.
+</details>

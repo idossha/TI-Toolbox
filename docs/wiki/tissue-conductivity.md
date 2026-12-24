@@ -34,7 +34,30 @@ SimNIBS leaves both effects out: it solves with conductivity alone, and uses one
 
 ## Use other values {#use-other-values}
 
-In the [Simulator]({{ site.baseurl }}/wiki/simulator/#conductivity-and-anisotropy), open a job's settings and choose **Conductivity ▸ Edit values…**. In a script, set `tissue_conductivities` on `SimulationConfig`, keyed by SimNIBS tissue number. To see how much a result depends on these values, simulate the same montage with a low and a high published value and compare the fields in the target.
+In the [Simulator]({{ site.baseurl }}/wiki/simulator/#conductivity-and-anisotropy), open a job's settings and choose **Conductivity ▸ Edit values…**. To see how much a result depends on these values, simulate the same montage with a low and a high published value and compare the fields in the target.
+
+<details markdown="1">
+<summary>In a script</summary>
+
+Set `tissue_conductivities`, in S/m, keyed by SimNIBS tissue number:
+
+```python
+from tit import get_path_manager
+from tit.sim import SimulationConfig, load_montages, run_simulation
+
+get_path_manager("/mnt/my_project")  # your project path inside the container
+cfg = SimulationConfig(
+    subject_id="101",
+    montages=load_montages(["L_Insula"], eeg_net="EEG10-10_UI_Jurak_2007.csv"),
+    intensities=[1.0, 1.0],
+    tissue_conductivities={2: 0.47, 7: 0.0046},  # grey matter, compact bone
+)
+run_simulation(cfg)
+```
+
+The numbers are 1 white matter, 2 grey matter, 3 cerebrospinal fluid, 5 scalp, 6 eye, 7 compact bone, 8 spongy bone, 9 blood and 10 muscle. A tissue you leave out keeps its default.
+
+</details>
 
 ## Other simulation tools {#other-tools}
 

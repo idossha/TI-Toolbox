@@ -33,6 +33,8 @@ Exports are written under `derivatives/ti-toolbox/visual_exports/sub-<id>/`.
 
 Missing inputs produce a preview message; the preview does not substitute another subject.
 
+<span id="python-api"></span>
+
 ## Modes {#supported-modes}
 
 The pictures on this page are the exporter's own files for the example head ernie (a TI montage on the GSN-HydroCel-185 net aimed at the left insula), rendered in Blender in this site's colors.
@@ -47,15 +49,43 @@ Cuts the simulation's central cortical surface into the regions of an atlas (DK4
 {% include figure.html src="/assets/imgs/blender/regions-apart.webp" alt="The gray cortex with the left insula lifted out below it, colored by TI_max" caption="Each region is its own file: here the left insula, lifted out of the rest." %}
 </div>
 
-What is produced, under `derivatives/ti-toolbox/visual_exports/sub-<id>/<simulation>/`:
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit.blender import RegionConfig, run_regions
+
+config = RegionConfig(
+    subject_id="101",
+    simulation_name="L_Insula",
+    format=RegionConfig.Format.PLY,  # or STL
+    atlas="DK40",
+    regions=["lh.insula"],
+    field_name="TI_max",
+)
+run_regions(config)
+```
+
+Leave `regions` out for every region of the atlas. `keep_meshes=True` also keeps the intermediate meshes, as the app does.
+
+Every mode works this way: a config and the function that runs it. Paths come from the project, so a subject and a simulation are enough. Run the script with `simnibs_python` in the TI-Toolbox container.
+
+</details>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+Under `derivatives/ti-toolbox/visual_exports/sub-<id>/<simulation>/`:
 
 - **STL**, for CAD software and 3D printing: `stl/cortical_stls/whole_gm.stl` and `stl/cortical_stls/regions/<region>.stl`.
 - **PLY**, with each vertex colored by the field (`TI_max` by default, on the viridis scale, one range for every region): `ply/cortical_plys/whole_gm.ply` and `ply/cortical_plys/regions/<region>.ply`.
 - The PLY export's intermediate meshes, kept for checking: `ply/whole_gm.msh` and `ply/meshes/<region>_region.msh`.
 
+</details>
+
 ### Field vectors {#field-vectors}
 
-Draws the field at sampled points of the central cortical surface as arrows, written as PLY.
+Draws the field at sampled points of the central cortical surface as arrows, written as PLY. The TI vectors are always drawn, in green; the first two channels' fields (red, blue), their vector sum (yellow) and `TI_normal` (cyan) are optional.
 
 <div class="figures">
 {% include figure.html src="/assets/imgs/blender/vectors.webp" alt="ernie's gray cortex from the left, dotted with short green arrows" caption="TI vectors over the whole cortex." %}
@@ -64,24 +94,51 @@ Draws the field at sampled points of the central cortical surface as arrows, wri
 
 These two use **Length scale** 8 and **Vector width** 4; at the defaults (1 and 1) the arrows are about a tenth as long, which suits a close-up.
 
-What is produced, under `<simulation>/vectors/`:
+For what each field means, see [Field definitions]({{ site.baseurl }}/wiki/field-definitions/#quantities-of-interest).
+
+Settings:
+
+- **Sample count**: arrows drawn (10,000 by default), or every face of the surface. Every face takes a lot of memory and can take hours. **Seed** makes the sampling repeatable.
+- **Length scale** and **Vector width** size the arrows; **Anchor** puts the arrow's tail or its head on the surface.
+- **Color**: fixed colors per set (above), or **magscale**, blue to green to red by strength at the percentiles you set.
+
+An mTI simulation is recognized by its `mTI/` folder and uses all its channels.
+
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit.blender import VectorConfig, run_vectors
+
+config = VectorConfig(
+    subject_id="101",
+    simulation_name="L_Insula",
+    count=10_000,                   # 100,000 by default in Python
+    top_percent=10,                 # only the strongest arrows
+    export_ch1_ch2=True,
+    export_ti_normal=True,
+    length_scale=8,
+    vector_width=4,
+)
+run_vectors(config)
+```
+
+`top_percent` and `export_combined`, which writes every set in one file, are available in scripts only.
+
+</details>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+Under `<simulation>/vectors/`:
 
 - **`TI.ply`** (`mTI.ply` for an mTI simulation): the TI vector, as long as `TI_max` and pointing along the direction of maximum modulation (green).
 - **`CH1.ply`**, **`CH2.ply`**: the first two channels' fields (red, blue), optional.
 - **`TI_sum.ply`**: the vector sum of the channel fields (yellow), optional.
 - **`TI_normal.ply`**: the envelope along the cortical normal, drawn outward (cyan), optional.
-- **`combined.ply`**: every exported set in one file, from the Python API (`export_combined`).
+- **`combined.ply`**: every exported set in one file, only with `export_combined=True` in a script.
 
-For what each field means, see [Field definitions]({{ site.baseurl }}/wiki/field-definitions/#quantities-of-interest).
-
-Settings:
-
-- **Sample count**: arrows drawn (10,000 in the app, 100,000 in the Python API), or every face of the surface. Every face takes a lot of memory and can take hours. **Seed** makes the sampling repeatable.
-- **Length scale** and **Vector width** size the arrows; **Anchor** puts the arrow's tail or its head on the surface.
-- **Color**: fixed colors per set (above), or **magscale**, blue to green to red by strength at the percentiles you set.
-- From the Python API, `top_percent` keeps only the strongest arrows (for example `top_percent=10`).
-
-An mTI simulation is recognized by its `mTI/` folder and uses all its channels.
+</details>
 
 ### Montage visualizer {#montage-visualizer}
 
@@ -97,12 +154,6 @@ Places the electrodes of the montage's EEG net, as recorded in the simulation's 
 
 The GLB of a GSN-HydroCel-185 placement: drag to turn it, scroll to zoom.
 
-What is produced, under `sub-<id>/montage_publication/`:
-
-- **`<id>_<simulation>_montage_publication.blend`**: the scene, with the scalp, the grey matter, the electrodes and their labels, lights, five cameras (top, left, right, front, back) and a three-quarter one.
-- **`<id>_electrodes_<net>.blend`** and **`<id>_electrodes_<net>.glb`**: the electrodes on the scalp alone; the GLB is for web viewers and other 3D programs.
-- **`scalp.stl`** and **`gm.stl`**: the scalp and grey matter surfaces.
-
 Settings:
 
 - **Show only montage electrodes** places the montage's electrodes; otherwise the whole net is placed. Each pair has its own color.
@@ -110,24 +161,75 @@ Settings:
 
 A simulation placed by coordinates has no net, so it cannot be exported in this mode.
 
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit.blender import MontageConfig, run_montage
+
+result = run_montage(MontageConfig(
+    subject_id="101",
+    simulation_name="L_Insula",
+    show_full_net=False,            # only the montage's electrodes
+    electrode_diameter_mm=10,
+    electrode_height_mm=6,
+))
+print(result.final_blend)
+```
+
+</details>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+Under `sub-<id>/montage_publication/`:
+
+- **`<id>_<simulation>_montage_publication.blend`**: the scene, with the scalp, the grey matter, the electrodes and their labels, lights, five cameras (top, left, right, front, back) and a three-quarter one.
+- **`<id>_electrodes_<net>.blend`** and **`<id>_electrodes_<net>.glb`**: the electrodes on the scalp alone; the GLB is for web viewers and other 3D programs.
+- **`scalp.stl`** and **`gm.stl`**: the scalp and grey matter surfaces.
+
+</details>
+
 ### Sub-cortical extraction {#sub-cortical-extraction}
 
-Meshes labeled structures of a segmentation volume: the labels you choose, or the whole volume.
+Meshes labeled structures of a segmentation volume, the labels you choose or the whole volume, as STL, MSH and PLY.
 
 {% include figure.html src="/assets/imgs/blender/subcortical.webp" alt="Seen from above and in front through the glass head: both thalami in red between the caudates in blue, the putamens in green beside them and the hippocampi in yellow behind, with the montage's electrodes on the scalp" caption="Thalamus, caudate, putamen and hippocampus on both sides, each exported on its own and given its own color here, with the montage's electrodes." width="560" %}
-
-What is produced, under `sub-<id>/sub-cortical/`, named `subcortical_labels_<ids>_<clean|raw>` (or `subcortical_full_…`):
-
-- **STL**: the surface, for CAD software and 3D printing.
-- **MSH**: the same surface as a SimNIBS mesh.
-- **PLY**: the surface colored by a field of the selected simulation (`TI_max` by default). If the simulation did not save that field as a volume, it is written first from the field mesh.
-- **NIfTI**: a copy of the volume that was meshed.
 
 Settings:
 
 - **Labels**: click structures in the preview, or type their ids (for example `10, 49` for the left and right thalamus in a FreeSurfer segmentation). None means the whole volume.
 - **Remove small disconnected components** drops stray islands.
 - The volume is `m2m_<subject>/segmentation/labeling.nii.gz` unless you choose another labeled NIfTI.
+
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit.blender import SubcorticalConfig, run_subcortical
+
+folder = run_subcortical(SubcorticalConfig(
+    subject_id="101",
+    simulation_name="L_Insula",     # colors the PLY; leave out for the shape alone
+    labels=[10, 49],                # left and right thalamus
+    clean_components=True,
+))
+print(folder)
+```
+
+</details>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+Under `sub-<id>/sub-cortical/`, named `subcortical_labels_<ids>_<clean|raw>` (or `subcortical_full_…`):
+
+- **STL**: the surface, for CAD software and 3D printing.
+- **MSH**: the same surface as a SimNIBS mesh.
+- **PLY**: the surface colored by a field of the selected simulation (`TI_max` by default). If the simulation did not save that field as a volume, it is written first from the field mesh.
+- **NIfTI**: a copy of the volume that was meshed.
+
+</details>
 
 Exports combine in Blender or a web viewer, such as this model of a GSN-HydroCel-256 net with sub-cortical structures:
 
@@ -139,30 +241,11 @@ Renders a simulation's white-matter network, colored by fibre direction or by `T
 
 **Assess connections**, in the same mode, samples the simulation's fields along every streamline: see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation).
 
-## Python API
-
-Each mode has a config dataclass and a runner; paths come from the project, so a subject and a simulation are enough:
-
-```python
-from tit.blender import RegionConfig, run_regions
-
-config = RegionConfig(
-    subject_id="001",
-    simulation_name="HIPP_L",
-    format=RegionConfig.Format.PLY,
-    atlas="DK40",
-    field_name="TI_max",
-)
-run_regions(config)
-```
-
-The others are `VectorConfig` with `run_vectors`, `MontageConfig` with `run_montage`, and `SubcorticalConfig` with `run_subcortical`.
-
 ## Good to know {#tips-and-troubleshooting}
 
-- **Where to run it**: run Python API scripts with `simnibs_python` in the TI-Toolbox container. A saved JSON config runs with `simnibs_python -m tit.blender config.json`.
+- **Where to run it**: run Python scripts with `simnibs_python` in the TI-Toolbox container. A saved JSON config runs with `simnibs_python -m tit.blender config.json`.
 - **Memory**: a montage job reserves 16 GiB, because a whole net's electrodes take more than 12 GiB in Blender; the other modes reserve 2 GiB.
-- **Large vector clouds**: start with a smaller **Sample count** (or `top_percent` from the Python API) before raising it.
+- **Large vector clouds**: start with a smaller **Sample count** (or `top_percent` in a script) before raising it.
 - **Labels**: FreeSurfer's lookup table lists the ids of a FreeSurfer segmentation.
 - **Logs**: the job's **Terminal** shows the export's output; see [Logging]({{ site.baseurl }}/wiki/logging/#where-are-the-logs) for the saved log files.
 

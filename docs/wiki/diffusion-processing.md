@@ -15,7 +15,8 @@ Diffusion-weighted imaging (DWI) gives the tensor file SimNIBS needs for anisotr
 3. On **Pre-processing**, tick **QSIPrep** and **Extract DTI tensor**, and run them. On an Apple Silicon Mac, see [Platform](#platform) first.
 4. In the [Simulator]({{ site.baseurl }}/wiki/simulator/), choose an anisotropic conductivity model (`vn`, `dir` or `mc`); it reads `DTI_coregT1_tensor.nii.gz`.
 
-From a script:
+<details markdown="1">
+<summary>In a script</summary>
 
 ```python
 from tit import get_path_manager
@@ -24,11 +25,13 @@ from tit.pre import run_pipeline
 get_path_manager("/mnt/my_project")  # your project path inside the container
 run_pipeline(
     subject_ids=["001"],
-    create_m2m=True,     # or an existing m2m built from the same T1w
+    create_m2m=True,     # leave out if you have an m2m built from the same T1w
     run_qsiprep=True,
     extract_dti=True,
 )
 ```
+
+</details>
 
 ## Before you start {#requirements}
 
@@ -105,15 +108,22 @@ The chosen mode is written to the preprocessing log (`Distortion correction: ...
 
 ### QSIPrep output used by TI-Toolbox
 
-In `derivatives/qsiprep/sub-<id>/`, TI-Toolbox reads the preprocessed DWI with its `.b` gradient table, the preprocessed T1w, the brain masks and the ACPC-to-T1w transform.
+TI-Toolbox reads the preprocessed data from `derivatives/qsiprep/sub-<id>/`. Keep one preprocessed DWI per subject: with two in the folder the DTI step stops.
 
-`res-1p7mm` is the output resolution, here 1.7 mm. QSIPrep before 26.2 leaves that part out; both forms are read. Keep one preprocessed DWI per subject: with two in the folder the DTI step stops.
+<details markdown="1">
+<summary>Files it writes</summary>
+
+In `derivatives/qsiprep/sub-<id>/`, TI-Toolbox reads the preprocessed DWI with its `.b` gradient table, the preprocessed T1w, the brain masks and the ACPC-to-T1w transform. The DWI is `dwi/sub-<id>_space-ACPC_res-1p7mm_desc-preproc_dwi.nii.gz`.
+
+`res-1p7mm` is the output resolution, here 1.7 mm. QSIPrep before 26.2 leaves that part out; both forms are read.
 
 **Using QSIPrep's gradients in other tools.** QSIPrep's preprocessed DWI is LPS+, and the `.bval`/`.bvec` beside it give directions along the image axes, not in FSL's convention. TI-Toolbox reads only the `.b`. Elsewhere:
 
 - MRtrix3: use the `.b` (`mrconvert -grad sub-{id}_space-ACPC_res-1p7mm_desc-preproc_dwi.b`), not `-fslgrad` with the `.bvec`.
 - FSL (`dtifit`, `bedpostx`): negate the first (x) row of the `.bvec` first. Read as it is, the table is mirrored left–right, although QSIPrep's documentation says FSL reads it correctly ([PennLINC/qsiprep#592](https://github.com/PennLINC/qsiprep/issues/592)).
 - DIPY with the image's voxel axes, and DSI Studio's `.b_table.txt`, read QSIPrep's tables as written.
+
+</details>
 
 ## Stage 2: the DTI step
 
@@ -160,13 +170,40 @@ Second, the fibre directions, correct (top) and with left and right flipped (bot
 
 ### Output
 
-In the head model folder: `DTI_coregT1_tensor.nii.gz`, the tensor on the T1 grid (six components, mm²/s), and `DTI_coregT1_qc.json`, the checks' numbers.
+The step writes the tensor into the head model folder, where the Simulator reads it. It also writes the [DTI QC report]({{ site.baseurl }}/wiki/reports/#the-five-reports), even when the gate fails, so you can see why. When you switch between its two T1 images only the brightness should change, and the fibre lines should run along the bundles: a flipped axis makes them cross, while the colours stay the same.
 
-The step also writes the [DTI QC report]({{ site.baseurl }}/wiki/reports/#the-five-reports), even when the gate fails, so you can see why. When you switch between its two T1 images only the brightness should change, and the fibre lines should run along the bundles: a flipped axis makes them cross, while the colours stay the same.
+<details markdown="1">
+<summary>Files it writes</summary>
+
+In the head model folder, `derivatives/SimNIBS/sub-<id>/m2m_<id>/`:
+
+- `DTI_coregT1_tensor.nii.gz`: the tensor on the T1 grid (six components, mm²/s).
+- `DTI_coregT1_qc.json`: the checks' numbers.
+
+</details>
 
 ## Stage 3 (optional): QSIRecon
 
 QSIRecon offers [over 20 reconstruction workflows](https://qsirecon.readthedocs.io/): MRtrix CSD tractography, DIPY DKI, NODDI, MAP-MRI, TORTOISE, DSI Studio and more. Select it only if you want those outputs; network targets, network analysis and network renders use the [Tractography]({{ site.baseurl }}/wiki/tractography/) step instead. The preselected `dsi_studio_gqi` runs a trimmed spec (`resources/qsirecon_pipelines/dsi_studio_gqi_scalar.yaml`: GQI scalar maps, no tractography, no connectivity node, which also avoids QSIRecon's mandatory `--atlases` and a reporting bug in QSIRecon ≥ 1.2.0). Choosing connectivity atlases uses the upstream spec and requires a QSIPrep run with **MNI normalization** enabled.
+
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit import get_path_manager
+from tit.pre import run_pipeline
+
+get_path_manager("/mnt/my_project")  # your project path inside the container
+run_pipeline(
+    subject_ids=["001"],
+    run_qsirecon=True,  # after QSIPrep
+    qsi_recon_config={"recon_specs": ["amico_noddi"]},
+)
+```
+
+`recon_specs` takes QSIRecon's own workflow names. For connectivity, add `"atlases"`, for example `["4S156Parcels"]`. The results are written under `derivatives/qsirecon/`.
+
+</details>
 
 ## Good to know
 

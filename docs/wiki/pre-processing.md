@@ -15,7 +15,28 @@ Pre-processing turns a subject's MRI into the head model that every simulation a
 
 {% include figure.html src="/assets/imgs/v3/preprocessing-page.png" alt="The Pre-processing page: a table of subjects with the outputs each has and ernie ticked, the structural and DWI stages as checkboxes below, and an idle terminal beside them" caption="The subjects and what each already has on top, the structural and diffusion stages below. Each (i) explains its stage: what it reads, runs and writes." width="640" %}
 
-To run the same steps from a script, see the [scripting guide]({{ site.baseurl }}/wiki/notebooks/#example-workflow).
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit import get_path_manager
+from tit.pre import run_pipeline
+
+get_path_manager("/mnt/my_project")  # your project path inside the container
+run_pipeline(
+    ["101", "102"],              # one after the other
+    convert_dicom=True,
+    create_m2m=True,             # charm, then subject_atlas
+    run_fastsurfer=True,
+    skip_existing_outputs=True,  # or replace_existing_outputs=True
+)
+```
+
+Every stage is off until you turn it on. The others are `run_freesurfer`, `run_tissue_analysis`, `run_qsiprep`, `extract_dti` and `run_qsirecon`. [Tractography]({{ site.baseurl }}/wiki/tractography/#from-a-script) has its own functions. Without a choice to skip or replace, a stage whose output exists stops the run.
+
+The app runs the same steps as `simnibs_python -m tit.pre config.json`. The [scripting guide]({{ site.baseurl }}/wiki/notebooks/#example-workflow) continues from here to a simulation and its analysis.
+
+</details>
 
 ## The stages
 
@@ -41,6 +62,23 @@ CHARM creates the head model required for simulations. Reconstruction, segmentat
 {% include figure.html src="/assets/imgs/v3/preprocess-workflow/tractography.webp" alt="A see-through brain from behind, with streamlines from both thalami up and back into the cortex, coloured by direction" caption="Tractography, here from the thalami to the posterior cortex." %}
 </div>
 </div>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+| Stage | Where, in the project |
+|---|---|
+| **Convert DICOM to NIfTI** | `sub-<id>/anat/`, `dwi/` and `fmap/`, under the names in [Folder layout](#bids-format-requirements) |
+| **SimNIBS charm** | The head model, `derivatives/SimNIBS/sub-<id>/m2m_<id>/`: the mesh `<id>.msh`, the T1 `T1.nii.gz`, the tissues `final_tissues.nii.gz`, the labels `segmentation/labeling.nii.gz`, the surface atlases `segmentation/lh.<id>_DK40.annot` (also `rh`, `a2009s` and `HCP_MMP1`) and the EEG caps in `eeg_positions/`. charm's own report is copied to `derivatives/ti-toolbox/reports/sub-<id>/charm_report.html` |
+| **FastSurfer**, **FreeSurfer** | `derivatives/fastsurfer/sub-<id>/` and `derivatives/freesurfer/sub-<id>/` ([files]({{ site.baseurl }}/wiki/fastsurfer/)) |
+| **Tissue analyzer** | `derivatives/ti-toolbox/tissue_analysis/sub-<id>/` ([files]({{ site.baseurl }}/wiki/tissue-analyzer/#what-you-get)) |
+| **QSIPrep**, **QSIRecon** | `derivatives/qsiprep/sub-<id>/` and `derivatives/qsirecon/` |
+| **Extract DTI tensor** | `DTI_coregT1_tensor.nii.gz` and `DTI_coregT1_qc.json`, in the head model folder |
+| **Tractography** | `derivatives/SimNIBS/sub-<id>/tractography/` ([files]({{ site.baseurl }}/wiki/tractography/#what-you-get)) |
+
+Each subject's logs are in `derivatives/ti-toolbox/logs/sub-<id>/`.
+
+</details>
 
 ## Put the scans in place {#required-input-data-structure}
 
@@ -116,16 +154,7 @@ first version that uses it.
 **When a subject has several candidates.** The plain `sub-{id}/anat/sub-{id}_T1w` is used without
 asking, `.nii.gz` before `.nii`. Otherwise, with more than one T1w or T2w, nothing runs and the
 error lists the candidates: in the app, **Input scans** shows one choice per scan type (for example
-`ses-01 · acq-mprage`) and **Run** waits for it; in a script, pass `bids_filters`, the shape of
-fMRIPrep's `--bids-filter-file`:
-
-```python
-PreprocessConfig(subject_ids=["101"], bids_filters={"t1w": {"session": "01", "acquisition": "mprage"}})
-```
-
-Keys are `t1w`, `t2w`, `dwi` and `fmap`; an entity takes a label, an integer, a list of them, or
-`None` for "must be absent". One filter applies to every subject of the run, and a filter that matches
-nothing for a subject stops the run with the files that subject has. QSIPrep receives the same choice.
+`ses-01 · acq-mprage`) and **Run** waits for it. QSIPrep receives the same choice.
 
 **What Skip and Replace do.** *Skip* leaves every existing output alone. *Replace* first lists every
 file and folder it will delete, then asks you to confirm; the deletion is permanent and the job log
@@ -134,6 +163,29 @@ conversion, a modality's old file is replaced only after the new one has been wr
 cannot be converted, the old file stays and the stage stops with an error naming it. Raw scans that
 have no `sourcedata/` files for their modality are never deleted, listed for deletion or overwritten,
 whichever you choose; the dialog shows them under **Kept**.
+
+<details markdown="1">
+<summary>In a script: choose between several scans</summary>
+
+Pass `bids_filters`, the shape of fMRIPrep's `--bids-filter-file`:
+
+```python
+from tit import get_path_manager
+from tit.pre import run_pipeline
+
+get_path_manager("/mnt/my_project")  # your project path inside the container
+run_pipeline(
+    ["101"],
+    create_m2m=True,
+    bids_filters={"t1w": {"session": "01", "acquisition": "mprage"}},
+)
+```
+
+Keys are `t1w`, `t2w`, `dwi` and `fmap`; an entity takes a label, an integer, a list of them, or
+`None` for "must be absent". One filter applies to every subject of the run, and a filter that matches
+nothing for a subject stops the run with the files that subject has.
+
+</details>
 
 ## Head models and atlas alignment
 

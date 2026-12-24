@@ -25,6 +25,37 @@ Turn on **NIfTI group averaging** as an [optional tool]({{ site.baseurl }}/wiki/
    - **Group differences**: empty (all pairs)
 4. **Run analysis**: writes each group's average and the differences between groups.
 
+<details markdown="1">
+<summary>In a script</summary>
+
+The averaging runs as a module on a saved config:
+
+```python
+import subprocess
+
+from tit.config_io import write_config_json
+from tit.stats.nifti_average_config import NiftiAverageConfig, NiftiAverageSubject
+
+config = NiftiAverageConfig(
+    output_name="treatment_vs_control",
+    subjects=[
+        NiftiAverageSubject("001", "stim_A", group="Treatment"),
+        NiftiAverageSubject("002", "stim_A", group="Treatment"),
+        NiftiAverageSubject("003", "stim_B", group="Control"),
+        NiftiAverageSubject("004", "stim_B", group="Control"),
+    ],
+    diff_pairs=["Treatment-Control"],  # leave out for every pair
+)
+subprocess.run(
+    ["simnibs_python", "-m", "tit.stats.nifti_average", write_config_json(config)],
+    check=True,
+)
+```
+
+`space="subject"` reads the subject volumes instead of the MNI ones.
+
+</details>
+
 ### Space and the file it reads
 
 **Analysis configuration ▸ Space** decides which file of each simulation is averaged. Leave
@@ -38,6 +69,19 @@ Turn on **NIfTI group averaging** as an [optional tool]({{ site.baseurl }}/wiki/
 ### Output structure {#output-structure}
 
 Results are saved to `derivatives/ti-toolbox/nifti_average/{analysis_name}/`: the average of each group and the difference of each pair of groups, as NIfTI volumes, with a record of the settings.
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+| File | What it is |
+|---|---|
+| `average_<group>.nii.gz` | The group's mean field |
+| `difference_<A>_minus_<B>.nii.gz` | Group A's average minus group B's |
+| `config.json` | The groups and their subjects, the space, the file pattern and the differences |
+
+A voxel that is empty in any subject of a group is 0 in that group's average, and in its differences.
+
+</details>
 
 ## Look at the results {#results-visualization}
 

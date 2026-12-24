@@ -120,6 +120,34 @@ These are **not shipped**. They are produced for each subject during preprocessi
 
 The Optimizer's and Analyzer's target pickers list exactly the files a subject has: a surface atlas appears once its `.annot` files exist, and only its regions that label at least one vertex are listed (charm's DK40 colour table has a `corpuscallosum` entry that labels none).
 
+<details markdown="1">
+<summary>In a script: list the atlases and their regions</summary>
+
+```python
+from tit import get_path_manager
+from tit.atlas import MeshAtlasManager, VoxelAtlasManager
+from tit.atlas.manifest import mni_atlas_entries
+
+pm = get_path_manager("/mnt/my_project")  # your project path inside the container
+
+surface = MeshAtlasManager(pm.segmentation("101"))
+print(surface.list_regions("DK40"))  # "lh.insula", ...
+
+volume = VoxelAtlasManager(
+    fastsurfer_mri_dir=pm.fastsurfer_mri("101"),
+    freesurfer_mri_dir=pm.freesurfer_mri("101"),
+    seg_dir=pm.segmentation("101"),
+    masks_dir=pm.masks("101"),
+)
+for name, path in volume.list_atlases():
+    print(name, volume.list_regions(path))  # "Left-Hippocampus (ID: 17)", ...
+
+for atlas in mni_atlas_entries():  # the shipped MNI atlases
+    print(atlas["name"], volume.list_regions(atlas["path"]))
+```
+
+</details>
+
 <div class="atlas-note" data-space="subject" markdown="1">
 
 **Read the coordinates as subject space.** The centroid column here is in ernie's own scanner/world coordinates, **not** MNI. The same structure will sit at different coordinates in your own subject.

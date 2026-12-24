@@ -13,11 +13,48 @@ Flex-search finds where to put the four electrodes of a TI montage anywhere on t
 3. Press **Run search** (**Run N searches** for several rows), and follow the job on [Jobs]({{ site.baseurl }}/wiki/jobs/). A run solves the field once per candidate, so it takes a while; the **Solver** section shows how many solves it will need.
 4. Open the finished run in **Results ▸ Evaluated candidates**, and send the one you want to the Simulator (see [Results](#results)).
 
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit import get_path_manager
+from tit.opt import FlexConfig, run_flex_search
+
+get_path_manager("/path/to/your/project")
+
+config = FlexConfig(
+    subject_id="ernie",
+    goal="mean",
+    postproc="max_TI",
+    current_mA=1.0,
+    electrode=FlexConfig.ElectrodeConfig(shape="ellipse", dimensions=[8.0, 8.0]),
+    roi=FlexConfig.SphericalROI(x=-37.0, y=-21.0, z=58.0, radius=10.0, use_mni=True),
+    output_folder="motor_mean",  # the run's name; left out, the date and time
+)
+result = run_flex_search(config)
+print(result.success, result.best_value, result.output_folder)
+```
+
+Check `result.success`: a run in which no placement could be scored returns `False` and raises no error. `best_value` is the score the solver minimized, so for `"mean"` it is the negated field, in V/m.
+
+| In the app | In `FlexConfig` |
+|---|---|
+| **Objective** | `goal`: `"mean"`, `"max"`, `"focality"` or `"focality_tf"` |
+| **Target** | `roi`: `SphericalROI`, `AtlasROI` (cortical) or `SubcorticalROI` (volume atlas or mask) |
+| **Fixed thresholds** | `thresholds="0.2,0.5"` |
+| **Adaptive thresholds** | `mode="flex_adaptive"`, `adaptive=FlexConfig.AdaptiveFocalityConfig(roi_percentage=70, nonroi_percentage=30)` |
+| **Multi-threshold** | `mode="flex_multi_threshold"`, `multi_threshold=FlexConfig.MultiThresholdConfig(roi_pcts=[70], nonroi_pcts=[20, 30, 40])` |
+| **Intensity preference** | `intensity_weight` |
+| **Current ratio ▸ Optimize** | `optimize_current_ratio=True` |
+| **Run simulation with mapped electrodes** | `enable_mapping=True`, `eeg_net="EEG10-10_UI_Jurak_2007.csv"` |
+
+A script has two more conductivity models than the app: `anisotropy_type="dir"` and `"mc"`. [Notebooks and scripts]({{ site.baseurl }}/wiki/notebooks/#example-workflow) shows this step in a whole study.
+
+</details>
+
 ## What flex-search does
 
 It moves two channels (four electrodes) over the valid scalp with differential evolution, solving the FEM for every candidate. The search is stochastic: a finished run is the best placement it evaluated, not a proven global optimum.
-
-For scripting, the same form is `FlexConfig`; see [Scripting]({{ site.baseurl }}/wiki/notebooks/#example-workflow).
 
 ## In the application
 
@@ -52,7 +89,7 @@ The Scene pane follows the active job. Cortical and subcortical regions are draw
 
 ## Goals
 
-Every goal scores the field chosen under **Post-processing**: `max_TI` (`TI_max`), `dir_TI_normal` (`TI_normal`) or `dir_TI_tangential` (the tangential envelope), each defined under [Direction]({{ site.baseurl }}/wiki/field-definitions/#direction-ti). The two directional fields need cortical regions: a volume has no surface to take a direction from.
+Every goal scores the field chosen under **Post-processing**: `max_TI` (`TI_max`), `dir_TI_normal` (`TI_normal`) or `dir_TI_tangential` (the tangential envelope), each defined under [Direction]({{ site.baseurl }}/wiki/field-definitions/#direction-ti). The two directional fields need cortical regions or spheres evaluated on the surface: a volume has no surface to take a direction from.
 
 **Mean TImax** maximizes the mean field in the ROI. **Max TImax** maximizes its 99.9th percentile, a robust peak.
 
@@ -168,11 +205,33 @@ Electrodes are only placed on the valid skin region. To see which electrodes of 
 
 ## Results
 
-Open a finished run in **Results ▸ Evaluated candidates**. The table and its sort list show only the metrics the run recorded; a line under the sort names the ones it did not. Mean and max goals record ROI mean and ROI p99.9 only, so a run with either goal is sorted by the quantity its goal optimised (ROI mean for **Mean TImax**, ROI p99.9 for **Max TImax**), highest first, and plotted with that quantity horizontally and the other one on the **Vertical axis**. Focality goals also record the non-ROI mean and p95 and their ratio, and the plot defaults to ROI mean against that ratio. The **Objective** column is the value SimNIBS minimised: for the mean and max goals it is the negated ROI mean or ROI p99.9. Expand the preview pane for a side-by-side table and plot; narrower, the plot sits below the table. Selecting a row or point highlights the same candidate and updates the montage preview, with each channel's positive electrode labelled `+`. Outlined points are the frontier among the loaded candidates (up to 10,000), not a guaranteed global Pareto front. **Use in Simulator** sends the candidate to the [Simulator]({{ site.baseurl }}/wiki/simulator/#ex-search-results-and-evaluated-candidates), where it can be [snapped to a cap]({{ site.baseurl }}/wiki/electrode-mapping/#in-the-application).
+Open a finished run in **Results ▸ Evaluated candidates**. The table and its sort list show only the metrics the run recorded; a line under the sort names the ones it did not. Mean and max goals record ROI mean and ROI p99.9 only, so a run with either goal is sorted by the quantity its goal optimized (ROI mean for **Mean TImax**, ROI p99.9 for **Max TImax**), highest first, and plotted with that quantity horizontally and the other one on the **Vertical axis**. Focality goals also record the non-ROI mean and p95 and their ratio, and the plot defaults to ROI mean against that ratio. The **Objective** column is the value SimNIBS minimized: for the mean and max goals it is the negated ROI mean or ROI p99.9. Expand the preview pane for a side-by-side table and plot; narrower, the plot sits below the table. Selecting a row or point highlights the same candidate and updates the montage preview, with each channel's positive electrode labelled `+`. Outlined points are the frontier among the loaded candidates (up to 10,000), not a guaranteed global Pareto front. **Use in Simulator** sends the candidate to the [Simulator]({{ site.baseurl }}/wiki/simulator/#ex-search-results-and-evaluated-candidates), where it can be [snapped to a cap]({{ site.baseurl }}/wiki/electrode-mapping/#in-the-application).
 
 **Report.** Every run writes a [flex-search report]({{ site.baseurl }}/wiki/reports/#the-five-reports).
 
-**`flex_meta.json`.** Every run writes this manifest to its folder; the app reads it instead of parsing folder names. It records the goal, post-processing, current, electrode, ROI and non-ROI, thresholds, intensity weight, current-ratio settings and chosen `current_split`, number of runs, minimum electrode distance, and the result (`success`, `best_value`, `best_run_index`, `all_values`, and `warning` when a threshold-based winner is no better than no field). Evaluated candidates are under `candidate_history/`.
+<details markdown="1">
+<summary>Files it writes</summary>
+
+Each run has a folder, `derivatives/SimNIBS/sub-<id>/flex-search/<run>/`:
+
+| File | Contents |
+|---|---|
+| `flex_meta.json` | The run's settings and result; the app reads it instead of parsing folder names |
+| `electrode_positions.json` | The winning positions, in subject space |
+| `candidate_history/<nn>/` | The candidates of each start: `candidates.csv` with the metrics, `candidate_geometry.jsonl` with the electrodes. A multi-threshold run has a `point_<nnn>/` folder per threshold pair |
+| `summary.txt` | SimNIBS's summary |
+| `valid_skin_region.png` | The skin where electrodes were allowed |
+| `roi.tetravox.json` | An atlas or mask target on the subject's head, for the TetraVox app |
+| `electrode_mapping_<net>.json` | The placement moved to an EEG net, once it is mapped (see [Electrode mapping]({{ site.baseurl }}/wiki/electrode-mapping/)) |
+| `final_sim_*/`, `mapped_electrodes_simulation/` | The simulations chosen under **After the search** |
+| `mean_calibration/` | The first Mean TImax run of an adaptive or multi-threshold search |
+| `multi_threshold_results.json` | The score of every threshold pair |
+
+`flex_meta.json` records the goal, post-processing, current, electrode, ROI and non-ROI, thresholds, intensity weight, current-ratio settings and chosen `current_split`, number of runs, minimum electrode distance, and the result (`success`, `best_value`, `best_run_index`, `all_values`, and `warning` when a threshold-based winner is no better than no field).
+
+A new run into an existing folder replaces the earlier run's files.
+
+</details>
 
 ## Example outputs
 

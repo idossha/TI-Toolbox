@@ -16,6 +16,55 @@ Unlike flex-search, which is stochastic, ex-search is guaranteed to find the bes
 4. Press **Run search** (**Run N searches** for several rows), and follow the job on [Jobs]({{ site.baseurl }}/wiki/jobs/).
 5. Open the finished run in **Results ▸ Evaluated candidates**, and send the montage you want to the Simulator (see [Results](#results)).
 
+<details markdown="1">
+<summary>In a script</summary>
+
+This makes the leadfield if there is none, saves a target and runs the 16 montages [drawn below](#bucketed):
+
+```python
+from pathlib import Path
+
+from tit import get_path_manager
+from tit.opt import ExConfig, run_ex_search
+from tit.opt.leadfield import LeadfieldGenerator, leadfield_filename
+
+SUBJECT = "ernie"
+NET = "EEG10-10_UI_Jurak_2007"
+
+pm = get_path_manager("/path/to/your/project")
+leadfield = leadfield_filename(SUBJECT, NET)
+if not Path(pm.leadfields(SUBJECT), leadfield).is_file():
+    LeadfieldGenerator(SUBJECT, electrode_cap=NET).generate()
+
+# A saved ROI is a CSV with one x, y, z row
+rois = Path(pm.rois(SUBJECT))
+rois.mkdir(parents=True, exist_ok=True)
+(rois / "left_insula.csv").write_text("-38,5,0\n")
+
+config = ExConfig(
+    subject_id=SUBJECT,
+    leadfield_hdf=leadfield,
+    roi_name="left_insula",
+    roi_coordinate_space="mni",
+    roi_radius=5.0,
+    electrodes=ExConfig.BucketElectrodes(
+        e1_plus=["F7", "F3"], e1_minus=["P7", "P3"],
+        e2_plus=["F8", "F4"], e2_minus=["P8", "P4"],
+    ),
+    total_current=2.0,
+    run_name="insula_buckets",  # left out, the date and time
+)
+result = run_ex_search(config)
+print(result.n_combinations, result.results_csv)
+```
+
+- **All combinations** is `electrodes=ExConfig.PoolElectrodes(electrodes=[...])`.
+- An atlas region or a mask is `roi_atlas=[ExConfig.AtlasROI(atlas_path=..., label=...)]`, with `roi_names=[]` to leave out the sphere; `roi_name` is then only a label.
+- Current splits need `channel_limit` above half the total. `current_step` is 0.5 mA by default here, not the app's 0.2.
+- The rows of `final_output.csv` are in search order, not ranked.
+
+</details>
+
 ## Leadfield and EEG net {#prerequisites-leadfield-and-eeg-net}
 
 Every ex-search runs against a leadfield matrix for one subject and one EEG net. An Ex job's settings dialog opens with a **Leadfield** strip: choose an **EEG net**, and the strip shows the leadfield's size and the electrode it was computed with if it exists, or "No leadfield for this net yet" and **Generate (≈ N min)** (the estimate is for that net on this machine, one FEM solve per electrode). **Generate**, here or as **Generate leadfield** in the job's row, first asks for the electrode — **Shape**, **Dimensions** (width × height, mm) and **Gel thickness**, starting at the Simulator's [electrode defaults]({{ site.baseurl }}/wiki/simulator/#job-settings); the **?** beside **Electrodes** explains each — and queues the leadfield job when you click **Generate**. A row with no net yet takes the subject's first computed leadfield, or the first net when none is computed. Leadfields are 2–20 GB depending on the number of electrodes. The nets are the ones pre-processing placed on the head model (see [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/#caps-the-image-ships)).
@@ -25,9 +74,40 @@ Every ex-search runs against a leadfield matrix for one subject and one EEG net.
 {% include figure.html src="/assets/imgs/ex-search/ex-search_GSN256_net.png" alt="The same head covered with the 256 positions of the GSN-HydroCel 256 net" caption="GSN-HydroCel 256: a high-density net, with many more sites to search." %}
 </div>
 
-Leadfields are generated with `tissues=[1, 2]` (white + grey matter).
+A leadfield covers white and grey matter.
 
-A leadfield is the field of one electrode placed at every position of the net, so its electrode is part of what it is: the search scores montages with that electrode's size and gel. The electrode is recorded beside the leadfield in `<subject>_leadfield_<net>.json` and shown with it in the **Net / leadfield** cell (for example "GSN-HydroCel-185 · 2.0 GB · ellipse 8×8 mm, gel 1 mm"). A leadfield with no such record shows "electrode not recorded"; it loads and runs, but its electrode is unknown. There is one leadfield per subject and net, so a leadfield with another electrode for the same net replaces it: from Python, `LeadfieldConfig(subject_id, eeg_net, electrode_shape=…, electrode_dimensions=[w, h], gel_thickness=…, rubber_thickness=…, overwrite=True)`.
+A leadfield is the field of one electrode placed at every position of the net, so its electrode is part of what it is: the search scores montages with that electrode's size and gel. The **Net / leadfield** cell shows it (for example "GSN-HydroCel-185 · 2.0 GB · ellipse 8×8 mm, gel 1 mm"). A leadfield with no record of it shows "electrode not recorded"; it loads and runs, but its electrode is unknown. There is one leadfield per subject and net, so a leadfield with another electrode for the same net replaces it.
+
+<details markdown="1">
+<summary>In a script: a leadfield with another electrode</summary>
+
+```python
+from tit.opt.leadfield import LeadfieldGenerator
+from tit.opt.leadfield_config import LeadfieldConfig
+
+electrode = LeadfieldConfig(
+    subject_id="ernie",
+    electrode_shape="rect",
+    electrode_dimensions=[20.0, 20.0],
+    gel_thickness=1.0,
+    rubber_thickness=2.0,
+).electrode_record()
+LeadfieldGenerator("ernie", electrode_cap="EEG10-10_UI_Jurak_2007").generate(electrode=electrode)
+```
+
+`generate()` always computes, and replaces the leadfield this net had.
+
+</details>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+In `derivatives/SimNIBS/sub-<id>/leadfields/`:
+
+- `<subject>_leadfield_<net>.hdf5`: the field of every electrode, with the electrodes' names and positions.
+- `<subject>_leadfield_<net>.json`: the shape, dimensions, gel and rubber of the electrode it was computed with. The record counts only for the file it was written with, so a leadfield copied in from elsewhere may show "electrode not recorded".
+
+</details>
 
 ### Leadfield and simulation
 
@@ -83,14 +163,35 @@ The **Target** section offers four choices:
 
 ### Symmetric (bilateral) constraint {#symmetric-bilateral-constraint}
 
-Two-channel bucketed searches can be restricted to left/right-mirrored montages with `symmetric_bucket: true`, from Python or a JSON config only: the app has no control for it and always sends `false`. In the app, symmetry is offered for mEx only. The mirror map is read from the EEG-position CSV (`symmetry_eeg_csv`; inferred from the leadfield name `{subject}_leadfield_{net}.hdf5` when omitted). Two pairings:
+A two-channel bucketed search can be restricted to left/right-mirrored montages, from a script only. In the app, symmetry is offered for mEx only.
 
-- `symmetry_pairing: "within_pairs"` — each channel is bilateral: `E1-` must be the mirror of `E1+` and `E2-` of `E2+` (e.g. `F7_F8 <> TP7_TP8`). Write left candidates in the `+` buckets and their mirrors in the `-` buckets.
-- `symmetry_pairing: "cross_pairs"` — channel 2 is the mirror of channel 1: `E2+ = mirror(E1+)`, `E2- = mirror(E1-)` (e.g. `F5_TP7 <> F6_TP8`).
+<details markdown="1">
+<summary>In a script</summary>
+
+Set `symmetric_bucket=True` in `ExConfig`, or `symmetric_bucket: true` in a JSON config. The app always sends `false`. The mirror map is read from the EEG-position CSV (`symmetry_eeg_csv`; found from the net in the leadfield's name, `{subject}_leadfield_{net}.hdf5`, when omitted). Two pairings:
+
+- `symmetry_pairing="within_pairs"` (the default): each channel is bilateral. `E1-` must be the mirror of `E1+` and `E2-` of `E2+` (e.g. `F7_F8 <> TP7_TP8`). Write left candidates in the `+` buckets and their mirrors in the `-` buckets.
+- `symmetry_pairing="cross_pairs"`: channel 2 is the mirror of channel 1. `E2+ = mirror(E1+)`, `E2- = mirror(E1-)` (e.g. `F5_TP7 <> F6_TP8`).
+
+```python
+config = ExConfig(
+    subject_id="ernie",
+    leadfield_hdf="ernie_leadfield_EEG10-10_UI_Jurak_2007.hdf5",
+    roi_name="left_insula",
+    electrodes=ExConfig.BucketElectrodes(
+        e1_plus=["F7", "F5"], e1_minus=["F8", "F6"],
+        e2_plus=["TP7", "P7"], e2_minus=["TP8", "P8"],
+    ),
+    symmetric_bucket=True,
+    symmetry_pairing="within_pairs",
+)
+```
+
+</details>
 
 ### Minimum electrode distance
 
-**Electrodes ▸ Min distance** (`min_electrode_distance` in `ExConfig`, in mm; 0, the default, is off) skips every montage in which any two of the four electrodes are closer than that distance: the two electrodes of a channel and the electrodes of different channels alike. A pair exactly that far apart is kept. It applies to **Bucketed** and **All combinations**, and to the symmetric constraint.
+**Electrodes ▸ Min distance** (in mm; 0, the default, is off) skips every montage in which any two of the four electrodes are closer than that distance: the two electrodes of a channel and the electrodes of different channels alike. A pair exactly that far apart is kept. It applies to **Bucketed** and **All combinations**, and to the symmetric constraint.
 
 The distance is the straight line between electrode centres in the subject's head, at the positions the leadfield was computed with (recorded in the leadfield file), so it is not the distance along the scalp and not the gap between electrode edges. Flex-search's **Min distance** measures something else: SimNIBS takes the distance between the nearest skin-mesh nodes under two electrodes and refuses a pair exactly at the limit, so the same number keeps flex electrodes farther apart, by up to one electrode width. A leadfield that records no positions cannot be filtered: the run stops and asks you to generate the leadfield again. A distance that removes every montage stops the run before it starts and names the distance.
 
@@ -105,9 +206,20 @@ The plots show all 2,162,160 two-channel montages of 66 positions of the EEG10-1
 
 With a distance set, the line under **Electrodes** gives the unfiltered count as an upper bound ("… before the 30 mm distance filter · … at most 75 iterations") until the server has counted with the leadfield's positions, and then the montages that remain ("… ≥ 30 mm apart"). It stays an upper bound, and says why, while the job has no target or leadfield yet and when the leadfield cannot be read (for example while it is still being generated). A distance that leaves no montage shows the reason instead, and **Run** stays disabled with it. The log states how many montages remain, and `run_config.json` records the distance as `min_electrode_distance_mm` (0 when off). mEx (4 channels) has no minimum distance.
 
+<details markdown="1">
+<summary>In a script</summary>
+
 ```python
-ExConfig(..., electrodes=ExConfig.PoolElectrodes(electrodes=[...]), min_electrode_distance=30)
+config = ExConfig(
+    subject_id="ernie",
+    leadfield_hdf="ernie_leadfield_EEG10-10_UI_Jurak_2007.hdf5",
+    roi_name="left_insula",
+    electrodes=ExConfig.PoolElectrodes(electrodes=["F7", "F3", "F8", "F4", "P7", "P3", "P8", "P4"]),
+    min_electrode_distance=30,
+)
 ```
+
+</details>
 
 ### Current ratios
 
@@ -140,19 +252,27 @@ Every evaluated candidate is scored on the closed-form two-channel TI envelope (
 | `Composite_Index` | `TImean_ROI × Focality`                                                   |
 | `HFpeak_Focality` | `Focality` computed on `hf_peak`, the peak carrier field of every channel |
 | `TI_Selectivity`  | `Focality / HFpeak_Focality`                                              |
-| `n_elements`      | ROI element count                                                         |
+| `n_elements`      | ROI element count (not a column of `final_output.csv`)                    |
 
 `Focality` is the same ratio as the analyzer's `roi_focality`, but averaged over the leadfield's volume elements (grey and white matter, volume-weighted) rather than the analyzer's surface nodes or voxels, so the two values differ.
 
-`HFpeak_Focality` and `TI_Selectivity` are the analyzer's `hf_peak_focality` and `ti_selectivity`, computed from the leadfield over the same ROI and GM elements and volumes as `Focality`; how to read them is under [Modulation and stimulation focality]({{ site.baseurl }}/wiki/field-definitions/#carrier-focality). Both are reported only: `Composite_Index` and the ranking do not use them. A candidate with no ROI or grey-matter elements, or no carrier field in grey matter, has empty `HFpeak_Focality` and `TI_Selectivity` cells, where `Focality` reads 0. mEx computes `hf_peak` over all four channels. `final_output.csv` writes them after `Composite_Index`; the **Evaluated candidates** table shows them as those two columns and the report as **HF focality** and **TI selectivity**, when the run has them.
+`HFpeak_Focality` and `TI_Selectivity` are the analyzer's `hf_peak_focality` and `ti_selectivity`, computed from the leadfield over the same ROI and GM elements and volumes as `Focality`; how to read them is under [Modulation and stimulation focality]({{ site.baseurl }}/wiki/field-definitions/#carrier-focality). Both are reported only: `Composite_Index` and the ranking do not use them. A candidate with no grey-matter elements, or no carrier field in grey matter, has empty `HFpeak_Focality` and `TI_Selectivity` cells, where `Focality` reads 0. mEx computes `hf_peak` over all four channels. `final_output.csv` writes them after `Composite_Index`; the **Evaluated candidates** table shows them as those two columns and the report as **HF focality** and **TI selectivity**, when the run has them.
 
 ### Files
 
-Each run writes to `derivatives/SimNIBS/sub-{id}/ex-search/{run_name}/`:
+Each run has its own folder, with a table of every evaluation, the settings and four figures. A run with the name of an earlier one overwrites it.
 
-- `run_config.json` — provenance snapshot of the search configuration (`min_electrode_distance_mm` is the minimum electrode distance, 0 when off).
-- `final_output.csv` — one row per evaluation. The `Montage` column carries the current split as a suffix (e.g. `F7_CP5 <> AF7_P3_I1-1.0mA_I2-1.0mA`); currents are written with as many decimals as they need (up to 10), so a 0.25 mA step appears as 0.25/0.75/1.25/1.75.
-- Four PNG figures: `intensity_vs_focality_scatter.png` (every evaluation, the Pareto front in black, the largest strength × focality ringed in red) and three EEG-map figures — `electrode_score_heatmap.png` (electrode participation across the top-50 montages: colour = summed Composite Index, size = frequency), `montage_strength_map.png` and `montage_focality_map.png` (the top-150 montages drawn as arcs on the cap, coloured by `TImean_ROI` / `Focality`, best montage highlighted). The maps need the net's EEG-position CSV (resolved like `symmetry_eeg_csv`) and are skipped with a log line otherwise; regenerate them for an existing run with `simnibs_python -m tit.opt.ex.results <run_dir> [--eeg-csv CSV]`.
+<details markdown="1">
+<summary>Files it writes</summary>
+
+In `derivatives/SimNIBS/sub-{id}/ex-search/{run_name}/` (`m-ex-search/{run_name}/` for mEx):
+
+- `run_config.json`: the settings of the search (`min_electrode_distance_mm` is the minimum electrode distance, 0 when off).
+- `final_output.csv`: one row per evaluation. The `Montage` column carries the current split as a suffix (e.g. `F7_CP5 <> AF7_P3_I1-1.0mA_I2-1.0mA`); currents are written with as many decimals as they need (up to 10), so a 0.25 mA step appears as 0.25/0.75/1.25/1.75.
+- Four PNG figures: `intensity_vs_focality_scatter.png` (every evaluation, the Pareto front in black, the largest strength × focality ringed in red) and three EEG-map figures: `electrode_score_heatmap.png` (electrode participation across the top-50 montages: colour = summed Composite Index, size = frequency), `montage_strength_map.png` and `montage_focality_map.png` (the top-150 montages drawn as arcs on the cap, coloured by `TImean_ROI` / `Focality`, best montage highlighted). The maps need the net's EEG-position CSV (resolved like `symmetry_eeg_csv`) and are skipped with a log line otherwise; regenerate them for an existing run with `simnibs_python -m tit.opt.ex.results <run_dir> [--eeg-csv CSV]`.
+- `roi.tetravox.json`, for an atlas or mask target: the target on the subject's head, for the TetraVox app.
+
+</details>
 
 <div class="figures">
 {% include figure.html src="/assets/imgs/ex-search/electrode_score_heatmap.png" alt="An EEG cap diagram with the electrodes that recur in the best montages drawn larger and brighter" caption="`electrode_score_heatmap.png` of a 16,807-evaluation run: F7, T7 and AF3 recur." class="figure--paper" %}

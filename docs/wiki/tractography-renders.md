@@ -12,6 +12,40 @@ Renders a simulation's white-matter network as a PNG figure, with an optional MP
 
 Open **Extensions ▸ 3D visual exporter ▸ Networks**, choose the subject, simulation and network, then press **Run export**. A simulation not yet [assessed]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation) is assessed first, and the render waits for it.
 
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit.blender import TractVisualConfig, run_tract
+from tit.tract import AssessConfig, Selection, run_assess
+
+network = Selection(
+    name="thalamus_insula_lh",
+    kind="edges",
+    regions=["Left-Thalamus-Proper"],
+    pairs=[["Left-Thalamus-Proper", "lh.insula"]],
+)
+run_assess("101", AssessConfig(simulations=["L_Insula"], selections=[network]))
+
+folder = run_tract(TractVisualConfig(
+    subject_id="101",
+    simulation_name="L_Insula",
+    selection=network,
+    metric=TractVisualConfig.Metric.DIRECTION,
+    extra_metrics=[TractVisualConfig.Metric.TI_MAX],
+    turntable=False,                # True adds the video
+    export_blend=False,             # True adds the Blender scene
+    quality=TractVisualConfig.Quality.PREVIEW,
+    web=False,
+    connectome=False,
+))
+print(folder)
+```
+
+`regions` are the ones the render lights. With `web` and `connectome` left on, their default, the folder also gets an interactive `tract_viewer.html` and the connectome matrices as figures.
+
+</details>
+
 ### More ways to choose
 
 Besides a preset, by region and by connection ([Choosing a network]({{ site.baseurl }}/wiki/tractography-targets/#choosing-a-network)), a render can take:
@@ -31,4 +65,20 @@ Besides a preset, by region and by connection ([Choosing a network]({{ site.base
 
 One folder per run in `visual_exports/sub-<id>/<sim>/networks/`, shown in the **Renders** tab, with the figure and, when you asked for them, the turntable and the Blender scene.
 
-Each figure holds four panels and no text: lateral, superior, anterior and posterior. `network.json` holds the numbers, including the streamlines drawn, the colour range, the median `TI_max`, `ti_along` and `align_index`, and the config to render it again: `simnibs_python -m tit.blender network.json ti_max`.
+Each figure holds four panels and no text: lateral, superior, anterior and posterior. The numbers are in `network.json` beside it.
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+In `derivatives/ti-toolbox/visual_exports/sub-<id>/<sim>/networks/<date>_<time>/`:
+
+| File | What it is |
+|---|---|
+| `direction.png`, `ti_max.png` | The figure in each color you ticked |
+| `direction_turntable.mp4`, `ti_max_turntable.mp4` | The turntable video, when you asked for it |
+| `network.blend` | The Blender scene, when you asked for it |
+| `network.json` | The numbers and the settings |
+
+`network.json` includes the streamlines drawn, the colour range, the median `TI_max`, `ti_along` and `align_index`, and the config to render it again: `simnibs_python -m tit.blender network.json ti_max`.
+
+</details>

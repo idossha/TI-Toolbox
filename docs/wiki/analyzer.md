@@ -17,6 +17,32 @@ The Analyzer answers two questions about a simulated montage: how strong is the 
 
 What each field (`TI_max`, `TI_normal`, `hf_peak`, …) means and how it is computed is on [Field definitions]({{ site.baseurl }}/wiki/field-definitions/).
 
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit.analyzer import Analyzer
+
+analyzer = Analyzer(subject_id="101", simulation="L_Insula", space="mesh")
+result = analyzer.analyze_cortex(atlas="DK40", region="lh.insula", visualize=True)
+print(result.roi_mean, result.roi_max, result.roi_focality)
+```
+
+Save it as a script and run it with `simnibs_python` in the container. With no `field` it reads `TI_max`; pass another name, such as `Analyzer(..., field="hf_peak")`. `visualize=True` also writes the overlay, scene and histogram, which the app always does.
+
+Each kind of target has its own method:
+
+| Target | Method |
+|---|---|
+| Sphere, or several joined into one | `analyze_sphere(center, radius)`, `analyze_spheres(spheres)` |
+| Cortical region | `analyze_cortex(atlas, region)` |
+| Subcortical region | `analyze_subcortical(atlas, region)` |
+| NIfTI mask | `analyze_mask(mask_path)` |
+
+All but `analyze_cortex` take `coordinate_space`: `"subject"` (the default) or `"MNI"`. For a deep structure, use `space="voxel"`. There, `tissue_type` is `"GM"` (the default), `"WM"` or `"both"`.
+
+</details>
+
 ## Defining the target {#defining-the-roi}
 
 - **Sphere**: X / Y / Z and radius in subject or MNI space; several spheres run as separate analyses.
@@ -44,10 +70,48 @@ Each run reports the target's mean, maximum and focality, percentiles and hot-sp
 Switch on **Combine into one group analysis** to run the same analysis over every row's subject.
 
 - Every row must share the simulation, space, field and target; otherwise the run is refused with the difference named.
-- MNI coordinates, masks and atlases are moved into each subject's anatomy; a group mask must be in MNI space.
+- MNI coordinates, masks and atlases are moved into each subject's anatomy; a group's spheres and masks must be in MNI space.
 - Several spheres, or uncombined regions, give one group job each.
 
 The run writes a table with one row per subject and their average, and a figure comparing the subjects, to `derivatives/ti-toolbox/group_analysis/`.
+
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit.analyzer import run_group_analysis
+
+group = run_group_analysis(
+    subject_ids=["101", "102", "103"],
+    simulation="L_Insula",
+    space="mesh",
+    analysis_type="cortical",
+    atlas="DK40",
+    region="lh.insula",
+    visualize=True,
+)
+print(group.summary_csv_path)
+print(group.subject_results["101"].roi_mean)
+```
+
+`analysis_type` is `"spherical"` (the default), `"cortical"`, `"subcortical"` or `"mask"`. A sphere or a mask needs `coordinate_space="MNI"`, because one target serves every subject.
+
+</details>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+In `derivatives/ti-toolbox/group_analysis/<simulation>_<space>_<target>_<date>_<time>/`; another field or tissue adds its name after the target.
+
+| File | What it is |
+|---|---|
+| `group_summary.csv` | One row per subject, then their average |
+| `group_comparison.pdf` | The target's mean, maximum and focality in each subject, with the group mean and one standard deviation |
+| `group_analysis_<date>_<time>.log` | The run's log |
+
+Each subject's own analysis is also written, to that subject's [analysis folder]({{ site.baseurl }}/wiki/analyzer-results/#outputs).
+
+</details>
 
 ## Good to know {#learn-more}
 

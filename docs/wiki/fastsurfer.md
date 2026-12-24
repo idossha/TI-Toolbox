@@ -14,11 +14,29 @@ side is below 0.8 mm.
 It does not reconstruct cortical surfaces. CHARM and FastSurfer are independent stages after
 input conversion; neither requires the other's output.
 
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit import get_path_manager
+from tit.pre import run_pipeline
+
+get_path_manager("/mnt/my_project")  # your project path inside the container
+run_pipeline(["101"], run_fastsurfer=True)
+```
+
+</details>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
 Results are written under `derivatives/fastsurfer/sub-<id>/mri/`:
 
 - `aparc.DKTatlas+aseg.deep.mgz`: native parcellation.
 - `aparc.DKTatlas+aseg.deep.nii.gz`: NIfTI copy for volume readers and the viewer.
 - `aparc.DKTatlas+aseg.deep_labels.txt`: region-label sidecar.
+
+</details>
 
 ## FreeSurfer reconstruction and subregions
 
@@ -29,14 +47,44 @@ selected by default. Subregions require a completed FreeSurfer reconstruction,
 from this run or an existing result; FastSurfer's segmentation-only output is not sufficient.
 No license setup is needed ([FreeSurfer license](#freesurfer-license)).
 
-FreeSurfer runs in a temporary worker and stores results in `derivatives/freesurfer/sub-<id>/`.
-The worker is removed when computation ends; the outputs and downloaded image remain for reuse.
+FreeSurfer runs in a temporary worker. The worker is removed when computation ends; the outputs and
+downloaded image remain for reuse.
 The T1-only subregion pipeline uses the upstream
 [Python subregion tools](https://surfer.nmr.mgh.harvard.edu/fswiki/SubregionSegmentation).
 
 FreeSurfer is refused unless the container has at least 16 GiB of memory available. The worker is a
 `linux/amd64` image (size under [Requirements]({{ site.baseurl }}/installation/dependencies/)), so on Apple
 Silicon `recon-all` runs emulated and is slow.
+
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit import get_path_manager
+from tit.pre import run_pipeline
+
+get_path_manager("/mnt/my_project")  # your project path inside the container
+run_pipeline(
+    ["101"],
+    run_freesurfer=True,
+    freesurfer_subregions=["thalamus", "hippo-amygdala"],
+)
+```
+
+`recon-all` runs unless you pass `freesurfer_recon_all=False`, which adds the subregions to a reconstruction you already have. Without `freesurfer_subregions`, none are computed.
+
+</details>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+Results are stored in `derivatives/freesurfer/sub-<id>/`, FreeSurfer's own subject folder. The parcellations are in its `mri/` folder:
+
+- `aseg.mgz`, `aparc+aseg.mgz`, `aparc.DKTatlas+aseg.mgz` and `aparc.a2009s+aseg.mgz`: from `recon-all`.
+- `ThalamicNuclei.mgz`: thalamic nuclei.
+- `lh.hippoAmygLabels.mgz` and `rh.hippoAmygLabels.mgz`: hippocampal and amygdala subregions.
+
+</details>
 
 ## Configure once, use across projects
 
