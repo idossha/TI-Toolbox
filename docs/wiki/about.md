@@ -26,7 +26,7 @@ TI-Toolbox is open-source software for temporal interference (TI) stimulation re
   <li class="person">
     <img src="{{ '/assets/imgs/about/aksel.webp' | relative_url }}" alt="Aksel Jackson" width="320" height="320">
     <h3>Aksel Jackson</h3>
-    <p class="person__role">Past core contributor</p>
+    <p class="person__role">v2 core contributor</p>
     <p>Undergraduate research assistant and software developer focused on modeling, visualizing and analyzing electric fields. Also worked on the organization of the project and the reliability of the software.</p>
     <p class="person__links"><a href="mailto:awjackson2@wisc.edu">Email</a> <a href="https://github.com/awjackson2">GitHub</a></p>
   </li>

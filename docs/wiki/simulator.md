@@ -121,7 +121,7 @@ The Analyzer's carrier metrics read `hf_peak` and `hf_rms`.
 
 You can leave a field or a NIfTI out and still use it later. When an analysis needs one, the job computes it from the simulation's channel meshes, saves it into the simulation and says so in its log. The next step finds it saved. Three limits:
 
-- `hf_power_density` can't be added later. Tick it before you run.
+- `hf_power_density` can't be added later, so tick it before you run. It needs the conductivity the simulation was solved with, which isn't saved.
 - The channel meshes, in `high_Frequency/mesh/`, must still be there.
 - A carrier-only control has no `TI_max` or `TI_avg` to compute.
 
