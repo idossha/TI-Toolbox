@@ -49,47 +49,29 @@ Two fields of a TI montage at one point, as vectors you can move.
   </div>
 </section>
 
-The two fields of a TI montage at one point, drawn as vectors from one origin in the plane they span. Drag the tips of E<sub>1</sub> and E<sub>2</sub>, or the direction n, and watch the summed field over two beats, the beat along n and TI<sub>max</sub>. The quantities are defined in the [field definitions]({{ '/wiki/field-definitions/' | relative_url }}); the lesson [Does field direction matter?]({{ '/learn/' | relative_url }}#direction) shows one state of this picture.
+## What to look for {#reading}
 
-The plane of E<sub>1</sub> and E<sub>2</sub> holds every quantity drawn: TI<sub>max</sub> and hf<sub>peak</sub> are reached in it. hf<sub>peak</sub> is the largest magnitude of the summed field, \|E(t)\|, reached along E<sub>1</sub>&nbsp;+&nbsp;E<sub>2</sub> or E<sub>1</sub>&nbsp;−&nbsp;E<sub>2</sub>. The direction n* gives the largest swing of the envelope, not its highest peak, so the dashed hf<sub>peak</sub> line can stand above both envelopes of the trace; the light curve \|E(t)\| reaches it. The brackets right of the trace measure each envelope's swing, from its trough to its top: their length is TI<sub>max</sub> or TI<sub>normal</sub>. Over each beat the summed field turns, from along E<sub>1</sub>&nbsp;+&nbsp;E<sub>2</sub> (carriers in phase) to along E<sub>1</sub>&nbsp;−&nbsp;E<sub>2</sub> (in antiphase), the two faint lines of the vector picture; where they are about equal in length, \|E(t)\| barely changes and the beat is mostly a turn. The sentence under the trace says what it shows, from the numbers read out. The carriers are drawn at 30 cycles per beat, far fewer than the kHz carriers have. The example head's fields are those of the lesson, 1&nbsp;mA in each pair, laid into their own plane.
+- **Left, the vectors.** Drag E<sub>1</sub>, E<sub>2</sub> or the direction n. The orange lobe shows how strong the beat is in each direction. It is longest along n*.
+- **Right, the field over two beats.** Each bracket measures how far an envelope swings: TI<sub>max</sub> along n*, and TI<sub>normal</sub> along n.
+- **The dashed line, hf<sub>peak</sub>,** is the largest the summed field gets in any direction. It can stand above both envelopes, because n* has the largest swing, not the highest peak.
+- **Carrier-only** gives both pairs the same frequency. The two fields add into one, there is no beat, and only hf<sub>peak</sub> is left.
 
-## Equations {#equations}
+The carriers are drawn at 30 cycles per beat, far fewer than real kHz carriers have. The example head's fields are for 1&nbsp;mA in each pair.
 
-Along a unit direction $$\hat{\mathbf{n}}$$ the two fields are $$a = \mathbf{E}_1 \cdot \hat{\mathbf{n}}$$ and $$b = \mathbf{E}_2 \cdot \hat{\mathbf{n}}$$. With a beat at $$\Delta\omega$$, the envelope of their sum along $$\hat{\mathbf{n}}$$ and its swing are
+## The main formula {#equations}
 
-$$
-A_{\hat{\mathbf{n}}}(t) = \sqrt{a^2 + b^2 + 2ab\cos(\Delta\omega\, t)}, \qquad
-E_{\mathrm{AM}}(\hat{\mathbf{n}}) = \max_t A_{\hat{\mathbf{n}}} - \min_t A_{\hat{\mathbf{n}}} = 2 \min\bigl(\lvert a \rvert, \lvert b \rvert\bigr)
-$$
-
-`TI_normal` is $$E_{\mathrm{AM}}$$ along one fixed direction, the normal of the cortical surface. `TI_max` is the largest over all directions; with $$m = \min(\lVert \mathbf{E}_1 \rVert, \lVert \mathbf{E}_2 \rVert)$$,
+Along a direction $$\hat{\mathbf{n}}$$, the beat is twice the smaller of the two fields' parts along it:
 
 $$
-\mathrm{TI}_{\max} = \max_{\hat{\mathbf{n}}} E_{\mathrm{AM}}(\hat{\mathbf{n}}) =
-\begin{cases}
-2m & \text{if } m \le \sqrt{\lvert \mathbf{E}_1 \cdot \mathbf{E}_2 \rvert} \\[6pt]
-\dfrac{2 \lVert \mathbf{E}_1 \times \mathbf{E}_2 \rVert}{\min\bigl(\lVert \mathbf{E}_1 - \mathbf{E}_2 \rVert, \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert\bigr)} & \text{otherwise}
-\end{cases}
+E_{\mathrm{AM}}(\hat{\mathbf{n}}) = 2 \min\bigl(\lvert \mathbf{E}_1 \cdot \hat{\mathbf{n}} \rvert, \lvert \mathbf{E}_2 \cdot \hat{\mathbf{n}} \rvert\bigr)
 $$
 
-Along $$\hat{\mathbf{n}}$$ the summed carrier field peaks at $$\lvert a \rvert + \lvert b \rvert$$ over a beat, the dashed curve of the vector picture. The peak of the summed carrier field over time, `hf_peak`, is the largest $$\lvert a \rvert + \lvert b \rvert$$ over all directions, reached along $$\mathbf{E}_1 + \mathbf{E}_2$$ or $$\mathbf{E}_1 - \mathbf{E}_2$$. The three numbers the lab reads out are ordered, and none reaches $$\lVert \mathbf{E}_1 \rVert + \lVert \mathbf{E}_2 \rVert$$ unless the two fields are parallel:
+`TI_max` is its largest value over all directions, and `TI_normal` its value along the normal of the cortical surface. So the numbers always come in this order:
 
 $$
 \mathrm{TI}_{\mathrm{normal}} \le \mathrm{TI}_{\max} \le \mathrm{hf}_{\mathrm{peak}} \le \lVert \mathbf{E}_1 \rVert + \lVert \mathbf{E}_2 \rVert
 $$
 
-## TI and carrier-only {#carrier-only}
-
-With two different frequencies ($$\Delta f > 0$$) the carriers drift through every relative phase, so the summed carrier field reaches its largest magnitude, in V/m, when they are in phase or in antiphase, $$\mathrm{hf}_{\mathrm{peak}} = \max\bigl(\lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert, \lVert \mathbf{E}_1 - \mathbf{E}_2 \rVert\bigr)$$, and `TI_max`, `TI_normal` and `TI_avg` are defined.
-
-A carrier-only control runs both channels at one frequency, in phase ($$\Delta f = 0$$). The fields add into one fixed field at that frequency, $$\mathrm{hf}_{\mathrm{peak}} = \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert$$, and there is no beat, so the envelope fields are undefined. Choose Carrier-only above to see it.
-
-The [field definitions]({{ '/wiki/field-definitions/' | relative_url }}#direction-ti) name the `tit.calc` function and the saved field of each quantity, and the [Simulator page]({{ '/wiki/simulator/' | relative_url }}#carrier-only-control) says how to run a carrier-only control.
-
-## Sources {#sources}
-
-{% include ref-list.html keys="grossman2017,rampersad2019,cassara2025a,cassara2025b,hirata2024" %}
-
-Eq. 2 of Hirata 2024 is the form of TI<sub>max</sub> above, which `tit.calc.envelope_max` evaluates. More in [Key references]({{ '/learn/references/' | relative_url }}).
+**For more detail,** [Field definitions]({{ '/wiki/field-definitions/' | relative_url }}#direction-ti) has every formula with its sources, including [the carrier fields]({{ '/wiki/field-definitions/' | relative_url }}#safety-metrics) and [carrier-only controls]({{ '/wiki/field-definitions/' | relative_url }}#carrier-only-controls). The lesson [Does field direction matter?]({{ '/learn/' | relative_url }}#direction) explains why direction counts.
 
 <script type="module" src="{{ '/assets/js/learn/vectors.js' | relative_url }}?v={{ v }}"></script>

@@ -61,6 +61,8 @@ $$
 <details markdown="1">
 <summary>Details: reading the condition, names in the literature, implementation</summary>
 
+With a beat at $$\Delta\omega$$, the envelope along $$\hat{\mathbf{n}}$$ over time is $$\sqrt{a^2 + b^2 + 2ab\cos(\Delta\omega\, t)}$$; $$E_{\mathrm{AM}}$$ is its largest value minus its smallest.
+
 The condition is easiest to read along $$\mathbf{E}_2$$ itself, where the projections are $$\lVert \mathbf{E}_1 \rVert \cos\alpha$$ and $$\lVert \mathbf{E}_2 \rVert$$: when the first is the larger, that direction reaches the full $$2 \lVert \mathbf{E}_2 \rVert$$. Otherwise the maximum lies in the plane of the two fields, perpendicular to $$\mathbf{E}_1 - \mathbf{E}_2$$, and is smaller.
 
 Both formulas are from Grossman et al. 2017 (_Cell_ 169:1029, STAR Methods), who call $$E_{\mathrm{AM}}$$ the envelope modulation amplitude. SimNIBS calls $$E_{\mathrm{AM}}^{\max}$$ "TImax", Hirata et al. 2024 call it the electric field envelope (EFE) amplitude, and this toolbox stores it as **`TI_max`** (V/m). The code and some figures call $$E_{\mathrm{AM}}$$ the modulation depth (MD). `tit.calc.envelope_max` evaluates an equivalent form that needs no relabelling or sign flip (Hirata et al. 2024, _Computers in Biology and Medicine_ 178:108697, Eq. 2); it agrees with SimNIBS's `TI_utils.get_maxTI` to rounding.
