@@ -68,7 +68,7 @@ To simulate an [ex-search]({{ site.baseurl }}/wiki/ex-search/) result, open the 
 
 Pre-processing places every EEG net in the image on the head model, so no manual registration step is needed; the same nets serve montages, flex-search electrode mapping and leadfield generation. A row lists the nets in the subject's `m2m_<id>/eeg_positions/`.
 
-The caps the image ships are listed under [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/#caps-the-image-ships), the panel that also adds a net, such as your own MNI cap, to a head model that already exists.
+The caps pre-processing fits to every head are listed under [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/#caps-the-image-ships), which also shows how to add your own.
 
 
 ## Job settings

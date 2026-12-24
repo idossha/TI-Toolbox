@@ -13,7 +13,7 @@ New to temporal interference itself? [How temporal interference works]({{ site.b
 ## Prepare a head
 {: .next-screen}
 
-[Pre-processing]({{ site.baseurl }}/wiki/pre-processing/) turns a subject's MRI into a SimNIBS head model, with optional [FastSurfer or FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/) segmentation and [QSIPrep and QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/) conductivity tensors from diffusion scans. [Tractography]({{ site.baseurl }}/wiki/tractography/) builds the subject's white-matter network from their diffusion data. The [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/) measures CSF, bone and skin, [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/) fits an electrode net to the head, and [Brain atlases]({{ site.baseurl }}/wiki/atlases/) lists the regions you can target.
+[Pre-processing]({{ site.baseurl }}/wiki/pre-processing/) turns a subject's MRI into a SimNIBS head model, with optional [FastSurfer or FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/) segmentation and [QSIPrep and QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/) conductivity tensors from diffusion scans. [Tractography]({{ site.baseurl }}/wiki/tractography/) builds the subject's white-matter network from their diffusion data. The [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/) measures CSF, bone and skin, [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/) lists the electrode nets pre-processing fits to every head, and [Brain atlases]({{ site.baseurl }}/wiki/atlases/) lists the regions you can target.
 
 ## Find the electrodes
 
