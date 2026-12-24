@@ -6,7 +6,7 @@ permalink: /wiki/ai-assistant/
 
 Describe a study in plain words, and your own Claude Code or Codex sets it up in TI-Toolbox. It plans the runs, you approve them, and the app does the work.
 
-> *Preprocess sub-101, find electrodes for the bilateral thalamus, then simulate the best montage.*
+> **You:** "Preprocess sub-101, find electrodes for the bilateral thalamus, then simulate the best montage."
 
 ## Start
 
