@@ -10,11 +10,11 @@ A simulated field depends on how well each tissue conducts. This page sets the v
 
 {% include tissue/comparison.html %}
 
-The published values are from [McCann 2019](https://doi.org/10.1007/s10548-019-00710-2), a meta-analysis of 56 papers on the conductivity of human head tissue, measured at up to about 1 kHz. The mean is the paper's weighted mean, which it recommends where a person's own conductivity cannot be measured.
+The published values are from [McCann 2019](https://doi.org/10.1007/s10548-019-00710-2), a meta-analysis of the conductivity of human head tissue measured at up to about 1 kHz, with the numbers of its [2020 correction](https://doi.org/10.1007/s10548-020-00807-z), which covers 41 papers. The mean is the paper's weighted mean, which it recommends where a person's own conductivity cannot be measured.
 
 - Every default lies inside the published range, except compact bone, which sits at its upper end (0.008 against 0.0079 S/m).
 - Cerebrospinal fluid, blood and scalp are within about 12 % of the published mean.
-- Grey matter, white matter, muscle and spongy bone are 0.5 to 0.6 times the mean; compact bone is 1.7 times.
+- White matter is 0.9 times the mean, grey matter 0.7 times, and muscle and spongy bone about half; compact bone is 1.7 times.
 - The paper lists no value for the eye, for which SimNIBS uses 0.5 S/m.
 
 A wide range does not say which value is right: measurements depend on the method, the state and temperature of the tissue, and the person. For how such differences carry over into a simulated field, see [Saturnino 2019](https://doi.org/10.1016/j.neuroimage.2018.12.053), an uncertainty analysis of electric field calculations.
@@ -23,7 +23,7 @@ A wide range does not say which value is right: measurements depend on the metho
 
 The published values above were measured at up to about 1 kHz, but TI carriers run at several kHz. Does that matter? The curves below answer it with a second source, [Gabriel 1996c](https://doi.org/10.1088/0031-9155/41/11/003): a model of each tissue from 10 Hz to 100 GHz, fitted to laboratory measurements. The shaded band, 2 to 20 kHz, covers common TI carriers.
 
-Read the curves for how a tissue *changes*, not for its level. The two sources measured different samples in different ways, so their levels differ: grey matter is about 0.1 S/m here and 0.47 S/m above. The skin here is dry skin, which conducts far less than the whole scalp.
+Read the curves for how a tissue *changes*, not for its level. The two sources measured different samples in different ways, so their levels differ: grey matter is about 0.1 S/m here and 0.38 S/m above. The skin here is dry skin, which conducts far less than the whole scalp.
 
 {% include tissue/frequency.html %}
 
@@ -68,7 +68,7 @@ The IT'IS Foundation's tools, Sim4Life and the TI Planning tool (TIP), draw on t
 <details markdown="1">
 <summary>The numbers behind both figures</summary>
 
-Conductivity is in S/m; permittivity is relative. Reported values are from McCann 2019, Table 3, which prints the highest value for blood as "07622", read here as 0.7622. The last two columns are the Gabriel model.
+Conductivity is in S/m; permittivity is relative. Reported values are from Table 3 of the 2020 correction to McCann 2019. The last two columns are the Gabriel model.
 
 {% include tissue/table.html %}
 
