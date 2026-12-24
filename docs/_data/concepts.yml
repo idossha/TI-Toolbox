@@ -8,7 +8,7 @@
       refs: [grossman2017, bikson2019]
     - term: Channel
       text: "One current source with its electrode pair, at its own frequency. Standard TI has two channels and so four electrodes; multipolar TI has more. The channels have to be isolated from each other, which can be tested on the bench."
-      refs: [wessel2023, tistcrosstalk]
+      refs: [tistcrosstalk]
     - term: Carrier frequency
       symbol: "<i>f</i><sub>1</sub>, <i>f</i><sub>2</sub>; Hz"
       text: "The fast frequency of a channel, typically 1 to several kHz. Some authors instead call the mean of the two, (<i>f</i><sub>1</sub> + <i>f</i><sub>2</sub>) / 2, the carrier of the summed field."
