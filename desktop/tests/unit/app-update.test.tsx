@@ -57,7 +57,7 @@ it("announces a newer release with what's new, and Remind me later snoozes it", 
   checkAppUpdate.mockResolvedValue(AVAILABLE);
   await render(<AppUpdatePrompt />);
   const text = dialog()!.textContent;
-  for (const part of ["TI-Toolbox 3.1.0 is available", "You have 3.0.2 · Released October 9, 2026", "The Assistant page", "Runs your own agent.", "Title only"]) expect(text).toContain(part);
+  for (const part of ["TI-Toolbox 3.1.0 is available", "Released October 9, 2026. You have version 3.0.2.", "The Assistant page", "Runs your own agent.", "Title only"]) expect(text).toContain(part);
   // The opening focus is on the harmless button, so a stray key starts no download.
   expect(document.activeElement).toBe(button("Remind me later"));
   act(() => button("Remind me later")!.click());
@@ -66,11 +66,11 @@ it("announces a newer release with what's new, and Remind me later snoozes it", 
   expect(openExternal).not.toHaveBeenCalled();
 });
 
-it("Download opens this computer's installer, and Release notes the page without closing", async () => {
+it("Download opens this computer's installer, and Full changelog the website without closing", async () => {
   checkAppUpdate.mockResolvedValue(AVAILABLE);
   await render(<AppUpdatePrompt />);
-  act(() => button("Release notes")!.click());
-  expect(openExternal).toHaveBeenLastCalledWith(URL);
+  act(() => button("Full changelog")!.click());
+  expect(openExternal).toHaveBeenLastCalledWith("https://idossha.github.io/TI-Toolbox/releases/changelog/");
   expect(dialog()).not.toBeNull();
   act(() => button(DOWNLOAD)!.click());
   expect(openExternal).toHaveBeenLastCalledWith(INSTALLER);
@@ -82,7 +82,6 @@ it("without a known installer or summary, Download opens the release page", asyn
   checkAppUpdate.mockResolvedValue({ ...AVAILABLE, ...NOTHING });
   await render(<AppUpdatePrompt />);
   expect(dialog()!.textContent).not.toContain("What's new");
-  expect(button("Release notes")).toBeUndefined();
   act(() => button("Download")!.click());
   expect(openExternal).toHaveBeenCalledWith(URL);
 });

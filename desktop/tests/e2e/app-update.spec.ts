@@ -77,7 +77,7 @@ test("announces a newer release with what is new, in the nav rail and in Setting
   // At load, on the project home: the popup with both versions.
   const dialog = page.getByRole("dialog", { name: `TI-Toolbox ${LATEST} is available` });
   await expect(dialog).toBeVisible({ timeout: 20_000 });
-  await expect(dialog).toContainText(`You have ${CURRENT} · Released December 29, 2026`);
+  await expect(dialog).toContainText(`Released December 29, 2026. You have version ${CURRENT}.`);
   await expect(dialog.getByRole("region", { name: "What's new" }).getByRole("listitem")).toHaveCount(4);
   await expect(dialog.getByRole("button", { name: HAS_INSTALLER ? `Download for ${PLATFORM} (133 MB)` : "Download" })).toBeVisible();
   // In the middle of the window, on one screen: nothing in it scrolls.

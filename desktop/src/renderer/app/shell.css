@@ -532,6 +532,6 @@
 .app-update-highlights li span {
   color: var(--ink-2);
 }
-.app-update-notes {
+.app-update-changelog {
   margin-right: auto;
 }

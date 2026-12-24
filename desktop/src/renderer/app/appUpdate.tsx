@@ -35,9 +35,8 @@ function useAppUpdate() {
 
 const PLATFORM_NAME: Partial<Record<NodeJS.Platform, string>> = { darwin: "Mac", win32: "Windows", linux: "Linux" };
 
-function openReleasePage(update: TitAppUpdate): void {
-  if (update.url) void window.tit?.openExternal(update.url);
-}
+/** The popup is the summary; this is the full record. */
+const CHANGELOG_URL = "https://idossha.github.io/TI-Toolbox/releases/changelog/";
 
 /** The installer for this computer when main knows it, else the release page. */
 function download(update: TitAppUpdate): void {
@@ -89,14 +88,12 @@ export function AppUpdatePrompt() {
       open={open}
       onOpenChange={(next) => !next && close()}
       title={`TI-Toolbox ${update.latest} is available`}
-      description={`You have ${update.current}${released ? ` · Released ${released}` : ""}`}
+      description={`${released ? `Released ${released}. ` : ""}You have version ${update.current}.`}
       footer={
         <>
-          {update.installer && update.url && (
-            <Button variant="ghost" className="app-update-notes" data-testid="app-update-notes" onClick={() => openReleasePage(update)}>
-              Release notes
-            </Button>
-          )}
+          <Button variant="ghost" className="app-update-changelog" data-testid="app-update-changelog" onClick={() => void window.tit?.openExternal(CHANGELOG_URL)}>
+            Full changelog
+          </Button>
           {/* Takes the opening focus, so a stray key never starts a download. */}
           <Button variant="secondary" autoFocus data-testid="app-update-later" onClick={close}>
             Remind me later

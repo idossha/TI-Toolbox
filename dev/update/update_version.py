@@ -309,6 +309,15 @@ def update_changelog_file(version, release_notes, release_date):
         flags=re.M,
     )
 
+    # The unreleased entries are the full record of this release: the section takes its heading.
+    # The notes (the summary) stay on the release page, which the entry links to.
+    unreleased = re.compile(r"^### Unreleased\n\n(?:What the next version .*?\n\n)?", re.M | re.S)
+    if unreleased.search(content):
+        entry = new_changelog_section.split("**Release Date**")[0]
+        _write(changelog_file, unreleased.sub(lambda _: entry, content, count=1))
+        print(f"Unreleased changes are now v{version} in {changelog_file}")
+        return
+
     # Insert new release section after the front matter (after the first ---)
     lines = content.split("\n")
     insert_index = -1
