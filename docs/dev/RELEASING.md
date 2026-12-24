@@ -192,7 +192,6 @@ A highlight is `- **Title.** One sentence.`, at most 130 characters after the ti
 refuses a release whose highlights break this. Do not repeat the changelog in the release page or
 open a changelog entry with a recap. `update_version.py --publish-notes` turns **Unreleased** into
 the version's entry; the notes file it takes is the release page, starting at **Highlights**.
-Desktop apps up to v3.1.3 show no summary and link to the GitHub release.
 
 Tetravox's compatible-viewer update mechanism is independent.
 

@@ -25,10 +25,10 @@ const NOTES = `# Release v${LATEST}
 
 #### Highlights
 
-- **White-matter networks.** Track the fibres between brain regions, then aim a search at them.
-- **Your raw scans are safe.** Replace shows what it will delete and never touches a scan it cannot rebuild.
-- **DTI tensors in the right place.** Tilted T1w scans now line up with the head model.
-- **Sharper focality searches.** New default thresholds give every tested target a real optimum.
+- **First highlight.** One plain sentence about what changed for the user.
+- **Second highlight.** A sentence long enough to wrap onto a second line of the popup, as some of them will.
+- **Third highlight.** Another short sentence.
+- **Fourth highlight.** The last one the popup shows.
 `;
 const PLATFORM = process.platform === "darwin" ? "Mac" : "Windows";
 /** Linux outside an AppImage has no known installer: the button opens the release page. */

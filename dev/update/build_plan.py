@@ -98,7 +98,9 @@ def check_highlights(page: str) -> None:
     section = re.search(r"^#### Highlights\n(.*?)(?=^#|\Z)", page, re.M | re.S)
     lines = re.findall(r"^- .*(?:\n {2,}\S.*)*", section[1], re.M) if section else []
     if not 1 <= len(lines) <= 4:
-        raise ValueError("release page needs '#### Highlights' with one to four bullets")
+        raise ValueError(
+            "release page needs '#### Highlights' with one to four bullets"
+        )
     for line in lines:
         bullet = re.fullmatch(r"- \*\*([^*]+)\*\* (.+)", " ".join(line.split()))
         text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", bullet[2]) if bullet else ""

@@ -149,12 +149,12 @@ describe("when GitHub is asked again, and when the popup comes back", () => {
 
 describe("isInstallerFor", () => {
   // The assets every release carries (dev/update/verify_release_assets.py).
-  const ASSETS = ["SHA256SUMS", "TI-Toolbox-3.2.0-arm64-mac.zip", "TI-Toolbox-3.2.0-arm64.dmg", "TI-Toolbox-3.2.0-mac.zip", "TI-Toolbox-3.2.0.AppImage", "TI-Toolbox-3.2.0.dmg", "TI-Toolbox-3.2.0.exe", "ti-toolbox_3.2.0_amd64.deb"];
+  const ASSETS = ["SHA256SUMS", "TI-Toolbox-9.8.7-arm64-mac.zip", "TI-Toolbox-9.8.7-arm64.dmg", "TI-Toolbox-9.8.7-mac.zip", "TI-Toolbox-9.8.7.AppImage", "TI-Toolbox-9.8.7.dmg", "TI-Toolbox-9.8.7.exe", "ti-toolbox_9.8.7_amd64.deb"];
   it.each([
-    ["darwin", "arm64", false, ["TI-Toolbox-3.2.0-arm64.dmg"]],
-    ["darwin", "x64", false, ["TI-Toolbox-3.2.0.dmg"]],
-    ["win32", "x64", false, ["TI-Toolbox-3.2.0.exe"]],
-    ["linux", "x64", true, ["TI-Toolbox-3.2.0.AppImage"]],
+    ["darwin", "arm64", false, ["TI-Toolbox-9.8.7-arm64.dmg"]],
+    ["darwin", "x64", false, ["TI-Toolbox-9.8.7.dmg"]],
+    ["win32", "x64", false, ["TI-Toolbox-9.8.7.exe"]],
+    ["linux", "x64", true, ["TI-Toolbox-9.8.7.AppImage"]],
     ["linux", "x64", false, []],
   ] as const)("%s %s (AppImage: %s)", (platform, arch, appImage, expected) => {
     expect(ASSETS.filter((name) => isInstallerFor({ platform, arch, appImage }, name))).toEqual(expected);
@@ -171,16 +171,16 @@ describe("isInstallerFor", () => {
 describe("releaseHighlights", () => {
   it("reads the first bold-titled bullets, each with its first sentence, as plain text", () => {
     const notes = [
-      "# Release v3.2.0", "", "**Release Date**: soon", "", "Intro.", "",
+      "# Release v9.8.7", "", "**Release Date**: soon", "", "Intro.", "",
       "#### Highlights", "",
-      "- **White-matter networks.** Target the [fibres](https://x.y) between", "  `two` regions. More detail.",
+      "- **First highlight.** Reads a [link](https://x.y) and", "  `code` over two lines. More detail.",
       "  - **Nested.** Not a highlight.",
       `- **Too long:** ${"word ".repeat(40)}.`,
       "- **Title only**", "- plain bullet", "- **Four.** Yes!", "- **Five.** No.", "",
       "#### Fixed", "", "- **Other.** Not this section.",
     ].join("\r\n");
     expect(releaseHighlights(notes)).toEqual([
-      { title: "White-matter networks", text: "Target the fibres between two regions." },
+      { title: "First highlight", text: "Reads a link and code over two lines." },
       { title: "Too long", text: null },
       { title: "Title only", text: null },
       { title: "Four", text: "Yes!" },
