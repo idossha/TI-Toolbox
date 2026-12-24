@@ -97,11 +97,56 @@ details {
     cursor: pointer;
     &:hover { color: var(--color-primary); }
   }
-  > :last-child:not(summary) { margin-bottom: 1.2em; }
+  > :last-child:not(summary) { margin-bottom: 0.8em; }
 }
 // position + overflow keep KaTeX's absolutely positioned MathML from widening the page.
 .wiki-content details { position: relative; overflow-x: auto; }
 .docs__toc details { border: 0; margin: 0; }
+
+// A fold in an article or in the outline shows where it starts and where it ends, as an open group of the
+// sidebar does: a chevron that turns down, a line from it past the fold's text, and a foot at the end. Without
+// them a reader inside a long fold cannot tell its text from the article's. They stand in a column of their own
+// (--fold), so the summary and the text share one left edge and nothing moves sideways when it opens.
+// The lab's hint (_lab.scss) is a card over the picture, not a part of the text: it keeps the browser's triangle.
+.wiki-content details, .docs__toc-group details {
+  --fold: 1.5em;
+  --rule: 2px;
+  // The chevron's middle: clear of the focus ring, and on the first line of a summary that wraps.
+  --x: 0.5625em;
+  --y: 1.525em;
+  padding-left: var(--fold);
+  > summary {
+    position: relative;
+    margin-left: calc(-1 * var(--fold));
+    padding-left: var(--fold);
+    list-style: none;
+    &::-webkit-details-marker { display: none; }
+    // The sidebar's chevron.
+    &::before {
+      content: "";
+      position: absolute;
+      left: calc(var(--x) - 0.375em);
+      top: calc(var(--y) - 0.375em);
+      width: 0.75em;
+      height: 0.75em;
+      background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='currentColor' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='m4.5 2.5 3.5 3.5-3.5 3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+      transition: transform 0.15s;
+      @media (prefers-reduced-motion: reduce) { transition: none; }
+      @media (forced-colors: active) { forced-color-adjust: none; background: CanvasText; } // or it is not drawn
+    }
+    &:focus-visible { outline-offset: -2px; } // inside: the fold clips a ring around the summary to one line
+  }
+  &[open] {
+    --line: linear-gradient(var(--color-primary) 0 0) no-repeat left calc(var(--x) - var(--rule) / 2) bottom 0;
+    border-color: transparent; // the foot ends an open fold, not the hairline
+    background: var(--line) / var(--rule) calc(100% - var(--y) - 0.45em), var(--line) / calc(var(--fold) * 0.45) var(--rule);
+    > summary::before { color: var(--color-primary); transform: rotate(90deg); }
+  }
+}
+// A wide table scrolls by itself; its maths' MathML would make the whole fold scroll too, its text across the line.
+.wiki-content details > table { position: relative; }
+.docs__toc-group details { --fold: 14px; --rule: 1px; --x: 0.4375em; --y: calc(4px + 0.825em); }
 
 .note {
   margin: 1.6rem 0;

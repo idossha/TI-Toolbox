@@ -116,7 +116,9 @@ not check (no site, a missing package); 2 is never a pass.
   switch and GitHub at full size and inside the header. The docs pages' column lines (`check_lines`) are checked for colour, width and height
   at 1440, 1100 and 390 px, and the folding sidebar groups (`check_sidebar_memory`) for the page's
   own group open from the first frame, the reader's choices kept across a section's pages and
-  not into another, and a fold of at most 150 ms, none with reduced motion. No request leaves the machine: KaTeX, Mermaid, YouTube, Google Analytics and
+  not into another, and a fold of at most 150 ms, none with reduced motion. An article's folds
+  (`check_folds`) must show where they start and end: a line at 3:1 or more from the summary to a foot under
+  the last of the text, none when shut, one left edge for both, and a whole focus ring. No request leaves the machine: KaTeX, Mermaid, YouTube, Google Analytics and
   model-viewer never load during the check, so typeset maths, Mermaid diagrams, videos and the 3D
   model are not checked there.
 - `check_home.py` reuses `check_pages.py`'s server and checks the home page's live scenes in
@@ -163,6 +165,7 @@ layout or style is used):
 | Guide or developer sidebar | a `wiki` page shows the `developers` sidebar when that list names it (`_includes/nav-key.html`) |
 | Three-column docs layout | `docs/_includes/docs.html` (sidebar / article / on this page, thin lines between), with `sidebar.html` (each `group` of the list folds; the reader's choice is kept for the section in `sessionStorage`) and `pager.html` |
 | Pictures with captions | `docs/_includes/figure.html` |
+| Folds in an article | `<details markdown="1">` with a `<summary>`; `docs/_sass/_prose.scss` draws the chevron, the line and its foot, there and on the version groups of "On this page" |
 | Pipeline diagram, on the home page and in the guide | `docs/_data/pipeline.yml` (data, steps with what goes in and comes out, lines; `check_pages.py` reads it too), `docs/_includes/pipeline.html`, `docs/assets/js/pipeline.js`; the numbers of its table: `pipeline_results.csv`; on the home page each step's app picture and Python: `pipeline_run.yml`; its pictures, `docs/assets/imgs/home/pipeline/`: `dev/build_site_pictures.py`, and the films of the two searches `dev/build_site_films.py films` |
 | Papers on the Publications page | `docs/_data/publications.yml`, newest first; the page itself is `docs/wiki/publications.md` |
 | Head before the first paint (theme, no flash) | `docs/_includes/head.html` (`check_no_flash.py`) |

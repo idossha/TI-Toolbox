@@ -64,9 +64,10 @@
     &.is-active { color: var(--color-primary); }
   }
   .docs__toc-item--h3 a { padding-left: 14px; }
-  // Major-version groups (front matter toc_group: major); the links inside keep their h3 indent.
+  // Major-version groups (front matter toc_group: major) are folds (_prose.scss), whose column is the h3 indent.
   .docs__toc-group ul { margin: 0 0 6px; padding: 0; list-style: none; }
-  .docs__toc-group summary { padding: 4px 0; font-weight: 600; cursor: pointer; }
+  .docs__toc-group summary { padding-block: 4px; font-weight: 600; cursor: pointer; }
+  .docs__toc-group .docs__toc-item--h3 a { padding-left: 0; }
 }
 
 // Section sidebar -------------------------------------------------------------

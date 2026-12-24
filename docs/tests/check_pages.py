@@ -26,6 +26,8 @@ the same way, because only a browser sees them:
   page, or lists other links than ``_data/nav.yml``; a sidebar whose page's group is shut or whose
   entry is out of view at first paint, that forgets the reader's open and closed groups, or whose
   lines between the columns are missing, thick, short or where they should not be;
+* a fold whose text looks like the article's: no line from its summary to its end, text that moves
+  sideways as it opens, or a focus ring cut off by its box;
 * a header whose search field shows its words cut short, or whose theme switch or GitHub link is
   squeezed, covered or past the page's edge, between the phone header and a wide window;
 * on a computer screen of ``SCREENS``, from a 1280 x 720 laptop (or 1920 x 1080 zoomed to 150 %) to 4K at
@@ -978,6 +980,84 @@ def check_sidebar_memory(browser, server: Server, pages: list[str]) -> list[str]
     return faults
 
 
+FOLD = """(fold) => {
+  const summary = fold.querySelector('summary'), text = summary.nextElementSibling;
+  const first = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects()[0]; };
+  const box = fold.getBoundingClientRect(), s = summary.getBoundingClientRect(), line = first(summary), o = getComputedStyle(summary);
+  const ring = o.outlineStyle === 'none' ? null : parseFloat(o.outlineWidth) + parseFloat(o.outlineOffset);
+  return { x: line.left, line: line.bottom - box.top, text: fold.open ? first(text).left : null,
+           clip: { x: box.left + scrollX, y: box.top + scrollY, width: line.left - box.left, height: box.height },
+           bg: getComputedStyle(document.documentElement).backgroundColor.match(/\\d+/g).slice(0, 3).map(Number),
+           ms: parseFloat(getComputedStyle(summary, '::before').transitionDuration) * 1000,
+           ring, whole: ring !== null && s.left - ring >= box.left && s.right + ring <= box.right && s.top - ring >= box.top && s.bottom + ring <= box.bottom };
+}"""
+
+
+def contrast(a: Sequence[int], b: Sequence[int]) -> float:
+    """WCAG's contrast ratio of two sRGB colours."""
+    def light(rgb: Sequence[int]) -> float:
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (v / 255 for v in rgb[:3]))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    dark, bright = sorted((light(a), light(b)))
+    return (bright + 0.05) / (dark + 0.05)
+
+
+def fold_line(page, m: dict) -> tuple[int, int, int]:
+    """The longest upright line at 3:1 or more in the column left of a fold's text: (top, bottom, width of its last row)."""
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(page.screenshot(full_page=True, clip=m["clip"], animations="disabled"))).convert("RGB")
+    on = [[contrast(img.getpixel((x, y)), m["bg"]) >= 3 for x in range(img.width)] for y in range(img.height)]
+    best = (0, 0, 0)
+    for x in range(img.width):
+        top = 0
+        for y in range(img.height + 1):
+            if y == img.height or not on[y][x]:
+                if y - top > best[1] - best[0]:
+                    best = (top, y, sum(on[y - 1]))
+                top = y + 1
+    return best
+
+
+def check_folds(browser, server: Server, pages: list[str]) -> list[str]:
+    """A fold of an article shows its extent, or a reader inside a long one cannot tell its text from the
+    article's: open, a line at 3:1 or more from the summary's first line to a foot at the fold's end, none
+    when shut. Nothing moves sideways when it opens, its marker turns in 150 ms at most and not at all with
+    reduced motion, and the summary's focus ring is whole (the fold clips what stands outside it)."""
+    faults: list[str] = []
+    for route, width in (("wiki/diffusion-processing/", 1440), ("wiki/field-definitions/", 390)):  # one line of summary, two
+        for theme in THEMES if route in pages else ():
+            where = f"folds: /{route} ({theme}, {width} px):"
+            ctx, page, f, _, _ = open_page(browser, server, route, width=width, color_scheme=theme)
+            settle(page)
+            fold = page.locator(".wiki-content details").first
+            shut = fold.evaluate(FOLD)
+            top, bottom, _ = fold_line(page, shut)
+            if bottom - top > 16:  # px; the marker alone is under 10
+                faults.append(f"{where} a shut fold has a line {bottom - top} px long")
+            fold.locator("summary").focus()
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(250)
+            m = fold.evaluate(FOLD)
+            if max(m["x"], m["text"], shut["x"]) - min(m["x"], m["text"], shut["x"]) > 0.5:
+                faults.append(f"{where} the summary's text starts at {shut['x']:.1f} px shut and {m['x']:.1f} open, the text under it at {m['text']:.1f}")
+            if not m["whole"]:
+                faults.append(f"{where} the summary's focus ring reaches {m['ring']} px outside it, where the fold cuts it off")
+            page.evaluate("document.activeElement.blur()")
+            top, bottom, foot = fold_line(page, m)
+            if top > m["line"] or bottom < m["clip"]["height"] - 3:
+                faults.append(f"{where} no line at 3:1 from the summary's first line ({m['line']:.0f} px) to the fold's end ({m['clip']['height']:.0f}): the longest runs from {top} to {bottom}")
+            elif foot < 6:
+                faults.append(f"{where} the line ends without a foot ({foot} px wide)")
+            page.emulate_media(reduced_motion="reduce")
+            still = fold.evaluate(FOLD)["ms"]
+            if m["ms"] > 150 or still:
+                faults.append(f"{where} the marker turns in {m['ms']:.0f} ms, {still:.0f} with reduced motion")
+            ctx.close()
+            faults += [f"folds: /{route}: {x}" for x in f]
+    return faults
+
+
 # The pipeline diagram (_includes/pipeline.html). What it must light comes from _data/pipeline.yml,
 # read here on its own, not from the page's script: every step lights exactly the lines of what it
 # needs (its `in` and `out` without the optional forms) and marks that data; data lights the step that
@@ -1600,7 +1680,7 @@ def check_screens(browser, server: Server, route: str) -> list[str]:
 ONCE: Sequence[Callable] = (
     check_header, check_widths, check_first_screen, check_search, check_search_answers, check_search_order,
     check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_copy, check_missing,
-    check_header_menu, check_header_tools, check_lines, check_sidebar_memory,
+    check_header_menu, check_header_tools, check_lines, check_sidebar_memory, check_folds,
 )
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion", check_screens: "computer screens"}
 
