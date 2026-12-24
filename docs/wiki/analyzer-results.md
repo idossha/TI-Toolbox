@@ -21,9 +21,6 @@ What one [Analyzer]({{ site.baseurl }}/wiki/analyzer/) run reports and writes, a
 
 {% include figure.html src="/assets/imgs/analyzer/analyzer_lh.insula_whole_head_roi_histogram.png" alt="Two histograms of TI_max on one axis: the whole grey matter in grey and the left insula in blue, further right, with a thin line at each mean" caption="The field in the target (blue) and in the whole grey matter (grey), each as a share of its own area. The thin lines are the two means." class="figure--paper" width="620" %}
 
-Units follow the analysed field: `hf_power_density` gives W/m³.
-
-
 ## Output files {#outputs}
 
 Each analysis writes one folder, `Analyses/<Mesh|Voxel>/<name>/`:
