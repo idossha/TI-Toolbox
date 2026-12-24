@@ -348,8 +348,8 @@ def test_renaming_a_linked_heading_fails(tmp_path, found):
     assert deep_link_problems(found, docs) == []
     caps = docs / "wiki" / "eeg-caps.md"
     text = caps.read_text(encoding="utf-8")
-    assert "\n## Apply a cap\n" in text
-    caps.write_text(text.replace("\n## Apply a cap\n", "\n## Apply an EEG cap\n"))
+    assert "\n### Apply a cap\n" in text
+    caps.write_text(text.replace("\n### Apply a cap\n", "\n### Apply an EEG cap\n"))
     problems = deep_link_problems(found, docs)
     assert problems and all("#apply-a-cap" in p for p in problems)
     assert any(
