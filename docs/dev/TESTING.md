@@ -673,13 +673,16 @@ session, and notarisation of the unpacked native files.
 
 `desktop/src/main/updates.test.ts` pins version order (numeric, missing parts as 0), when checks run
 (packaged only; never with `TIT_E2E_TOKEN`/`TIT_E2E_OFFSCREEN`; `TIT_UPDATE_CHECK` forces either
-way), one cached lookup per process, `prompt` on exactly one answer, and every failure (offline,
+way), when GitHub is asked again (12 h; 1, 5, 30 min after failures), `prompt` until answered and then
+not for a week, the installer chosen per platform, the summary read from release notes (including the
+newest page in `docs/releases/`), and every failure (offline,
 HTTP error, unreadable body, unparsable tag, draft, prerelease) returned as `error` with a fake
 fetch; the versions are authored, not read from GitHub. `tests/unit/app-update.test.tsx` covers the
-popup (only for the `prompt` answer; Later and Download close it), the card's three states and Check
+popup (on load or on returning to the window, never over another dialog; its buttons), the card's three states and Check
 again, and the nav label. `tests/e2e/app-update.spec.ts` points `TIT_UPDATE_FEED_URL` at a local
-fixture feed one minor above `package.json`'s version, asserts the popup at load, no second popup or
-feed request after connecting, the nav label and its fit in the icon rail, Settings ▸ Updates and
+fixture feed one minor above `package.json`'s version, asserts the centred popup at load, no second popup or
+feed request after connecting, the popup of a project opened before a slow feed answers, none on the
+next launch, the nav label and its fit in the icon rail, Settings ▸ Updates and
 Check again, records `shell.openExternal` instead of opening a browser, and writes
-`app-update-{popup,rail,settings}-{light,dark}.png` to `TIT_E2E_ARTIFACTS`. Not covered: the real
+`app-update-{popup,rail,settings}-{light,dark}.png` and `app-update-popup-project-light.png` to `TIT_E2E_ARTIFACTS`. Not covered: the real
 GitHub feed (rate limits, a proxy) and a packaged build's default-on path.

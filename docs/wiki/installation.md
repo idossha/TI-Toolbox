@@ -53,7 +53,8 @@ Your project stays on your machine. **Switch project** in Overview opens another
 the app stops its container and cancels running or queued jobs, after asking when there are any;
 your files stay.
 
-When a newer release exists, the app shows "TI-Toolbox X is available". Install the new download
+When a newer release exists, the app shows "TI-Toolbox X is available" with a summary of
+what is new. **Download** gets the installer for your computer; install it
 as in step 1; the matching image downloads the next time you start the app.
 
 [Explore your workspace]({{ site.baseurl }}/wiki/overview/){: .btn .btn--primary}

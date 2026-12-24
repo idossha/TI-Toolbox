@@ -13,6 +13,11 @@ Released November 3, 2026. Simulations save less and finish sooner, the envelope
 and analyses report how focal the stimulation is as well as the modulation. The
 [3.1.3 release notes]({{ site.baseurl }}/releases/v3.1.3/) say what to re-run.
 
+{% comment %} The release page's own Highlights, the same bullets the app's update popup shows. {% endcomment %}
+{% capture notes %}{% include_relative v{{ site.data.downloads.version }}.md %}{% endcapture %}
+{% assign parts = notes | split: "#### Highlights" %}
+{% if parts.size > 1 %}{{ parts[1] | split: "#### " | first | markdownify }}{% endif %}
+
 {% include downloads.html %}
 
 The matching Docker image is `idossha/ti-toolbox:v3.1.3`; the desktop app downloads it the first

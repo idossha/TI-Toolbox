@@ -176,7 +176,23 @@ replace acceptance of a rebuilt image with no source/UI mounts.
 
 Only a separate production decision may publish the stable release or move Docker `latest`.
 Public toolbox update checks read GitHub's latest published release; internal image publication
-alone does not notify existing users. The desktop app announces a newer published release and links to it; it downloads and installs nothing itself.
+alone does not notify existing users. The desktop app announces a newer published release and links to its installer; it downloads and installs nothing itself.
+
+### Release texts
+
+Each text is written once and shown wherever it is needed:
+
+| Text | Written in | Shown in |
+|---|---|---|
+| **Summary**: up to four highlights | `#### Highlights`, first in `docs/releases/vX.Y.Z.md` | the app's update popup, the website's Releases page, the release page, the GitHub release |
+| **What to re-run**, downloads | the rest of `docs/releases/vX.Y.Z.md` | the release page, the GitHub release |
+| **Full changelog** | `docs/dev/CHANGELOG.md`, under **Unreleased** as changes land | the website's Changelog, linked from the popup |
+
+A highlight is `- **Title.** One sentence.`, at most 130 characters after the title; `build_plan.py`
+refuses a release whose highlights break this. Do not repeat the changelog in the release page or
+open a changelog entry with a recap. `update_version.py --publish-notes` turns **Unreleased** into
+the version's entry; the notes file it takes is the release page, starting at **Highlights**.
+
 Tetravox's compatible-viewer update mechanism is independent.
 
 Manual image pushes need Docker Hub access on the operator's machine. Executable publication

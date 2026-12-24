@@ -124,7 +124,7 @@ The implementation and tests are the final authority for the payload:
 These happen whether or not telemetry is on:
 
 - **TI-Toolbox update check** — the installed desktop app asks GitHub for the latest TI-Toolbox
-  release once per start. Setting `TIT_UPDATE_CHECK=0` in the environment that starts the app turns
+  release at start and every 12 hours while it is open (sooner after a failed check). Setting `TIT_UPDATE_CHECK=0` in the environment that starts the app turns
   it off.
 - **TetraVox** — the desktop app asks GitHub for the latest TetraVox release and downloads it when
   it installs or updates the viewer (first launch, **Settings ▸ Viewer**).

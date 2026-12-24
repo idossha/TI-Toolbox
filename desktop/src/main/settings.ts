@@ -18,6 +18,8 @@ export function readSettings(): TitSettings {
     if (typeof raw.lastProjectDir === "string") out.lastProjectDir = raw.lastProjectDir;
     if (typeof raw.appleGpuEnabled === "boolean") out.appleGpuEnabled = raw.appleGpuEnabled;
     if (raw.notifications !== undefined) out.notifications = normalizeNotificationPrefs(raw.notifications);
+    const reminder = raw.updateReminder as { version?: unknown; until?: unknown } | null | undefined;
+    if (typeof reminder?.version === "string" && typeof reminder.until === "number") out.updateReminder = { version: reminder.version, until: reminder.until };
     return out;
   } catch {
     return {};
@@ -40,6 +42,11 @@ export function updateSettings(partial: unknown): TitSettings {
 /** Only the native consent handler can change this preference. */
 export function setAppleGpuEnabled(enabled: boolean): TitSettings {
   return writeSettings({ ...readSettings(), appleGpuEnabled: enabled });
+}
+
+/** Only main's update checker writes this (`updates.ts`). */
+export function setUpdateReminder(updateReminder: NonNullable<TitSettings["updateReminder"]>): void {
+  writeSettings({ ...readSettings(), updateReminder });
 }
 
 function writeSettings(current: TitSettings): TitSettings {

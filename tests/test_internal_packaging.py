@@ -1,12 +1,14 @@
 """Build identity and authored-note regressions; temporary trees never change release metadata."""
 
 import ast
+import contextlib
 import importlib.util
 import os
 import json
 from pathlib import Path
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,7 +55,7 @@ class InternalPackagingTests(unittest.TestCase):
         )
         self.write(
             "docs/releases/v3.0.0.md",
-            "Authored science correction: preserve every word.\n",
+            "#### Highlights\n\n- **Authored.** Preserve every word.\n",
         )
         self.sha = "a" * 40
 
@@ -81,6 +83,43 @@ class InternalPackagingTests(unittest.TestCase):
         self.assertIn("Authored old notes.", first)
         self.assertEqual(path.read_text(), first)
         self.assertFalse((self.root / "docs/releases/changelog.md").exists())
+
+    def test_unreleased_changes_become_the_release_entry_without_the_summary(self):
+        changelog = self.root / "docs/dev/CHANGELOG.md"
+        changelog.parent.mkdir(parents=True, exist_ok=True)
+        changelog.write_text(
+            "---\nlayout: releases\n---\n\nHistory.\n\n---\n### Unreleased\n\n"
+            "What the next version will change; it cannot be\ndownloaded yet.\n\n"
+            "#### App\n\n- **Fixed: a thing.**\n\n---\n\n"
+            f"### v2.5.0 — May 1, 2026 {update.LATEST_PILL} {{#v250--may-1-2026}}\n\nOld.\n"
+        )
+        with unittest.mock.patch.object(update, "DRY_RUN", False), contextlib.chdir(self.root):
+            update.update_changelog_file("3.0.0", "SUMMARY", "June 2, 2026")
+        text = changelog.read_text()
+        self.assertNotIn("Unreleased", text)
+        self.assertNotIn("What the next version", text)
+        self.assertNotIn("SUMMARY", text)
+        self.assertEqual(text.count(update.LATEST_PILL), 1)
+        new, old = text.index("### v3.0.0 — June 2, 2026"), text.index("### v2.5.0")
+        self.assertTrue(new < text.index("- **Fixed: a thing.**") < old)
+
+    def test_highlights_must_fit_the_update_popup(self):
+        good = "- **Networks.** Aim a [search](https://x.y/a.b) at v3.2 fibres.\n"
+        page = "# Release\n\n#### Highlights\n\n{}\n#### Next\n\n- free text\n"
+        plan.check_highlights(page.format(good * 4))
+        plan.check_highlights(page.format("- **Wrapped.** Two\n  lines.\n"))
+        for bad in (
+            "",
+            good * 5,
+            "- no title.\n",
+            "- **Title only.**\n",
+            "- **Two.** One. Two.\n",
+            f"- **Long.** {'word ' * 30}end.\n",
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                plan.check_highlights(page.format(bad))
+        with self.assertRaises(ValueError):
+            plan.check_highlights("#### What changed\n\n" + good)
 
     def test_changelog_pill_moves_to_newest_and_nav_keeps_two_items(self):
         changelog = self.root / "docs/dev/CHANGELOG.md"

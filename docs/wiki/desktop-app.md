@@ -95,7 +95,7 @@ npm install
 npm run package
 ```
 
-The packaged app checks GitHub once per start for a newer TI-Toolbox release and shows it under
+The packaged app checks GitHub at start and every 12 hours for a newer TI-Toolbox release and shows it under
 **Settings ▸ Updates** (`TIT_UPDATE_CHECK=0` turns the check off). How the system is built and
 verified: [ARCHITECTURE](https://github.com/idossha/TI-toolbox/blob/main/docs/dev/ARCHITECTURE.md),
 [TESTING](https://github.com/idossha/TI-toolbox/blob/main/docs/dev/TESTING.md) and

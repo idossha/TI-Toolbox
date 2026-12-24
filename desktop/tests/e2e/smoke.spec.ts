@@ -154,7 +154,8 @@ test("launcher connects and the shell renders its chrome around the landing page
   // adds `assistant`, one namespace for the host terminal running the user's own Claude Code or
   // Codex (the renderer names the CLI only): twenty-four. The 2026-10-09 update-notice entry adds
   // `checkAppUpdate`, TI-Toolbox's own newest-release check (read-only, no arguments but `force`):
-  // twenty-five. Removing `selectFile`, a host file picker no page ever called, leaves twenty-four.
+  // twenty-five. Removing `selectFile`, a host file picker no page ever called, leaves twenty-four. The
+  // 2026-12-24 update-popup entry adds `snoozeAppUpdate` (no arguments): twenty-five.
   const bridgeKeys = await page.evaluate(() => Object.keys((window as unknown as { tit: object }).tit).sort());
   expect(bridgeKeys).toEqual([
     "appVersion",
@@ -179,6 +180,7 @@ test("launcher connects and the shell renders its chrome around the landing page
     "selectDirectory",
     "setSettings",
     "showItemInFolder",
+    "snoozeAppUpdate",
     "stack",
     "updateNativeTetravox",
   ]);

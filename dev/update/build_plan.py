@@ -73,6 +73,7 @@ def build_plan(
             )
         if not (root / f"docs/releases/v{version}.md").is_file():
             raise ValueError("release requires authored docs/releases/vX.Y.Z.md")
+        check_highlights((root / f"docs/releases/v{version}.md").read_text())
         if (compose[1] if compose else None) != expected_image or (
             wheel_image[1] if wheel_image else None
         ) != expected_image:
@@ -86,6 +87,27 @@ def build_plan(
         "image_tag": expected_image,
         "sha": sha,
     }
+
+
+def check_highlights(page: str) -> None:
+    """Refuse a release page whose Highlights the update popup could not show whole.
+
+    The app (``releaseHighlights`` in desktop/src/main/updates.ts) and the website's Releases page
+    both show these bullets, so they are written once, as ``- **Title.** One sentence.``
+    """
+    section = re.search(r"^#### Highlights\n(.*?)(?=^#|\Z)", page, re.M | re.S)
+    lines = re.findall(r"^- .*(?:\n {2,}\S.*)*", section[1], re.M) if section else []
+    if not 1 <= len(lines) <= 4:
+        raise ValueError(
+            "release page needs '#### Highlights' with one to four bullets"
+        )
+    for line in lines:
+        bullet = re.fullmatch(r"- \*\*([^*]+)\*\* (.+)", " ".join(line.split()))
+        text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", bullet[2]) if bullet else ""
+        if not re.fullmatch(r"(?:[^.!?]|[.!?](?=\S))+[.!?]", text) or len(text) > 130:
+            raise ValueError(
+                f"highlight must be '- **Title.** One sentence.', at most 130 characters: {line}"
+            )
 
 
 def stage_compose(content: str, image_tag: str) -> str:

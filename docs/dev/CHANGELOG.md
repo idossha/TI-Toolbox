@@ -113,6 +113,8 @@ says how to tell. The fixes come with the next version, so update before you re-
 
 #### App
 
+- **Changed: the update popup says what is new** — it lists the release's highlights and downloads the installer for your computer. **Remind me later** keeps it away for a week instead of until the next start.
+- **Fixed: update notices no longer go missing** — the popup never showed if you opened a project before GitHub answered, a failed check was not retried, and an app left open for days did not hear of a new release.
 - **Added: the app asks once whether to share anonymous usage data** — nothing is sent until you choose **Share usage data**, and **Settings ▸ Project ▸ Telemetry** changes the answer later. With sharing on, it now covers every operation and how each job ended; data-file names, addresses and participant names are cleared from error messages. **[Telemetry & Privacy]({{ site.baseurl }}/wiki/telemetry/)** lists everything sent.
 - **Fixed: optimizer target masks and imported EEG caps can be opened outside the container** — on Linux only root could read them.
 - **Fixed: leaving a page while it is still loading a file no longer stops the server.**
