@@ -176,7 +176,13 @@ replace acceptance of a rebuilt image with no source/UI mounts.
 
 Only a separate production decision may publish the stable release or move Docker `latest`.
 Public toolbox update checks read GitHub's latest published release; internal image publication
-alone does not notify existing users. The desktop app announces a newer published release and links to it; it downloads and installs nothing itself.
+alone does not notify existing users. The desktop app announces a newer published release and links to its installer; it downloads and installs nothing itself.
+
+Its popup shows the first four `- **Title.** One sentence.` bullets of the first section of the
+release page that has such bullets, so open `docs/releases/vX.Y.Z.md` with **Highlights**: the four
+changes a user cares about most, each a short title and one plain sentence under 130 characters (a
+longer sentence is left out and only the title shows). Desktop apps up to v3.1.3 show no summary and
+link to the release page itself.
 Tetravox's compatible-viewer update mechanism is independent.
 
 Manual image pushes need Docker Hub access on the operator's machine. Executable publication

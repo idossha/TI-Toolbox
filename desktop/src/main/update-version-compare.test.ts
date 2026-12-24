@@ -51,18 +51,18 @@ describe("compareVersions follows SemVer precedence", () => {
 describe("the release checker on a pre-release build", () => {
   it("offers the final release to its release candidate and dev builds", async () => {
     for (const current of ["3.1.2-rc.1", "3.1.2-dev.1"]) {
-      const answer = await createUpdateChecker({ current, enabled: true, fetchImpl: feed("v3.1.2") })();
+      const answer = await createUpdateChecker({ current, enabled: true, fetchImpl: feed("v3.1.2") }).check();
       expect(answer).toMatchObject({ current, latest: "3.1.2", available: true, error: null, prompt: true });
     }
   });
 
   it("does not offer an older release to a newer pre-release", async () => {
-    const answer = await createUpdateChecker({ current: "3.1.2-dev.1", enabled: true, fetchImpl: feed("v3.1.1") })();
+    const answer = await createUpdateChecker({ current: "3.1.2-dev.1", enabled: true, fetchImpl: feed("v3.1.1") }).check();
     expect(answer).toMatchObject({ latest: "3.1.1", available: false, error: null });
   });
 
   it("never offers a pre-release tag from the feed", async () => {
-    const answer = await createUpdateChecker({ current: "3.1.2", enabled: true, fetchImpl: feed("v3.1.3-rc.1") })();
+    const answer = await createUpdateChecker({ current: "3.1.2", enabled: true, fetchImpl: feed("v3.1.3-rc.1") }).check();
     expect(answer).toMatchObject({ latest: null, available: false, prompt: false });
     expect(answer.error).toMatch(/did not name a published version/);
   });
@@ -76,8 +76,8 @@ describe("a disabled check names its real reason", () => {
     expect(reason).toMatch(/TIT_UPDATE_CHECK=0/);
     expect(reason).not.toMatch(/development/);
     const fetchImpl = feed("v9.9.9");
-    const answer = await createUpdateChecker({ current: "3.1.1", enabled: false, offReason: reason, fetchImpl })(true);
-    expect(answer).toEqual({ current: "3.1.1", latest: null, available: false, url: null, error: reason, prompt: false });
+    const answer = await createUpdateChecker({ current: "3.1.1", enabled: false, offReason: reason, fetchImpl }).check(true);
+    expect(answer).toEqual({ current: "3.1.1", latest: null, available: false, url: null, publishedAt: null, installer: null, highlights: [], error: reason, prompt: false });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -101,7 +101,7 @@ describe("the app's own checker (what main/index.ts builds)", () => {
 
   it("answers TIT_UPDATE_CHECK=0 on a packaged app with that reason, without a request", async () => {
     const fetchImpl = feed("v9.9.9");
-    const answer = await createAppUpdateChecker({ TIT_UPDATE_CHECK: "0" }, true, "3.1.1", fetchImpl)(true);
+    const answer = await createAppUpdateChecker({ TIT_UPDATE_CHECK: "0" }, true, "3.1.1", { fetchImpl }).check(true);
     expect(answer).toMatchObject({ current: "3.1.1", latest: null, available: false, prompt: false });
     expect(answer.error).toMatch(/TIT_UPDATE_CHECK=0/);
     expect(answer.error).not.toMatch(/development/);
@@ -110,19 +110,19 @@ describe("the app's own checker (what main/index.ts builds)", () => {
 
   it("calls an unpackaged run a development build, without a request", async () => {
     const fetchImpl = feed("v9.9.9");
-    const answer = await createAppUpdateChecker({}, false, "3.1.1", fetchImpl)(true);
+    const answer = await createAppUpdateChecker({}, false, "3.1.1", { fetchImpl }).check(true);
     expect(answer.error).toBe("Update checks are off in development builds.");
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("asks GitHub's latest-release endpoint on a packaged app, or TIT_UPDATE_FEED_URL when set", async () => {
     const fromGithub = feed("v3.1.2");
-    expect(await createAppUpdateChecker({}, true, "3.1.2-rc.1", fromGithub)()).toMatchObject({ latest: "3.1.2", available: true, error: null });
+    expect(await createAppUpdateChecker({}, true, "3.1.2-rc.1", { fetchImpl: fromGithub }).check()).toMatchObject({ latest: "3.1.2", available: true, error: null });
     expect(vi.mocked(fromGithub).mock.calls.map(([url]) => url)).toEqual([GITHUB_LATEST]);
 
     const fixture = "http://127.0.0.1:9/latest.json";
     const fromFixture = feed("v3.1.2");
-    await createAppUpdateChecker({ TIT_UPDATE_FEED_URL: fixture }, true, "3.1.1", fromFixture)();
+    await createAppUpdateChecker({ TIT_UPDATE_FEED_URL: fixture }, true, "3.1.1", { fetchImpl: fromFixture }).check();
     expect(vi.mocked(fromFixture).mock.calls.map(([url]) => url)).toEqual([fixture]);
   });
 });

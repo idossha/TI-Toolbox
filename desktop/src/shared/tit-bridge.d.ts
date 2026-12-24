@@ -12,6 +12,8 @@ export interface TitSettings {
   appleGpuEnabled?: boolean;
   /** Job-completion notifications (Settings ▸ Project ▸ Notifications); absent means the defaults. */
   notifications?: NotificationPrefs;
+  /** The update popup was answered for `version`: not shown again before `until` (epoch ms). Written by main only. */
+  updateReminder?: { version: string; until: number };
 }
 
 export interface TitConnectArgs {
@@ -176,7 +178,13 @@ export interface TitAppUpdate {
   url: string | null;
   /** Why there is no answer: offline, an HTTP error, an unreadable feed, or checks off in this build. */
   error: string | null;
-  /** True on the one answer per app process that should announce the update with a popup. */
+  /** ISO date the release was published. */
+  publishedAt: string | null;
+  /** The installer for this computer, or null when only the release page can tell. */
+  installer: { url: string; bytes: number } | null;
+  /** What's new, from the release notes' first bold-titled bullets; plain text, at most four. */
+  highlights: { title: string; text: string | null }[];
+  /** Announce it with the popup: an update is out and the user has not answered for it lately. */
   prompt: boolean;
 }
 
@@ -200,10 +208,12 @@ export interface TitBridge {
   /** Version of the desktop shell (package.json), not of the toolbox image. */
   appVersion(): Promise<string>;
   /**
-   * Is a newer TI-Toolbox published? Main asks GitHub once per app process and keeps the answer;
-   * `force` (Settings ▸ Check again) asks again. Off in dev builds and automated tests.
+   * Is a newer TI-Toolbox published? Main keeps GitHub's answer and decides when to
+   * ask again; `force` (Settings ▸ Check again) asks now. Off in dev builds and automated tests.
    */
   checkAppUpdate?(force?: boolean): Promise<TitAppUpdate>;
+  /** The update popup was answered (Download, Remind me later or closed): keep it away for a week. */
+  snoozeAppUpdate?(): Promise<void>;
   /** Open an http(s)/mailto URL in the host's default browser (scheme-checked in main). */
   openExternal(url: string): Promise<void>;
   /**

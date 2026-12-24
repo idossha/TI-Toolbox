@@ -191,9 +191,13 @@ is unverified, not passed.
 Frozen paths are [`tit-bridge.d.ts`](../../desktop/src/shared/tit-bridge.d.ts) and [`contracts/`](../../contracts/).
 The preload bridge has 25 top-level entries, enforced by `desktop/tests/e2e/smoke.spec.ts`;
 `checkAppUpdate` (optional: absent means no update notice) reads TI-Toolbox's newest published
-release once per app process in main ([`updates.ts`](../../desktop/src/main/updates.ts)) and never
-rejects — `{current, latest, available, url, error, prompt}`, `prompt` true on one answer per
-process; it takes only `force`, makes no request in unpackaged or automated runs unless
+release in main ([`updates.ts`](../../desktop/src/main/updates.ts)) and never rejects — `{current,
+latest, available, url, error, publishedAt, installer, highlights, prompt}`. The renderer polls it
+once a minute; main asks GitHub again only 12 h after a good answer, or 1, 5, then 30 min after
+failures. `prompt` is true until `snoozeAppUpdate` (optional, no arguments) records that the popup
+was answered, which silences that version for 7 days (`updateReminder` in the user settings). The
+popup opens on a page load's first answer or when the window regains focus, never mid-task.
+`highlights` comes from the release notes and `installer` is this computer's asset. The check takes only `force`, makes no request in unpackaged or automated runs unless
 `TIT_UPDATE_CHECK=1`, and reads `TIT_UPDATE_FEED_URL` in place of the GitHub feed;
 `saveNativeTetravoxScene` adds native snapshot saving; `onNotificationSound` lets main have the
 window play a job banner's TI-Toolbox sound; `assistant` (optional: absent means no Assistant pane)

@@ -1,10 +1,10 @@
 /**
- * TI-Toolbox's own update notice: the nav rail's version label, the once-per-session popup, and
- * the Settings ▸ Updates card. One query (`["app-update"]`) feeds all three; main asks GitHub once
- * per app process (`src/main/updates.ts`), so mounting these anywhere costs no extra requests.
+ * TI-Toolbox's own update notice: the nav rail's version label, the popup, and the
+ * Settings ▸ Updates card. One query (`["app-update"]`) feeds all three; main decides when GitHub is
+ * really asked (`src/main/updates.ts`), so mounting or polling these costs no extra requests.
  * Browser sessions have no bridge: the label shows the server's `tit_version` and nothing checks.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Download, RefreshCw } from "lucide-react";
@@ -18,6 +18,8 @@ import { Dialog, Tooltip } from "../ui/Overlay";
 import { Chip, StatusDot } from "../ui/Status";
 
 const UPDATE_KEY = ["app-update"];
+/** How often main is asked whether its answer is due for a refresh. */
+const POLL_MS = 60_000;
 const canCheck = () => typeof window.tit?.checkAppUpdate === "function";
 
 function useAppUpdate() {
@@ -26,29 +28,78 @@ function useAppUpdate() {
     queryFn: () => window.tit!.checkAppUpdate!(false),
     enabled: canCheck(),
     staleTime: Infinity,
+    refetchInterval: POLL_MS,
     retry: false,
   });
 }
 
-function download(update: TitAppUpdate | undefined): void {
-  if (update?.url) void window.tit?.openExternal(update.url);
+const PLATFORM_NAME: Partial<Record<NodeJS.Platform, string>> = { darwin: "Mac", win32: "Windows", linux: "Linux" };
+
+function openReleasePage(update: TitAppUpdate): void {
+  if (update.url) void window.tit?.openExternal(update.url);
 }
 
-/** "TI-Toolbox X is available" — at most once per app process (main sets `prompt` once). */
+/** The installer for this computer when main knows it, else the release page. */
+function download(update: TitAppUpdate): void {
+  const url = update.installer?.url ?? update.url;
+  if (url) void window.tit?.openExternal(url);
+}
+
+function installHelp(update: TitAppUpdate): string {
+  const lead = update.installer ? "Open the downloaded file" : "Choose your installer on the release page";
+  return `${lead} and install it over this version. Your projects and settings are kept.`;
+}
+
+/**
+ * "TI-Toolbox X is available", in the middle of the window. It opens only when it cannot land
+ * mid-task: on a page load's first answer, or when the user comes back to the window. An update
+ * found in between shows as the nav rail's dot until then.
+ */
 export function AppUpdatePrompt() {
-  const update = useAppUpdate().data;
-  const [dismissed, setDismissed] = useState(false);
-  if (!update?.prompt || !update.available) return null;
+  const queryClient = useQueryClient();
+  const { data: update, refetch } = useAppUpdate();
+  const [answered, setAnswered] = useState(false);
+  const [open, setOpen] = useState(false);
+  if (update && !answered) {
+    setAnswered(true);
+    setOpen(update.prompt);
+  }
+  useEffect(() => {
+    if (!canCheck()) return;
+    const onFocus = () => {
+      void refetch().then(({ data }) => {
+        // Never on top of a dialog the user is working in; the next return shows it.
+        if (data?.prompt && !document.querySelector('[role="dialog"], [role="alertdialog"]')) setOpen(true);
+      });
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refetch]);
+  if (!update?.available) return null;
+
+  const close = () => {
+    setOpen(false);
+    queryClient.setQueryData(UPDATE_KEY, { ...update, prompt: false });
+    void window.tit?.snoozeAppUpdate?.();
+  };
+  const released = update.publishedAt && new Date(update.publishedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const platform = PLATFORM_NAME[window.tit!.platform()];
   return (
     <Dialog
-      open={!dismissed}
-      onOpenChange={(open) => setDismissed(!open)}
-      title="Update available"
-      description={`TI-Toolbox ${update.latest} is available (you have ${update.current}).`}
+      open={open}
+      onOpenChange={(next) => !next && close()}
+      title={`TI-Toolbox ${update.latest} is available`}
+      description={`You have ${update.current}${released ? ` · Released ${released}` : ""}`}
       footer={
         <>
-          <Button variant="secondary" data-testid="app-update-later" onClick={() => setDismissed(true)}>
-            Later
+          {update.installer && update.url && (
+            <Button variant="ghost" className="app-update-notes" data-testid="app-update-notes" onClick={() => openReleasePage(update)}>
+              Release notes
+            </Button>
+          )}
+          {/* Takes the opening focus, so a stray key never starts a download. */}
+          <Button variant="secondary" autoFocus data-testid="app-update-later" onClick={close}>
+            Remind me later
           </Button>
           <Button
             variant="primary"
@@ -56,17 +107,28 @@ export function AppUpdatePrompt() {
             data-testid="app-update-download"
             onClick={() => {
               download(update);
-              setDismissed(true);
+              close();
             }}
           >
-            Download
+            {update.installer && platform ? `Download for ${platform} (${Math.round(update.installer.bytes / 1e6)} MB)` : "Download"}
           </Button>
         </>
       }
     >
-      <p className="text-body" style={{ margin: 0, color: "var(--ink-2)" }}>
-        Download the new installer from the release page and install it over this version. Your projects and settings are kept.
-      </p>
+      {update.highlights.length > 0 && (
+        <section className="app-update-highlights" aria-label="What's new">
+          <h3>What's new</h3>
+          <ul>
+            {update.highlights.map(({ title, text }) => (
+              <li key={title}>
+                <strong>{title}</strong>
+                {text && <span>{text}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <p className="field-help" style={{ margin: 0 }}>{installHelp(update)}</p>
     </Dialog>
   );
 }
@@ -103,6 +165,7 @@ export function AppVersionLabel() {
         <StatusDot kind="accent" />
         <span className="nav-version-v">v</span>
         {version}
+        <span className="nav-version-next">→ {update.latest}</span>
       </button>
     </Tooltip>
   );
@@ -117,7 +180,8 @@ export function AppUpdateCard() {
     onSuccess: (result) => queryClient.setQueryData(UPDATE_KEY, result),
   });
   const update = query.data;
-  const checking = query.isFetching || recheck.isPending;
+  // Not `query.isFetching`: the once-a-minute poll would make the button flicker.
+  const checking = query.isLoading || recheck.isPending;
   const status = !update ? (
     <span className="field-help">{checking ? "Checking…" : "Not available in this version of the app."}</span>
   ) : update.error ? (
@@ -142,7 +206,7 @@ export function AppUpdateCard() {
           {update?.error && <p className="field-help" style={{ marginTop: "var(--space-2)" }}>{update.error}</p>}
           {update?.available && (
             <p className="field-help" style={{ marginTop: "var(--space-2)" }}>
-              Download the new installer from the release page and install it over this version. Your projects and settings are kept.
+              {installHelp(update)}
             </p>
           )}
           <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-3)" }}>

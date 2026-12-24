@@ -480,6 +480,7 @@
   padding: var(--space-1) 0;
   font-size: 10px;
 }
+.nav-rail-icons .nav-version-next,
 .nav-rail-icons .nav-version-v {
   display: none;
 }
@@ -498,4 +499,39 @@
 .nav-rail-icons .nav-version-update .status-dot {
   width: 5px;
   height: 5px;
+}
+
+/* The update popup's summary of what's new. */
+.app-update-highlights {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+}
+.app-update-highlights h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.app-update-highlights ul {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-update-highlights li {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.app-update-highlights strong {
+  display: block;
+  font-weight: 600;
+}
+.app-update-highlights li span {
+  color: var(--ink-2);
+}
+.app-update-notes {
+  margin-right: auto;
 }

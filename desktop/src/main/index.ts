@@ -6,7 +6,7 @@ import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session, shell } from "electron";
 import { initLog, log } from "./log";
-import { readSettings, updateSettings, setAppleGpuEnabled } from "./settings";
+import { readSettings, updateSettings, setAppleGpuEnabled, setUpdateReminder } from "./settings";
 import { LAUNCHER_ORIGIN, resolveRendererDir } from "./launcher";
 import { checkToken, waitForHealth } from "./health";
 import { nativeRuntime, resolveRuntime } from "./nativeRuntime";
@@ -992,10 +992,16 @@ function registerIpc(): void {
     return fastSurferStatus();
   });
   ipcMain.handle("tit:appVersion", () => app.getVersion());
-  const checkAppUpdate = createAppUpdateChecker(process.env, app.isPackaged, app.getVersion());
+  const appUpdate = createAppUpdateChecker(process.env, app.isPackaged, app.getVersion(), {
+    host: { platform: process.platform, arch: app.runningUnderARM64Translation ? "arm64" : process.arch, appImage: Boolean(process.env.APPIMAGE) },
+    reminder: { read: () => readSettings().updateReminder, write: setUpdateReminder },
+  });
   ipcMain.handle("tit:checkAppUpdate", (e, force: unknown) => {
     if (!fromMainWindow(e)) throw new Error("Untrusted update request.");
-    return checkAppUpdate(force === true);
+    return appUpdate.check(force === true);
+  });
+  ipcMain.handle("tit:snoozeAppUpdate", (e) => {
+    if (fromMainWindow(e)) appUpdate.snooze();
   });
   ipcMain.handle("tit:openExternal", (e, url: unknown) => {
     if (!fromMainWindow(e)) return;

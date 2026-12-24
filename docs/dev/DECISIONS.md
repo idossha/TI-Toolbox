@@ -30,7 +30,7 @@ rationale below consolidates later amendments without treating superseded design
 | 11 | 2026-08-27 | Per-project compose stacks; docker socket stays mounted; per-subject QSIPrep `-w` | live |
 | 12 | 2026-08-27 | X11 hygiene: `xhost` scoped and reverted on exit | moot — X11 removed (21) |
 | 13 | 2026-08-27 | Decide PEP 562 lazy imports from the import-timing spike | done: the server imports SimNIBS lazily |
-| 14 | 2026-08-27 | Preload bridge budget: no growth without an ADR line. **13** top-level entries at the time; **21** after the native TetraVox surface and FastSurfer API, with the two TI-owned viewer update actions removed and live scene saving added on 2026-09-19; **24** after `onNotificationSound` (2026-09-23) and the `assistant` namespace (2026-10-07; `assistant.start`/`openInTerminal` gained an options argument 2026-10-08, and `assistant.openPath` a method of that namespace the same day, no new entry); **25** after `checkAppUpdate` (2026-10-09). `smoke.spec.ts` enforces the exact list | live, amended 2026-10-09 |
+| 14 | 2026-08-27 | Preload bridge budget: no growth without an ADR line. **13** top-level entries at the time; **21** after the native TetraVox surface and FastSurfer API, with the two TI-owned viewer update actions removed and live scene saving added on 2026-09-19; **24** after `onNotificationSound` (2026-09-23) and the `assistant` namespace (2026-10-07; `assistant.start`/`openInTerminal` gained an options argument 2026-10-08, and `assistant.openPath` a method of that namespace the same day, no new entry); **25** after `checkAppUpdate` (2026-10-09); 24 when the unused `selectFile` went, and **25** again after `snoozeAppUpdate` (2026-12-24). `smoke.spec.ts` enforces the exact list | live, amended 2026-12-24 |
 | 15 | 2026-09-02 | Tetravox as a service: a released embed bundle in an iframe, no Tetravox source in this repo | supersedes 3–4; viewer half re-decided by 27 then 29 |
 | 16 | 2026-09-02 | Freeview/Gmsh/X11 kept only as the no-WebGL2 fallback | superseded by 21 |
 | 17 | 2026-09-02 | Workflow-first IA and the density rules; one subject switcher; Panels group dissolved | live |
@@ -3044,6 +3044,8 @@ table's `search` cases; red on the old rule for Hypothalamus and superiorfrontal
 
 ## 2026-10-09 — TI-Toolbox announces its own new releases
 
+**Amended 2026-12-24:** when GitHub is asked, how often the popup returns, and what it shows (see that entry).
+
 **Decision.** The desktop app checks for a newer TI-Toolbox itself. Main
 (`desktop/src/main/updates.ts`) GETs `https://api.github.com/repos/idossha/TI-Toolbox/releases/latest`
 (a `User-Agent`, a 10 s timeout, no token), ignores drafts and prereleases, compares the tag without
@@ -5361,3 +5363,13 @@ At 20/80 the parahippocampal optimum was "no field"; at 30/70 every target has a
 **Alternatives rejected.** On by default with an opt-out: consent stays explicit. A handler for SIGTERM in each runner: SIGKILL cannot be handled. Only `job` events: scripts and notebooks run outside a job, and the exception type is known only in the runner.
 
 Verified by `tests/test_telemetry.py`, `tests/test_jobs_manager.py` and `desktop/tests/unit/telemetry-prompt.test.tsx`.
+
+## 2026-12-24 — The update popup says what is new, and is neither lost nor repeated at every launch
+
+**Decision.** The popup stays a dialog in the middle of the window and gains a summary: the first four `- **Title.** One sentence.` bullets of the first section of the release notes that has any. **Download** opens the installer for this computer; a Linux install outside an AppImage, whose package type is unknown, gets the release page. Main asks GitHub again 12 h after a good answer and 1, 5, then 30 min after failures. `prompt` stays true until the popup is answered; an answer (any button that closes it, or closing it) silences that version for 7 days, kept in the user settings through one new bridge entry, `snoozeAppUpdate()`. The popup opens on a page load's first answer or when the window regains focus, and never over another dialog; until then the nav rail's dot marks the update. This replaces "one request per process" and "`prompt` once per process" in the 2026-10-09 entry.
+
+**Why.** `prompt` was spent on the first answer, so opening a project before GitHub answered handed it to a page being unloaded and the popup never showed. A failed first check was final until a restart, an app left open for days never heard of a release, and **Later** lasted only until quit. The old text did not say what changed, and its button led to a page with seven installers.
+
+**Alternatives rejected.** A non-blocking corner card (prototyped; the maintainer prefers the middle of the window). A popup the moment a recheck finds a release: it would land mid-typing. Timers and a wake-from-sleep hook in main: comparing the clock on each poll covers sleep. Rendering the notes' Markdown: remote content in the app window; plain text is enough. "Skip this version": a week's silence and the dot do the same without another choice.
+
+Verified by `desktop/src/main/updates.test.ts`, `desktop/tests/unit/app-update.test.tsx` and `desktop/tests/e2e/app-update.spec.ts`.
