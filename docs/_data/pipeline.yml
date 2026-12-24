@@ -61,7 +61,7 @@ data:
       - { id: regions, name: regions, picture: regions, text: "Atlases in the head's own space, from charm and from FastSurfer or FreeSurfer, to name a target or a region to measure.", file: derivatives/fastsurfer/sub-ernie/mri/aparc.DKTatlas+aseg.deep.nii.gz }
       - { id: caps, name: caps, picture: caps, text: "The EEG caps of SimNIBS, fitted to this head, so that a montage can refer to electrodes by name.", file: m2m_ernie/eeg_positions/ }
       - { id: tensors, name: tensors, picture: tensors, route: diffusion, file: m2m_ernie/DTI_coregT1_tensor.nii.gz }
-      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Streamlines and the network between atlas regions, from QSIPrep's output and the head model; QSIRecon is not needed. Run end to end on one subject so far.", file: derivatives/SimNIBS/sub-ernie/tractography/ }
+      - { id: tracts, name: tracts, picture: tracts, route: diffusion, text: "Streamlines and the network between atlas regions, from QSIPrep's output and the head model; QSIRecon is not needed.", file: derivatives/SimNIBS/sub-ernie/tractography/ }
 
   - id: montage
     name: Montage
