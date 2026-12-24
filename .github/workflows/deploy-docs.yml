@@ -2,6 +2,8 @@ name: "Deploy Docs"
 
 # Pull requests build and check the site; only main deploys it. The extra paths are
 # where docs URLs are written outside docs/ (check_links.py --repo resolves them).
+# Every change gets the quick checks (Build Site). The live scenes, half an hour of browser time, are checked
+# when a change can reach them (docs/tests/check_scope.py), every night, and on a manual run.
 on:
   push:
     branches: ["main"]
@@ -24,26 +26,62 @@ on:
       - 'resources/**'
       - 'container/**'
       - '.github/workflows/deploy-docs.yml'
+  schedule:
+    - cron: '30 8 * * *'  # the full checks of main; publishes nothing
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
 concurrency:
-  # Deploys queue in one group; a pull request's newer push cancels its older check.
-  group: ${{ github.event_name == 'pull_request' && format('docs-check-{0}', github.ref) || 'pages' }}
+  # Deploys queue in one group; a pull request's newer push cancels its older check. The nightly run has its own
+  # group: a queued run gives way to a newer one, and it must not take a deploy's place.
+  group: ${{ github.event_name == 'pull_request' && format('docs-check-{0}', github.ref) || github.event_name == 'schedule' && 'docs-nightly' || 'pages' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    name: Quick or full checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+    steps:
+      # Two commits deep: a pull request's checkout is its merge, whose first parent is the target branch.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # A push is compared with the last commit published, not with the one before it: after a change whose full
+      # checks failed, a typo's quick ones would otherwise publish both. No answer or no diff means full.
+      - name: Choose the checks
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=
+          case "${{ github.event_name }}" in
+            pull_request) base=HEAD^1 ;;
+            push)
+              base=$(gh api "repos/${{ github.repository }}/actions/workflows/deploy-docs.yml/runs?branch=main&status=success&per_page=100" \
+                --jq '[.workflow_runs[] | select(.event != "schedule")][0].head_sha // empty') || base=
+              [ -z "$base" ] || git fetch --quiet --depth=1 origin "$base" || base= ;;
+          esac
+          echo "Compared with: ${base:-nothing}"
+          : > changed.txt
+          [ -z "$base" ] || git diff --name-only --no-renames "$base" HEAD > changed.txt || : > changed.txt
+          python3 docs/tests/check_scope.py < changed.txt | tee -a "$GITHUB_OUTPUT"
+
   build:
     name: Build Site
     runs-on: ubuntu-latest
-    # A run took 19 minutes up to the lessons on 2026-12-22 (building 2, every page 3.5, the bays 6, the home
-    # page's scenes 8), and the lessons add about 10. Past 45 something hangs, and a hung browser should not
+    # The build and the quick checks take about 7 minutes. Past 25 something hangs, and a hung browser should not
     # hold a runner for 6 hours.
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -98,7 +136,7 @@ jobs:
           cp -L examples/notebooks/example_workflow.ipynb docs/assets/notebooks/
 
       - name: Setup Pages
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/configure-pages@v5
 
       # A failed request keeps the committed numbers: a star count must never stop a deploy.
@@ -152,47 +190,83 @@ jobs:
         timeout-minutes: 10
         run: python docs/tests/check_pages.py ./_site
 
-      # The home page's live scenes against docs/assets/demo/expected.json, in software rendering;
-      # its WebKit legs included. Its bays, at five window sizes on two pages, take 50 seconds a visit there,
-      # 9 minutes in a row, so the two pages run beside each other. Ten means a scene never settles.
-      - name: Check the bays of the home page and of the lessons
-        timeout-minutes: 10
-        run: |
-          python docs/tests/check_home.py ./_site --only '^bays, ' & home=$!
-          python docs/tests/check_home.py ./_site --only '^bays of the lessons' & lessons=$!
-          wait $home && home=0 || home=1
-          wait $lessons && lessons=0 || lessons=1
-          exit $((home + lessons))
-
-      - name: Check the home page's live scenes
-        timeout-minutes: 10
-        run: python docs/tests/check_home.py ./_site --skip '^bays'
-
-      # The same for the page that teaches temporal interference, against docs/assets/demo/learn-expected.json;
-      # the Field vectors lab within its limits, two thirds of the time (7 of 11 minutes on a Mac), runs beside
-      # the others. Fifteen means a lesson never settles.
-      - name: Check the live lessons of the learning page
-        timeout-minutes: 15
-        run: |
-          python docs/tests/check_learn.py ./_site --only '^field vectors, within its limits$' & lab=$!
-          python docs/tests/check_learn.py ./_site --skip '^field vectors, within its limits$' & lessons=$!
-          wait $lab && lab=0 || lab=1
-          wait $lessons && lessons=0 || lessons=1
-          exit $((lab + lessons))
-
-      # Its numbers and pictures are checked in the next job, with its data.
+      # Its numbers and pictures are checked in a job of their own, with its data.
       - name: Check how the Montage explorer opens, and what it says without its data
         run: python docs/tests/check_montage.py ./_site --lost
 
-      # On a pull request too: the next job checks the very files that would be published.
+      # On a pull request too: the next jobs check the very files that would be published.
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
+
+  # In software rendering, one runner a part, beside each other and beside the Montage explorer.
+  scenes:
+    name: Check ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    needs: [scope, build]
+    if: needs.scope.outputs.full == 'true'
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Five window sizes on two pages, 50 seconds a visit, so the two pages run beside each other.
+          - part: the bays
+            run: |
+              python docs/tests/check_home.py ./_site --only '^bays, ' & one=$!
+              python docs/tests/check_home.py ./_site --only '^bays of the lessons' & two=$!
+              wait $one && one=0 || one=1
+              wait $two && two=0 || two=1
+              exit $((one + two))
+          # Against docs/assets/demo/expected.json, its WebKit legs included.
+          - part: the home page's scenes
+            run: python docs/tests/check_home.py ./_site --skip '^bays'
+          # Against docs/assets/demo/learn-expected.json; the Field vectors lab within its limits is two thirds of
+          # the time, so it runs beside the others.
+          - part: the lessons
+            run: |
+              python docs/tests/check_learn.py ./_site --only '^field vectors, within its limits$' & one=$!
+              python docs/tests/check_learn.py ./_site --skip '^field vectors, within its limits$' & two=$!
+              wait $one && one=0 || one=1
+              wait $two && two=0 || two=1
+              exit $((one + two))
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: docs/tests/requirements.txt
+
+      - name: Install the check's needs
+        run: |
+          pip install -r docs/tests/requirements.txt
+          python -m playwright install --with-deps --only-shell chromium
+          python -m playwright install --with-deps webkit
+
+      - name: Fetch the built site
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+
+      - name: Unpack the site
+        run: mkdir _site && tar -xf artifact.tar -C _site
+
+      # The longest takes 10 minutes. Fifteen means a scene never settles.
+      - name: Check ${{ matrix.part }}
+        timeout-minutes: 15
+        run: ${{ matrix.run }}
 
   montage:
     name: Check Montage Explorer
     runs-on: ubuntu-latest
-    needs: build
-    # In software rendering, 6 minutes on 12 processors (2026-12-22), not yet timed on a runner. Past 30 a picture
+    needs: [scope, build]
+    if: needs.scope.outputs.full == 'true'
+    # In software rendering, 17 minutes on a runner (2026-12-24). Past 30 a picture
     # never comes to rest.
     timeout-minutes: 30
     permissions:
@@ -243,8 +317,12 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     runs-on: ubuntu-latest
-    needs: [build, montage]
-    if: github.event_name != 'pull_request'
+    needs: [scope, build, scenes, montage]
+    # Checks that were not needed are skipped, which is no fault; one that failed or was cancelled is.
+    if: >-
+      !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && needs.scope.result == 'success' && needs.build.result == 'success'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
