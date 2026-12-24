@@ -181,13 +181,7 @@ TI-Toolbox, these are the terms you are redistributing under. Each row is also m
 | Schaefer 2018 400/7                   | MIT (CBIG)                                                                          | Yes                             | Schaefer A. et al. _Cerebral Cortex_ 28:3095-3114 (2018). [doi:10.1093/cercor/bhx179](https://doi.org/10.1093/cercor/bhx179)                                         |
 | MNI152 T1 1mm template                | MNI/McGill permissive (any purpose, without fee, keep the notice)                   | Yes                             | Copyright (C) 1993-2009 Louis Collins, McConnell Brain Imaging Centre, MNI, McGill University                                                                        |
 
-Using Glasser also carries an acknowledgement: _"Data were provided [in part] by the Human
-Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil;
-1U54MH091657) funded by the 16 NIH Institutes and Centers that support the NIH Blueprint for
-Neuroscience Research; and by the McDonnell Center for Systems Neuroscience at Washington
-University."_
-
-The full notices, with copyright holders, are in the repository's `NOTICE` file.
+The full notices, with copyright holders and the acknowledgement to print when you publish with Glasser, are in the repository's [`NOTICE`](https://github.com/idossha/TI-Toolbox/blob/main/NOTICE) file.
 
 Every shipped atlas names **one hemisphere per label**, apart from true midline structures
 (cerebellar vermis, brain stem, third and fourth ventricle, fornix). Picking "Left-Putamen" targets
