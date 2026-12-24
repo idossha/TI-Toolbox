@@ -64,7 +64,7 @@ export const RETRY_MS = [MINUTE, 5 * MINUTE, 30 * MINUTE] as const;
 /** How long an answered popup stays away for that version. */
 export const SNOOZE_MS = 7 * 24 * 60 * MINUTE;
 
-const MAX_HIGHLIGHTS = 4;
+const MAX_HIGHLIGHTS = 5;
 /** A longer sentence would wrap past two lines in the popup, so only its title is shown. */
 const MAX_HIGHLIGHT_TEXT = 130;
 

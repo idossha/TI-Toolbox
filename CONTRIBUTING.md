@@ -156,7 +156,7 @@ through PathManager. Use existing shared frontend controls and strict TypeScript
 
 Changes to `tit/stats`, `tit/analyzer`, `tit/calc` or `tit/sim` require real-library
 numerical coverage. If published outputs change, document affected workflows/versions and rerun
-or rescaling guidance in the relevant [release note](docs/releases/v3.0.0.md#scientific-corrections).
+or rescaling guidance in the [changelog](docs/dev/CHANGELOG.md).
 
 Update the relevant user guide for behavior changes and the architecture/decision record for
 consequential design changes. [AGENTS.md](AGENTS.md) assigns document ownership; avoid duplicating

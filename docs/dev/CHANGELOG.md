@@ -12,57 +12,11 @@ Every change in every version of TI-Toolbox, newest first. For a short summary o
 
 What the next version will change; it cannot be downloaded yet. The newest release is v3.1.3, below.
 
-**Some earlier results need a check or a re-run.** [What to check]({{ site.baseurl }}/releases/v3.2.0/#do-i-need-to-check-or-re-run-anything)
-lists them on one page; the first group below has the details.
+**If you use QSIPrep 26.1 or later, the GSN-HydroCel-128 net, or Replace on raw scans,** read
+**Bug fixes: main issues** below first: it says what to check.
 
-#### Results and data to check
+#### Diffusion and pre-processing
 
-- **Fixed: Replace could permanently delete raw scans you had placed in `sub-<id>/anat/`, and then the head model** — **DICOM conversion** with **Replace** deleted scans in `anat/`, `dwi/` or `fmap/` that had no source in `sourcedata/sub-<id>/`, and reported success; CHARM then deleted `m2m_<id>/` before finding it had no T1w.
-  - **Affected:** v3.0.0 to v3.1.3, for any scan type without files in `sourcedata/`, or whose source failed to convert. Skip never deleted anything.
-  - **How to tell:** the job log has a line starting `DICOM conversion (…): replacing existing output(s)`. Check that each subject still has the scans you put there.
-  - **What to do:** restore them from your original download or scanner export, then rerun the steps that use them. The toolbox cannot recover them.
-- **Changed: Replace lists what it will delete, and converts before it swaps** — the question now shows every file and folder that will go, your own files inside a head model folder included. Deletion is permanent. An old scan goes only once its new file exists, and a scan with no source is never touched.
-- **Fixed: a negative coordinate typed into a free-hand placement keeps its minus sign** — typing `-60` saved +60, which mirrored electrodes on the left, back or bottom of the head. **Check** every such electrode you typed in a saved placement, correct it, and re-run the simulations that used it. Positions picked on the 3D scalp were never affected.
-- **Fixed: a free-hand placement only runs on the subject it was placed on** — a job with several subjects used the first subject's coordinates on every head. **Check** multi-subject free-hand runs made by an agent or a plan: only the result of the subject the placement was made on is valid.
-- **Fixed: E062 (Pz) of the GSN-HydroCel-128 net is in its place** — it sat about 32 mm too far forward, an error in the Brainstorm template the net was taken from. No other electrode moved. **What to do:** re-apply the net in **Extensions ▸ EEG caps**, then recompute leadfields made with it and simulations that used E062.
-
-  <figure class="figure">
-    <a href="{{ site.baseurl }}/assets/imgs/eeg-caps/gsn128-e062-before-after.png"><img src="{{ site.baseurl }}/assets/imgs/eeg-caps/gsn128-e062-before-after.png" alt="E062 of the GSN-HydroCel-128 cap before and after the correction, above EGI's 128-channel map and the Technical Manual's Figure B-3; both drawings put COM between E55 and E62" loading="lazy" style="width: 640px"></a>
-    <figcaption>Top: E062 before and after. Bottom: the manufacturer's two maps of the net.</figcaption>
-  </figure>
-
-- **Fixed: DTI tensors are in the right place when QSIPrep 26.1 or later processed a tilted T1w** — those versions straighten a tilted T1w in a new way, which the DTI step did not follow, so tensors were shifted and rotated against the head model, by about 3 mm on average per degree of tilt.
-  - **Affected:** the DTI step on such output, including v3.1.3 with default settings, whose image published on 2026-11-18 runs QSIPrep 26.1.1. QSIPrep 26.0 and older, and a T1w that is not tilted, are unaffected.
-  - **How to tell:** the step usually stopped with *DTI QC gate failed* and wrote no tensor. A tilt below roughly 0.3° could pass, with an error under 1 mm.
-  - **What to do:** re-run the DTI step for those subjects; QSIPrep itself does not need to run again. Older output of a tilted T1w that has lost its QSIPrep log is refused.
-
-  <figure class="figure">
-    <img src="{{ site.baseurl }}/assets/imgs/dti-orientation/t1-alignment.webp" alt="Three axial T1w slices with white and grey matter outlines: on the outlines in the top row, rotated and shifted off them in the bottom row" loading="lazy" style="width: 640px">
-    <figcaption>QSIPrep's T1w against the head model's outlines: in place, and with a 4.5° tilt handled the wrong way. The tensors are placed by the same step.</figcaption>
-  </figure>
-
-- **Fixed: a focality search measures the non-ROI in the tissue you chose** — it used the ROI's tissue instead. **Re-run** focality flex-searches with a volumetric ROI and a volumetric **Specific region** non-ROI in a different tissue. Others are unchanged.
-- **Fixed: a negative Skin region margin keeps its minus sign** — typing `-15` expanded the valid skin region instead of shrinking it. **Re-run** flex-searches where you typed a negative margin.
-- **Fixed: two scripted requests that measured something else are refused** — a simulation config with a three-electrode pair ran with the first two, and a mesh analysis of white matter measured grey matter. The app never sent either.
-- **Fixed: group statistics refuse the same simulation of a subject listed twice** — it counted as one more independent subject. If a past run listed one twice, **repeat it**.
-- **Fixed: Nilearn visuals averages only voxels every simulation covers** — a voxel outside one subject's grey matter counted as 0 V/m, which lowered the group average there. A single simulation is unchanged.
-- **Fixed: HCP_MMP1's unlabelled `???` can no longer be targeted** — it aimed at the medial wall. **Re-run** a job that used it.
-
-#### White-matter networks
-
-- **Added: tractography and connection networks** — **Pre-processing ▸ Diffusion ▸ Tractography** tracks a subject's whole brain from QSIPrep output and sorts the streamlines by the atlas regions they connect (DK40 by default). So far it has been run end to end on one subject. See [Tractography]({{ site.baseurl }}/wiki/tractography/).
-- **Added: target a white-matter network in the optimizers** — aim a flex-search, ex-search or mEx-search at the fibres between brain regions, by preset, region or connection, with a live 3D preview. See [Network targets]({{ site.baseurl }}/wiki/tractography-targets/).
-- **Added: render a simulation's networks** — **Extensions ▸ 3D visual exporter ▸ Networks** draws the fibres coloured by direction or `TI_max`, with an optional turntable video and Blender scene. It also takes your own TRX, TCK or TRK file; check that it belongs to this subject, because the app cannot. See [Network renders]({{ site.baseurl }}/wiki/tractography-renders/).
-- **Added: rank a two-channel ex-search run on a network** — **Results ▸ an ex-search run ▸ Rank on a network** scores its montages along the fibres, by four measures. See [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/).
-
-<div class="figures">
-{% include figure.html src="/assets/imgs/tract-renders/step-network.webp" alt="A dark, see-through brain seen from above, front at the top. Streamlines fan out from both thalami, back and up into the glowing cortex, colored mostly green and blue" caption="A network: the fibres between the thalami and the cortex behind them, colored by direction." %}
-{% include figure.html src="/assets/imgs/tract-renders/step-field.webp" alt="The same streamlines colored from purple to yellow, brightest beside the thalami, with two electrodes on each side of the head" caption="The same network, colored by a simulation's `TI_max`." %}
-</div>
-
-#### Pre-processing
-
-- **Added: sessions, `acq-`/`run-` names and inherited sidecars** — raw scans may live in `sub-<id>/ses-<s>/` and carry `acq-`, `run-` and other BIDS entities. When a subject has several T1w or T2w scans, **Pre-processing ▸ Input scans** asks which to use. Scripts pass `bids_filters`, for example `{"t1w": {"session": "01"}}`. **Note:** a T2w with a variant name (`sub-<id>_acq-spc_T2w.nii.gz`), which CHARM ignored before, is now used, so rerunning CHARM can give a different head model.
 - **Changed: QSIPrep 26.2.0 and QSIRecon 26.0.1 are the default images** — QSIPrep 26.1 changed how distortion correction is applied, so results can differ from a 26.0 run: keep one version across a study. Settings you saved keep their version. QSIRecon 26.0.1 has not yet been run on QSIPrep 26.2.0 output, so check the first subject's reports.
 - **Added: QSIPrep runs on Apple Silicon Macs** — with QSIPrep 26.1 or later and at least 16 GB of Docker memory; slower than on an Intel or AMD machine.
 - **Added: run QSIPrep's eddy on an NVIDIA GPU** — set `"use_gpu": true` in `qsiprep_config`; off by default, with no control in the app. CPU and GPU results are not numerically identical, so use one across a study.
@@ -75,21 +29,35 @@ lists them on one page; the first group below has the details.
   </figure>
 
 - **Fixed: FastSurfer no longer runs out of memory on a T1w with voxels finer than 0.7 mm** — such a scan is segmented at 0.7 mm, the finest FastSurfer supports. A run that is killed now says that memory ran out and what to do.
+
+#### Tractography (experimental)
+
+- **Added: tractography and connection networks** — **Pre-processing ▸ Diffusion ▸ Tractography** tracks a subject's whole brain from QSIPrep output and sorts the streamlines by the atlas regions they connect (DK40 by default). So far it has been run end to end on one subject. See [Tractography]({{ site.baseurl }}/wiki/tractography/).
+- **Added: target a white-matter network in the optimizers** — aim a flex-search, ex-search or mEx-search at the fibres between brain regions, by preset, region or connection, with a live 3D preview. See [Network targets]({{ site.baseurl }}/wiki/tractography-targets/).
+- **Added: render a simulation's networks** — **Extensions ▸ 3D visual exporter ▸ Networks** draws the fibres coloured by direction or `TI_max`, with an optional turntable video and Blender scene. It also takes your own TRX, TCK or TRK file; check that it belongs to this subject, because the app cannot. See [Network renders]({{ site.baseurl }}/wiki/tractography-renders/).
+- **Added: rank a two-channel ex-search run on a network** — **Results ▸ an ex-search run ▸ Rank on a network** scores its montages along the fibres, by four measures. See [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/).
+
+<div class="figures">
+{% include figure.html src="/assets/imgs/tract-renders/step-network.webp" alt="A dark, see-through brain seen from above, front at the top. Streamlines fan out from both thalami, back and up into the glowing cortex, colored mostly green and blue" caption="A network: the fibres between the thalami and the cortex behind them, colored by direction." %}
+{% include figure.html src="/assets/imgs/tract-renders/step-field.webp" alt="The same streamlines colored from purple to yellow, brightest beside the thalami, with two electrodes on each side of the head" caption="The same network, colored by a simulation's `TI_max`." %}
+</div>
+
+#### Optimization
+
+- **Changed: adaptive focality thresholds default to 30 % and 70 %** — instead of 20 % and 80 %, which were so strict that the best montage was often one with almost no field. Searches that set their own percentages are not affected; to repeat an older default search, enter 20 and 80.
+- **Changed: a focality search says when its best montage is no better than no field** — common for deep targets whose thresholds cannot be reached. The log, the report and **Results** say so, with what to change. In a run you already have, a `best_value` of about -41.4 or higher in `flex_meta.json` means the same.
+- **Added: a minimum electrode distance for ex-search** — **Optimizer ▸ Ex ▸ Electrodes ▸ Min distance** (mm, centre to centre; off by default) skips montages with electrodes closer than that. A leadfield that records no electrode positions must be generated again to use it. From Python: `ExConfig(..., min_electrode_distance=30)`.
+- **Changed: the multi-threshold flex-search is no longer called a Pareto sweep** — it finds no Pareto front. Saved settings, jobs and results with the old names still open. `pareto_sweep_plot.png` is gone.
+
+#### File handling
+
+- **Added: sessions, `acq-`/`run-` names and inherited sidecars** — raw scans may live in `sub-<id>/ses-<s>/` and carry `acq-`, `run-` and other BIDS entities. When a subject has several T1w or T2w scans, **Pre-processing ▸ Input scans** asks which to use. Scripts pass `bids_filters`, for example `{"t1w": {"session": "01"}}`. **Note:** a T2w with a variant name (`sub-<id>_acq-spc_T2w.nii.gz`), which CHARM ignored before, is now used, so rerunning CHARM can give a different head model.
+- **Changed: Replace lists what it will delete, and converts before it swaps** — the question now shows every file and folder that will go, your own files inside a head model folder included. Deletion is permanent. An old scan goes only once its new file exists, and a scan with no source is never touched.
 - **Fixed: hidden and system files are no longer read as data** — `.DS_Store`, `._<name>`, `Thumbs.db` and similar no longer appear as scans, atlases, subjects or outputs, and a folder holding nothing else counts as empty.
 
 #### Simulator
 
 - **Added: an optional square-law mixing field, `TI_mix`, for two-channel TI** — tick it under **Job settings ▸ Output fields** (or add `"TI_mix"` to `output_fields`) to save `TI_mix = sqrt(2(|E1||E2| + |E1·E2|))` in V/m, and `TI_mix_normal` along the cortical normal. It describes a response that squares the field; see [Field Definitions]({{ site.baseurl }}/wiki/field-definitions/#mixing-ti). Off by default, and refused for mTI. From Python: `tit.calc.mix` and `tit.calc.mix_max`.
-- **Fixed: simulations of electrodes placed by coordinates run again** — free-hand rows, flex-search results without an EEG net and replayed optimisation candidates stopped with `'NoneType' object has no attribute 'removesuffix'`.
-
-#### Optimizer and Analyzer targets
-
-- **Changed: adaptive focality thresholds default to 30 % and 70 %** — instead of 20 % and 80 %, which were so strict that the best montage was often one with almost no field. Searches that set their own percentages are not affected; to repeat an older default search, enter 20 and 80.
-- **Changed: a focality search says when its best montage is no better than no field** — common for deep targets whose thresholds cannot be reached. The log, the report and **Results** say so, with what to change. In a run you already have, a `best_value` of about -41.4 or higher in `flex_meta.json` means the same.
-- **Added: a minimum electrode distance for ex-search** — **Optimizer ▸ Ex ▸ Electrodes ▸ Min distance** (mm, centre to centre; off by default) skips montages with electrodes closer than that. A leadfield that records no electrode positions must be generated again to use it. From Python: `ExConfig(..., min_electrode_distance=30)`.
-- **Fixed: flex-search works with rectangular electrodes** — since v3.0.0 every such search ran to the end and then reported that all its runs failed. Elliptical electrodes, the default, were never affected.
-- **Fixed: atlas lists offer only what a subject has, and every listed region can be targeted** — FastSurfer and FreeSurfer volume atlases and label volumes in `m2m_<id>/masks/` list their regions again.
-- **Changed: the multi-threshold flex-search is no longer called a Pareto sweep** — it finds no Pareto front. Saved settings, jobs and results with the old names still open. `pareto_sweep_plot.png` is gone.
 
 #### 3-D view
 
@@ -97,7 +65,7 @@ lists them on one page; the first group below has the details.
 - **Added: MNI cortical atlases on the MNI152 cortex** — with **Target space** set to MNI, Harvard-Oxford cortical, Schaefer and Glasser regions can be seen and clicked.
 - **Changed: a clearer pane** — the legend and opacity sliders sit behind **Layers**, names of close electrodes no longer overlap, and a line says when labels are loading or cannot be drawn. The EEG caps panel draws nets the same way, no longer through the head.
 
-#### Results, figures and statistics
+#### Results and figures
 
 - **Fixed: a job that could only fail is refused when you submit it, with the reason** — for example anisotropic conductivity for a subject without its DTI tensor, or a simulation without a montage. The Python API raises the same sentences.
 - **Changed: clearer figures from the analyzer, group analysis, ex-search, flex-search and cluster permutation tests** — no computed number changes.
@@ -117,6 +85,46 @@ lists them on one page; the first group below has the details.
 - **Nilearn visuals:** `NilearnVisualizer` is gone; delete the `atlas_name` and `selected_regions` settings.
 - **Plotting:** `save_histogram` takes `measure` and `tissue` instead of `unit_label`; `plot_intensity_vs_focality` takes `labels` instead of `composite`; `plot_montage_distributions` is gone.
 - **Installation:** outside the image, `tit` needs pybids.
+
+#### Bug fixes: main issues
+
+- **Fixed: DTI tensors are in the right place when QSIPrep 26.1 or later processed a tilted T1w** — those versions straighten a tilted T1w in a new way, which the DTI step did not follow, so tensors were shifted and rotated against the head model, by about 3 mm on average per degree of tilt.
+  - **Affected:** the DTI step on such output, including v3.1.3 with default settings, whose image published on 2026-11-18 runs QSIPrep 26.1.1. QSIPrep 26.0 and older, and a T1w that is not tilted, are unaffected.
+  - **How to tell:** the step usually stopped with *DTI QC gate failed* and wrote no tensor. A tilt below roughly 0.3° could pass, with an error under 1 mm.
+  - **What to do:** re-run the DTI step for those subjects; QSIPrep itself does not need to run again. Older output of a tilted T1w that has lost its QSIPrep log is refused.
+
+  <figure class="figure">
+    <img src="{{ site.baseurl }}/assets/imgs/dti-orientation/t1-alignment.webp" alt="Three axial T1w slices with white and grey matter outlines: on the outlines in the top row, rotated and shifted off them in the bottom row" loading="lazy" style="width: 640px">
+    <figcaption>QSIPrep's T1w against the head model's outlines: in place, and with a 4.5° tilt handled the wrong way. The tensors are placed by the same step.</figcaption>
+  </figure>
+
+- **Fixed: E062 (Pz) of the GSN-HydroCel-128 net is in its place** — it sat about 32 mm too far forward, an error in the Brainstorm template the net was taken from. No other electrode moved. **What to do:** re-apply the net in **Extensions ▸ EEG caps**, then recompute leadfields made with it and simulations that used E062.
+
+  <figure class="figure">
+    <a href="{{ site.baseurl }}/assets/imgs/eeg-caps/gsn128-e062-before-after.png"><img src="{{ site.baseurl }}/assets/imgs/eeg-caps/gsn128-e062-before-after.png" alt="E062 of the GSN-HydroCel-128 cap before and after the correction, above EGI's 128-channel map and the Technical Manual's Figure B-3; both drawings put COM between E55 and E62" loading="lazy" style="width: 640px"></a>
+    <figcaption>Top: E062 before and after. Bottom: the manufacturer's two maps of the net.</figcaption>
+  </figure>
+
+- **Fixed: Replace could permanently delete raw scans you had placed in `sub-<id>/anat/`, and then the head model** — **DICOM conversion** with **Replace** deleted scans in `anat/`, `dwi/` or `fmap/` that had no source in `sourcedata/sub-<id>/`, and reported success; CHARM then deleted `m2m_<id>/` before finding it had no T1w.
+  - **Affected:** v3.0.0 to v3.1.3, for any scan type without files in `sourcedata/`, or whose source failed to convert. Skip never deleted anything.
+  - **How to tell:** the job log has a line starting `DICOM conversion (…): replacing existing output(s)`. Check that each subject still has the scans you put there.
+  - **What to do:** restore them from your original download or scanner export, then rerun the steps that use them. The toolbox cannot recover them.
+
+#### Bug fixes: edge cases
+
+Most of these need an unusual input. Where an old result can be wrong, the entry says to check or re-run it.
+
+- **Fixed: simulations of electrodes placed by coordinates run again** — free-hand rows, flex-search results without an EEG net and replayed optimisation candidates stopped with `'NoneType' object has no attribute 'removesuffix'`.
+- **Fixed: flex-search works with rectangular electrodes** — since v3.0.0 every such search ran to the end and then reported that all its runs failed. Elliptical electrodes, the default, were never affected.
+- **Fixed: a negative coordinate typed into a free-hand placement keeps its minus sign** — typing `-60` saved +60, which mirrored electrodes on the left, back or bottom of the head. **Check** every such electrode you typed in a saved placement, correct it, and re-run the simulations that used it. Positions picked on the 3D scalp were never affected.
+- **Fixed: a free-hand placement only runs on the subject it was placed on** — a job with several subjects used the first subject's coordinates on every head. **Check** multi-subject free-hand runs made by an agent or a plan: only the result of the subject the placement was made on is valid.
+- **Fixed: a focality search measures the non-ROI in the tissue you chose** — it used the ROI's tissue instead. **Re-run** focality flex-searches with a volumetric ROI and a volumetric **Specific region** non-ROI in a different tissue. Others are unchanged.
+- **Fixed: a negative Skin region margin keeps its minus sign** — typing `-15` expanded the valid skin region instead of shrinking it. **Re-run** flex-searches where you typed a negative margin.
+- **Fixed: atlas lists offer only what a subject has, and every listed region can be targeted** — FastSurfer and FreeSurfer volume atlases and label volumes in `m2m_<id>/masks/` list their regions again.
+- **Fixed: HCP_MMP1's unlabelled `???` can no longer be targeted** — it aimed at the medial wall. **Re-run** a job that used it.
+- **Fixed: group statistics refuse the same simulation of a subject listed twice** — it counted as one more independent subject. If a past run listed one twice, **repeat it**.
+- **Fixed: Nilearn visuals averages only voxels every simulation covers** — a voxel outside one subject's grey matter counted as 0 V/m, which lowered the group average there. **Repeat** such averages. A single simulation is unchanged.
+- **Fixed: two scripted requests that measured something else are refused** — a simulation config with a three-electrode pair ran with the first two, and a mesh analysis of white matter measured grey matter. **Discard** results of such scripts; the app never sent either.
 
 <details markdown="1">
 <summary>Smaller changes</summary>

@@ -184,9 +184,9 @@ Each text is written once and shown wherever it is needed:
 
 | Text | Written in | Shown in |
 |---|---|---|
-| **Summary**: up to four highlights | `#### Highlights`, first in `docs/releases/vX.Y.Z.md` | the app's update popup, the website's Releases page, the release page, the GitHub release |
-| **What to re-run**, downloads | the rest of `docs/releases/vX.Y.Z.md` | the release page, the GitHub release |
-| **Full changelog** | `docs/dev/CHANGELOG.md`, under **Unreleased** as changes land | the website's Changelog, linked from the popup |
+| **Summary**: up to five highlights, bug fixes last | `#### Highlights`, first in `docs/releases/vX.Y.Z.md` | the app's update popup, the website's Releases page, the release page, the GitHub release |
+| **Update steps**, downloads | the rest of `docs/releases/vX.Y.Z.md` | the release page, the GitHub release |
+| **Full changelog**, with every result to check or re-run | `docs/dev/CHANGELOG.md`, under **Unreleased** as changes land | the website's Changelog, linked from the popup |
 
 A highlight is `- **Title.** One sentence.`, at most 130 characters after the title; `build_plan.py`
 refuses a release whose highlights break this. Do not repeat the changelog in the release page or

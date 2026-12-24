@@ -48,12 +48,12 @@ This is the documentation map. Keep each topic in its designated file and link r
 | [ROADMAP.md](docs/dev/ROADMAP.md) | Priorities, planned work and completion criteria |
 | [CHANGELOG.md](docs/dev/CHANGELOG.md) | User-visible changes by release |
 | [AUTOMATION.md](docs/dev/AUTOMATION.md) | CI, scripts, deployment, monitoring, backups and recovery |
-| [Release pages](docs/releases/releases.md) | Published release index; `docs/releases/vX.Y.Z.md` owns compatibility, migration and published-result remediation |
+| [Release pages](docs/releases/releases.md) | Published release index; `docs/releases/vX.Y.Z.md` opens with the summary shown in the update popup |
 
 Revise current-state references in place. Append significant decisions/milestones and release
 entries; mark reversals explicitly. Routine test runs and agent handoffs are not permanent work logs.
-Numerical migration guidance belongs in the relevant release page, linked from the changelog.
-Wiki pages (`docs/wiki/`) describe current behaviour only: fixes, corrections, "before vX" caveats and re-run advice go in CHANGELOG and `docs/releases/` only; version mentions a user still needs (requirements, image tags, example-figure provenance) are fine.
+Guidance on results to check or re-run belongs in the changelog entry, not in the release page's summary.
+Wiki pages (`docs/wiki/`) describe current behaviour only: fixes, corrections, "before vX" caveats and re-run advice go in CHANGELOG only; version mentions a user still needs (requirements, image tags, example-figure provenance) are fine.
 Developer references are excluded from the site except CHANGELOG, which retains its public URL.
 Do not create `docs/requirements` or another intent store: put current behavior in ARCHITECTURE,
 rationale in DECISIONS, verification in TESTING, open work in ROADMAP and user-visible outcomes in
@@ -105,7 +105,7 @@ A change to numerical behavior in `tit/stats`, `tit/analyzer`, `tit/calc` or `ti
 1. a test in `tests/numerical/` running against the **real** libraries (the host `tests/conftest.py`
    mocks scipy/nibabel/…), asserting the claim independently rather than retyping the
    implementation; and
-2. if any published result moves, an entry in the applicable `docs/releases/` page — what was
+2. if any published result moves, an entry in `docs/dev/CHANGELOG.md` — what was
    wrong, which versions, which outputs move and by how much, how a user spots an affected result,
    and whether to re-run or rescale.
 
