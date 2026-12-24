@@ -407,7 +407,8 @@ def test_lesson_shows_the_default_in_the_reported_range():
     tissues = json.loads((ROOT / "docs/_data/tissue_conductivity.json").read_text())
     page = (ROOT / "docs/_includes/tissue/ranges.html").read_text()
     for t in tissues["tissues"]:
-        assert f"{t['name']} <span>{t['simnibs']:g}, reported " in page
+        shown = f"{t['name']} <span>{t['simnibs']:g}, reported " in page
+        assert shown == (t["reported"] is not None)  # McCann 2019 lists no eye
     assert "IT'IS" not in page
 
 

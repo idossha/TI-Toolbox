@@ -4,53 +4,32 @@ title: Tissue conductivity
 permalink: /wiki/tissue-conductivity/
 ---
 
-A simulated field depends on how well each tissue conducts. This page sets the SimNIBS defaults, which TI-Toolbox uses, beside the published values collected in the IT'IS Foundation's tissue database, and shows how conductivity and permittivity change with frequency.
+A simulated field depends on how well each tissue conducts. This page sets the values TI-Toolbox uses, the SimNIBS defaults, beside the range published for human tissue, and shows how conductivity and permittivity change with frequency.
 
-## SimNIBS defaults and published values {#comparison}
+## TI-Toolbox and published values {#comparison}
 
 {% include tissue/comparison.html %}
 
-The database holds two sources of conductivity, and they do not agree with each other:
+The published values are from [McCann 2019](https://doi.org/10.1007/s10548-019-00710-2), a meta-analysis of 56 papers on the conductivity of human head tissue, measured at up to about 1 kHz. The mean is the paper's weighted mean, which it recommends where a person's own conductivity cannot be measured.
 
-- **Low-frequency table**: the mean and the range of a literature review, for frequencies up to 1 MHz.
-- **Gabriel model**: one curve per tissue from 10 Hz to 100 GHz, fitted to measurements ([Gabriel 1996c](https://doi.org/10.1088/0031-9155/41/11/003)).
+- Every default lies inside the published range, except compact bone, which sits at its upper end (0.008 against 0.0079 S/m).
+- Cerebrospinal fluid, blood and scalp are within about 12 % of the published mean.
+- Grey matter, white matter, muscle and spongy bone are 0.5 to 0.6 times the mean; compact bone is 1.7 times.
+- The paper lists no value for the eye, for which SimNIBS uses 0.5 S/m.
 
-What the figure shows:
-
-- The SimNIBS default lies inside the low-frequency range for every tissue except the eye, where 0.5 S/m is about a third of the lowest value listed.
-- Cerebrospinal fluid, blood, scalp and compact bone are within about 25 % of the low-frequency mean.
-- Grey and white matter lie between the two IT'IS sources: about twice the Gabriel model at 10 kHz, and 0.66 and 0.36 times the low-frequency mean.
-- Muscle and spongy bone are 2 to 4 times lower than both sources.
-- For scalp, the Gabriel model has the values of dry skin, about 2,000 times less conductive than the low-frequency mean. It does not describe the whole scalp.
-
-A wide range does not say which value is right: measurements depend on the state of the tissue, its temperature and the method.
-
-## What a meta-analysis recommends {#meta-analysis}
-
-[McCann 2019](https://doi.org/10.1007/s10548-019-00710-2) combined 56 papers on the conductivity of human head tissue. It found large variation, part of it explained by method and by who was measured, and advises measuring conductivity in each person where possible. Where that is not possible, it suggests these weighted means:
-
-| Tissue | SimNIBS default (S/m) | McCann 2019 (S/m) |
-| --- | --- | --- |
-| Scalp | 0.465 | 0.41 |
-| Compact bone | 0.008 | 0.007 inner, 0.005 outer |
-| Spongy bone | 0.025 | 0.048 |
-| Cerebrospinal fluid | 1.654 | 1.71 |
-| Grey matter | 0.275 | 0.47 |
-| White matter | 0.126 | 0.22 |
-
-For how such differences carry over into a simulated field, see [Saturnino 2019](https://doi.org/10.1016/j.neuroimage.2018.12.053), an uncertainty analysis of electric field calculations.
+A wide range does not say which value is right: measurements depend on the method, the state and temperature of the tissue, and the person. For how such differences carry over into a simulated field, see [Saturnino 2019](https://doi.org/10.1016/j.neuroimage.2018.12.053), an uncertainty analysis of electric field calculations.
 
 ## Change with frequency {#frequency}
 
 {% include tissue/frequency.html %}
 
-From 2 to 20 kHz, conductivity rises by 17 % in grey matter, 14 % in white matter and 7 % or less in the other tissues. Permittivity falls about eightfold in grey matter and more than tenfold in muscle. For conductivity in this band, the choice of source matters more than the frequency.
+From 2 to 20 kHz, conductivity rises by 17 % in grey matter, 14 % in white matter and 7 % or less in the other tissues. Permittivity falls about eightfold in grey matter and more than tenfold in muscle. For most tissues, the spread between published values is far larger than this change.
 
 Except in dry skin, the current carried by permittivity is at most about 11 % of the current carried by conductivity between 2 and 20 kHz. SimNIBS solves with conductivity alone, and uses the same value at every carrier frequency.
 
 ## The numbers {#numbers}
 
-Conductivities are in S/m; the IT'IS mean and range are the low-frequency table's. Permittivity is relative.
+Conductivities are in S/m. The reported mean, range and numbers of values and studies are those of McCann 2019, Table 3; conductivity and permittivity over frequency are from the model of [Gabriel 1996c](https://doi.org/10.1088/0031-9155/41/11/003). Its scalp is dry skin, which conducts far less than the whole scalp. Permittivity is relative.
 
 {% include tissue/table.html %}
 
@@ -58,12 +37,16 @@ Conductivities are in S/m; the IT'IS mean and range are the low-frequency table'
 
 In the [Simulator]({{ site.baseurl }}/wiki/simulator/#conductivity-and-anisotropy), open a job's settings and choose **Conductivity ▸ Edit values…**. In a script, set `tissue_conductivities` on `SimulationConfig`, keyed by SimNIBS tissue number. To see how much a result depends on these values, simulate the same montage with a low and a high value from the table and compare the fields in the target.
 
+## Other simulation tools {#other-tools}
+
+The IT'IS Foundation's tools, Sim4Life and the TI Planning tool (TIP), draw on the foundation's own tissue database, whose values differ somewhat from the SimNIBS defaults. You can find them in its [low-frequency conductivity table](https://itis.swiss/virtual-population/tissue-properties/database/low-frequency-conductivity) and in the [TIP manual](https://itisfoundation.github.io/ti-planning-tool-manual/docs/material_methods/dielectric_properties.html). When you compare fields between tools, check the conductivities first.
+
 ## Sources {#sources}
 
-The SimNIBS values are the defaults of SimNIBS 4.6, the version in the TI-Toolbox image. The IT'IS values are the two tables served by the [database website](https://itis.swiss/virtual-population/tissue-properties/database/dielectric-properties), dated 4 June 2024 ([V4.2](https://doi.org/10.13099/VIP21000-04-2)), from the entries Scalp, Skull (Cancellous), Skull (Cortical) and Eye (Vitreous Humor) for scalp, spongy bone, compact bone and eye. To cite the database, use its current reference, IT'IS 2025 below.
+The SimNIBS values are the defaults of SimNIBS 4.6, the version in the TI-Toolbox image. The data behind the figures, and the script that draws them, are in the repository: [`tissue_conductivity.json`](https://github.com/idossha/TI-Toolbox/blob/main/docs/_data/tissue_conductivity.json) and [`build_tissue_figures.py`](https://github.com/idossha/TI-Toolbox/blob/main/dev/build_tissue_figures.py). McCann 2019 prints the highest value for blood as "07622"; it is read here as 0.7622.
 
 {% include ref-list.html keys="gabriel1996c,gabriel1996d,gabriel2009,mccann2019,saturnino2019,itis2025" %}
 
 ## Why this page exists {#why-this-page-exists}
 
-This comparison is made for the research community, to make a shared uncertainty easy to see. TI-Toolbox is free, open-source academic software, not a for-profit entity, and has no conflict of interest to declare. The page ranks no tool or database, and neither SimNIBS nor the IT'IS Foundation has reviewed it. If a number is wrong or a source is missing, [open an issue](https://github.com/idossha/TI-Toolbox/issues).
+This comparison is made for the research community, to make a shared uncertainty easy to see. TI-Toolbox is free, open-source academic software, not a for-profit entity, and has no conflict of interest to declare. The page ranks no tool, and no tool's developers have reviewed it. If a number is wrong or a source is missing, [open an issue](https://github.com/idossha/TI-Toolbox/issues).

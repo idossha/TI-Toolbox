@@ -2,8 +2,8 @@
 """Draw the tissue conductivity figures of the website from docs/_data/tissue_conductivity.json.
 
 Writes docs/_includes/tissue/{ranges,comparison,frequency,table}.html: SimNIBS's default
-conductivities in the range of reported values (for /learn/) and against the IT'IS database, the Gabriel model over frequency, and their numbers. Plain HTML and
-inline SVG, coloured by the theme (docs/_sass/_tissue.scss), so no script or picture is loaded.
+conductivities in the range of values reported for human tissue (McCann 2019), without the mean for /learn/ and with it
+for the wiki, the Gabriel model over frequency, and their numbers. Plain HTML and inline SVG, coloured by the theme (docs/_sass/_tissue.scss), so no script or picture is loaded.
 
 Run after changing the data::
 
@@ -21,7 +21,7 @@ import numpy as np
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 EPS0 = 8.8541878e-12  # F/m
 LOW, HIGH = 2e3, 2e4  # Hz, the zoom
-AXIS = math.log10(0.002), math.log10(5)  # S/m, the comparison's axis
+AXIS = math.log10(0.001), math.log10(5)  # S/m, the comparison's axis
 X0, X1, Y0, Y1, WIDTH, HEIGHT = 104, 448, 14, 280, 500, 310
 NAME_GAP = 15.5  # px between two names
 
@@ -76,7 +76,9 @@ def ranges(tissues: list[dict]) -> str:
         '<span><i class="cond__range"></i>Range of reported values</span></p>',
     ]
     for t in tissues:
-        low, high = t["low_frequency"]["min"], t["low_frequency"]["max"]
+        if t["reported"] is None:
+            continue
+        low, high = t["reported"]["min"], t["reported"]["max"]
         out.append(
             f'  <div class="ruler__row">\n    <p>{t["name"]} <span>{t["simnibs"]:g}, reported {short(low)} to {short(high)}</span></p>\n'
             f'    <div class="ruler__track"><span class="cond__range" style="left: {at(low)}; width: calc({at(high)} - {at(low)})"></span>'
@@ -84,7 +86,7 @@ def ranges(tissues: list[dict]) -> str:
         )
     out.append(axis())
     out.append(
-        "  <p class=\"cond__source\">Low-frequency values. <a href=\"{{ '/wiki/tissue-conductivity/' | relative_url }}\">Where they come from, and how conductivity changes with frequency</a></p>\n</figure>"
+        "  <p class=\"cond__source\">Reported values: McCann 2019. <a href=\"{{ '/wiki/tissue-conductivity/' | relative_url }}\">Where they come from, and how conductivity changes with frequency</a></p>\n</figure>"
     )
     return "\n".join(out) + "\n"
 
@@ -93,21 +95,17 @@ def comparison(tissues: list[dict]) -> str:
     out = [
         '<figure class="ruler cond" aria-labelledby="cond-title">',
         '  <figcaption id="cond-title">Tissue conductivity in siemens per meter, on a logarithmic scale</figcaption>',
-        '  <p class="cond__key"><span><i class="cond__sim"></i>SimNIBS default</span>'
-        '<span><i class="cond__mean"></i>IT\'IS low-frequency mean</span>'
-        '<span><i class="cond__range"></i>IT\'IS low-frequency range</span>'
-        '<span><i class="cond__gab"></i>IT\'IS Gabriel model, 10 kHz</span></p>',
+        '  <p class="cond__key"><span><i class="cond__sim"></i>SimNIBS default, used in TI-Toolbox</span>'
+        '<span><i class="cond__mean"></i>Reported, weighted mean</span>'
+        '<span><i class="cond__range"></i>Reported, range</span></p>',
     ]
     for t in tissues:
-        lf, gabriel = t["low_frequency"], float(model(t, 1e4)[0])
-        if math.log10(gabriel) < AXIS[0]:
-            mark = f'<span class="cond__gab" style="left: 0"></span><span class="cond__off">{gabriel:.1g}, off the scale</span>'
-        else:
-            mark = f'<span class="cond__gab" style="left: {at(gabriel)}"></span>'
+        if (m := t["reported"]) is None:
+            continue
         out.append(
-            f'  <div class="ruler__row">\n    <p>{t["name"]} <span>SimNIBS {t["simnibs"]:g}, IT\'IS {short(lf["mean"])}</span></p>\n'
-            f'    <div class="ruler__track"><span class="cond__range" style="left: {at(lf["min"])}; width: calc({at(lf["max"])} - {at(lf["min"])})"></span>'
-            f'<span class="cond__mean" style="left: {at(lf["mean"])}"></span>{mark}'
+            f'  <div class="ruler__row">\n    <p>{t["name"]} <span>SimNIBS {t["simnibs"]:g}, reported {short(m["mean"])}</span></p>\n'
+            f'    <div class="ruler__track"><span class="cond__range" style="left: {at(m["min"])}; width: calc({at(m["max"])} - {at(m["min"])})"></span>'
+            f'<span class="cond__mean" style="left: {at(m["mean"])}"></span>'
             f'<span class="cond__sim" style="left: {at(t["simnibs"])}"></span></div>\n  </div>'
         )
     out.append(axis() + "\n</figure>")
@@ -207,20 +205,25 @@ def frequency(tissues: list[dict]) -> str:
         '<label><input type="radio" name="freq" value="all" checked><span>10 Hz to 1 GHz</span></label>'
         '<label><input type="radio" name="freq" value="zoom"><span>2 to 20 kHz</span></label></fieldset>\n'
         '<div class="freq__panels">\n' + "\n".join(panels) + "\n</div>\n"
-        "<figcaption>The Gabriel model in the IT'IS database. The shaded band is 2 to 20 kHz.</figcaption>\n</figure>\n"
+        "<figcaption>The model of Gabriel 1996c. The shaded band is 2 to 20 kHz.</figcaption>\n</figure>\n"
     )
 
 
 def table(tissues: list[dict]) -> str:
     out = [
-        "<table>\n<thead><tr><th>Tissue</th><th>SimNIBS default</th><th>IT'IS mean (range)</th>"
+        "<table>\n<thead><tr><th>Tissue</th><th>SimNIBS default</th><th>Reported mean (range)</th><th>Values (studies)</th>"
         "<th>Gabriel, 2 to 20 kHz</th><th>Permittivity, 2 to 20 kHz</th></tr></thead>\n<tbody>"
     ]
     for t in tissues:
-        lf, (sigma, eps) = t["low_frequency"], model(t, [LOW, HIGH])
+        m, (sigma, eps) = t["reported"], model(t, [LOW, HIGH])
         e = [f"{float(f'{v:.3g}'):,.0f}" for v in eps]
+        reported = (
+            f'<td>{short(m["mean"])} ({short(m["min"])} to {short(m["max"])})</td><td>{m["values"]} ({m["studies"]})</td>'
+            if m
+            else "<td>not listed</td><td>0</td>"
+        )
         out.append(
-            f'<tr><td>{t["name"]}</td><td>{t["simnibs"]:g}</td><td>{short(lf["mean"])} ({short(lf["min"])} to {short(lf["max"])})</td>'
+            f'<tr><td>{t["name"]}</td><td>{t["simnibs"]:g}</td>{reported}'
             f"<td>{span([f'{v:.2g}' for v in sigma])}</td><td>{span(e)}</td></tr>"
         )
     return "\n".join(out) + "\n</tbody>\n</table>\n"

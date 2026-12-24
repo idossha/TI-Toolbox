@@ -317,7 +317,7 @@ description: What temporal interference is, in short lessons with fields compute
 <section class="lesson" data-bay="Tissue conductivity" id="tissues" aria-labelledby="tissues-title">
   <div class="lesson__words">
     <h2 id="tissues-title">Tissue conductivity is uncertain</h2>
-    <p>Every field on this page is simulated, and the simulation requires the conductivity of each tissue. TI-Toolbox uses the defaults of SimNIBS, one value per tissue. Reported values differ widely: for grey matter the highest here is about 14 times the lowest, and a meta-analysis of human head tissue found large variation too ({{ doi }}10.1007/s10548-019-00710-2">McCann 2019</a>).</p>
+    <p>Every field on this page is simulated, and the simulation requires the conductivity of each tissue. TI-Toolbox uses the defaults of SimNIBS, one value per tissue. Reported values differ widely: in a meta-analysis of human head tissue, the highest value for grey matter is about 40 times the lowest ({{ doi }}10.1007/s10548-019-00710-2">McCann 2019</a>).</p>
     <p>Conductivity also changes with frequency ({{ doi }}10.1088/0031-9155/41/11/002">Gabriel 1996b</a>). Simulations usually neglect this: they rest on the quasi-static approximation, in which each tissue is purely resistive, with one fixed conductivity ({{ doi }}10.1007/BF02476917">Plonsey 1967</a>, {{ doi }}10.1088/1741-2552/ad625e">Wang 2024</a>). A simulated field is therefore an estimate, and its sensitivity to these values should be considered ({{ doi }}10.1016/j.neuroimage.2018.12.053">Saturnino 2019</a>).</p>
   </div>
   {% include tissue/ranges.html %}

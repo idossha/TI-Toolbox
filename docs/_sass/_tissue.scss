@@ -2,10 +2,10 @@
 .cond__key { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; margin: 0 0 1rem; font-size: var(--size-note); color: var(--color-text-muted); }
 .cond__key span { display: inline-flex; align-items: center; gap: 0.45rem; }
 .cond__key i { position: static !important; translate: none !important; }
-.cond__range, .cond__mean, .cond__sim, .cond__gab { position: absolute; top: 0.8rem; translate: 0 -50%; box-sizing: border-box; }
+.cond__range, .cond__mean, .cond__sim { position: absolute; top: 0.8rem; translate: 0 -50%; box-sizing: border-box; }
 .cond__range { height: 0.6rem; border-radius: 999px; background: color-mix(in srgb, var(--color-text-muted) 38%, var(--color-bg)); }
 .cond__key .cond__range { width: 1.6rem; }
-.cond__mean, .cond__sim, .cond__gab { width: 0.8rem; height: 0.8rem; border-radius: 50%; translate: -50% -50%; box-shadow: 0 0 0 2px var(--color-bg); }
+.cond__mean, .cond__sim { width: 0.8rem; height: 0.8rem; border-radius: 50%; translate: -50% -50%; box-shadow: 0 0 0 2px var(--color-bg); }
 .cond__mean { width: 0.25rem; height: 1.3rem; border-radius: 2px; background: var(--color-text); z-index: 1; }
 @media (min-width: 60rem) {
   .cond .ruler__row { grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); }
@@ -17,8 +17,6 @@
 }
 .cond__source { margin: 2.2rem 0 0; font-size: var(--size-note); color: var(--color-text-muted); }
 .cond__sim { background: var(--wave-envelope); }
-.cond__gab { background: var(--color-bg); border: 2px solid var(--color-link); }
-.cond__off { position: absolute; left: 0.9rem; top: 0.15rem; font-size: var(--size-note); color: var(--color-text-muted); white-space: nowrap; }
 .freq { margin: 0; }
 .freq figcaption, .freq__panel p { font-size: var(--size-note); color: var(--color-text-muted); margin: 0 0 0.6rem; }
 .freq figcaption { margin: 1rem 0 0; }
