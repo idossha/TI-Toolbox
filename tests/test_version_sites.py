@@ -276,29 +276,32 @@ def test_a_site_left_behind_is_named(tmp_path, what):
     assert {w: t for w, t in sites.items() if t != f"v{release}"} == {what: "v0.0.1"}
 
 
-def test_publishing_notes_moves_the_latest_release_into_the_table(tmp_path, monkeypatch):
-    """The releases page opens with the new version; the one before it becomes the first row.
+def test_publishing_notes_puts_the_release_on_the_page_and_the_timeline(tmp_path, monkeypatch):
+    """The releases page opens with the new version; the timeline gains its first stop.
 
     The page is written by hand between releases, so the script may change only those places: a
     rewrite in an older shape once dropped whatever the script did not know.
     """
     page, downloads = "docs/releases/releases.md", "docs/_data/downloads.yml"
-    for rel in (page, downloads):
+    timeline = "docs/_data/releases.yml"
+    for rel in (page, downloads, timeline):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel, tmp_path / rel)
     monkeypatch.chdir(tmp_path)
     update = _load_update_version()
     before = (ROOT / page).read_text(encoding="utf-8")
-    old, date = re.search(
-        r"## (\S+), the latest release.*?Released (\w+ \d+, \d{4})", before, re.S
-    ).groups()
+    old = re.search(r"## (\S+), the latest release", before).group(1)
 
     update.update_releases_page("9.8.7", "January 2, 2027")
 
     after = (tmp_path / page).read_text(encoding="utf-8")
-    rows = re.findall(r"^\| \[(\S+)\].*?\| (.*?) \|", after, re.M)
-    assert rows[0] == (old, date)
-    assert rows[1:] == re.findall(r"^\| \[(\S+)\].*?\| (.*?) \|", before, re.M)
+    stops = (tmp_path / timeline).read_text(encoding="utf-8").splitlines()
+    first = stops.index("releases:") + 1
+    assert stops.pop(first) == (
+        '  - { version: "9.8.7", date: "January 2, 2027", what: "" }'
+    )
+    assert stops == (ROOT / timeline).read_text(encoding="utf-8").splitlines()
+    assert f'version: "{old}"' in stops[first]
     assert "## 9.8.7, the latest release {#latest}\n\nReleased January 2, 2027." in after
     assert "/installation/#download" in after  # the download table is on the Install page only
     assert "`idossha/ti-toolbox:v9.8.7`" in after

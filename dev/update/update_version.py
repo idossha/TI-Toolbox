@@ -225,10 +225,10 @@ def add_release_to_changelog(version, release_notes=""):
 
 
 def update_releases_page(version, release_date):
-    """Put *version* on top of the releases page and the release before it into the table.
+    """Put *version* on top of the releases page and of the timeline (``_data/releases.yml``).
 
     The page opens with the latest release (its notes, its downloads from ``_data/downloads.yml``)
-    and lists the earlier ones. The one-line summary of a release is the maintainer's to write.
+    and ends with the timeline. What the timeline says of a release is the maintainer's to write.
     """
     releases_file = "docs/releases/releases.md"
     content = Path(releases_file).read_text(encoding="utf-8")
@@ -237,10 +237,11 @@ def update_releases_page(version, release_date):
         content,
         flags=re.M | re.S,
     )
-    table = "|---|---|---|\n"
-    if not latest or content.count(table) != 1:
-        sys.exit(f"{releases_file}: no latest release or no table of earlier ones")
-    old, old_date = latest.groups()
+    timeline_file = "docs/_data/releases.yml"
+    timeline = Path(timeline_file).read_text(encoding="utf-8")
+    if not latest or timeline.count("\nreleases:\n") != 1:
+        sys.exit(f"{releases_file}: no latest release, or {timeline_file}: no list")
+    old = latest.group(1)
     if old == version:
         print(f"Preserved the latest release: {releases_file}")
         return
@@ -253,10 +254,13 @@ def update_releases_page(version, release_date):
     rest = content[latest.end() :]
     image = f"idossha/ti-toolbox:v{old}"
     rest = rest.replace(image, f"idossha/ti-toolbox:v{version}")
-    rest = rest.replace(
-        table, f"{table}| [{old}]({base}/v{old}/) | {old_date} |  |\n"
-    )
     _write(releases_file, content[: latest.start()] + section + rest)
+    entry = f'  - {{ version: "{version}", date: "{release_date}", what: "" }}\n'
+    _write(
+        timeline_file,
+        timeline.replace("\nreleases:\n", f"\nreleases:\n{entry}"),
+    )
+    print(f"Write what v{version} brought, in at most five words: {timeline_file}")
 
     downloads = "docs/_data/downloads.yml"
     update_file_content(downloads, [(re.escape(old), version)])

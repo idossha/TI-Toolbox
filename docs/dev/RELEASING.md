@@ -188,6 +188,9 @@ Each text is written once and shown wherever it is needed:
 | **Update steps**, downloads | the rest of `docs/releases/vX.Y.Z.md` | the release page, the GitHub release |
 | **Full changelog**, with every result to check or re-run | `docs/dev/CHANGELOG.md`, under **Unreleased** as changes land | the website's Changelog, linked from the popup |
 
+The Releases page ends with a timeline of every release (`docs/_data/releases.yml`). The updater adds
+the new version; write its `what`, at most five words, by hand.
+
 A highlight is `- **Title.** One sentence.`, at most 130 characters after the title; `build_plan.py`
 refuses a release whose highlights break this. Do not repeat the changelog in the release page or
 open a changelog entry with a recap. `update_version.py --publish-notes` turns **Unreleased** into
