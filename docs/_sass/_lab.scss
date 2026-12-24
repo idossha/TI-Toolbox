@@ -146,7 +146,8 @@
 // Below about 1160 px both rows of controls take a second line (3.75 rem more), so the picture gives it up.
 // Its readouts tighten too, or their fixed columns would be wider than their half of the lab.
 @media (min-width: 1021px) and (max-width: 1179px) {
-  .lab__grid { column-gap: 1.6rem; }
+  // The legend of the trace takes a third line in Linux's fonts: 8 px less above the panes keep the lab in a 768 px window.
+  .lab__grid { column-gap: 1.6rem; margin-top: 0.5rem; padding-top: 0.5rem; }
   .lab__readout { grid-template-columns: max-content max-content minmax(1.5rem, 1fr) max-content; column-gap: 0.5rem; }
   .lab { --side: #{"clamp(20rem, 100svh - var(--header-height) - 25.15rem, 40rem)"}; }
   .lab__trace { min-height: 8rem; } // the words under it take a line or two more in the narrower column
