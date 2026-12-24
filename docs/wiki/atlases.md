@@ -78,6 +78,8 @@ TI-Toolbox ships seven atlases as MNI-space NIfTI volumes. With **Target space**
 | Cerebellum-MNIfnirt (Diedrichsen 2009)  | 28      | MNI152NLin6Asym, FSL 182x218x182 1mm grid        |
 | Schaefer 2018, 400 parcels / 7 networks | 400     | MNI152NLin6Asym, FSL 182x218x182 1mm grid        |
 
+Glasser and Schaefer are cortical atlases shipped as label volumes, so you pick their regions in the target picker's **Subcortical** mode.
+
 <section class="atlas-desc" data-atlas="mni:cit168" markdown="1">
 
 **CIT168 Subcortical Atlas**
@@ -107,16 +109,6 @@ Glasser MF, Coalson TS, Robinson EC, et al. A multi-modal parcellation of human 
 31 labels, natively at 0.5mm resolution in ICBM152 2009b nonlinear-asymmetric hi-res space — the highest native resolution of the shipped atlases. It was resampled onto the 1mm template grid for the viewer.
 
 </section>
-
-### Other shipped MNI atlases
-
-These three are not in the viewer.
-
-**Harvard-Oxford cortical and subcortical** (`HarvardOxford-cortl-maxprob-thr25-1mm.nii.gz`: FSL's lateralized cortical map, 96 labels = 48 structures x left/right, odd = left, even = right; `HarvardOxford-sub-maxprob-thr25-1mm.nii.gz`: 21 subcortical labels). FSL's own files, unmodified (NeuroDebian `fsl-harvard-oxford-cortical-lateralized-atlas` and `fsl-harvard-oxford-atlases`, both 5.0.7-2); ids = XML index + 1 as FSL's `maxprob` images encode them. The subcortical map labels thalamus, caudate, putamen, pallidum, hippocampus, amygdala, accumbens and brain stem per hemisphere, plus whole-hemisphere cortex / white matter and the ventricles (kept so the file is unmodified; they are not TI targets). Licence CC BY-SA 4.0: the FSL licence page states that "The Cerebellum and Harvard-Oxford atlases, whilst not being the property of Oxford, are released under the CC BY-SA 4.0 licence".
-
-**Cerebellum-MNIfnirt** (`Cerebellum-MNIfnirt-maxprob-thr25-1mm.nii.gz`, 28 labels: lobules I-IV to X, left / right / vermis; FNIRT-normalised maximum-probability map at 25 %, 1 mm). Diedrichsen J, Balsters JH, Flavell J, Cussans E, Ramnani N. A probabilistic MR atlas of the human cerebellum. _NeuroImage_ 46(1):39-46 (2009). doi:[10.1016/j.neuroimage.2009.01.045](https://doi.org/10.1016/j.neuroimage.2009.01.045). CC BY-SA 4.0 by the same FSL sentence.
-
-**Schaefer 2018, 400 parcels / 7 networks** (`Schaefer2018_400Parcels_7Networks_order_FSLMNI152_1mm.nii.gz` from ThomasYeoLab/CBIG, MIT, with CBIG's own LUT; 1-200 left, 201-400 right, named by Yeo 7-network membership, e.g. `7Networks_LH_Vis_1`). Schaefer A, Kong R, Gordon EM, Laumann TO, Zuo X-N, Holmes AJ, Eickhoff SB, Yeo BTT. Local-global parcellation of the human cerebral cortex from intrinsic functional connectivity MRI. _Cerebral Cortex_ 28(9):3095-3114 (2018). doi:[10.1093/cercor/bhx179](https://doi.org/10.1093/cercor/bhx179). Like Glasser it is a cortical parcellation distributed as a label volume, so you target it through the picker's **Subcortical** mode.
 
 ## Subject-space atlases {#subject-space-atlases}
 
@@ -185,7 +177,7 @@ TI-Toolbox, these are the terms you are redistributing under. Each row is also m
 | MASSP 2021 Subcortical                | CC BY 4.0                                                                           | Yes                             | Bazin P.-L. et al. _eLife_ 9:e59430 (2020); atlas release [doi:10.21942/uva.19646328](https://doi.org/10.21942/uva.19646328)                                         |
 | Glasser HCP-MMP1.0                    | WU-Minn HCP Open Access Data Use Terms                                              | Yes, **under those same terms** | Glasser M. F. et al. _Nature_ 536:171-178 (2016). [doi:10.1038/nature18933](https://doi.org/10.1038/nature18933)                                                     |
 | Harvard-Oxford cortical / subcortical | CC BY-SA 4.0 ([FSL licence page](https://fsl.fmrib.ox.ac.uk/fsl/docs/license.html)) | Yes, share-alike                | Desikan R. S. et al. _NeuroImage_ 31:968-980 (2006); Frazier J. A. et al. _Am J Psychiatry_ 162:1256-1265 (2005); Makris N. et al. _Schizophr Res_ 83:155-171 (2006) |
-| Cerebellum-MNIfnirt                   | CC BY-SA 4.0 (same FSL sentence)                                                    | Yes, share-alike                | Diedrichsen J. et al. _NeuroImage_ 46:39-46 (2009). [doi:10.1016/j.neuroimage.2009.01.045](https://doi.org/10.1016/j.neuroimage.2009.01.045)                         |
+| Cerebellum-MNIfnirt                   | CC BY-SA 4.0 (same page)                                                            | Yes, share-alike                | Diedrichsen J. et al. _NeuroImage_ 46:39-46 (2009). [doi:10.1016/j.neuroimage.2009.01.045](https://doi.org/10.1016/j.neuroimage.2009.01.045)                         |
 | Schaefer 2018 400/7                   | MIT (CBIG)                                                                          | Yes                             | Schaefer A. et al. _Cerebral Cortex_ 28:3095-3114 (2018). [doi:10.1093/cercor/bhx179](https://doi.org/10.1093/cercor/bhx179)                                         |
 | MNI152 T1 1mm template                | MNI/McGill permissive (any purpose, without fee, keep the notice)                   | Yes                             | Copyright (C) 1993-2009 Louis Collins, McConnell Brain Imaging Centre, MNI, McGill University                                                                        |
 
