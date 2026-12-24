@@ -2,7 +2,8 @@
 
 What: the local GitHub Pages server and the first-screen rule (check_pages.py), the picture step (optimize_images.py), the
 asset addresses (check_assets.py), the navigation rules (check_nav.py), the pipeline diagram's data
-(check_pages.py), the sidebar's pre-paint script (check_no_flash.py) and the private-data rules (check_private.py). The browser checks themselves are proved by planting faults in a built site.
+(check_pages.py), the sidebar's pre-paint script (check_no_flash.py), the private-data rules (check_private.py) and the choice
+between quick and full checks (check_scope.py). The browser checks themselves are proved by planting faults in a built site.
 Expected values are written from GitHub Pages' documented behaviour and from the HTML standard,
 never read back from the code under test. Run (2026-12-20)::
 
@@ -14,6 +15,7 @@ The canvas read-back runs only where Playwright has a browser; it says so when i
 from __future__ import annotations
 
 import gzip
+import subprocess
 import sys
 import tempfile
 import types
@@ -31,6 +33,7 @@ import check_nav  # noqa: E402
 import check_no_flash  # noqa: E402
 import check_pages  # noqa: E402
 import check_private  # noqa: E402
+import check_scope  # noqa: E402
 import optimize_images  # noqa: E402
 
 
@@ -47,6 +50,45 @@ def fetch(url: str, **headers) -> tuple[int, dict, bytes]:
             return r.status, dict(r.headers), r.read()
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers), e.read()
+
+
+class Scope(unittest.TestCase):
+    def test_text_and_guide_pictures_are_quick(self):
+        for path in (
+            "docs/wiki/simulator.md",
+            "docs/releases/v3.1.3.md",
+            "docs/assets/imgs/simulator/new.png",
+            "docs/_data/nav.yml",
+            "tit/calc.py",
+            "README.md",
+        ):
+            self.assertFalse(check_scope.needs_full(path), path)
+
+    def test_what_a_scene_reads_is_full_and_so_is_an_unknown_file(self):
+        for path in (
+            "docs/index.md",
+            "docs/learn/vectors.md",
+            "docs/_sass/_lab.scss",
+            "docs/_includes/home/story.html",
+            "docs/assets/demo/search.bin",
+            "docs/assets/imgs/home/opening.webp",
+            "docs/assets/imgs/learn/beat.webp",
+            "docs/tests/check_home.py",
+            "docs/something-new.txt",
+            ".github/workflows/deploy-docs.yml",
+        ):
+            self.assertTrue(check_scope.needs_full(path), path)
+
+    def test_one_full_path_among_quick_ones_and_an_empty_list_are_full(self):
+        for listed, expected in (
+            ("docs/wiki/a.md\n", "full=false\n"),
+            ("docs/wiki/a.md\ndocs/index.md\n", "full=true\n"),
+            ("", "full=true\n"),
+        ):
+            done = subprocess.run(
+                [sys.executable, check_scope.__file__], input=listed, capture_output=True, text=True, check=True
+            )
+            self.assertEqual(done.stdout, expected)
 
 
 class PagesServer(unittest.TestCase):

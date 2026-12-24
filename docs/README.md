@@ -57,14 +57,22 @@ docs; only `main` deploys it:
 1. **Build MkDocs** API docs into `docs/api/`
 2. **Build Jekyll** from `docs/` (which now includes the fresh API docs)
 3. **Write the search index**, **serve the pictures small**, then run the checks below
-4. **Deploy** the checked artifact to GitHub Pages via `actions/deploy-pages` (`main` only)
+4. **Check the live scenes** (`check_home.py`, `check_learn.py`, `check_montage.py`), side by side, when the change
+   needs the full checks
+5. **Deploy** the checked artifact to GitHub Pages via `actions/deploy-pages` (`main` only)
+
+A change to the guide's text or pictures, the changelog, the developer pages or the toolbox code gets the quick checks,
+steps 1 to 3. Everything else gets the full ones: the home page, the lessons, styles, scripts, layouts, shared data, and any file
+`docs/tests/check_scope.py` does not list. A push to `main` is compared with the last commit published, so a change whose full
+checks failed is never published by a small one after it. The full checks also run on `main` every night, without a
+deploy, and on a manual run of the workflow.
 
 The repository currently includes a generated `docs/api/` snapshot for local preview; deployment
 regenerates it from the API sources and current `tit` code. Do not edit generated API HTML by hand. GitHub Pages source is set to **GitHub Actions** (not legacy branch-based).
 
 ## Checks
 
-The workflow runs these commands, in this order; a person runs the same ones. They need Python
+The workflow runs these commands, the last four only for the full checks; a person runs the same ones. They need Python
 3.11; the self-tests, `optimize_images.py`, `check_nav.py`, `check_pages.py`, `check_home.py`,
 `check_learn.py` and `check_montage.py` also need `pip install -r docs/tests/requirements.txt` and
 `python -m playwright install chromium`. Build into a folder of your own (never `docs/_site`

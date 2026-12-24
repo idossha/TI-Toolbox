@@ -10,7 +10,7 @@ owns unresolved work. Workflow and script source is authoritative for inputs and
 |---|---|
 | [CircleCI](../../.circleci/config.yml) | Fast host Python regression/coverage and desktop static/unit/build checks; full image build selected explicitly with `build_image`, the mock Electron e2e suite with `run_e2e_mock` |
 | [Release build](../../.github/workflows/release-build.yml) | Stable tags, manual dispatch or reusable invocation; unsigned executable builds or signed release publication; Docker image build/push is manual |
-| [Docs deploy](../../.github/workflows/deploy-docs.yml) | Relevant `main` pushes or manual dispatch; builds MkDocs API then Jekyll, runs the site's checks ([docs/README.md](../README.md#checks)) and deploys Pages |
+| [Docs deploy](../../.github/workflows/deploy-docs.yml) | Relevant PRs and `main` pushes, nightly, or manual dispatch; builds MkDocs API then Jekyll, runs the site's quick or full checks ([docs/README.md](../README.md#how-deployment-works)) and deploys Pages from `main` (not nightly) |
 | [CodeQL](../../.github/workflows/code-ql-analysis.yml) | Configured pushes, PRs and weekly schedule; static analysis |
 | [Python security](../../.github/workflows/python-security.yml) | Configured pushes, PRs, weekly schedule or manual dispatch; dependency and source scanning |
 
