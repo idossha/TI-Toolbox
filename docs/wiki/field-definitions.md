@@ -164,7 +164,7 @@ A channel with no beating partner enters with a zero field as its partner, `[E1,
 
 {% include figure.html src="/assets/imgs/mti/mti_envelope_3d.png" alt="mTI directional envelope surface in 3D vector space" caption="The same idea in vector space. Left, the four channel fields at one point. Right, the envelope amplitude along each direction drawn as a radius: `mTI_max` is the farthest point, 0.88 V/m here, which `envelope_max` finds, and `TI_avg`, 0.35 V/m, is the mean over all directions." class="figure--wide figure--paper" %}
 
-Two shortcuts give different and wrong numbers, and the toolbox offers neither: adding the per-pair envelopes (1.60 V/m in the time-domain figure), and feeding them back into the two-channel formula as if they were fields (TI-of-TI, 1.20 V/m). How the toolbox tells a TI montage from an mTI montage is described on the [Simulator page]({{ site.baseurl }}/wiki/simulator/#simulation-modes).
+Two shortcuts give different and wrong numbers, and the toolbox offers neither: adding the per-pair envelopes (1.60 V/m in the time-domain figure), and feeding them back into the two-channel formula as if they were fields (TI-of-TI, 1.20 V/m). How the toolbox tells a TI montage from an mTI montage is described on the [Simulator page]({{ site.baseurl }}/wiki/simulator/#how-the-toolbox-detects-mti).
 
 ### How each quantity is computed {#method-and-accuracy}
 
