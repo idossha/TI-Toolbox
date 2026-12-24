@@ -7,11 +7,9 @@ permalink: /releases/
 What each release changed for the people who use it, newest first. The
 [changelog]({{ site.baseurl }}/releases/changelog/) is the full technical record.
 
-## 3.1.3, the latest release {#latest-v313--november-3-2026}
+## 3.2.0, the latest release {#latest}
 
-Released November 3, 2026. Simulations save less and finish sooner, the envelope maths is exact,
-and analyses report how focal the stimulation is as well as the modulation. The
-[3.1.3 release notes]({{ site.baseurl }}/releases/v3.1.3/) say what to re-run.
+Released December 24, 2026. [Release notes]({{ site.baseurl }}/releases/v3.2.0/)
 
 {% comment %} The release page's own Highlights, the same bullets the app's update popup shows. {% endcomment %}
 {% capture notes %}{% include_relative v{{ site.data.downloads.version }}.md %}{% endcapture %}
@@ -21,7 +19,7 @@ and analyses report how focal the stimulation is as well as the modulation. The
 [Install or update to {{ site.data.downloads.version }}]({{ site.baseurl }}/installation/#download){: .btn .btn--primary}
 {: #download-links}
 
-The desktop app downloads its Docker image, `idossha/ti-toolbox:v3.1.3`, the first time it starts.
+The desktop app downloads its Docker image, `idossha/ti-toolbox:v3.2.0`, the first time it starts.
 The source is on [GitHub](https://github.com/idossha/TI-Toolbox).
 
 ## Earlier releases {#earlier-releases}
@@ -29,6 +27,7 @@ The source is on [GitHub](https://github.com/idossha/TI-Toolbox).
 
 | Version | Released | What to check |
 |---|---|---|
+| [3.1.3]({{ site.baseurl }}/releases/v3.1.3/) | November 3, 2026 |  |
 | [3.1.2]({{ site.baseurl }}/releases/v3.1.2/) | October 22, 2026 |  |
 | [3.1.1]({{ site.baseurl }}/releases/v3.1.1/) | October 20, 2026 | Which EEG caps to re-apply |
 | [3.1.0]({{ site.baseurl }}/releases/v3.1.0/) | October 9, 2026 | Which fsaverage outputs to re-run |

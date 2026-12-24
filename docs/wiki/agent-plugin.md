@@ -74,7 +74,7 @@ With any of these, the job server needs the `docker` command on the assistant's 
 
 ### Settings and fixes {#settings}
 
-Without a local checkout, the plugin reads the docs and source of `main`. Set `TI_TOOLBOX_REF` to your installed release, such as `v3.1.3`, to read the matching version. Set `TI_TOOLBOX_OFFLINE=1` to forbid network access, which needs a local clone.
+Without a local checkout, the plugin reads the docs and source of `main`. Set `TI_TOOLBOX_REF` to your installed release, such as `v3.2.0`, to read the matching version. Set `TI_TOOLBOX_OFFLINE=1` to forbid network access, which needs a local clone.
 
 | Symptom | Fix |
 |---------|-----|

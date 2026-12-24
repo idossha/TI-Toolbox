@@ -8,9 +8,9 @@ toc_group: major
 Every change in every version of TI-Toolbox, newest first. For a short summary of the newest version and its downloads, see the [Latest release]({{ site.baseurl }}/releases/) page; each version below links to its own release notes.
 
 ---
-### Unreleased
+### v3.2.0 — December 24, 2026 <span class="release-pill">Latest</span> {#v320--december-24-2026}
 
-What the next version will change; it cannot be downloaded yet. The newest release is v3.1.3, below.
+<a class="release-notes-link" href="{{ site.baseurl }}/releases/v3.2.0/">Release notes →</a>
 
 **If you use QSIPrep 26.1 or later, the GSN-HydroCel-128 net, or Replace on raw scans,** read
 **Bug fixes: main issues** below first: it says what to check.
@@ -142,7 +142,7 @@ Most of these need an unusual input. Where an old result can be wrong, the entry
 
 ---
 
-### v3.1.3 — November 3, 2026 <span class="release-pill">Latest</span> {#v313--november-3-2026}
+### v3.1.3 — November 3, 2026
 
 <a class="release-notes-link" href="{{ site.baseurl }}/releases/v3.1.3/">Release notes →</a>
 
