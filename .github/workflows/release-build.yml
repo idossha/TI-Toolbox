@@ -159,7 +159,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             name: macOS
             builder_args: --mac --arm64 --x64
           - os: windows-2022
@@ -276,7 +276,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             name: macOS
             builder_args: --mac --arm64 --x64
           - os: windows-2022
