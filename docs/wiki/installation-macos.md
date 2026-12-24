@@ -1,11 +1,11 @@
 ---
 layout: installation
-title: macOS Installation
+title: macOS
 permalink: /installation/macos/
 ---
 
-Start with the [quick start]({{ site.baseurl }}/installation/) to choose the desktop app or
-command-line launcher. This page covers macOS setup.
+This page sets up Docker and TI-Toolbox on macOS, beyond the three steps of the
+[quick start]({{ site.baseurl }}/installation/).
 
 ## Docker Desktop
 
@@ -13,7 +13,7 @@ Install [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/
 Mac's architecture, start it, and wait for the engine to be ready. No XQuartz or separate
 X11 server is required.
 
-The Bash launcher needs no Python; Docker Desktop includes Compose. The Python launcher needs Python 3.11+. Use an absolute project path such as
+Use an absolute project path such as
 `/Users/you/datasets/project-copy` in the installation commands or the desktop Overview project field.
 
 ## Apple Silicon and Intel
@@ -27,7 +27,7 @@ architecture.
 
 - QSIPrep, the first DTI step, needs version 26.1 or later (26.2.0 is the default) and at least
   16 GB of Docker memory; see the
-  [diffusion guide]({{ site.baseurl }}/wiki/diffusion-processing/).
+  [Platform]({{ site.baseurl }}/wiki/diffusion-processing/#platform).
 - FastSurfer can optionally use the native Apple GPU; see
   [Enable Apple GPU]({{ site.baseurl }}/wiki/fastsurfer/#enable-apple-gpu).
 

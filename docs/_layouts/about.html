@@ -1,9 +1,16 @@
 ---
 layout: default
 ---
+{%- comment -%}
+  A page may end its first screen with <!-- first screen -->: what comes before it fills the window
+  (.page__first, _pages.scss), so what follows starts below the window's foot, never as a heading alone there.
+{%- endcomment -%}
+{%- assign parts = content | split: "<!-- first screen -->" -%}
 <div class="page">
   <div class="page__inner">
+    {%- if parts.size > 1 %}<div class="page__first">{% endif -%}
     {%- if page.title %}<h1 class="page__title">{{ page.title | escape }}</h1>{% endif -%}
-    {{ content }}
+    {{ parts[0] }}
+    {%- if parts.size > 1 %}</div>{% for part in parts offset: 1 %}{{ part }}{% endfor %}{% endif %}
   </div>
 </div>

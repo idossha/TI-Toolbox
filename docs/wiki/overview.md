@@ -4,68 +4,58 @@ title: Overview
 permalink: /wiki/overview/
 ---
 
-<img src="{{ site.baseurl }}/assets/imgs/v3/overview-welcome.png" alt="The welcome Overview: a project directory field with Browse and Open project, and the five workflow steps below" style="width: 100%; max-width: 1000px;">
+The first page of the app. You open a project here, and then see at a glance what each subject has and what can run next.
 
-The app opens on a welcome Overview. Enter or **Browse…** to your project directory, then
-**Open project**. Docker must be running. Project tools stay disabled until a project is open.
+## Open a project
 
-<img src="{{ site.baseurl }}/assets/imgs/v3/overview-project.png" alt="Overview with project 000 open: six subjects with the outputs each has, recent analyzer jobs, project storage by kind and a year of job activity" style="width: 100%; max-width: 1000px;">
-<em>Once connected, Overview shows what every subject has, the most recent jobs, where the project's disk space goes and its job activity.</em>
+1. Start Docker. Project tools stay disabled until a project is open, and the project needs its container.
+2. Type the project directory, or press **Browse…** to pick it.
+3. Press **Open project**.
 
-**Switch project** loads another project in a fresh session; the current container is stopped
-once you confirm. If another TI-Toolbox container is already running you choose whether to
-attach to it or recreate it. See [launch options]({{ site.baseurl }}/installation/bash-cli/).
+{% include figure.html src="/assets/imgs/v3/overview-welcome.png" alt="The welcome Overview: a project directory field with Browse and Open project, and the five workflow steps below" caption="The page before a project is open." class="figure--wide" %}
+
+**Switch project** loads another project in a fresh session, and stops the current container once you confirm. If another TI-Toolbox container is already running, you choose whether to attach to it or recreate it. See [launch options]({{ site.baseurl }}/installation/bash-cli/).
+
+{% include figure.html src="/assets/imgs/v3/overview-project.png" alt="Overview with a project open: ernie and MNI152 with a dot for each output they have, three recent jobs below, and on the right the project's storage by kind and a calendar of job activity" caption="With a project open: one row per subject and a dot for each output, recent jobs below, and on the right where the disk space goes and when jobs ran." class="figure--wide" %}
 
 ## Add example data
 
-**Add example data** opens **Help ▸ Example data**, where each part of the public example heads has
-its own **Download** button; new projects are also offered them once. See
-[Example Data]({{ site.baseurl }}/wiki/example-data/).
+**Add example data** opens the list of public example heads you can download: see [Example data]({{ site.baseurl }}/wiki/example-data/).
 
 ## Project information
 
-The header shows the project name, host path and storage grouped by workflow (head models,
-searches, simulations, leadfields, FreeSurfer/FastSurfer, diffusion, input data, other).
-Sizes refresh at most every five minutes. The activity calendar counts retained jobs by
-submission date over the past year (UTC); job details live on the **Jobs** page.
+The header shows the project name, its path on your machine, and the storage grouped by workflow: head models, searches, simulations, leadfields, FreeSurfer and FastSurfer, diffusion, input data and other. Sizes refresh at most every five minutes. The activity calendar counts retained jobs by the day they were submitted over the past year (UTC); job details are on the **Jobs** page.
 
 ## The presence matrix
 
-Each row is a subject. Six columns of dots show the artefacts the rest of the toolbox depends on;
-a **Leadfield** column and three counts follow:
+Each row is a subject. Six columns of dots show the outputs the rest of the toolbox depends on; a **Leadfield** column and three counts follow.
 
 | Column               | What it means                                                                             |
 | -------------------- | ----------------------------------------------------------------------------------------- |
 | **RAW**              | Raw MRI converted into the BIDS tree; data only in `sourcedata/` shows as _partial_       |
 | **FAST**             | FastSurfer segmentation (`derivatives/fastsurfer/sub-<id>`)                               |
-| **FREE**             | FreeSurfer `recon-all` output from the optional preprocessing stage or an earlier run     |
+| **FREE**             | FreeSurfer `recon-all` output, from the optional pre-processing stage or an earlier run   |
 | **M2M**              | A SimNIBS head model, `derivatives/SimNIBS/sub-<id>/m2m_<id>`                             |
 | **DWI** / **CT**     | Diffusion or CT data present                                                              |
 | **LEADFIELD**        | The EEG nets the subject has a leadfield for, as chips: the first net, then `+N` for more |
 | **SIM / OPT / ANLY** | How many simulations, optimizations and analyses the subject has                          |
 
-A dot has one of five **presence states**, and they are not opinions — what is on disk always wins:
+A dot has one of five states. What is on disk always wins:
 
-- **present** — the artefact is there
-- **partial** — some of it is there (e.g. raw scans staged in `sourcedata/` but not yet converted)
-- **running now** — a job is producing it at this moment
-- **last run failed** — the most recent job for it failed and it is still absent
-- **missing** — nothing on disk and no job
+- **present**: the output is there.
+- **partial**: some of it is there, for example raw scans staged in `sourcedata/` but not yet converted.
+- **running now**: a job is producing it at this moment.
+- **last run failed**: the most recent job for it failed, and it is still absent.
+- **missing**: nothing on disk and no job.
 
-`running now` and `last run failed` come from the job records and only ever describe an artefact
-that is _still absent_; they never override a file that exists.
+**running now** and **last run failed** come from the job records and only describe an output that is still absent; they never override a file that exists.
 
 ## Subject details
 
-Click a row to open its detail pane (click it again to close it). It lists what the subject has,
-including its EEG nets, and its simulation, optimization and analysis counts, each of which opens
-**Results**, as does **Open in Results**. Under it are the **Pre-process**, **Simulate**,
-**Optimize** and **Analyze** buttons and **Open in viewer** (needs a head model).
+Click a row to open its detail pane, and click it again to close it. The pane lists what the subject has, including its EEG nets, and its simulation, optimization and analysis counts; each count opens **Results**, as does **Open in Results**. Below are the **Pre-process**, **Simulate**, **Optimize** and **Analyze** buttons, and **Open in viewer**, which needs a head model.
 
 ## Filtering and the readiness verdict
 
-The **All / Ready / Incomplete** control filters the subject list. **Ready** is one fixed rule: the
-subject has a head model and its raw MRI is present. A head model without raw MRI, such as the
-example head-model part, therefore counts as Incomplete. Whether a subject can run a given stage is
-shown by the detail pane's stage buttons: a disabled button says why in its tooltip — _"no head
-model"_, _"no simulations"_ — rather than silently offering a run that will fail.
+**All / Ready / Incomplete** filters the subject list. **Ready** is one fixed rule: the subject has a head model and its raw MRI is present. A head model without raw MRI, such as the example head-model part, therefore counts as Incomplete.
+
+Whether a subject can run a given stage is shown by the stage buttons in its detail pane. A disabled button says why in its tooltip, for example _"no head model"_ or _"no simulations"_, rather than offering a run that would fail.

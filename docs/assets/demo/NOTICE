@@ -1,0 +1,48 @@
+The data behind the live scenes of the TI-Toolbox website. Regenerate, never edit.
+
+The example head, ernie, is from the example dataset of SimNIBS (© SimNIBS
+developers, https://github.com/simnibs/example-dataset, release v4.1). The readme inside that release
+shares the dataset under CC BY-NC 4.0; the repository that publishes it carries GPL-3.0. Cite:
+Thielscher, A., Antunes, A., Saturnino, G. B. (2015), Field modeling for transcranial magnetic
+stimulation: a useful tool to understand the physiological effects of TMS?, IEEE EMBC 2015.
+
+The two heads compared on the learning page are two people's T1 scans from OpenNeuro, both shared under
+CC0, with their faces removed by the people who shared them:
+
+  Rizor, E. J., Dundon, N. M., Hayes, M., Sabugo, K., Grafton, S. T., Detecting Concussion with
+  Tensor-valued Diffusion Encoding, sub-01, https://doi.org/10.18112/openneuro.ds006445.v1.0.1
+  Hau, J., Scarlett, S., Arantes de Oliveira Campos, G., San Diego State University Traveling Subjects
+  Diffusion MRI (SDSU-TS) Dataset, sub-ts001, https://doi.org/10.18112/openneuro.ds005664.v1.1.2
+
+The home page, written by dev/build_site_demo.py:
+
+  opening-thalamus.bin
+                 ernie's head cut open through the thalami: its skin, the cut face, its T1 and
+                 FastSurfer labels on it, the four electrodes of the montage, and the electric field
+                 of its two pairs in grey and white matter on the cut, per mA, from one SimNIBS
+                 leadfield of this head (EEG10-10_UI_Jurak_2007).
+  search.bin     for 32 positions of that cap, the field of the same leadfield at sampled elements of
+                 the thalami, the left hippocampus, the left insula and the grey matter, and on one
+                 slice through each target, with ernie's T1 on it.
+  expected.json  what the toolbox's formula (tit.calc) gives for the same numbers.
+
+The home page's story, written by dev/build_site_films.py:
+
+  story-film.mp4, story-film-back.mp4
+                 pictures drawn by Tetravox of ernie's T1, its head model, its FastSurfer thalami, the
+                 cap's positions, montages scored from the same leadfield, and the simulated field of
+                 the last one, played forward and backward.
+
+The learning page (/learn/), written by dev/build_site_learn.py:
+
+  learn-slice.bin
+                 ernie's level slice through the thalami from search.bin, with the size of the field
+                 (1 mA) of 17 pairs of electrodes around the head on it.
+  learn-heads.bin
+                 the two OpenNeuro heads cut alike through the thalamus, each with its T1, skin and
+                 electrodes on the cut, and the beat of one montage on it, from one SimNIBS
+                 leadfield of each head on the same 32 positions. The head models and the labels of
+                 the thalamus (10 and 49) are charm's, from the T1 alone.
+  learn-expected.json
+                 what the same numbers give in Python, for docs/tests/check_learn.py and
+                 tests/test_site_learn.py.

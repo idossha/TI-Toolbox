@@ -1,6 +1,6 @@
 ---
 layout: wiki
-title: Quick Notes
+title: Quick notes
 permalink: /wiki/quick-notes/
 ---
 
@@ -38,6 +38,3 @@ not a revision history; clearing notes removes its contents.
 If notes cannot load or save, confirm that the project's server is connected and the project
 directory is writable. Copy any unsaved text before closing or switching projects. For a
 clipboard error, select the text and use your system's normal copy command.
-
-> **V2 difference:** Quick Notes used to be a separate extension with an **Add Note** button
-> and automatic timestamps. In v3 it is an autosaving drawer with optional timestamp insertion.

@@ -1,6 +1,6 @@
 ---
 layout: wiki
-title: Desktop Application
+title: How the app is built
 permalink: /wiki/desktop-app/
 ---
 
@@ -159,18 +159,9 @@ citation and contact.
 
 ## Troubleshooting
 
-**Docker not found:**
-Ensure Docker Desktop is installed and running. On Windows the app connects over Docker Desktop's
-named pipe and does not need WSL Integration or `docker` on PATH; if Docker Desktop is up and the
-app still reports it is not running, check the pipe it tried in
-`%APPDATA%\ti-toolbox-desktop\logs\main.log` (`Docker endpoint …`).
-
-**Permission errors:**
-Check that your user has access to the Docker daemon (usually requires membership in the
-`docker` group on Linux).
-
-**Podman:**
-Not supported — the app detects and refuses a Podman-flavored `/version` response by name.
+Docker, permission and Podman messages, with their fixes, are in the user-facing
+[Troubleshooting]({{ site.baseurl }}/wiki/troubleshooting/#docker-not-running-or-the-app-cannot-start-its-container).
+On Windows, `main.log` names the pipe the app tried (`Docker endpoint …`).
 
 ## See Also
 

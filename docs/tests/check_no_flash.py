@@ -12,7 +12,10 @@ pre-paint pieces cannot be dropped or moved behind the stylesheet unnoticed:
   ``html`` a background, and the inline script adding the ``js`` class, all before the
   first stylesheet; ``_layouts/default.html`` includes that head before ``<body>``.
 * ``_includes/docs.html``: the inline script restoring the sidebar scroll
-  (``sessionStorage``) sits right after the sidebar, before the article is parsed.
+  (``sessionStorage``) sits right after the sidebar, before the article is parsed, and first
+  opens and closes the sidebar's groups as the reader left them (the list under the
+  sidebar's ``data-store`` key): applied later, the groups snap shut or open after the first
+  paint, and the scroll restored before them lands on the wrong entry.
 * ``assets/css/style.scss``: ``@view-transition { navigation: auto; }``, a background on
   ``html``, and no ``opacity`` / ``visibility`` / ``animation`` / ``transition`` on the
   page-level elements (a load-time fade or a colour animating in from defaults).
@@ -62,7 +65,7 @@ def head_problems(head: str) -> list[str]:
     styles = re.findall(r"<style>(.*?)</style>", before, re.S)
     if not any(re.search(r"\bhtml\b[^{]*\{[^}]*background", s) for s in styles):
         problems.append("head.html: inline <style> giving html a background missing before the stylesheet")
-    scripts = re.findall(r"<script>(.*?)</script>", before, re.S)
+    scripts = re.findall(r"<script>(.*?)</script\s*>", before, re.S | re.I)
     if not any(re.search(r"documentElement\.classList\.add\(\s*[\"']js[\"']", s) for s in scripts):
         problems.append("head.html: inline script adding the \"js\" class missing before the stylesheet")
     return problems
@@ -82,8 +85,15 @@ def sidebar_problems(docs: str) -> list[str]:
     side_end = docs.find("</aside>")
     article_at = docs.find('class="docs__article')
     between = docs[side_end:article_at] if 0 <= side_end < article_at else ""
-    if not re.search(r"<script>[^<]*sessionStorage", between):
+    script = re.search(r"<script>(.*?)</script\s*>", between, re.S | re.I)
+    if not script or "sessionStorage" not in script.group(1):
         return ["docs.html: inline script restoring the sidebar scroll missing right after the sidebar"]
+    body = script.group(1)
+    groups, scroll = body.find(".sidebar-nav__group"), body.find("scrollTop")
+    if groups < 0 or "dataset.store" not in body:
+        return ["docs.html: the inline script after the sidebar does not apply the reader's open and closed groups"]
+    if scroll < groups:
+        return ["docs.html: the inline script after the sidebar restores the scroll before it opens and closes the groups"]
     return []
 
 

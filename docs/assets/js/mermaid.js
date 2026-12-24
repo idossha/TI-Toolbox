@@ -7,7 +7,7 @@
     var pre = code.parentNode;
     var out = document.createElement('pre');
     out.className = 'mermaid';
-    out.textContent = code.textContent;
+    out.textContent = out.source = code.textContent;
     pre.parentNode.replaceChild(out, pre);
   });
   var s = document.createElement('script');
@@ -18,8 +18,13 @@
     // labels sit in a <foreignObject> sized by a measurement that can come out
     // narrower than the final render (macOS browsers), cropping the text.
     "var font = getComputedStyle(document.body).fontFamily;" +
-    "mermaid.initialize({ startOnLoad: false, theme: 'neutral', fontFamily: font," +
-    "  htmlLabels: false, flowchart: { htmlLabels: false } });" +
-    "document.fonts.ready.then(function () { mermaid.run({ querySelector: 'pre.mermaid' }); });";
+    "function draw() {" +
+    "  mermaid.initialize({ startOnLoad: false, theme: document.documentElement.isDark() ? 'dark' : 'neutral'," +
+    "    fontFamily: font, htmlLabels: false, flowchart: { htmlLabels: false } });" +
+    "  document.querySelectorAll('pre.mermaid').forEach(function (p) { p.removeAttribute('data-processed'); p.textContent = p.source; });" +
+    "  return mermaid.run({ querySelector: 'pre.mermaid' });" +
+    "}" +
+    "document.fonts.ready.then(draw);" +
+    "document.addEventListener('themechange', draw);";
   document.head.appendChild(s);
 })();

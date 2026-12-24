@@ -1,0 +1,6 @@
+# The docs guards that need more than Python 3.11: the browser checks (check_pages.py), the
+# picture step (optimize_images.py) and the navigation check (check_nav.py). Pinned: the CI
+# browser cache is keyed on this file, and a WebP encoder change would change every picture.
+playwright==1.66.0
+pillow==13.0.0
+pyyaml==6.0.5

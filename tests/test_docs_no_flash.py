@@ -48,7 +48,9 @@ HEAD = """<head>
 </head>"""
 LAYOUT = "<html>\n  {%- include head.html -%}\n  <body>\n  </body>\n</html>"
 DOCS_HTML = """<aside class="docs__sidebar" id="docs-sidebar"></aside>
-  <script>(function(s){ try { sessionStorage.getItem('k'); } catch (e) {} })()</script>
+  <script>(function(s){ try { sessionStorage.getItem('k'); } catch (e) {}
+    s.querySelectorAll('.sidebar-nav__group').forEach(function (g) { localStorage.getItem(s.dataset.store); });
+    s.scrollTop = 0; })(document.getElementById('docs-sidebar'))</script>
   <article class="docs__article wiki-content"></article>"""
 CSS = """// comment with body { opacity: 0 } inside
 @view-transition { navigation: auto; }
@@ -91,6 +93,10 @@ def test_sidebar_scroll_restore_moved_or_dropped_fails():
         "<aside", "<script>sessionStorage</script><aside", 1
     ).replace("sessionStorage.getItem('k')", "0")
     assert guard.sidebar_problems(moved) != []
+
+
+def test_a_sidebar_script_without_the_readers_groups_fails():
+    assert guard.sidebar_problems(DOCS_HTML.replace("dataset.store", "id")) != []
 
 
 def test_css_without_view_transition_or_html_background_fails():

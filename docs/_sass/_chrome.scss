@@ -1,0 +1,302 @@
+// Header, footer and buttons.
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: var(--header-height);
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.site-header__inner {
+  height: 100%;
+  max-width: var(--page-docs);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+}
+
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 1.28rem;
+  font-weight: 500;
+  color: var(--color-heading);
+  white-space: nowrap;
+  &:hover { text-decoration: none; }
+}
+// The icons' own sizes, in rem, so that they grow with the page in a large window (_base.scss, html).
+.site-brand img { width: 1.75rem; height: 1.75rem; }
+.site-search > svg { width: 1rem; height: 1rem; flex: none; }
+.theme-toggle svg { width: 1.1875rem; height: 1.1875rem; }
+.github > svg { width: 1.25rem; height: 1.25rem; }
+
+.site-nav {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.site-nav__links {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li { margin: 0; }
+  // The developers' door stands apart from the user's pages.
+  .site-nav__apart { margin-left: auto; }
+}
+
+.site-nav__link {
+  display: block;
+  padding: 7px 12px;
+  border-radius: var(--radius);
+  font-size: 0.95rem;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  &:hover { color: var(--color-text); background: var(--color-hover); text-decoration: none; }
+  &.is-active { color: var(--color-text); font-weight: 600; }
+}
+
+// An entry with a menu (`menu: true` in _data/nav.yml): its link, a chevron, and the list's pages below.
+// The header is the stacking context above everything a page shows under it (z-index 100).
+.site-nav__item.has-menu { position: relative; display: flex; align-items: center; }
+.has-menu > .site-nav__link { padding-right: 4px; }
+.site-nav__more {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  &:hover { color: var(--color-text); background: var(--color-hover); }
+  &:disabled { cursor: default; background: none; } // until site.js runs; hover and focus still open the menu
+  svg { transition: transform 0.15s; }
+  &[aria-expanded="true"] svg { transform: rotate(180deg); }
+}
+.site-nav__menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 13.5rem;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-raised);
+  box-shadow: 0 12px 32px var(--shadow);
+  &::before { content: ""; position: absolute; inset: -8px 0 auto; height: 8px; } // the pointer crosses the gap
+  a {
+    display: block;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    font-size: 0.93rem;
+    white-space: nowrap;
+    color: var(--color-text-muted);
+    &:hover { color: var(--color-text); background: var(--color-hover); text-decoration: none; }
+    &.is-active { color: var(--color-primary); background: var(--color-primary-soft); font-weight: 600; }
+  }
+}
+html:not(.js) .has-menu:is(:hover, :focus-within) > .site-nav__menu,
+.js .has-menu.is-open > .site-nav__menu { display: block; }
+@media (prefers-reduced-motion: reduce) { .site-nav__more svg { transition: none; } }
+
+.site-nav__tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.site-nav__tools > .icon-button { flex: none; } // the theme switch and GitHub keep their size; the search field gives way
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  &:hover { color: var(--color-text); background: var(--color-hover); }
+}
+
+// The repository's stars and forks: the build's numbers (_data/github.yml), which site.js replaces with
+// today's from GitHub's API. GitHub refuses a busy network's requests, and then the build's numbers stay.
+.github { width: auto; min-width: 2.25rem; gap: 8px; padding: 0 8px; grid-auto-flow: column; }
+.github__counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 5.6em;
+  font-size: var(--size-note);
+  font-variant-numeric: tabular-nums;
+  span { margin-right: 6px; }
+  span:last-child { margin-right: 0; }
+}
+// Where the header runs short the counts give way first, then the search field's width (below);
+// the links, the theme switch and GitHub never do. 1200 px is where all of them last fit, the field at its narrower
+// (docs/tests/check_pages.py, check_header_tools).
+@media (min-width: 1021px) and (max-width: 1199px) { .github__counts { display: none; } }
+
+// One of the two icons shows: the theme a press switches to.
+.theme-toggle .theme-toggle__light { display: none; }
+@mixin when-dark { .theme-toggle__light { display: block; } .theme-toggle__dark { display: none; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .theme-toggle { @include when-dark; } }
+:root[data-theme="dark"] .theme-toggle { @include when-dark; }
+html:not(.js) .theme-toggle { display: none; }
+
+.site-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 11.875rem; // gives way, after the counts, where the links are wider than here
+  // Safari sizes the tools by the field's own width, not by this 190 px, unless it is given: the icons then
+  // end 38 px short of the page's edge.
+  width: 11.875rem;
+  min-width: 0;
+  height: 2.25rem;
+  margin-right: 6px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  &:focus-within { border-color: var(--color-primary); }
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    font: inherit;
+    font-size: 0.9rem;
+    color: var(--color-text);
+    &::placeholder { color: var(--color-text-muted); opacity: 1; }
+    &::-webkit-search-cancel-button { -webkit-appearance: none; }
+  }
+}
+
+// Where the links leave the least room (to 1099 px), they stand closer, and the field drops its magnifier,
+// so that the word "Search" is whole in a wide system font too.
+@media (min-width: 1021px) and (max-width: 1099px) { .site-nav__link { padding-inline: 8px; } .site-search { margin-right: 2px; padding: 0 8px; svg { display: none; } } }
+
+.nav-toggle { display: none; margin-left: auto; }
+
+@media (max-width: 1020px) {
+  .nav-toggle { display: inline-grid; }
+  .site-nav {
+    position: absolute;
+    top: var(--header-height);
+    left: 0;
+    right: 0;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 14px var(--gutter) 20px;
+    background: var(--color-bg);
+    border-bottom: 1px solid var(--color-border);
+    &.is-open { display: flex; }
+  }
+  html:not(.js) .site-header { position: static; height: auto; }
+  html:not(.js) .site-header__inner { flex-wrap: wrap; height: auto; padding-block: 12px; }
+  html:not(.js) .nav-toggle { display: none; }
+  html:not(.js) .site-nav { display: flex; position: static; border: 0; padding: 0; flex-basis: 100%; }
+  .site-nav__links { flex-direction: column; align-items: stretch; .site-nav__apart { margin-left: 0; } }
+  .site-nav__link { margin-inline: -12px; padding-block: 10px; font-size: 1.02rem; }
+  // In the phone menu the pages of a menu stand indented under their entry, always shown.
+  .site-nav__item.has-menu { display: block; }
+  .has-menu > .site-nav__link { padding-right: 12px; }
+  .site-nav__more { display: none; }
+  .has-menu > .site-nav__menu {
+    display: block;
+    position: static;
+    min-width: 0;
+    margin: 0 0 6px 2px;
+    padding: 0 0 0 14px;
+    border: 0;
+    border-left: 1px solid var(--color-border);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    &::before { content: none; }
+    a { padding: 8px 12px; font-size: 0.98rem; }
+  }
+  .site-search { flex: 1; height: 42px; }
+}
+
+// Buttons ---------------------------------------------------------------------
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 10px 22px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  &:hover { text-decoration: none; }
+}
+.btn--primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  &:hover { background: var(--color-primary-dark); color: var(--color-on-primary); }
+}
+.btn--secondary {
+  border-color: var(--color-border-strong);
+  background: none;
+  color: var(--color-text);
+  &:hover { border-color: var(--color-text); color: var(--color-text); }
+}
+
+// Footer ----------------------------------------------------------------------
+
+.site-footer {
+  margin-top: 6rem;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+  a { color: inherit; &:hover { color: var(--color-text); } }
+}
+
+.site-footer__inner {
+  max-width: var(--page-docs);
+  margin: 0 auto;
+  padding: 2.5rem var(--gutter) 3rem;
+  display: grid;
+  grid-template-columns: minmax(13.75rem, 1.6fr) repeat(3, minmax(7.5rem, 1fr));
+  gap: 2rem 2.5rem;
+  p { margin: 0 0 6px; max-width: 34ch; }
+}
+.site-footer__brand { font-family: var(--font-display); font-size: 1.1rem; font-weight: 500; color: var(--color-heading); }
+.site-footer__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li { margin: 0 0 6px; }
+}
+.site-footer__title { font-weight: 600; color: var(--color-text); }
+
+@media (max-width: 820px) {
+  .site-footer__inner { grid-template-columns: repeat(2, minmax(0, 1fr)); > :first-child { grid-column: 1 / -1; } }
+}

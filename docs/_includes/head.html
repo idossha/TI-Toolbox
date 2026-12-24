@@ -1,41 +1,39 @@
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {%- comment -%}
-    Pre-paint state, before any stylesheet (docs/tests/check_no_flash.py guards it): the
-    light canvas from the first byte, and the "js" class that collapses sidebar groups,
-    so a page switch never paints a blank or re-flowed frame.
+    Pre-paint state, before any stylesheet (docs/tests/check_no_flash.py guards it): the page's
+    ground in the visitor's theme from the first byte, and the "js" class that collapses sidebar
+    groups, so a page switch never paints a blank or re-flowed frame.
   {%- endcomment %}
-  <meta name="color-scheme" content="light">
-  <style>html,body{background:#fff}</style>
-  <script>document.documentElement.classList.add("js")</script>
+  <meta name="color-scheme" content="light dark">
+  <style>html{background:#fff}@media(prefers-color-scheme:dark){html:not([data-theme=light]){background:#16181c}}html[data-theme=dark]{background:#16181c}</style>
+  <script>document.documentElement.classList.add("js");try{var t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
   {%- seo -%}
   <link rel="icon" type="image/png" href="{{ '/assets/imgs/icon.png' | relative_url }}">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="preload" as="font" type="font/woff2" href="{{ '/assets/fonts/jost-latin.woff2' | relative_url }}" crossorigin>
   <link rel="stylesheet" href="{{ "/assets/css/style.css" | relative_url }}?v={{ site.time | date: '%s' }}">
   {%- feed_meta -%}
 
-  <!-- KaTeX math rendering.
-       Kramdown parses $$...$$ in Markdown and emits \(...\) (inline) / \[...\] (display),
-       which auto-render picks up. See assets/js/math.js for the delimiter config. -->
+  {%- comment -%}
+    KaTeX, on pages with maths only. Kramdown parses $$...$$ in Markdown and emits \(...\) (inline)
+    or \[...\] (display), which auto-render picks up; assets/js/math.js has the delimiters.
+  {%- endcomment -%}
+  {%- if content contains "\(" or content contains "\[" or content contains "$$" %}
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css" integrity="sha384-5TcZemv2l/9On385z///+d7MSYlvIEw9FuZTIdZ14vJLqWphw7e7ZPuOiCHJcFCP" crossorigin="anonymous">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js" integrity="sha384-cMkvdD8LoxVzGF/RPUKAcvmm49FQ0oxwDF3BGKtDXcEc+T1b2N+teh/OJfpU0jr6" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous"></script>
   <script defer src="{{ "/assets/js/math.js" | relative_url }}?v={{ site.time | date: '%s' }}"></script>
-  <!-- Mermaid diagrams: converts ```mermaid fences and loads Mermaid only when a page has one. -->
+  {%- endif %}
+  {%- if content contains "language-mermaid" %}
   <script defer src="{{ "/assets/js/mermaid.js" | relative_url }}?v={{ site.time | date: '%s' }}"></script>
-  <script src="{{ "/assets/js/carousel.js" | relative_url }}?v={{ site.time | date: '%s' }}"></script>
-  <script src="{{ "/assets/js/search/header.js" | relative_url }}?v={{ site.time | date: '%s' }}"></script>
+  {%- endif %}
+  <script defer src="{{ "/assets/js/site.js" | relative_url }}?v={{ site.time | date: '%s' }}"></script>
 
   {%- comment -%}
-    Google Analytics - Enabled by default, disabled only when ENABLE_ANALYTICS=false is set
-    To disable: ENABLE_ANALYTICS=false bundle exec jekyll serve
+    Google Analytics: only on the published site (GitHub's Pages build sets JEKYLL_ENV=production).
   {%- endcomment -%}
-  {%- if site.google_analytics and ENV['ENABLE_ANALYTICS'] != 'false' -%}
-    <!-- Google Analytics - Developer Only -->
+  {%- if site.google_analytics and jekyll.environment == "production" -%}
     <script async src="https://www.googletagmanager.com/gtag/js?id={{ site.google_analytics }}"></script>
     <script>
       window.dataLayer = window.dataLayer || [];

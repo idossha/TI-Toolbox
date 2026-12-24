@@ -13,8 +13,8 @@ search/search.json
 .jekyll-cache/
 .jekyll-metadata
 
-# Bundle
-vendor/
+# Bundle (the gems here in docs/, not the pinned scripts of assets/vendor/)
+/vendor/
 .bundle/
 Gemfile.lock
 
@@ -29,3 +29,5 @@ __pycache__/
 # IDE
 .vscode/
 .idea/ 
+# The Montage explorer's heads are in a repository of their own (README.md); a copy here is for local previews.
+/assets/explorer/

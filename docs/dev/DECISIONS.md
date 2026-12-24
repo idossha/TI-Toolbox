@@ -823,6 +823,8 @@ React Flow is removed with its only consumer; notebook dependencies remain for s
 
 **Amended 2026-09-19:** native-only viewing remains; pinned-version ownership and setup consent are replaced by automatic initial setup and TetraVox-owned updates.
 
+**Narrowed 2026-12-21:** one page of the website draws with TetraVox's engine in the browser; the app stays native-only. See the Montage explorer decision below.
+
 **Decision:** remove the browser viewer transport, bundle installation/update service and iframe
 presentation. Full scenes and volume/target previews open native TetraVox explicitly; the run pages'
 existing WebGL2 surface renderer remains. The desktop installs the official pinned 0.4.0 platform
@@ -5094,6 +5096,31 @@ The maintainer: "Every free-hand placement is specific to the head model. It is 
 
 Verified by `tests/test_freehand_one_subject.py`, `tests/test_agent_plugin_plan_job.py::test_a_freehand_montage_is_refused_for_two_subjects` and `desktop/tests/unit/plan-step-form.test.ts` (Simulator free-hand cases), each red against the previous source.
 
+## 2026-12-15 — The website's home page computes what it shows, and its pictures come from public heads
+
+The maintainer asked for the website to look as clean and modern as TetraVox's, with its content kept.
+
+**Decision.** The site stays Jekyll on GitHub Pages, with the same addresses and text.
+
+- **The home page runs the model.** `docs/assets/js/home/` evaluates `TI_max` in ernie's head from the fields of real electrode pairs, in a cut through the thalamus, for the current split the reader sets, and a worker ranks 107,880 montages from one leadfield for one of three deep targets (thalamus, left hippocampus, left insula). `dev/build_site_demo.py` writes the data and `docs/assets/demo/expected.json` from `tit.calc`; the checks hold the page to that file. The opening moves the split once to one side, to the other and back to the middle, and gives way to the reader's first input. The search waits for its button, as the maintainer asked: nothing loads (`search.bin`, 1.6 MB) or moves before the press, and the waiting plot explains itself, a faint cloud under a line that names the button, beside what goes in, the target and the 32 positions. Nothing is drawn at rest. Without JavaScript or WebGL2 the page shows stills of the same scenes (`dev/build_site_stills.py`).
+- **The pipeline is told twice.** A story first: one film of one head, from the scan to the target, which the reader's scrolling plays forwards and backwards and which rests on a still picture at each step; phones, reduced motion, Save-Data and a page without JavaScript get the five stills. Then a diagram to look a step up in, below Ex-search and at the top of the guide: choosing a step lights what goes in, then what comes out, in the lines and in its picture, and choosing data marks the step it comes out of and the steps it goes into, in the same two words. What is optional (a T2, a DWI with its tensors and tracts, NIfTI files) is named but lights only when it is chosen itself. Under the diagram the home page shows the step in the app beside the same step in Python, because the pipeline can be clicked or scripted. All of it comes from `docs/_data/pipeline.yml` and `pipeline_run.yml`, which the checks read too.
+- **The example follows the guide's own advice.** Its target, both thalami, is deep, so the Analyzer measures it in voxels; `docs/_data/pipeline_results.csv` is that analysis as the Analyzer wrote it, and every number beside the diagram comes from it.
+- **The two searches are films of real runs** (`dev/build_site_films.py`): the placements of one flex-search, and montages of an ex-search from the worst to the best, with the thalami coloured by the mean beat in them. The story's film tries montages from the same ranking and ends on the simulated one.
+- **One page teaches temporal interference** (`/learn/`, "Learn TI" in the header), for readers who have never heard of it. Each lesson has one thing to move and one sentence that says what it did, computed in the browser from stored fields of two public heads by the home page's own code (`dev/build_site_learn.py` writes the data and `learn-expected.json`). A lesson moves its control once when it comes into view, so a reader sees what the control does before touching it, then waits; a screen reader hears the sentence when the lesson rests, not at every step. Each picture carries its color scale. Montages are scored over the whole head, as Ex-search does: scored on the cut it draws, the page named another best montage than the home page. It says what TI does not do, too: one ordinary pair gives the thalami a stronger field than the best TI montage gives them a beat, only less focal. It says which numbers are modelled, which are measured and which are disputed, with a link to each source, and claims no medical effect.
+- **Electrodes stand on the skin.** The live head draws the 12.6 mm stimulation electrode at its real size. The pictures and films use TetraVox's electrode shapes, which came after its version 0.9.1; they can only be made again with a newer one.
+- **The 3D pictures and films carry no RAD/NEU badge**, at the maintainer's request: in a 3D view it tells a reader nothing. TetraVox always draws it, so `dev/build_site_pictures.py` clears it after drawing, and only when its corner holds exactly the badge on a transparent ground; anything else there stops the build. The L and R letters and the badges of 2D slices stay. A picture or film that shows a field has its colour scale beside it or under it, never over what it shows, from the range it was drawn with (`docs/_data/scales.json`, written by the builders); `check_home.py` holds the picture under every scale, in every frame, to its ground.
+- **No heading stands alone at the foot of a top-level page's first screen**: it shows two lines of its section (CSS's default `orphans`) or starts below the fold. The first part fills the window, as the home page and Learn TI already do, because CSS cannot push a heading only when it would stand alone: any cap opens a new such range just above it. The cost is empty space under a short first part in a tall window: none up to 1440 x 900, about 80 px at 1920 x 1080, 300 to 440 px at 2560 x 1440. Titles of list items (papers, people) are exempt.
+- **The site is measured in WebKit too**, the engine of Safari, where it is installed: Safari sets a fieldset's legend on a line of its own (the target row names itself in a span), ignores `accent-color` on a slider (the lessons draw theirs), and runs text a little wider (the diagram's words shrink with a narrow diagram, and "Your scan" carries its mark over its name where its slot is too narrow).
+- **On Linux the text is Arial, or Liberation Sans, at 103 %**, as wide as the Mac's own font (2026-12-22). The system font a Linux browser gives is often DejaVu Sans, about a fifth wider: on GitHub's runner one sentence under the pipeline diagram took a third line and its section grew by 22 px. The font stack (`docs/_sass/_tokens.scss`) asks for the fitted font before the system's; a Mac and Windows still use their own. Rejected: a served font for all text (it changes the approved look), shorter sentences (the next one wraps again), a wider tolerance in the check.
+- **Pictures show the SimNIBS example heads only** (ernie, MNI152). Figures are redrawn by `dev/build_site_pictures.py` and app pictures by `dev/capture_docs_screenshots.ts`. Originals stay in the repository at full size; `docs/tests/optimize_images.py` writes WebP copies into the built site.
+- **Publications opens with the work that used the toolbox**; how to cite stands beside it, or below it on a phone.
+- **Users and developers have separate sidebars** (`docs/_data/nav.yml`), and `docs/tests/check_nav.py` keeps them apart.
+- **Fewer requests leave the page.** The typeface is served by the site, the star and fork counts come from GitHub's API at most once an hour per visitor (the icon stands alone without them), and Google Analytics loads on the published site only; local previews used to load it too.
+
+**Alternatives rejected.** Only the story, or only the diagram: a reader who came for one step cannot find it in five screens of scrolling, and a diagram does not tell a newcomer what the steps do to a head. A film that plays by itself: it runs past the text being read. The lessons inside the guide: their readers come before they need the toolbox. Three targets on the live head, each with its own cut: the maintainer kept the thalamus alone, and the search beneath it still scores all three. The generator TetraVox's site uses: every address and the API reference published inside this site would have to move, and a reader gains nothing. A video for the opening: it cannot answer "what if the currents change?", and it weighs more than the data. A script that pushes a heading down only when it would stand alone: no empty space in tall windows, but the page would move after it has drawn, and not at all without JavaScript. A 3D library: one mesh, one light and one colour map need about 300 lines.
+
+Verified by `docs/tests/check_pages.py` (every page, two themes, three widths, every part of the diagram, that each film plays once and stops, and the first screens of the header's pages in windows from a phone to 2560 x 1440), `docs/tests/check_home.py` (the live scenes' values and pixels, that the story shows the frame of the step being read, every colour scale clear of its subject, and the diagram's words inside their boxes at fifteen widths), `docs/tests/check_learn.py` (the same for the lessons), `tests/test_site_demo.py`, `tests/test_site_learn.py` and `tests/test_site_pictures.py`, each driven red by planted faults.
+
 ## 2026-12-17 — Flex candidate review follows what the run recorded and the quantity its goal optimised
 
 The maintainer's sub-101 flex run (goal `mean`, `observe_background` off, 821 valid of 2,912 evaluations) showed "Unavailable" in every non-ROI column and an empty plot: "821 of 821 recorded candidates loaded. 0 have comparable measurements". The panel hard-coded the vertical axis to the ROI / non-ROI ratio and listed every flex metric, while mean and max goals record no non-ROI field (`summarize_fields` writes those metrics as null). The selected-candidate line read "mean: -0.2477 · minimize", the bare goal name beside SimNIBS's negated objective.
@@ -5168,6 +5195,43 @@ After main's Replace dialog (PR #200) met the Tractography step in the merge, G7
 **Alternatives rejected.** Deleting the folder (or the listed files) before the run, as the `pre` steps do: changes what the job does on disk and would destroy the loaded files and targets that live beside the tractogram. A second hand-typed list in preflight: the drift this replaces.
 
 Verified by `tests/test_tract_replace_list.py` (the writers run with tracking stubbed and their output names read off disk; the plan's own G7 config read back; the plan list over a folder with survivors; the plan-side cases red against the previous preflight).
+
+## 2026-12-21 — The website's Montage explorer draws with a pinned TetraVox engine in the browser (narrows 2026-09-13)
+
+The maintainer asked for a page where a new user picks electrodes, sets their currents and sees the field at once on a generic head, with TetraVox's picture and without a server.
+
+**Decision.** `/learn/montage/` ships TetraVox's engine as a pinned bundle, `docs/assets/vendor/tetravox/` (0.10.0, commit and build in its `README.txt`, 1.6 MB, GPL-3.0 as TI-Toolbox is).
+
+- **The exception is this page alone.** The 2026-09-13 decision removed a browser viewer from the app, with its transport, installer, update service and protocol range. None of them returns: the page is static, talks to no job server, opens no project file and has no version to negotiate. The app's viewing stays native, and no other page or component may use the bundle without a decision of its own. `viewer.js` is the page's only contact with it. The bundle is replaced whole, never edited, but for the builder's home folder in its error messages, which `check_private.py` refuses.
+- **What exists is imported, not copied.** `TI_max`, the units, the color scale and the packed files' reader come from the home page's `field.js`; a montage's mean from its `search-worker.js`, which now exports `pairs`; the controls from the vector lab, the plot's dress from the home page. The rules of a pick are the app's own `model.ts`, turned into `slots.js` because a page cannot import TypeScript; a unit test compares the two. The data is `tit`'s: `tit.opt.leadfield` makes the leadfield, and `tit.calc` and the ex-search engine the values the page is held to. Focality has the Analyzer's and ex-search's definition, the mean in the region over the mean in all grey matter.
+- **The joined buttons and the sidebar have one shape**: a choice is rounded on every side, on Field vectors too.
+- **The heads' data is not in the repository** (about 37 MB each). Where it lives is undecided; the page reads it from one setting, says so when it is missing, and its checks report "not run" instead of passing. **Settled 2026-12-22:** in ti-toolbox-heads; see the next decision.
+
+**Cost.** The engine is a copy to renew by hand, with no promise of compatibility between versions. The page needs WebGL2, and says so where there is none. The numbers come from a 2 mm grid in 8 bits; each head's `expected.json` holds how far they are from the full mesh.
+
+**Alternatives rejected.** NiiVue, which the atlas page has: it was kept as the fallback; TetraVox gives the picture the app's users see. An iframe on a TetraVox site: the transport that 2026-09-13 removed. A second engine written for the page: slices, cut surfaces, camera and picking exist. A second copy of the TI formulas: they would drift.
+
+**Revisit if** a second page or the app wants the engine in a browser, or TetraVox publishes the bundle as a package.
+
+Verified by `tests/test_site_explorer.py`, `docs/tests/check_montage.py` and `desktop/tests/unit/docs-montage-slots.test.ts`.
+
+## 2026-12-22 — The Montage explorer's heads have a repository of their own, ti-toolbox-heads
+
+The entry of 2026-12-21 left open where the heads' data lives, about 40 MB each.
+
+**Decision.** The page, its code and its build script stay in this repository. Only the data is in
+`idossha/ti-toolbox-heads`, served by its GitHub Pages at `https://idossha.github.io/ti-toolbox-heads/v1/`: the origin of this
+site, so the page needs no permission from another host. `v1/` is the format; a new format gets a new folder, and
+published pages go on. Each head's folder is complete in itself. A checkout that has the heads in `docs/assets/explorer/`
+builds a page that reads those. The workflow checks the page with the data of a pinned commit, on a copy of the site, in a job of its own.
+
+**Cost.** Two repositories to change when the format does, the data first. The heads' licences differ from this
+repository's (two of them are CC BY-NC 4.0), which a repository of their own also makes plain.
+
+**Alternatives rejected.** In this repository: every clone would carry every version for ever. A GitHub release: its
+downloads allow no other site to read them (no CORS). Git LFS: GitHub Pages does not serve it.
+
+Verified by `docs/tests/check_montage.py` and `docs/tests/check_pages.py`.
 
 ## 2026-12-22 — QSIPrep 26.2.0 is the default, and the ACPC map follows the QSIPrep version
 

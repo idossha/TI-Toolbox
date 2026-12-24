@@ -1,0 +1,13 @@
+{%- comment -%} The reference list of /learn/references/ (_data/references.yml), each with its key as anchor. {%- endcomment -%}
+<div class="refs">
+{%- for field in site.data.references %}{% if field.unlisted %}{% continue %}{% endif %}
+<section>
+  <h2 id="{{ field.title | slugify }}">{{ field.title }}</h2>
+  <ul class="ref-list">
+  {%- for r in field.items %}
+    <li id="{{ r.key }}"><a href="{% if r.doi %}https://doi.org/{{ r.doi }}{% else %}{{ r.url }}{% endif %}">{{ r.by }}</a> {{ r.title }}. <cite>{{ r.in }}</cite></li>
+  {%- endfor %}
+  </ul>
+</section>
+{%- endfor %}
+</div>

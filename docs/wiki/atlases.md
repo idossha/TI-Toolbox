@@ -1,15 +1,19 @@
 ---
 layout: wiki
-title: Brain Atlases
+title: Brain atlases
 permalink: /wiki/atlases/
 ---
 
-## Overview
+An atlas names the regions you can pick as a target. This page says which atlases TI-Toolbox
+offers, where each comes from and how to cite it, and shows six of them: choose an atlas, then a
+row of its region table to move the crosshair to that region.
+
+## Two kinds of atlas {#overview}
 
 Atlases reach TI-Toolbox two different ways, and the distinction matters when you define an ROI:
 
 - **[MNI-space atlases](#mni-space-atlases)** are _shipped with the toolbox_ as ready-to-use NIfTI volumes in `resources/atlas/`. They are the same seven volumes for every user, and SimNIBS transforms a selected label into your subject's space at run time.
-- **[Subject-space atlases](#subject-space-atlases)** are _generated per subject_ during preprocessing by SimNIBS `charm`/`subject_atlas` and FastSurfer or optional FreeSurfer. Existing FreeSurfer outputs are also read. Nothing is shipped — they only exist once you have run the pipeline on a head model. The viewer above uses the `ernie` example subject so you can see what they look like.
+- **[Subject-space atlases](#subject-space-atlases)** are _generated per subject_ during preprocessing by SimNIBS `charm`/`subject_atlas` and FastSurfer or optional FreeSurfer. Existing FreeSurfer outputs are also read. Nothing is shipped — they only exist once you have run the pipeline on a head model. The viewer below uses the `ernie` example subject so you can see what they look like.
 
 Both families are queried through the same ROI picker used in flex-search, ex-search, and the analyzer.
 
@@ -19,10 +23,15 @@ Both families are queried through the same ROI picker used in flex-search, ex-se
 | Same for every user      | Yes                        | No                                       |
 | Produced by              | Bundled with TI-Toolbox    | `charm`, FastSurfer, optional FreeSurfer |
 
+## Six atlases in the viewer {#viewer}
+
+Click a slice to move the crosshair, or a row of the table to jump to that region's centre. The
+viewer shows ernie's three atlases over ernie's own T1, and three MNI atlases over the MNI152
+template.
+
 <div class="atlas-viewer">
-<div class="atlas-left">
-  <div class="atlas-controls">
-    <label for="atlas-select">Atlas:</label>
+  <p class="atlas-controls">
+    <label for="atlas-select">Atlas</label>
     <select id="atlas-select" class="atlas-select">
       <optgroup label="Subject (ernie)">
         <option value="subject:charm">CHARM tissue labeling</option>
@@ -35,29 +44,26 @@ Both families are queried through the same ROI picker used in flex-search, ex-se
         <option value="mni:massp">MASSP Subcortical</option>
       </optgroup>
     </select>
+  </p>
+  <div class="atlas-canvas-wrap">
+    <canvas id="atlas-canvas" width="640" height="640"></canvas>
+    <button type="button" class="atlas-start">Show the slices<span>Downloads the viewer and one head, about 6 MB</span></button>
   </div>
-  <div class="atlas-canvas-wrap"><canvas id="atlas-canvas" width="640" height="640"></canvas></div>
-  <p class="atlas-hint"></p>
-</div>
-<div class="atlas-right"><div class="atlas-right-inner">
+  <p class="atlas-hint" aria-live="polite"></p>
   <div id="atlas-desc"></div>
-  <div class="atlas-table-tools">
-    <input type="text" id="atlas-filter" class="atlas-filter" placeholder="Filter regions by name or id…">
+  <p class="atlas-table-tools">
+    <label class="sr-only" for="atlas-filter">Filter regions</label>
+    <input type="search" id="atlas-filter" class="atlas-filter" placeholder="Filter regions by name or id">
     <span class="atlas-count" id="atlas-count"></span>
-  </div>
+  </p>
   <div class="atlas-table-scroll">
     <table id="atlas-table"><thead></thead><tbody></tbody></table>
   </div>
-</div></div>
 </div>
 
-<div class="atlas-no-webgl" style="display:none;">
-  <p><strong>Interactive viewer unavailable.</strong> Your browser does not support WebGL2, which the viewer requires.</p>
-</div>
+<p class="atlas-no-webgl" hidden><strong>The viewer cannot start here.</strong> It needs WebGL 2, which this browser does not offer. The tables and descriptions below hold the same facts.</p>
 
----
-
-# MNI-Space Atlases
+## MNI-space atlases {#mni-space-atlases}
 
 TI-Toolbox ships seven atlases as MNI-space NIfTI volumes. With **Target space** set to MNI, the 3D pane draws them on the MNI152 template and clicking a region adds it to the target: Harvard-Oxford cortical, Schaefer and Glasser as regions on the template's central surfaces (the pane opens on Harvard-Oxford cortical), and the sub-cortical atlases as surfaces of their own volumes, which **Explode** pulls apart. A region's outline on the surface comes from 1 mm voxels. Whichever way it is drawn, the target is the label volume.
 
@@ -71,6 +77,8 @@ TI-Toolbox ships seven atlases as MNI-space NIfTI volumes. With **Target space**
 | Harvard-Oxford subcortical              | 21      | MNI152NLin6Asym, FSL 182x218x182 1mm grid        |
 | Cerebellum-MNIfnirt (Diedrichsen 2009)  | 28      | MNI152NLin6Asym, FSL 182x218x182 1mm grid        |
 | Schaefer 2018, 400 parcels / 7 networks | 400     | MNI152NLin6Asym, FSL 182x218x182 1mm grid        |
+
+Glasser and Schaefer are cortical atlases shipped as label volumes, so you pick their regions in the target picker's **Subcortical** mode.
 
 <section class="atlas-desc" data-atlas="mni:cit168" markdown="1">
 
@@ -100,29 +108,45 @@ Glasser MF, Coalson TS, Robinson EC, et al. A multi-modal parcellation of human 
 
 31 labels, natively at 0.5mm resolution in ICBM152 2009b nonlinear-asymmetric hi-res space — the highest native resolution of the shipped atlases. It was resampled onto the 1mm template grid for the viewer.
 
-### Other shipped MNI atlases
-
-These three are not in the viewer.
-
-**Harvard-Oxford cortical and subcortical** (`HarvardOxford-cortl-maxprob-thr25-1mm.nii.gz`: FSL's lateralized cortical map, 96 labels = 48 structures x left/right, odd = left, even = right; `HarvardOxford-sub-maxprob-thr25-1mm.nii.gz`: 21 subcortical labels). FSL's own files, unmodified (NeuroDebian `fsl-harvard-oxford-cortical-lateralized-atlas` and `fsl-harvard-oxford-atlases`, both 5.0.7-2); ids = XML index + 1 as FSL's `maxprob` images encode them. The subcortical map labels thalamus, caudate, putamen, pallidum, hippocampus, amygdala, accumbens and brain stem per hemisphere, plus whole-hemisphere cortex / white matter and the ventricles (kept so the file is unmodified; they are not TI targets). Licence CC BY-SA 4.0: the FSL licence page states that "The Cerebellum and Harvard-Oxford atlases, whilst not being the property of Oxford, are released under the CC BY-SA 4.0 licence".
-
-**Cerebellum-MNIfnirt** (`Cerebellum-MNIfnirt-maxprob-thr25-1mm.nii.gz`, 28 labels: lobules I-IV to X, left / right / vermis; FNIRT-normalised maximum-probability map at 25 %, 1 mm). Diedrichsen J, Balsters JH, Flavell J, Cussans E, Ramnani N. A probabilistic MR atlas of the human cerebellum. _NeuroImage_ 46(1):39-46 (2009). doi:[10.1016/j.neuroimage.2009.01.045](https://doi.org/10.1016/j.neuroimage.2009.01.045). CC BY-SA 4.0 by the same FSL sentence.
-
-**Schaefer 2018, 400 parcels / 7 networks** (`Schaefer2018_400Parcels_7Networks_order_FSLMNI152_1mm.nii.gz` from ThomasYeoLab/CBIG, MIT, with CBIG's own LUT; 1-200 left, 201-400 right, named by Yeo 7-network membership, e.g. `7Networks_LH_Vis_1`). Schaefer A, Kong R, Gordon EM, Laumann TO, Zuo X-N, Holmes AJ, Eickhoff SB, Yeo BTT. Local-global parcellation of the human cerebral cortex from intrinsic functional connectivity MRI. _Cerebral Cortex_ 28(9):3095-3114 (2018). doi:[10.1093/cercor/bhx179](https://doi.org/10.1093/cercor/bhx179). Like Glasser it is a cortical parcellation distributed as a label volume, so you target it through the picker's **Subcortical** mode.
-
 </section>
 
----
-
-# Subject-Space Atlases
+## Subject-space atlases {#subject-space-atlases}
 
 These are **not shipped**. They are produced for each subject during preprocessing, and live under that subject's own derivatives:
 
 - **SimNIBS `charm`** writes the tissue segmentation `m2m_{subject}/segmentation/labeling.nii.gz`, plus the surface parcellations `lh/rh.{subject}_DK40.annot`, `_a2009s.annot` and `_HCP_MMP1.annot`.
-- **FastSurfer `--seg_only` (v3)** writes `aparc.DKTatlas+aseg.deep.mgz`. It does not produce thalamic nuclei or hippocampal/amygdala subregion atlases. See [FastSurfer / FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/#freesurfer-reconstruction-and-subregions).
+- **FastSurfer `--seg_only`** writes `aparc.DKTatlas+aseg.deep.mgz`. It does not produce thalamic nuclei or hippocampal/amygdala subregion atlases. See [FastSurfer / FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/#freesurfer-reconstruction-and-subregions).
 - **Optional FreeSurfer `recon-all`** produces the volumetric parcellations `aparc.DKTatlas+aseg.mgz`, `aparc.a2009s+aseg.mgz`, `aparc+aseg.mgz` and `aseg.mgz`, with finer thalamic nuclei and hippocampal/amygdala subregions available as additional operations after reconstruction. Existing `ThalamicNuclei.v13.T1.mgz` and `lh/rh.hippoAmygLabels-T1.v22.mgz` outputs remain readable.
 
 The Optimizer's and Analyzer's target pickers list exactly the files a subject has: a surface atlas appears once its `.annot` files exist, and only its regions that label at least one vertex are listed (charm's DK40 colour table has a `corpuscallosum` entry that labels none).
+
+<details markdown="1">
+<summary>In a script: list the atlases and their regions</summary>
+
+```python
+from tit import get_path_manager
+from tit.atlas import MeshAtlasManager, VoxelAtlasManager
+from tit.atlas.manifest import mni_atlas_entries
+
+pm = get_path_manager("/mnt/my_project")  # your project path inside the container
+
+surface = MeshAtlasManager(pm.segmentation("101"))
+print(surface.list_regions("DK40"))  # "lh.insula", ...
+
+volume = VoxelAtlasManager(
+    fastsurfer_mri_dir=pm.fastsurfer_mri("101"),
+    freesurfer_mri_dir=pm.freesurfer_mri("101"),
+    seg_dir=pm.segmentation("101"),
+    masks_dir=pm.masks("101"),
+)
+for name, path in volume.list_atlases():
+    print(name, volume.list_regions(path))  # "Left-Hippocampus (ID: 17)", ...
+
+for atlas in mni_atlas_entries():  # the shipped MNI atlases
+    print(atlas["name"], volume.list_regions(atlas["path"]))
+```
+
+</details>
 
 <div class="atlas-note" data-space="subject" markdown="1">
 
@@ -158,6 +182,17 @@ The finest of the cortical parcellations here, splitting cortex into gyral (`G_`
 
 </section>
 
+## Targets in the 3D pane {#targets-in-the-3d-pane}
+
+The Optimizer's Scene pane draws a target on one of these heads, and says which:
+
+- **A cortical target in subject space**: the subject's own head, or the packaged reference head when the subject's head model has no copy of the atlas.
+- **A subcortical target in subject space**: the reference head, because no head model carries a copy of a volumetric atlas.
+- **A target in MNI space**: MNI152.
+- **A volume only the subject has**, such as a mask under its head model's `masks/` folder: no surface exists for it on any head, so the pane shows the subject's own scalp without a brain and says so.
+
+Cortex is drawn from the head's central surfaces (the midlayer between white matter and pial), and subcortical regions from their label volumes.
+
 ## Licence, attribution and citation
 
 Atlases are other people's data. If you publish work that used one, cite it; if you redistribute
@@ -170,153 +205,15 @@ TI-Toolbox, these are the terms you are redistributing under. Each row is also m
 | MASSP 2021 Subcortical                | CC BY 4.0                                                                           | Yes                             | Bazin P.-L. et al. _eLife_ 9:e59430 (2020); atlas release [doi:10.21942/uva.19646328](https://doi.org/10.21942/uva.19646328)                                         |
 | Glasser HCP-MMP1.0                    | WU-Minn HCP Open Access Data Use Terms                                              | Yes, **under those same terms** | Glasser M. F. et al. _Nature_ 536:171-178 (2016). [doi:10.1038/nature18933](https://doi.org/10.1038/nature18933)                                                     |
 | Harvard-Oxford cortical / subcortical | CC BY-SA 4.0 ([FSL licence page](https://fsl.fmrib.ox.ac.uk/fsl/docs/license.html)) | Yes, share-alike                | Desikan R. S. et al. _NeuroImage_ 31:968-980 (2006); Frazier J. A. et al. _Am J Psychiatry_ 162:1256-1265 (2005); Makris N. et al. _Schizophr Res_ 83:155-171 (2006) |
-| Cerebellum-MNIfnirt                   | CC BY-SA 4.0 (same FSL sentence)                                                    | Yes, share-alike                | Diedrichsen J. et al. _NeuroImage_ 46:39-46 (2009). [doi:10.1016/j.neuroimage.2009.01.045](https://doi.org/10.1016/j.neuroimage.2009.01.045)                         |
+| Cerebellum-MNIfnirt                   | CC BY-SA 4.0 (same page)                                                            | Yes, share-alike                | Diedrichsen J. et al. _NeuroImage_ 46:39-46 (2009). [doi:10.1016/j.neuroimage.2009.01.045](https://doi.org/10.1016/j.neuroimage.2009.01.045)                         |
 | Schaefer 2018 400/7                   | MIT (CBIG)                                                                          | Yes                             | Schaefer A. et al. _Cerebral Cortex_ 28:3095-3114 (2018). [doi:10.1093/cercor/bhx179](https://doi.org/10.1093/cercor/bhx179)                                         |
 | MNI152 T1 1mm template                | MNI/McGill permissive (any purpose, without fee, keep the notice)                   | Yes                             | Copyright (C) 1993-2009 Louis Collins, McConnell Brain Imaging Centre, MNI, McGill University                                                                        |
 
-Using Glasser also carries an acknowledgement: _"Data were provided [in part] by the Human
-Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil;
-1U54MH091657) funded by the 16 NIH Institutes and Centers that support the NIH Blueprint for
-Neuroscience Research; and by the McDonnell Center for Systems Neuroscience at Washington
-University."_
-
-The full notices, with copyright holders, are in the repository's `NOTICE` file.
+The full notices, with copyright holders and the acknowledgement to print when you publish with Glasser, are in the repository's [`NOTICE`](https://github.com/idossha/TI-Toolbox/blob/main/NOTICE) file.
 
 Every shipped atlas names **one hemisphere per label**, apart from true midline structures
 (cerebellar vermis, brain stem, third and fourth ventricle, fornix). Picking "Left-Putamen" targets
 the left putamen only; to target both, pick both.
 
 <script type="application/json" id="atlas-data">{{ site.data.atlases | jsonify }}</script>
-<script src="{{ '/assets/js/niivue.min.js' | relative_url }}"></script>
-<!-- ?v= is a cache buster. This page's element ids changed when the browser
-     gained a second viewer, and an older cached copy of atlas-browser.js
-     silently does nothing against the new markup (it looks for ids that no
-     longer exist), leaving both canvases black. Bump v whenever the markup
-     contract or the script changes. -->
-<script src="{{ '/assets/js/atlas-browser.js' | relative_url }}?v=6"></script>
-
-<style>
-/* long inline code paths must wrap on phones */
-.wiki-content-inner :not(pre) > code { white-space: normal; word-break: break-all; }
-.atlas-viewer {
-  margin: 1.5rem 0;
-  display: grid;
-  grid-template-columns: 11fr 9fr;
-  gap: 1.25rem;
-}
-.atlas-left, .atlas-right { min-width: 0; }
-/* The right column takes the viewer's height; the table scrolls inside it. */
-.atlas-right { position: relative; }
-.atlas-right-inner {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-}
-.atlas-right-inner #atlas-desc { overflow-y: auto; max-height: 40%; flex: 0 1 auto; }
-.atlas-right-inner .atlas-table-tools { margin-top: 0.5rem; }
-.atlas-right-inner .atlas-table-scroll { flex: 1 1 0; min-height: 0; max-height: none; }
-@media (max-width: 900px) {
-  .atlas-viewer { grid-template-columns: minmax(0, 1fr); }
-  .atlas-right-inner { position: static; }
-  .atlas-right-inner #atlas-desc { max-height: none; }
-  .atlas-right-inner .atlas-table-scroll { max-height: 320px; }
-}
-.atlas-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-}
-.atlas-controls select {
-  padding: 0.3rem 0.5rem;
-  max-width: 100%;
-}
-.atlas-canvas-wrap {
-  aspect-ratio: 1 / 1;
-  background: #000;
-  border-radius: 4px;
-  overflow: hidden;
-}
-.atlas-viewer canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.atlas-hint {
-  font-size: 0.85rem;
-  color: #666;
-  margin-top: 0.5rem;
-}
-.atlas-no-webgl {
-  padding: 1rem 1.25rem;
-  border-left: 4px solid #c0392b;
-  background: #fdf2f2;
-  margin: 1.5rem 0;
-}
-.atlas-table-tools {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 1.5rem 0 0.5rem;
-  flex-wrap: wrap;
-}
-.atlas-table-tools input {
-  flex: 1 1 260px;
-  max-width: 420px;
-  padding: 0.4rem 0.6rem;
-  box-sizing: border-box;
-}
-.atlas-count {
-  font-size: 0.85rem;
-  color: #666;
-  white-space: nowrap;
-}
-/* Show roughly seven rows, then scroll, so a 360-row table does not run away
-   with the page. The header stays put while the body scrolls. */
-.atlas-table-scroll {
-  max-height: 320px;
-  overflow-y: auto;
-  overflow-x: auto;
-  border: 1px solid #e2e2e2;
-  border-radius: 4px;
-}
-/* The global `table` rule (style.scss) makes a table a block that hugs its
-   content and scrolls on its own. Here the box above is the one scroll
-   container: the table fills it, and the sticky header sticks to it instead of
-   to a table that never scrolls vertically. */
-.atlas-table-scroll table {
-  display: table;
-  width: 100%;
-  max-width: none;
-  margin: 0;
-  border: 0;
-  overflow: visible;
-}
-.atlas-table-scroll thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--color-surface);
-  box-shadow: inset 0 -1px 0 var(--color-border);
-}
-.atlas-swatch {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  border: 1px solid rgba(0, 0, 0, 0.25);
-  vertical-align: middle;
-}
-#atlas-table tbody tr {
-  cursor: pointer;
-}
-#atlas-table tbody tr:hover {
-  background: rgba(0, 0, 0, 0.05);
-}
-#atlas-table mark {
-  background: #fff3a3;
-  padding: 0 2px;
-}
-</style>
+<script defer src="{{ '/assets/js/atlas-browser.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>

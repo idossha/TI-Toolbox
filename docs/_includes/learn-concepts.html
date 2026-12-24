@@ -1,0 +1,16 @@
+{%- comment -%} The terms of /learn/terms/ (_data/concepts.yml), each with an anchor of its own and links to what it rests on (_data/references.yml). {%- endcomment -%}
+{%- for group in site.data.concepts %}
+<div class="concepts__group">
+  <h2 id="{{ group.title | slugify }}">{{ group.title }}</h2>
+  <dl>
+  {%- for c in group.items %}
+    <div id="{{ c.term | strip_html | slugify }}">
+      <dt>{{ c.term }}{% if c.also %} <small>{{ c.also }}</small>{% endif %}</dt>
+      <dd>{% if c.symbol %}<span class="concepts__symbol">{{ c.symbol }}</span>{% endif %}{{ c.text }} <span class="concepts__refs">
+        {%- for key in c.refs %}{% for field in site.data.references %}{% for r in field.items %}{% if r.key == key %}<a href="{% if r.doi %}https://doi.org/{{ r.doi }}{% else %}{{ r.url }}{% endif %}">{{ r.by }}</a>{% endif %}{% endfor %}{% endfor %}{% unless forloop.last %}, {% endunless %}{% endfor -%}
+      </span></dd>
+    </div>
+  {%- endfor %}
+  </dl>
+</div>
+{%- endfor %}

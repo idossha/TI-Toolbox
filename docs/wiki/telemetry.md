@@ -1,6 +1,6 @@
 ---
 layout: wiki
-title: Telemetry & Privacy
+title: Telemetry and privacy
 permalink: /wiki/telemetry/
 ---
 

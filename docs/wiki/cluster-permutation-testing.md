@@ -1,26 +1,23 @@
 ---
 layout: wiki
-title: Cluster-Based Permutation Testing
+title: Permutation testing
 permalink: /wiki/cluster-permutation-testing/
 ---
 
-The Cluster-Based Permutation Testing extension performs non-parametric statistical analysis to identify brain regions with significant relationships between temporal interference (TI) stimulation fields and behavioral/clinical outcomes. This method provides robust control of family-wise error rates for both **group comparison** (binary outcomes) and **correlation analysis** (continuous outcomes).
+Cluster-based permutation testing finds the brain regions where the simulated TI field differs between responders and non-responders, or follows a continuous outcome across subjects. Use it when you have simulated the same stimulation in a group of subjects and recorded how each responded.
+
+It is non-parametric and controls the family-wise error rate at the cluster level, for both **group comparison** (binary outcomes) and **correlation** (continuous outcomes).
 
 ## Before you start
 
-- **Turn the panel on.** Enable **Cluster permutation** in **Settings ▸ Extensions** and reload
-  the app; a panel toggle takes effect only after a reload. It then appears under **Extensions**
-  in the navigation rail.
+- **Turn the panel on.** Enable **Cluster permutation** as an [optional tool]({{ site.baseurl }}/wiki/extension/).
 - **MNI-space NIfTIs are written when needed.** In the default **Space**, **MNI volume**, every
-  subject's simulation is read as its MNI-space field NIfTI. A simulation writes one only when
-  **Simulator ▸ Job settings ▸ Output files ▸ Also in MNI space** is ticked; otherwise the job
-  writes it from the simulation's field mesh the first time it is needed, says so in its output,
-  and keeps it ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)). A simulation that cannot provide it
-  (its channel meshes are gone) is refused before the job starts, naming what is missing.
+  subject's simulation is read as its MNI-space field NIfTI. The job writes a missing one from the
+  simulation's field mesh ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)).
 - **mTI simulations work too.** They are read from the simulation's `mTI/niftis/` folder
   (`grey_<sim>_mTI_MNI_MNI_mTI_max.nii.gz`); a **NIfTI file pattern** typed in the TI spelling
   (`_TI_`) is read as `_mTI_`.
-- The **fsaverage surface** space needs each simulation's fsaverage projection instead; see
+- The **fsaverage surface** space needs each simulation's [fsaverage projection]({{ site.baseurl }}/wiki/simulator/#fsaverage-mapping) instead; its output is under
   [fsaverage surface output](#fsaverage-surface-output).
 
 ## Import and export participant rows
@@ -39,190 +36,160 @@ with exactly these names. Subject IDs omit `sub-`; simulation names match the pr
 An import replaces the table only after every row validates. A malformed file leaves existing
 rows unchanged. Import checks table structure and values; dataset files are checked by the job workflow.
 
-## Key Features
+## Run an analysis {#workflow-examples}
 
-- **Dual Analysis Modes**: Group comparison (responders vs non-responders) and correlation analysis (continuous outcomes)
-- **Non-parametric Statistics**: No assumptions about data distribution
-- **Family-wise Error Control**: Cluster-level correction for multiple comparisons
-- **BIDS Integration**: Automatic data discovery and organization
-- **Flexible Study Designs**: Binary classification or dose-response relationships
-- **Parallel Processing**: Multi-core support for fast computation
-- **Comprehensive Output**: Statistical maps, cluster analysis, and detailed reports
+Open **Extensions ▸ Cluster permutation**, choose the **Analysis type**, fill the subject table (or [import it](#import-and-export-participant-rows)), set the parameters and press **Run analysis**. The two examples below show typical settings; processing time depends on the dataset size, the number of permutations and the CPU cores.
 
-## Theoretical Background
+### Classification: responders and non-responders {#classification-analysis-responder-vs-non-responder}
 
-### Why Cluster-Based Permutation Testing?
-
-Traditional voxelwise statistical tests performed at each brain voxel create a massive multiple comparisons problem. With ~1,000,000 voxels in a typical brain analysis, even a 5% false positive rate would yield 50,000 false discoveries.
-
-Cluster-based permutation testing addresses this by:
-
-1. Performing voxelwise statistics (t-values or correlations)
-2. Forming clusters of adjacent significant voxels **of the same sign**
-3. Using cluster statistics (mass or size) instead of individual voxels
-4. Building null distributions through data permutations
-5. Controlling family-wise error at the cluster level
-
-### Analysis Methods
-
-#### Group Comparison (Binary Outcomes)
-
-**Traditional Approach**: Compare electric field distributions between responders and non-responders.
-
-- **Statistical Test**: Welch's two-sample t at each voxel (paired t for a paired design); small or very unbalanced groups remain approximate
-- **Permutation Strategy**: Randomly reassign subjects to responder/non-responder groups (a paired run flips signs within pairs instead)
-- **Null Hypothesis**: No difference in electric field strength between groups
-- **Use Case**: Clinical trials with binary outcomes (response vs non-response)
-
-#### Correlation Analysis (Continuous Outcomes)
-
-**ACES Approach**: Identify brain regions where electric field strength correlates with continuous outcome measures.
-
-- **Statistical Test**: Pearson/Spearman correlation at each voxel
-- **Permutation Strategy**: Randomly shuffle outcome measures across subjects
-- **Null Hypothesis**: No association between electric field strength and outcome
-- **Use Case**: Dose-response studies with continuous measures (effect sizes, behavioral scores)
-
-### Method Implementation
-
-Both methods follow the Maris & Oostenveld (2007) framework and differ only in the voxelwise test
-and in what a permutation shuffles:
-
-1. **Voxelwise Testing**: t-statistics comparing the group means (group comparison), or the correlation between E-field and outcome (correlation)
-2. **Cluster Formation**: Threshold at p < cluster_threshold to form clusters
-3. **Cluster Statistics**: Calculate mass (signed sum of t-values within a sign-homogeneous cluster) or size (voxel count)
-4. **Permutation Testing**: Randomly reassign subjects to groups (group comparison), or shuffle the outcome measures across subjects (correlation), 1,000+ times
-5. **Null Distribution**: Build distribution of maximum cluster statistics under null
-6. **Significance Testing**: Compare observed clusters to null distribution
-
-## Workflow Examples
-
-### Classification Analysis: Responder vs Non-Responder
-
-1. **Open tool**: **Extensions ▸ Cluster permutation** in the navigation rail (see [Before you start](#before-you-start))
-2. **Select Mode**: **Analysis type ▸ Classification**
-3. **Configure Subjects**:
+1. **Select Mode**: **Analysis type ▸ Classification**
+2. **Configure Subjects**:
    - Subject 001: Simulation "HIPP_L", Responder
    - Subject 002: Simulation "HIPP_L", Non-Responder
    - ... (10+ subjects total)
-4. **Set Parameters**:
+3. **Set Parameters**:
    - Test type: Unpaired
    - Permutations: 1,000
    - Cluster statistic: Mass
-5. **Run Analysis**: Processing time depends on dataset size, permutations, and CPU cores
 
-### Correlation Analysis: Dose-Response Relationship
+### Correlation: dose and response {#correlation-analysis-dose-response-relationship}
 
-1. **Open tool**: **Extensions ▸ Cluster permutation** in the navigation rail (see [Before you start](#before-you-start))
-2. **Select Mode**: **Analysis type ▸ Correlation**
-3. **Configure Subjects**:
+1. **Select Mode**: **Analysis type ▸ Correlation**
+2. **Configure Subjects**:
    - Subject 001: Simulation "HIPP_L", Effect Size: 0.85
    - Subject 002: Simulation "HIPP_L", Effect Size: 0.72
    - ... (10+ subjects with continuous outcome measures)
-4. **Set Parameters**:
+3. **Set Parameters**:
    - Correlation type: Pearson
    - Use weights: Enabled (if applicable)
    - Permutations: 1,000
    - Cluster statistic: Mass
-5. **Run Analysis**: Processing time depends on dataset size, permutations, and CPU cores
 
-### Output Structure
+<details markdown="1">
+<summary>In a script</summary>
 
-Results are saved to `derivatives/ti-toolbox/stats/{analysis_type}/{analysis_name}/`:
+```python
+from tit.stats import GroupComparisonConfig, run_group_comparison
 
-#### Classification Output
-
-```
-group_comparison/hippocampus_responders_vs_nonresponders/
-├── significant_voxels_mask.nii.gz          # Binary mask of significant voxels
-├── pvalues_map.nii.gz                      # Uncorrected p-value map (-log10 scale)
-├── average_responders.nii.gz               # Group average for responders
-├── average_non_responders.nii.gz           # Group average for non-responders
-├── difference_map.nii.gz                   # Responders - Non-responders
-├── permutation_null_distribution.pdf       # Null distribution visualization
-├── cluster_size_mass_correlation.pdf       # Cluster statistics
-├── analysis_summary.txt                    # Complete statistical report
-├── permutation_details.txt                 # Each permutation's group assignment and max cluster statistic
-└── group_comparison_analysis_TIMESTAMP.log # Processing log
+config = GroupComparisonConfig(
+    analysis_name="responders",
+    subjects=GroupComparisonConfig.load_subjects("subjects.csv"),
+    test_type="unpaired",
+    cluster_stat="mass",
+    n_permutations=1000,
+)
+result = run_group_comparison(config)
+print(result.n_significant_clusters, result.output_dir)
 ```
 
-#### Correlation Output
+`subjects.csv` is the table the app exports. A correlation reads the same file, using its `effect_size` and `weight` columns:
 
-```
-correlation/hippocampus_effect_size_correlation/
-├── significant_voxels_mask.nii.gz          # Binary mask of significant voxels
-├── pvalues_map.nii.gz                      # Uncorrected p-value map (-log10 scale)
-├── correlation_map.nii.gz                  # Correlation coefficient (r) map
-├── t_statistics_map.nii.gz                 # T-statistic map
-├── correlation_map_thresholded.nii.gz      # r inside significant clusters, 0 elsewhere
-├── average_efield.nii.gz                   # Mean field over all subjects
-├── permutation_null_distribution.pdf       # Null distribution visualization
-├── cluster_size_mass_correlation.pdf       # Cluster statistics (only when clusters formed)
-├── analysis_summary.txt                    # Complete statistical report
-├── permutation_details.txt                 # Each permutation's effect-size shuffle and max cluster statistic
-└── correlation_analysis_TIMESTAMP.log      # Processing log
+```python
+from tit.stats import CorrelationConfig, run_correlation
+
+config = CorrelationConfig(
+    analysis_name="dose_response",
+    subjects=CorrelationConfig.load_subjects("subjects.csv"),
+    correlation_type="pearson",
+    use_weights=True,
+    n_permutations=1000,
+)
+result = run_correlation(config)
 ```
 
-#### fsaverage surface output
+For the cortical surface, add `space="fsaverage"` to either one, and `fsaverage_field` for a field other than `TI_max`.
 
-With `analysis_space = "fsaverage"` the run writes a surface map and tables instead of NIfTIs:
+</details>
 
+## Output structure {#output-structure}
+
+Results are saved to `derivatives/ti-toolbox/stats/{analysis_type}/{analysis_name}/`.
+
+Each run writes a mask of the significant voxels, the p-value map (uncorrected, on a −log10 scale), the average field of each group with their difference or, for a correlation, the maps of r and t, two figures of the permutations, and a written report, `analysis_summary.txt`.
+
+{% include figure.html src="/assets/imgs/stats/stats_permutation_null_dist.png" alt="Histogram of the maximum cluster mass over 1,000 permutations, with the 5 % threshold as a dashed line, one observed cluster marked before it and two beyond it" caption="The largest cluster mass in each permutation (grey) and the 5 % threshold (92.84, dashed). Triangles are the observed clusters: the two blue ones lie beyond the threshold and are significant, the grey one does not reach it." class="figure--paper" width="620" %}
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+`{analysis_type}` is `group_comparison` or `correlation`. A run under an existing name replaces the earlier one.
+
+| File | What it is |
+|---|---|
+| `significant_voxels_mask.nii.gz` | The voxels in significant clusters |
+| `pvalues_map.nii.gz` | The uncorrected p-values, as −log10(p) |
+| `average_responders.nii.gz`, `average_non_responders.nii.gz`, `difference_map.nii.gz` | Group comparison: each group's average field, and responders minus non-responders |
+| `correlation_map.nii.gz`, `t_statistics_map.nii.gz` | Correlation: r and t at each voxel |
+| `correlation_map_thresholded.nii.gz` | Correlation: r in the significant clusters only |
+| `average_efield.nii.gz` | Correlation: the average field of all subjects |
+| `permutation_null_distribution.pdf` | The histogram above |
+| `cluster_size_mass_correlation.pdf` | Cluster size against cluster mass over the permutations |
+| `analysis_summary.txt` | The written report, with the settings and the random seed |
+| `permutation_details.txt`, `*.log` | The record of the permutations, and the run's log |
+
+</details>
+
+### fsaverage surface output {#fsaverage-surface-output}
+
+When **Space** is the fsaverage surface, the maps are node fields of one surface mesh, `surface_stats.msh`, and the clusters come as CSV tables: the significant ones, and each subject's mean field in each of them.
+
+<details markdown="1">
+<summary>In a script: draw the maps on the cortex</summary>
+
+Paints the effect map and the significant clusters on the inflated cortex, as PDFs:
+
+```python
+from tit.plotting.nilearn import render_surface_stats_result
+
+paths = render_surface_stats_result("surface_stats.msh", out_dir="figures")
+print(paths)
 ```
-correlation/insula_dose_response/
-├── surface_stats.msh             # fsaverage surface (lh, then rh) with node fields:
-│                                 #   t, p, sig_mask, cluster_id, r (correlation only),
-│                                 #   mean_field (correlation) or mean_responders /
-│                                 #   mean_non_responders (classification)
-├── surface_stats.msh.opt         # Gmsh view settings
-├── surface_stats.json            # analysis type and name, field, spacing, subjects
-│                                 #   (per group), permutations, alpha, threshold, statistic
-├── significant_clusters.csv      # one row per significant cluster (id, size, stat, p, r)
-├── null_distribution.csv         # max cluster statistic of each permutation
-├── cluster_subject_values.csv    # subject_id, simulation, group|response, cluster_id,
-│                                 #   mean_field — each subject's mean field in each cluster
-└── *_analysis_TIMESTAMP.log
-```
 
-To paint the effect map and the significant clusters on the inflated cortex as PDFs, run
-`tit.plotting.nilearn.render_surface_stats_result("…/surface_stats.msh", out_dir)` under
-`simnibs_python`; it returns the paths it wrote.
+Run it with `simnibs_python`. It returns the paths it wrote.
 
-**Example classification findings (illustrative):**
+</details>
 
-- Significant cluster in left hippocampus (p = 0.008, 1,245 voxels)
-- Significant cluster in right hippocampus (p = 0.012, 987 voxels)
-- Trend-level cluster in left entorhinal cortex (p = 0.067, 615 voxels)
+<details markdown="1">
+<summary>Files it writes</summary>
 
-**Example correlation findings (illustrative):**
+| File | What it is |
+|---|---|
+| `surface_stats.msh` | Every map as a node field of the fsaverage surface, with `cluster_id` numbering the significant clusters |
+| `surface_stats.json` | The settings, subjects and random seed |
+| `significant_clusters.csv` | One row per significant cluster: size, statistic and p-value |
+| `cluster_subject_values.csv` | Each subject's mean field in each significant cluster |
+| `null_distribution.csv` | The largest cluster statistic of each permutation |
 
-- Significant cluster in left hippocampus (r = 0.72, p = 0.003, 1,156 voxels)
-- Significant cluster in right hippocampus (r = 0.68, p = 0.007, 892 voxels)
-- Dose-response relationship between E-field strength and clinical improvement
-
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/stats/stats_permutation_null_dist.png" alt="Permutation Null Distribution" style="width: 80%; max-width: 700px;">
-</div>
+</details>
 
 ### Example MNI-space output
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/stats/stats_efield_avg_with_cluster_MNI.png" alt="Cohort-average TI field with a significant cluster in MNI space" style="width: 100%; max-width: 850px;">
-  <em>MNI T1 template with a cohort-level <code>TI_max</code> field average and a significant cluster from cluster-based permutation testing.</em>
-</div>
+{% include figure.html src="/assets/imgs/stats/stats_efield_avg_with_cluster_MNI.png" alt="MNI T1 template in three slices and a 3D view, with a cohort-average TI_max field in red and yellow and a significant cluster in cyan" caption="The cohort's average `TI_max` on the MNI template, with a significant cluster in cyan in the medial temporal lobe." class="figure--wide" %}
+
+## How it works {#theoretical-background}
+
+Traditional voxelwise tests at every brain voxel create a massive multiple-comparisons problem: with about 1,000,000 voxels in a typical analysis, even a 5 % false-positive rate would yield 50,000 false discoveries. Cluster-based permutation testing tests clusters of voxels instead, and builds its null distribution by permuting the data.
+
+<details markdown="1">
+<summary>The method in detail</summary>
+
+
+Both analyses follow the Maris & Oostenveld (2007) framework and differ only in the voxelwise test and in what a permutation shuffles; the correlation follows ACES (see [References](#references)).
+
+| | Group comparison | Correlation |
+| --- | --- | --- |
+| **Question** | Does field strength differ between responders and non-responders? | Does field strength follow a continuous outcome (effect size, behavioral score)? |
+| **Test at each voxel** | Welch's two-sample t, or paired t for a paired design; small or very unbalanced groups remain approximate | Pearson or Spearman correlation |
+| **A permutation** | reassigns subjects to the groups, or flips signs within pairs for a paired design | shuffles the outcomes across subjects |
+
+1. **Voxelwise test**, as above.
+2. **Clusters**: adjacent voxels of the same sign with p below the cluster threshold.
+3. **Cluster statistic**: mass (the signed sum of the t-values in the cluster) or size (its voxel count).
+4. **Null distribution**: the largest cluster statistic of each permutation (1,000 by default).
+5. **Significance**: each observed cluster is compared with that distribution.
+
+</details>
 
 ## References
 
-### General Methodology
-
-- **Maris, E., & Oostenveld, R.** (2007). Nonparametric statistical testing of EEG-and MEG-data. _Journal of Neuroscience Methods_, 164(1), 177-190.
-- **Nichols, T. E., & Holmes, A. P.** (2002). Nonparametric permutation tests for functional neuroimaging: a primer with examples. _Human Brain Mapping_, 15(1), 1-25.
-- **Winkler, A. M., et al.** (2014). Permutation inference for the general linear model. _NeuroImage_, 92, 381-397.
-
-### Group Comparison (Classification)
-
-- **Bullmore, E. T., et al.** (1999). Global, voxel, and cluster tests, by theory and permutation, for a difference between two groups of structural MR images of the brain. _IEEE Transactions on Medical Imaging_, 18(1), 32-42.
-
-### Correlation Analysis (ACES)
-
-- **Baetens, K., Van Hoornweder, S., Berger, T. A., & Wischnewski, M.** (2024). ACES: Automated Correlation of Electric field strength and Stimulation effects for non-invasive brain stimulation. _Brain Stimulation_, 17(2), 473-475. doi:10.1016/j.brs.2024.04.003
-- **Huang, Y., Liu, A. A., Lafon, B., Friedman, D., Dayan, M., Wang, X., Bikson, M., Doyle, W. K., Devinsky, O., & Parra, L. C.** (2017). Measurements and models of electric fields in the in vivo human brain during transcranial electric stimulation. _eLife_, 6, e18834. doi:10.7554/eLife.18834
+{% include ref-list.html keys="bullmore1999,nichols2002,maris2007,winkler2014,huang2017,baetens2024" %}

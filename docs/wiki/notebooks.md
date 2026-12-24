@@ -1,6 +1,6 @@
 ---
 layout: wiki
-title: Notebooks
+title: Notebooks and scripts
 permalink: /wiki/notebooks/
 ---
 
@@ -11,12 +11,11 @@ Notebooks are ordinary `.ipynb` files in your project, under
 `<project>/code/ti-toolbox/notebooks/`. Saving round-trips the document, so a notebook edited here
 and a notebook edited in Jupyter Lab produce the same file.
 
-<img src="{{ site.baseurl }}/assets/imgs/v3/notebooks-example.png" alt="The example_workflow notebook, TI-Toolbox in eight cells, open in the Notebooks page: the first cell has run and listed the project's subjects, on the SimNIBS + TI-Toolbox kernel" style="width: 100%; max-width: 1000px;">
-<em>The seeded worked example, run against a real project. Each cell makes the same call as one page of the app.</em>
+{% include figure.html src="/assets/imgs/v3/notebooks-example.png" alt="The example_workflow notebook, TI-Toolbox in eight cells, open in the Notebooks page at its first explanation and code cell" caption="The worked example that comes with every project. Each cell makes the same call as one page of the app." class="figure--wide" %}
 
 ## Example workflow
 
-Example workflow on the freely available subject `ernie`.
+On the freely available example subject `ernie`:
 
 ### 1. Load
 
@@ -106,7 +105,6 @@ Every project gets one seeded notebook the first time you open the page,
 Optimizer, Simulator, Analyzer, results — one cell per page, showing the single `tit` API call
 each page's **Run** button makes. Cell 1 fetches the `ernie` example subject
 ([Example Data]({{ site.baseurl }}/wiki/example-data/)), so it runs without your own data.
-The same calls are walked through in [The workflow in code](#example-workflow) above.
 
 <a href="{{ site.baseurl }}/assets/notebooks/example_workflow.ipynb" download>&#11015; Download example_workflow.ipynb</a>
 &nbsp;&nbsp;

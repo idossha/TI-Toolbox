@@ -1,61 +1,38 @@
 ---
 layout: wiki
-title: Wiki
+title: Guide
 permalink: /wiki/
 ---
 
-Welcome to the Temporal Interference Toolbox Wiki. Here you'll find detailed guides and documentation for all aspects of the toolbox. The [Video Tutorials]({{ site.baseurl }}/wiki/video-tutorials/) were recorded with v2, so the interface differs from v3. Something broken? Start at **[Troubleshooting]({{ site.baseurl }}/wiki/troubleshooting/)** — the maintainer-verified list of known problems and fixes.
+How to use the TI-Toolbox desktop app, in the order a study runs. Point at a part of the diagram, or tap it, to see what goes in, what comes out and where to read more.
 
+{% include pipeline.html %}
 
-### The application
+New to temporal interference itself? [How temporal interference works]({{ site.baseurl }}/learn/) explains it in short lessons. New to the app? The [Overview]({{ site.baseurl }}/wiki/overview/) shows how to open a project, and the [example data]({{ site.baseurl }}/wiki/example-data/) gives you a public head to try every page on. The [AI assistant]({{ site.baseurl }}/wiki/ai-assistant/) sets up runs from a plain request, for you to approve. When something fails, [Troubleshooting]({{ site.baseurl }}/wiki/troubleshooting/) lists the known problems and their fixes. The [video tutorials]({{ site.baseurl }}/wiki/video-tutorials/) were recorded with v2, so the window they show differs from v3.
 
-The v3 desktop app is one window with a workflow-ordered rail. These pages describe what each row
-of that rail does; see [Desktop Application]({{ site.baseurl }}/wiki/desktop-app/) for how the app, the container and the
-server fit together.
+## Prepare a head
+{: .next-screen}
 
-- **[Overview]({{ site.baseurl }}/wiki/overview/)** - Welcome, project opening and switching, then the project at a glance
-- **[Pre-processing]({{ site.baseurl }}/wiki/pre-processing/)** - Structural MRI preparation and head-model generation
-  - **[FastSurfer / FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/)** - Segmentation, reconstruction and GPU setup
-  - **[QSIPrep / QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/)** - Diffusion processing and conductivity tensors
-- **[Simulator]({{ site.baseurl }}/wiki/simulator/)** - One row per simulation job, with free-hand electrode placement on the subject's own scalp
-- **[Flex Search]({{ site.baseurl }}/wiki/flex-search/)** - The Optimizer's *Flex* method: differential-evolution electrode optimization
-- **[Ex Search]({{ site.baseurl }}/wiki/ex-search/)** - The Optimizer's *Ex* method: exhaustive search over a leadfield matrix
-- **[Analyzer]({{ site.baseurl }}/wiki/analyzer/)** - Field analysis in mesh and voxel space, one target per job row
-- **[Notebooks]({{ site.baseurl }}/wiki/notebooks/)** - Jupyter on the container's SimNIBS Python, inside the app
-- **[Results]({{ site.baseurl }}/wiki/results/)** - Every output a subject has, with reports rendered in place
-- **[Viewer]({{ site.baseurl }}/wiki/visualizers/)** - Opens your project's scenes in the separate TetraVox desktop app, which TI-Toolbox installs and manages
-- **[Jobs]({{ site.baseurl }}/wiki/jobs/)** - Every run: state, logs, artifacts, cancel and rerun
-- **[Scripting]({{ site.baseurl }}/wiki/notebooks/#example-workflow)** - CLI commands, JSON config entry points, and the Python scripting API
-- **[Example Data]({{ site.baseurl }}/wiki/example-data/)** - Public example heads (raw scans and ready-made head models) to try every page
-- **[AI Assistant]({{ site.baseurl }}/wiki/ai-assistant/)** - Plugin that teaches Claude Code, Codex, Cursor and other MCP clients how to use TI-Toolbox
-- **[Telemetry & Privacy]({{ site.baseurl }}/wiki/telemetry/)** - What opt-in usage telemetry sends, and how to control it
+[Pre-processing]({{ site.baseurl }}/wiki/pre-processing/) turns a subject's MRI into a SimNIBS head model, with optional [FastSurfer or FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/) segmentation and [QSIPrep and QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/) conductivity tensors from diffusion scans. [Tractography]({{ site.baseurl }}/wiki/tractography/) builds the subject's white-matter network from their diffusion data. The [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/) measures CSF, bone and skin, [EEG caps]({{ site.baseurl }}/wiki/eeg-caps/) lists the electrode nets pre-processing fits to every head, and [Brain atlases]({{ site.baseurl }}/wiki/atlases/) lists the regions you can target.
 
-### Embedded Tools
-- **[Reports]({{ site.baseurl }}/wiki/reports/)** - The HTML report each head model, DTI step, simulation and search writes
-- **[Logging]({{ site.baseurl }}/wiki/logging/)** - Comprehensive logging system documentation
-- **[Brain Atlases]({{ site.baseurl }}/wiki/atlases/)** - The MNI-space atlases shipped with TI-Toolbox, the subject-space parcellations built during pre-processing, and atlas resampling
-- **[Montage Visualizer]({{ site.baseurl }}/wiki/montage_visualizer/)** - Electrode montage visualization on head
-- **[Electrode Mapping]({{ site.baseurl }}/wiki/electrode-mapping/)** - Optimal electrode position mapping to EEG nets
+## Find the electrodes
 
-### Optional Tools
-- **[Optional Tools]({{ site.baseurl }}/wiki/extension/)** - The panels you switch on in **Settings ▸ Extensions**
-- **[3D Visual Exporter]({{ site.baseurl }}/wiki/blender/)** - PLY/GLB/Blender exports of regions, vectors and montages
-- **[Free Electrode Placement]({{ site.baseurl }}/wiki/electrode-placement/)** - Clicking electrodes onto the scalp, now part of the Simulator
-- **[Nilearn Visuals]({{ site.baseurl }}/wiki/nilearn-visuals/)** - Publication-ready brain visualizations
-- **[EEG Caps]({{ site.baseurl }}/wiki/eeg-caps/)** - Apply MNI electrode caps to an existing head model and inspect nets on the scalp
-- **[Cluster-Based Permutation Testing]({{ site.baseurl }}/wiki/cluster-permutation-testing/)** - Non-parametric statistical analysis (the *Permutation Analysis* extension)
-- **[Quick Notes]({{ site.baseurl }}/wiki/quick-notes/)** - An autosaving project notepad with optional timestamps
-- **[NIfTI Group Averaging]({{ site.baseurl }}/wiki/nifti-group-averaging/)** - Group analysis and comparison tools
-- **[Tissue Analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/)** - Volume and thickness assessment for CSF, bone, and skin (part of pre-processing)
+[Flex-search]({{ site.baseurl }}/wiki/flex-search/) moves the electrodes freely over the scalp to reach a target. [Ex-search]({{ site.baseurl }}/wiki/ex-search/) tries every combination of positions on an EEG net. [Electrode mapping]({{ site.baseurl }}/wiki/electrode-mapping/) moves free positions to the nearest sites of a real net. Both searches can aim at the fibres between chosen regions: see [Network targets]({{ site.baseurl }}/wiki/tractography-targets/).
 
-### Development & Testing
-- **[Development & Testing]({{ site.baseurl }}/wiki/development/)** - Current test strategy, commands, fixtures, and verification limits
-- **[Python Environment]({{ site.baseurl }}/wiki/python_env/)** - Managing the SimNIBS Python environment and dependencies
-- **[Desktop Application]({{ site.baseurl }}/wiki/desktop-app/)** - Electron app, container lifecycle and the server it talks to
-- **[Agent Plugin Internals]({{ site.baseurl }}/wiki/agent-plugin/)** - Skills, MCP server architecture, and tests behind the AI assistant integration
-- **[API Reference]({{ site.baseurl }}/api/)** - Complete Python API documentation (auto-generated from docstrings)
+## Simulate
 
-### Legacy versions
+The [Simulator]({{ site.baseurl }}/wiki/simulator/) computes the field of a montage on the subject's head. You can also [place electrodes by hand]({{ site.baseurl }}/wiki/electrode-placement/) on the scalp, and the [Montage visualizer]({{ site.baseurl }}/wiki/montage_visualizer/) draws each simulated montage on a cap diagram.
 
-Still using v2? See the brief [legacy-version notice]({{ site.baseurl }}/wiki/legacy-v2/)
-for version-specific documentation and migration information.
+## Measure
+
+The [Analyzer]({{ site.baseurl }}/wiki/analyzer/) reports the field in a region or a sphere. [Reading the results]({{ site.baseurl }}/wiki/analyzer-results/) explains its numbers and [Field definitions]({{ site.baseurl }}/wiki/field-definitions/) the quantities behind them. Across subjects, [Permutation testing]({{ site.baseurl }}/wiki/cluster-permutation-testing/) compares two groups or correlates the field with an outcome, and [Group averaging]({{ site.baseurl }}/wiki/nifti-group-averaging/) averages fields and subtracts groups. [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/) reads a field along a network's streamlines and ranks an ex-search run's montages on a network.
+
+## Look and share
+
+The [Viewer]({{ site.baseurl }}/wiki/visualizers/) opens a subject's head, fields and electrodes in 3D. [Results]({{ site.baseurl }}/wiki/results/) lists every output a subject has, and [Reports]({{ site.baseurl }}/wiki/reports/) are the HTML summaries each run writes. For figures, the [Blender and 3D export]({{ site.baseurl }}/wiki/blender/) writes models for Blender and the web and [renders white-matter networks]({{ site.baseurl }}/wiki/tractography-renders/), and [Nilearn visuals]({{ site.baseurl }}/wiki/nilearn-visuals/) draws slices and glass brains.
+
+## Around the app
+
+[Jobs]({{ site.baseurl }}/wiki/jobs/) follows every run, and [Logging]({{ site.baseurl }}/wiki/logging/) says where each run writes its log. [Notebooks and scripts]({{ site.baseurl }}/wiki/notebooks/) drive the toolbox from Python. [Optional tools]({{ site.baseurl }}/wiki/extension/) are the panels you switch on in **Settings ▸ Extensions**, and [Quick notes]({{ site.baseurl }}/wiki/quick-notes/) open from the command palette. [Telemetry and privacy]({{ site.baseurl }}/wiki/telemetry/) says what the app sends if you allow it, and how to change your choice. Still on v2? See [Coming from v2]({{ site.baseurl }}/wiki/legacy-v2/).
+
+To build on the toolbox, see the [developer pages]({{ site.baseurl }}/wiki/development/).

@@ -1,9 +1,19 @@
 <footer class="site-footer">
   <div class="site-footer__inner">
-    <div class="site-footer__brand">
-      <img src="{{ '/assets/imgs/icon.png' | relative_url }}" alt="" width="22" height="22">
-      <span>{{ site.title | escape }}</span>
+    <div>
+      <p class="site-footer__brand">TI-Toolbox</p>
+      <p>Open-source software for temporal interference stimulation research.</p>
+      <p>Maintained by {{ site.author }}, <a href="mailto:{{ site.email }}">{{ site.email }}</a></p>
     </div>
-    <p class="site-footer__meta">Maintained by {{ site.author }} · <a href="mailto:{{ site.email }}">{{ site.email }}</a></p>
+    {%- for column in site.data.nav.footer %}
+    <div>
+      <p class="site-footer__title">{{ column.title }}</p>
+      <ul class="site-footer__list">
+        {%- for item in column.items %}
+        <li><a href="{% if item.url contains '://' %}{{ item.url }}{% else %}{{ item.url | relative_url }}{% endif %}">{{ item.title }}</a></li>
+        {%- endfor %}
+      </ul>
+    </div>
+    {%- endfor %}
   </div>
 </footer>

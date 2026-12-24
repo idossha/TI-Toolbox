@@ -1,0 +1,350 @@
+{
+ "slow": {
+  "at": [
+   42.45,
+   18.0
+  ],
+  "top": 0.17,
+  "moments": {
+   "0": {
+    "meet": 0.1714,
+    "near": 0.2306,
+    "apart": 0.0604
+   },
+   "25": {
+    "meet": 0.1212,
+    "near": 0.1982,
+    "apart": 0.1082
+   },
+   "50": {
+    "meet": 0.0168,
+    "near": 0.1594,
+    "apart": 0.1432
+   }
+  }
+ },
+ "beat": {
+  "blue": {
+   "mm": [
+    -57.0,
+    -12.0
+   ],
+   "place": "left white matter",
+   "blue": 0.20869767,
+   "yellow": 0.03409164,
+   "angle": 3.35,
+   "a": 0.20834197,
+   "b": 0.03409164,
+   "peak": 0.24243362,
+   "trough": 0.17425033,
+   "tiMax": 0.06818328,
+   "hfPeak": 0.24273937
+  },
+  "strongest": {
+   "mm": [
+    3.0,
+    7.5
+   ],
+   "place": "right thalamus",
+   "blue": 0.08490748,
+   "yellow": 0.08726786,
+   "angle": 11.1,
+   "a": 0.08490748,
+   "b": 0.08563674,
+   "peak": 0.17054422,
+   "trough": 0.00072926,
+   "tiMax": 0.16981496,
+   "hfPeak": 0.17136907
+  },
+  "yellow": {
+   "mm": [
+    55.5,
+    21.0
+   ],
+   "place": "right white matter",
+   "blue": 0.03557077,
+   "yellow": 0.18736318,
+   "angle": 33.46,
+   "a": 0.03557077,
+   "b": 0.1563081,
+   "peak": 0.19187887,
+   "trough": 0.12073732,
+   "tiMax": 0.07114155,
+   "hfPeak": 0.21792256
+  }
+ },
+ "vectors": {
+  "lesson": {
+   "mm": [
+    -6,
+    15
+   ],
+   "place": "left thalamus",
+   "blue": 0.0738,
+   "yellow": 0.0639,
+   "angle": 48.7,
+   "tiMax": 0.1232,
+   "outOfPlane": {
+    "blue": 11.7,
+    "yellow": 0.1
+   },
+   "head": {
+    "tiMax": 0.1232,
+    "hfPeak": 0.1255,
+    "hfPeakCarrierOnly": 0.1255,
+    "sum": 0.1377
+   }
+  },
+  "presets": {
+   "study": {
+    "tiMax": 0.6097,
+    "hfPeak": 0.6723,
+    "hfPeakCarrierOnly": 0.6723,
+    "sum": 0.7328,
+    "tiNormal": 0.4376,
+    "toBest": 14.7
+   },
+   "eqpar": {
+    "tiMax": 0.6,
+    "hfPeak": 0.6,
+    "hfPeakCarrierOnly": 0.6,
+    "sum": 0.6,
+    "tiNormal": 0.6,
+    "toBest": 0.0
+   },
+   "uneqpar": {
+    "tiMax": 0.24,
+    "hfPeak": 0.54,
+    "hfPeakCarrierOnly": 0.54,
+    "sum": 0.54,
+    "tiNormal": 0.24,
+    "toBest": 0.0
+   },
+   "orth": {
+    "tiMax": 0.4243,
+    "hfPeak": 0.4243,
+    "hfPeakCarrierOnly": 0.4243,
+    "sum": 0.6,
+    "tiNormal": 0.4243,
+    "toBest": null
+   },
+   "opp": {
+    "tiMax": 0.7559,
+    "hfPeak": 0.781,
+    "hfPeakCarrierOnly": 0.4582,
+    "sum": 0.9,
+    "tiNormal": 0.4,
+    "toBest": 79.1
+   },
+   "miss": {
+    "tiMax": 0.6751,
+    "hfPeak": 0.6794,
+    "hfPeakCarrierOnly": 0.6794,
+    "sum": 0.7859,
+    "tiNormal": 0.0003,
+    "toBest": 64.6
+   }
+  }
+ },
+ "levelSlice": {
+  "turns": [
+   {
+    "pair": [
+     "Fp2",
+     "Oz"
+    ],
+    "strongest": 0.3409,
+    "depth": 16.5,
+    "thalamus": 0.1051,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "AF8",
+     "O1"
+    ],
+    "strongest": 0.3824,
+    "depth": 16.5,
+    "thalamus": 0.1041,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "F8",
+     "P7"
+    ],
+    "strongest": 0.3754,
+    "depth": 51.1,
+    "thalamus": 0.102,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "FT8",
+     "TP7"
+    ],
+    "strongest": 0.3226,
+    "depth": 51.1,
+    "thalamus": 0.1022,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "T8",
+     "T7"
+    ],
+    "strongest": 0.2713,
+    "depth": 15.7,
+    "thalamus": 0.1046,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "TP8",
+     "FT7"
+    ],
+    "strongest": 0.2984,
+    "depth": 51.8,
+    "thalamus": 0.1033,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "P8",
+     "F7"
+    ],
+    "strongest": 0.3269,
+    "depth": 51.8,
+    "thalamus": 0.1021,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "O2",
+     "AF7"
+    ],
+    "strongest": 0.3222,
+    "depth": 17.3,
+    "thalamus": 0.1028,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "Oz",
+     "Fp1"
+    ],
+    "strongest": 0.347,
+    "depth": 16.5,
+    "thalamus": 0.1035,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "O1",
+     "Fp2"
+    ],
+    "strongest": 0.3853,
+    "depth": 16.5,
+    "thalamus": 0.1053,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "P7",
+     "AF8"
+    ],
+    "strongest": 0.3812,
+    "depth": 49.9,
+    "thalamus": 0.1023,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "TP7",
+     "F8"
+    ],
+    "strongest": 0.3852,
+    "depth": 51.1,
+    "thalamus": 0.1015,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "T7",
+     "FT8"
+    ],
+    "strongest": 0.3283,
+    "depth": 51.1,
+    "thalamus": 0.1011,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "FT7",
+     "T8"
+    ],
+    "strongest": 0.3081,
+    "depth": 51.8,
+    "thalamus": 0.1018,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "F7",
+     "TP8"
+    ],
+    "strongest": 0.34,
+    "depth": 51.8,
+    "thalamus": 0.1014,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "AF7",
+     "P8"
+    ],
+    "strongest": 0.3129,
+    "depth": 17.3,
+    "thalamus": 0.1011,
+    "inThalamus": false
+   },
+   {
+    "pair": [
+     "Fp1",
+     "O2"
+    ],
+    "strongest": 0.3089,
+    "depth": 28.1,
+    "thalamus": 0.1038,
+    "inThalamus": false
+   }
+  ],
+  "pairs": 496,
+  "pairsStrongestInThalamus": 0,
+  "pairsBestShare": 0.4408,
+  "montages": 107880,
+  "montagesStrongestInThalamus": 269
+ },
+ "heads": {
+  "first": {
+   "strength": 0.0975,
+   "focality": 1.406
+  },
+  "second": {
+   "strength": 0.1181,
+   "focality": 1.445
+  }
+ },
+ "depth": {
+  "best": {
+   "strength": 0.1958,
+   "focality": 1.31
+  },
+  "strongestPeakingThere": 0.1714,
+  "strongest": {
+   "strength": 0.2169,
+   "peak": 0.3587
+  },
+  "home": 0.0974
+ }
+}

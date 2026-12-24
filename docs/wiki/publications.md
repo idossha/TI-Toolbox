@@ -2,61 +2,70 @@
 layout: about
 title: Publications
 permalink: /publications/
+description: Studies and papers that use or describe TI-Toolbox, and how to cite it.
 ---
 
-Projects and papers that used TI-Toolbox.
+Studies and papers that use or describe TI-Toolbox, newest first. <a class="pubs__jump" href="#how-to-cite">How to cite</a>
 
-<div class="pub-list">
-
-<article class="pub-card">
-  <span class="pub-badge">Preprint</span>
-  <h3><a href="https://doi.org/10.64898/2026.11.21.768349">Transcranial temporal interference stimulation increases slow waves during human NREM sleep</a></h3>
-  <p class="pub-authors">Ido Haber, Erin L. Schaeffer, Simone Bruno, Zhiwei Fan, Beril Mat, Larissa Albantakis, Stephanie G. Jones, Mélanie Boly, Chiara Cirelli, Giulio Tononi</p>
-  <p class="pub-venue"><em>bioRxiv</em>, 2026</p>
-</article>
-
-<article class="pub-card">
-  <span class="pub-badge">Preprint</span>
-  <h3><a href="https://doi.org/10.48550/arXiv.2611.14839">Same currents, different field: Δf = 0 carrier-only stimulation is not temporal interference without the beat</a></h3>
-  <p class="pub-authors">Ido Haber, Giulio Tononi, Larissa Albantakis</p>
-  <p class="pub-venue"><em>arXiv</em>:2611.14839, 2026</p>
-</article>
-
-<article class="pub-card">
-  <span class="pub-badge">Preprint</span>
-  <h3><a href="https://doi.org/10.64898/2026.10.13.757892">Artefact-free EEG during temporal interference stimulation reveals phase-specific modulation of the human visual cortex</a></h3>
-  <p class="pub-authors">Edward Rhodes, Thomas Deegan, Ketevan Alania, Julia Borella, Mischa Sabathy, Myles Capstick, Niels Kuster, Jonathon Howard, David Bono, Nir Grossman</p>
-  <p class="pub-venue"><em>bioRxiv</em>, 2026</p>
-</article>
-
-<article class="pub-card">
-  <span class="pub-badge">Article</span>
-  <h3><a href="https://doi.org/10.1038/s43856-026-01744-x">Enhancement of sleep slow wave activity using transcranial electrical stimulation with temporal interference: an interim analysis of the STRENGTHEN study</a></h3>
-  <p class="pub-authors">Erin L. Schaeffer, Ido Haber, Zhiwei Fan, Simone Bruno, Beril Mat, Tariq Alauddin, Giulietta Vigueras, Lindsey Neumann, Richard Smith, Florian Missey, Adam Williamson, Peter Achermann, Stefan Beerli, Myles H. Capstick, Esra Neufeld, Niels Kuster, Robin I. Goldman, Richard J. Davidson, William Marshall, Larissa Albantakis, Stephanie G. Jones, Chiara Cirelli, Mélanie Boly, Giulio Tononi</p>
-  <p class="pub-venue"><em>Communications Medicine</em> 6, 2026</p>
-</article>
-
-<article class="pub-card">
-  <span class="pub-badge">Review</span>
-  <h3><a href="https://doi.org/10.1176/appi.ajp.20250873">Precision Neuromodulation in Psychiatry: Focus on Temporal Interference Stimulation</a></h3>
-  <p class="pub-authors">Larissa Albantakis, Giulio Tononi</p>
-  <p class="pub-venue"><em>American Journal of Psychiatry</em> 183(10), 721–733, 2026</p>
-</article>
-
-<article class="pub-card">
-  <span class="pub-badge">Article</span>
-  <h3><a href="https://doi.org/10.1093/sleepadvances/zpag069">Thalamic transcranial electrical stimulation with temporal interference enhances sleep spindle activity during a daytime nap</a></h3>
-  <p class="pub-authors">Simone Bruno, Beril Mat, Erin L. Schaeffer, Ido Haber, Zhiwei Fan, S. Prahl, Mackenzie R Wilcox, Emma P. Strainis, M. Loring, Tariq Alauddin, Richard Smith, Peter Achermann, Stefan Beerli, Myles H. Capstick, Esra Neufeld, Niels Kuster, William Marshall, Larissa Albantakis, Stephanie G. Jones, Chiara Cirelli, Mélanie Boly, Giulio Tononi</p>
-  <p class="pub-venue"><em>SLEEP Advances</em> 7(3), zpag069, 2026</p>
-</article>
-
-<article class="pub-card">
-  <span class="pub-badge">Article</span>
-  <h3><a href="https://doi.org/10.1016/j.brs.2025.103016">TI-Toolbox: An open-source software for temporal interference stimulation research</a></h3>
-  <p class="pub-authors">Ido Haber, Aksel Jackson, Axel Thielscher, Aviad Hai, Giulio Tononi</p>
-  <p class="pub-venue"><em>Brain Stimulation</em> 19(1), 103016, 2026</p>
-</article>
-
+<div class="pubs">
+<section class="pubs__list" aria-labelledby="work-that-used-ti-toolbox">
+<h2 class="sr-only" id="work-that-used-ti-toolbox">Work that used TI-Toolbox</h2>
+<ul class="pub-list">
+{%- for paper in site.data.publications %}
+<li>
+<p class="pub-list__topic">{{ paper.topic }}</p>
+<div>
+<h3><a href="{{ paper.url }}">{{ paper.title }}</a></h3>
+<p>{{ paper.authors }}</p>
+<p><cite>{{ paper.venue }}</cite>{% if paper.details %} {{ paper.details }}{% endif %}, {{ paper.year }}, {{ paper.kind }}</p>
+</div>
+</li>
+{%- endfor %}
+</ul>
+<p>Used TI-Toolbox in your work? <a href="https://github.com/idossha/TI-Toolbox">Open an issue or a pull request on GitHub</a> to be listed.</p>
+</section>
+<aside class="cite-it" aria-labelledby="how-to-cite">
+<h2 id="how-to-cite">How to cite</h2>
+<p data-citation>Haber, I., Jackson, A., Thielscher, A., Hai, A., &amp; Tononi, G. (2026). <span style="white-space: nowrap">TI-Toolbox</span>: An open-source software for temporal interference stimulation research. <cite>Brain Stimulation</cite>, 19(1), 103016. <a href="https://doi.org/10.1016/j.brs.2025.103016">https://doi.org/10.1016/j.brs.2025.103016</a></p>
+<pre data-bibtex>@article{haber2026titoolbox,
+  title   = {TI-Toolbox: An Open-Source Software for Temporal Interference Stimulation Research},
+  author  = {Haber, Ido and Jackson, Aksel and Thielscher, Axel and Hai, Aviad and Tononi, Giulio},
+  journal = {Brain Stimulation},
+  volume  = {19},
+  number  = {1},
+  pages   = {103016},
+  year    = {2026},
+  doi     = {10.1016/j.brs.2025.103016}
+}</pre>
+<p>To name the version you used, add its <a href="https://doi.org/10.5281/zenodo.21627945">Zenodo archive</a>. Reference managers can read <a href="https://github.com/idossha/TI-Toolbox/blob/main/CITATION.cff"><code>CITATION.cff</code></a>.</p>
+</aside>
 </div>
 
-Used TI-Toolbox in your work? Contact us or [Open a PR on GitHub](https://github.com/idossha/TI-Toolbox) to be listed.
+<script>
+// Two copy buttons instead of the BibTeX block; without JavaScript both texts stand there to select.
+(function () {
+  var citation = document.querySelector('[data-citation]');
+  var bibtex = document.querySelector('[data-bibtex]');
+  if (!navigator.clipboard) return;
+  var row = document.createElement('p');
+  row.className = 'cite-it__copy';
+  [['Copy citation', citation], ['Copy BibTeX', bibtex]].forEach(function (pair) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = pair[0];
+    button.addEventListener('click', function () {
+      navigator.clipboard.writeText(pair[1].textContent.trim()).then(function () {
+        button.textContent = 'Copied';
+        setTimeout(function () { button.textContent = pair[0]; }, 2000);
+      }, function () {
+        // The browser refused: the text stands there, selected, to be copied by hand.
+        pair[1].hidden = false;
+        getSelection().selectAllChildren(pair[1]);
+      });
+    });
+    row.append(button);
+  });
+  bibtex.hidden = true;
+  bibtex.before(row);
+})();
+</script>

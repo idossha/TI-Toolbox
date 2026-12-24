@@ -68,13 +68,68 @@ test('ordinary matches preserve casing, literal regex characters, count and link
   assert.equal(doc.querySelector('#no-results').style.display, 'none');
 });
 
-test('snippet length and singular statistics stay unchanged', async t => {
-  const content = 'match ' + 'x'.repeat(300);
-  const window = await search(t, 'match', [{ title: 'match', content, url: '/TI-Toolbox/wiki/a/' }]);
+test('one match is a result, and its snippet is the text around the match', async t => {
+  const content = 'first '.repeat(100) + 'the match is here ' + 'last '.repeat(100);
+  const window = await search(t, 'match', [{ title: 'A page', content, url: '/TI-Toolbox/wiki/a/' }]);
   const doc = window.document;
   assert.equal(doc.querySelector('#search-stats').textContent, 'Found 1 result for "match"');
-  assert.equal(doc.querySelector('.search-result-content').textContent, content.slice(0, 250) + '...');
+  const snippet = doc.querySelector('.search-result-content').textContent;
+  assert.match(snippet, /^… first .*the match is here last .* …$/);
+  assert.ok(snippet.length < 235, `${snippet.length} characters`);
   assert.equal(doc.querySelector('a').href, 'https://example.test/TI-Toolbox/wiki/a/');
+});
+
+// The order follows from the rules at the head of results.js, not from a run of it.
+const GUIDE = [
+  { title: 'Assistant', content: 'It can install and run on Windows or Linux.', url: '/wiki/assistant/' },
+  { title: 'Fields', content: 'What is computed.', url: '/wiki/fields/', sections: [
+    { id: 'two', title: 'Two channels', content: 'The envelope.' },
+    { id: 'ti-max', title: 'TI_max and TI_normal', content: 'The largest envelope over directions.' },
+  ] },
+  { title: 'Windows', content: 'For Windows 11.', url: '/wiki/windows/', sections: [
+    { id: 'get', title: 'Install the app', content: 'Run the installer.' },
+  ] },
+  { title: 'Ex search', content: 'Scores montages. TI_max is one of its fields.', url: '/wiki/ex-search/' },
+];
+const found = window => Array.from(window.document.querySelectorAll('.search-result-link'), a => new URL(a.href).pathname.replace('/TI-Toolbox/wiki', '') + new URL(a.href).hash);
+
+test('every word is needed, in any order and place, and small words are not', async t => {
+  assert.deepEqual(found(await search(t, 'install windows', GUIDE)), ['/windows/#get', '/assistant/']);
+  assert.deepEqual(found(await search(t, 'how do I install on Windows?', GUIDE)), ['/windows/#get', '/assistant/']);
+  assert.deepEqual(found(await search(t, 'windows envelope', GUIDE.slice(0, 1))), ['/assistant/']);
+});
+
+test('a heading beats the text, and the result opens that section', async t => {
+  const window = await search(t, 'what is TI_max', GUIDE);
+  assert.deepEqual(found(window), ['/fields/#ti-max', '/ex-search/']);
+  const doc = window.document;
+  assert.equal(doc.querySelector('.search-result-section').textContent, 'TI_max and TI_normal');
+  assert.equal(doc.querySelector('.search-result-content').textContent, 'The largest envelope over directions.');
+});
+
+test('a hyphen is a space, a plural is its singular, and a title match opens the top', async t => {
+  for (const query of ['ex-search', 'Ex Search']) {
+    assert.deepEqual(found(await search(t, query, GUIDE)), ['/ex-search/'], query);
+  }
+  for (const query of ['channel', 'channels']) {
+    assert.deepEqual(found(await search(t, query, GUIDE)), ['/fields/#two'], query);
+  }
+  assert.deepEqual(found(await search(t, 'windows', GUIDE)), ['/windows/', '/assistant/']);
+});
+
+test('a word in the middle of another counts only when nothing starts with it', async t => {
+  const pages = [
+    { title: 'A', content: 'SimulationConfig is a class.', url: '/wiki/a/' },
+    { title: 'B', content: 'Configure it once.', url: '/wiki/b/' },
+  ];
+  assert.deepEqual(found(await search(t, 'config', pages)), ['/b/']);
+  assert.deepEqual(found(await search(t, 'config', pages.slice(0, 1))), ['/a/']);
+});
+
+test('without a page that has every word, those with some of them are shown, and it says so', async t => {
+  const window = await search(t, 'envelope zebra', GUIDE);
+  assert.deepEqual(found(window), ['/fields/#two']);
+  assert.match(window.document.querySelector('#search-stats').textContent, /No page has them all/);
 });
 
 test('no matches and whitespace query clear previous results', async t => {

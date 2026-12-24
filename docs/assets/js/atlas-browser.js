@@ -10,11 +10,14 @@
  * Expected markup:
  *   <div class="atlas-viewer">
  *     <select class="atlas-select"><option value="mni:cit168">...</select>
- *     <canvas id="atlas-canvas"></canvas>
+ *     <canvas id="atlas-canvas"></canvas> <button class="atlas-start">
  *     <p class="atlas-hint"></p>   (the one label: selected atlas + space)
  *   </div>
- *   <div class="atlas-no-webgl" style="display:none">...</div>
+ *   <p class="atlas-no-webgl" hidden>...</p>
  *   <input id=atlas-filter> <span id=atlas-count> <table id=atlas-table>
+ *
+ * NiiVue (2.3 MB) loads only when the viewer comes near the view or its button is
+ * pressed. It draws on demand, so nothing is drawn while nothing moves.
  *
  * The region table filter copies the case-insensitive substring + <mark> highlight
  * pattern from assets/js/search/results.js verbatim - no new dependency.
@@ -32,6 +35,22 @@
   })();
   var ATLAS_DIR = BASE + '/assets/atlas';
   var ATLAS_OPACITY = 0.7;
+  // The dark page's colour in both themes: the slices are data and sit on a dark panel.
+  var BACK = [22 / 255, 24 / 255, 28 / 255, 1];
+
+  var niivueLoading = null;
+  function loadNiivue() {
+    if (!niivueLoading) {
+      niivueLoading = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = BASE + '/assets/js/niivue.min.js';
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    }
+    return niivueLoading;
+  }
 
   var dataEl = document.getElementById('atlas-data');
   if (!dataEl) {
@@ -98,6 +117,8 @@
     this.canvas = box.querySelector('canvas');
     this.selectEl = box.querySelector('.atlas-select');
     this.statusEl = box.querySelector('.atlas-hint');
+    this.startEl = box.querySelector('.atlas-start');
+    this.starting = null;
     this.fallbackEl = document.querySelector('.atlas-no-webgl');
     this.nv = null;
     this.ready = false;
@@ -113,10 +134,10 @@
 
   Viewer.prototype.showFallback = function () {
     if (this.box) {
-      this.box.style.display = 'none';
+      this.box.hidden = true;
     }
     if (this.fallbackEl) {
-      this.fallbackEl.style.display = '';
+      this.fallbackEl.hidden = false;
     }
   };
 
@@ -178,17 +199,56 @@
     }
   };
 
-  Viewer.prototype.init = async function () {
+  /** Wait for the viewer to come into view, or for its button: it loads several megabytes. */
+  Viewer.prototype.arm = function () {
     if (!this.canvas || !this.selectEl) {
       return;
     }
-    if (!hasWebGL2() || !window.niivue || !window.niivue.Niivue) {
+    if (!hasWebGL2()) {
+      this.showFallback();
+      return;
+    }
+    var self = this;
+    if (this.startEl) {
+      this.startEl.addEventListener('click', function () { self.start(); });
+    }
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) {
+          io.disconnect();
+          self.start();
+        }
+      });
+      io.observe(this.box);
+    }
+  };
+
+  Viewer.prototype.start = function () {
+    var self = this;
+    if (!this.starting) {
+      if (this.startEl) {
+        this.startEl.disabled = true;
+      }
+      this.setStatus('Loading the viewer…');
+      this.starting = loadNiivue().then(function () { return self.init(); }, function () {
+        self.setStatus('The viewer could not be downloaded. Reload the page to try again.');
+        if (self.startEl) {
+          self.startEl.disabled = false;
+        }
+        self.starting = null;
+      });
+    }
+    return this.starting;
+  };
+
+  Viewer.prototype.init = async function () {
+    if (!window.niivue || !window.niivue.Niivue) {
       this.showFallback();
       return;
     }
     var self = this;
     try {
-      this.nv = new window.niivue.Niivue({ isResizeCanvas: true, dragAndDropEnabled: false, multiplanarLayout: 2, multiplanarForceRender: true });
+      this.nv = new window.niivue.Niivue({ backColor: BACK, fontColor: [0.87, 0.89, 0.92, 1], isResizeCanvas: true, dragAndDropEnabled: false, multiplanarLayout: 2, multiplanarForceRender: true });
       await this.nv.attachTo(this.canvas.id);
       this.ready = true;
       var load = function () {
@@ -196,6 +256,9 @@
         return self.loadAtlas(p[0], p[1]);
       };
       await load();
+      if (this.startEl) {
+        this.startEl.hidden = true;
+      }
       this.selectEl.addEventListener('change', load);
     } catch (e) {
       this.setStatus('');
@@ -212,10 +275,11 @@
    * rather than an absolute coordinate, so neither name applies here.
    */
   Viewer.prototype.jumpTo = function (space, key, coord) {
+    var self = this;
     if (!this.nv || !this.ready) {
+      this.start().then(function () { if (self.ready) self.jumpTo(space, key, coord); });
       return;
     }
-    var self = this;
     var go = function () {
       self.nv.scene.crosshairPos = self.nv.mm2frac(coord);
       self.nv.updateGLVolume();
@@ -280,7 +344,7 @@
       for (var i = 0; i < rows.length; i++) {
         var r = rows[i];
         var match = !q || r.name.toLowerCase().indexOf(q) !== -1 || String(r.id).indexOf(q) !== -1;
-        r.tr.style.display = match ? '' : 'none';
+        r.tr.hidden = !match;
         r.nameCell.replaceChildren(highlightText(r.name, query));
         if (match) {
           shown++;
@@ -298,7 +362,7 @@
       var p = selectEl.value.split(':');
       descs.forEach(function (d) {
         var on = d.getAttribute('data-atlas') === selectEl.value || d.getAttribute('data-space') === p[0];
-        d.style.display = on ? '' : 'none';
+        d.hidden = !on;
       });
       space = p[0];
       key = p[1];
@@ -341,16 +405,13 @@
   function reportDead(reason) {
     var boxes = document.querySelectorAll('.atlas-viewer');
     for (var i = 0; i < boxes.length; i++) {
-      boxes[i].style.display = 'none';
+      boxes[i].hidden = true;
     }
     var notes = document.querySelectorAll('.atlas-no-webgl');
     for (var j = 0; j < notes.length; j++) {
-      notes[j].style.display = '';
-      var p = notes[j].querySelector('p');
-      if (p) {
-        p.innerHTML = '<strong>Viewer could not start.</strong> ' + reason +
-          ' Try a hard refresh (Cmd/Ctrl + Shift + R).';
-      }
+      notes[j].hidden = false;
+      notes[j].textContent = 'The viewer could not start. ' + reason +
+        ' Try a hard refresh (Cmd/Ctrl + Shift + R).';
     }
   }
 
@@ -363,7 +424,7 @@
     }
     var viewer = new Viewer(box);
     wireTable(viewer);
-    viewer.init();
+    viewer.arm();
   }
 
   if (document.readyState === 'loading') {

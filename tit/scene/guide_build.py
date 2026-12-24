@@ -544,7 +544,7 @@ def generate(
         "provenance": {
             "source": f"SimNIBS example dataset, subject {subject!r}",
             "source_url": "https://github.com/simnibs/example-dataset",
-            "license": "GPL-3.0-or-later",
+            "license": "CC-BY-NC-4.0",
             "notes": "See tit/scene/guide/PROVENANCE.md.",
         },
         "generated": {

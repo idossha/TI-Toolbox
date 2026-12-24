@@ -1,100 +1,84 @@
 ---
 layout: wiki
-title: Nilearn Visuals
+title: Nilearn visuals
 permalink: /wiki/nilearn-visuals/
 ---
 
-The Nilearn Visuals extension creates publication-ready visualizations of stimulation fields using the Nilearn neuroimaging library. It averages the chosen simulations in MNI space and draws the result as a multi-slice figure with atlas outlines and as a glass-brain figure, both saved as PDF files.
+Nilearn visuals averages the chosen simulations in MNI space and draws the result as two PDF figures for papers: a set of slices placed where the field is, and a glass brain. Use it for a group figure, or for one subject's field drawn in a standard space.
 
-## Key Features
+## Run it {#workflow-example}
 
-- **Group Averaging**: Average across subject/simulation pairs. TI and mTI simulations can be averaged together, and a single pair is a complete visualization
-- **Multiple View Types**: Sagittal, coronal and axial slices, and glass brain projections
-- **Atlas Integration**: Outline every region of a chosen atlas over the field for anatomical reference. The atlases ship with TI-Toolbox and work offline
-- **Data-Driven Thresholding**: The display range comes from the averaged field by default. You can also give cutoffs in V/m or as percentiles
-- **High-Resolution Output**: Publication-quality PDF files
+1. Turn on **Nilearn visuals** as an [optional tool]({{ site.baseurl }}/wiki/extension/), then select it under **Extensions** in the sidebar.
+2. In **Subjects**, press **Add pair** and choose a subject and a simulation for each row. All rows are averaged in one job, and a single row is enough.
+3. Under **Output**, give a **Sub-directory name** for this run's files, such as `hippocampus_stimulation`.
+4. Leave both cutoffs empty for a range taken from the data, or set your own (see [Cutoffs](#threshold-settings)).
+5. Press **Generate images**.
 
-## User Interface
+<details markdown="1">
+<summary>In a script</summary>
 
-Turn the extension on in **Settings ▸ Extensions ▸ Nilearn visuals** (a reload applies the change), then open **Extensions ▸ Nilearn visuals** in the sidebar.
+The figures are drawn by a module that runs on a saved config:
 
-### Subject-Simulation Selection
+```python
+import subprocess
 
-The **Subjects** table holds the pairs that go into the group average, one **Subject** and one **Simulation** per row:
+from tit.config_io import write_config_json
+from tit.plotting.nilearn.config import NilearnConfig, NilearnSubjectSimulation
 
-- **Add pair**: add a row, then pick its subject and one of that subject's simulations
-- **Clear all**: reset the table to a single empty row
-
-All rows run as one job. A row without a subject or without a simulation blocks the run.
-
-### Visualization Parameters
-
-#### Output Configuration
-
-- **Output ▸ Sub-directory name** (required): the folder created inside `derivatives/ti-toolbox/nilearn_visuals/` for this run's files
-
-#### Atlas and Region
-
-- **Visualization parameters ▸ Atlas selection**: the atlas whose regions are outlined on the slice figure
-- **Visualization parameters ▸ Region selection**: **All regions** is the only choice. Every region of the chosen atlas is outlined; picking specific regions is not available
-
-#### Threshold Settings
-
-- **Visualization parameters ▸ percentile checkbox** (_Give cutoffs as percentiles (0–100) of the field's non-zero voxels instead of V/m_): off, the cutoffs are in V/m; on, they are percentiles. Switching it clears both values, because a number typed in one unit means nothing in the other
-- **Minimum cutoff**: field values below it are hidden. Empty means the 95th percentile of the averaged field's non-zero voxels
-- **Maximum cutoff**: the top of the colour bar. Empty means the 99.9th percentile of the averaged field's non-zero voxels
-
-Both cutoffs start empty, and each can be left empty on its own. Click **Generate images** to queue the job.
-
-## Workflow Example
-
-### Basic Group Visualization
-
-1. **Check the inputs**: every simulation is read as its MNI-space NIfTI, written by the job when the simulation did not (see [File Format Requirements](#file-format-requirements))
-2. **Open tool**: enable **Nilearn visuals** in **Settings ▸ Extensions**, then select it under **Extensions** in the sidebar
-3. **Configure Subjects**: use **Add pair** and choose a subject and a simulation for each row
-4. **Set Parameters**:
-   - **Sub-directory name**: `hippocampus_stimulation`
-   - **Atlas selection**: Harvard-Oxford (subcortical)
-   - Cutoffs: leave both empty for the data-driven range
-5. **Generate Images**: click **Generate images** to process
-
-### Output Structure
-
-Results are saved to `derivatives/ti-toolbox/nilearn_visuals/{sub-directory}/`, where N is the number of pairs:
-
-```
-hippocampus_stimulation/
-├── group_averaged_5_subjects.nii.gz          # Averaged NIfTI file
-├── group_averaged_5_subjects_parameters.txt  # Pairs, cutoff range, atlas key
-├── group_averaged_5_subjects_multiple_views.pdf    # Multi-slice view with atlas outlines
-└── group_averaged_5_subjects_glass_brain.pdf       # Glass brain view
+config = NilearnConfig(
+    subject_simulation_pairs=[
+        NilearnSubjectSimulation("101", "L_Insula"),
+        NilearnSubjectSimulation("102", "L_Insula"),
+    ],
+    subdir_name="insula_stimulation",
+    create_glass_brain=True,        # off by default in Python
+)
+subprocess.run(
+    ["simnibs_python", "-m", "tit.plotting.nilearn", write_config_json(config)],
+    check=True,
+)
 ```
 
-## Example Results
+`min_cutoff` and `max_cutoff` set the cutoffs, in V/m, or in percentiles with `use_percentiles=True`.
 
-### Visualization Types
+</details>
 
-The extension generates two high-resolution PDFs:
+## Cutoffs {#threshold-settings}
 
-- **Multi-slice view** (`_multiple_views.pdf`): 3 rows by 7 slices, with sagittal slices at x = −60 to 60, coronal slices at y = −80 to 70 and axial slices at z = −30 to 70. The field uses the "hot" colour map and the atlas outlines are drawn in cool colours, so they are not mistaken for field
-- **Glass brain** (`_glass_brain.pdf`): four views of the field
+| Cutoff | What it does | Empty means |
+|---|---|---|
+| **Minimum** | Field values below it are hidden | 95th percentile of the averaged field's non-zero voxels |
+| **Maximum** | The top of the color bar | 99.9th percentile of the same voxels |
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/nilearn-visuals/nilearn_visuals_multiple_views.png" alt="Multi-slice view of a simulated field with Harvard-Oxford subcortical atlas outlines" style="max-width: 100%; height: auto;">
-  <em>Multi-slice view for an example subject with the default cutoffs and atlas. Only the field above the 95th percentile is shown, so the display range is data-driven (here 0.07–0.12 V/m), and the outlines are the Harvard-Oxford subcortical regions</em>
-</div>
+They are in V/m, or in percentiles of the field's non-zero voxels when you tick the checkbox above them. Switching clears both, since a number in one unit means nothing in the other.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/nilearn-visuals/nilearn_visuals_glass_brain.png" alt="Glass-brain view of a simulated field in four projections: left, coronal, right and axial" style="max-width: 100%; height: auto;">
-  <em>Glass-brain view, the page of the glass-brain PDF, for the same example simulation (L_Insula) as the multi-slice view: its grey-matter TI_max field in MNI space with the default cutoffs. Each view projects the field through the whole brain; only values above the 95th percentile (0.0718 V/m) are drawn, and the colour bar tops out at the 99.9th percentile (0.12 V/m). The grey part of the colour bar is the hidden range below the minimum cutoff. The glass brain has no atlas outlines; its lines are Nilearn's brain schematic</em>
-</div>
+## What you get {#output-structure}
 
-### File Format Requirements
+In `derivatives/ti-toolbox/nilearn_visuals/<sub-directory>/`: the two PDFs, the averaged field as a NIfTI, and a record of the settings.
 
-- **MNI-space NIfTIs are written when needed**: every simulation is read as its MNI-space field NIfTI. A simulation writes it when **Simulator ▸ Job settings ▸ Output files ▸ Also in MNI space** is ticked; otherwise the job writes it from the field mesh the first time, says so in its output and keeps it ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)). A simulation that cannot provide it is refused before the job starts, naming what is missing
-- **TI runs** read `TI/niftis/grey_{simulation_name}_TI_MNI_MNI_TI_max.nii.gz` from the simulation folder
-- **mTI runs**, recognised by an `mTI/mesh/` folder, read `mTI/niftis/grey_{simulation_name}_mTI_MNI_MNI_mTI_max.nii.gz`
-- **Mixing**: TI and mTI runs can be averaged together
-- **Grid**: all pairs must be on the same voxel grid; otherwise the job names the subject that differs
-- **Data Type**: Floating-point values representing field intensity in V/m
+- **Multi-slice view** (`_multiple_views.pdf`): four axial, two coronal and two sagittal MNI slices at one scale, placed by the field at or above the minimum cutoff. The left of the brain is on the left, and the subtitle says what share of grey matter is shown.
+- **Glass brain** (`_glass_brain.pdf`): four views of the field projected through the whole brain.
+
+{% include figure.html src="/assets/imgs/nilearn-visuals/nilearn_visuals_multiple_views.png" alt="Eight brain slices with the strongest part of a simulated field in yellow to dark red, mostly in the left hemisphere" caption="The multi-slice view of an example simulation, with the default cutoffs (here 0.065–0.111 V/m)." class="figure--wide figure--paper" %}
+
+{% include figure.html src="/assets/imgs/nilearn-visuals/nilearn_visuals_glass_brain.png" alt="Glass-brain view of a simulated field in four projections: left, coronal, right and axial" caption="The glass brain of another example simulation (`L_Insula`), with cutoffs of 0.07–0.12 V/m: the field projected through the whole brain. The grey part of the colour bar is the hidden range. The lines are Nilearn's brain outline." class="figure--wide figure--paper" %}
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+`<N>` is the number of rows averaged.
+
+| File | What it is |
+|---|---|
+| `group_averaged_<N>_subjects_multiple_views.pdf` | The slices |
+| `group_averaged_<N>_subjects_glass_brain.pdf` | The glass brain |
+| `group_averaged_<N>_subjects.nii.gz` | The averaged field, in MNI space |
+| `group_averaged_<N>_subjects_parameters.txt` | The subjects and simulations, and the cutoffs in V/m |
+
+</details>
+
+## Good to know {#file-format-requirements}
+
+- **Missing MNI files are made for you.** Each simulation is read as its MNI-space NIfTI, and the job writes a missing one from the field mesh ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)).
+- **TI and mTI runs can be averaged together.** Both use `TI_max` in grey matter, in V/m.
+- **All pairs must share one voxel grid**; otherwise the job names the subject that differs.

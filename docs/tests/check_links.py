@@ -63,7 +63,7 @@ _NAME_ATTR = re.compile(r"<a\b[^>]*?(?<![\w-])name\s*=\s*[\"']([^\"']+)[\"']", r
 _HEADING_ID = re.compile(
     r"<h[1-6]\b[^>]*?(?<![\w-])id\s*=\s*[\"']([^\"']+)[\"']", re.IGNORECASE
 )
-_SCRIPT_BODY = re.compile(r"(<script\b[^>]*>).*?(</script>)", re.IGNORECASE | re.S)
+_SCRIPT_BODY = re.compile(r"(<script\b[^>]*>).*?(</script\b[^>]*>)", re.IGNORECASE | re.S)
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
 
 
@@ -418,6 +418,24 @@ def check_permalinks(site: Path, docs: Path) -> list[str]:
     return problems
 
 
+_INCLUDE = re.compile(r"\{%-?\s*include\s+([\w./-]+)[^%]*%\}")
+_LIQUID_COMMENT = re.compile(r"\{%-?\s*comment.*?endcomment\s*-?%\}", re.S)
+
+
+def with_includes(body: str, docs: Path, inside: tuple[str, ...] = ()) -> str:
+    """A page with its includes put in: the home page keeps its sections in them."""
+
+    def put_in(match: re.Match[str]) -> str:
+        name = match[1]
+        if name in inside:  # pipeline.html calls itself to write one picture
+            return ""
+        text = (docs / "_includes" / name).read_text(encoding="utf-8")
+        return with_includes(text, docs, (*inside, name))
+
+    # An include shows its own use in a comment.
+    return _INCLUDE.sub(put_in, _LIQUID_COMMENT.sub("", body))
+
+
 def check_heading_parity(site: Path, docs: Path) -> tuple[int, list[str]]:
     """The ids computed from each page's Markdown equal the ids kramdown built."""
     problems: list[str] = []
@@ -428,6 +446,7 @@ def check_heading_parity(site: Path, docs: Path) -> tuple[int, list[str]]:
             continue
         compared += 1
         _meta, body = split_front_matter(source.read_text(encoding="utf-8"))
+        body = with_includes(body, docs)
         computed = set(heading_ids(body)) | {
             m.group(1)
             for m in _HEADING_ID.finditer(

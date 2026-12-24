@@ -1,0 +1,10 @@
+{
+ "story": {"colormap": "inferno", "lo": 0.03, "hi": 0.17, "steps": [3, 4, 5]},
+ "flex": {"colormap": "inferno", "lo": 0.0, "hi": 0.28},
+ "ex": {"colormap": "inferno", "lo": 0.0, "hi": 0.28},
+ "overlay": {"colormap": "inferno", "lo": 0.05, "hi": 0.15},
+ "field": {"colormap": "inferno", "lo": 0.03, "hi": 0.17},
+ "viewer": {"colormap": "inferno", "lo": 0.03, "hi": 0.17},
+ "field-surface": {"colormap": "inferno", "lo": 0.0162, "hi": 0.13},
+ "field-nifti": {"colormap": "inferno", "lo": 0.03, "hi": 0.17}
+}

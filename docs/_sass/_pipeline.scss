@@ -1,0 +1,269 @@
+// The pipeline diagram (_includes/pipeline.html), on the home page and in the guide. It fits itself
+// to the width it gets: the chosen part's panel beside it, or at the foot of the window on a phone.
+
+.pipeline { container-type: inline-size; }
+.pipeline__split {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+  gap: clamp(1.5rem, 5cqw, 4rem);
+}
+
+.pipeline__chart {
+  // The site's own font, so its words measure the same on every system: in a system font they are
+  // sized for macOS's, and a wider one (a Linux runner's) spilled past the boxes.
+  font-family: var(--font-display);
+  position: relative;
+  height: 32.25rem; // the boxes' places, from _data/pipeline.yml, are in rem too (_includes/pipeline.html)
+  svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
+  polyline { fill: none; stroke: var(--color-border-strong); stroke-width: 1.25px; }
+  path { fill: var(--color-border-strong); }
+  .is-on polyline { stroke: var(--color-primary); stroke-width: 2px; }
+  .is-on path { fill: var(--color-primary); }
+  // A route, and the quiet lines of _data/pipeline.yml, are drawn only while they are lit.
+  .is-quiet:not(.is-on) { display: none; }
+}
+.pipeline__dot { fill: var(--color-primary); }
+
+// A step is a box; data is its name, with its forms in small words under it.
+.pipeline__step {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font: inherit;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--color-text);
+  cursor: pointer;
+  b { font-weight: 600; white-space: nowrap; }
+  span { font-size: 0.8rem; text-wrap: balance; color: var(--color-text-muted); }
+  &:hover { background: linear-gradient(var(--color-hover), var(--color-hover)) var(--color-surface); }
+  &[aria-pressed="true"] { border-color: var(--color-primary); background: linear-gradient(var(--color-primary-soft), var(--color-primary-soft)) var(--color-bg); }
+}
+
+.pipeline__data {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  :where(button) { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+}
+.pipeline__data--end { align-items: flex-end; }
+.pipeline__name {
+  position: relative;
+  z-index: 1;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-text);
+  &:hover { background: var(--color-hover); }
+  &[aria-pressed="true"] { background: var(--color-primary-soft); color: var(--color-heading); }
+}
+.pipeline__forms {
+  font-size: 0.78rem;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  button { position: relative; padding: 0 1px; }
+  // A finger needs more than the word: the target reaches 44 px into the space around it, under
+  // the name above it, which stays on top.
+  @media (pointer: coarse) { button::after { content: ""; position: absolute; inset: -14px -3px; } }
+  button:hover, button.is-lit { color: var(--color-text); }
+  button[aria-pressed="true"] { color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
+}
+
+// "in" and "out" beside the data of a chosen step, and on the boxes of the steps that make or take
+// the chosen data: in a ring for what goes in, filled for what comes out, so that they differ by more
+// than colour. The panel's In and Out rows wear the same marks.
+.pipeline__mark, .pipeline__detail .pipeline__row[aria-pressed="true"] > span:first-child {
+  padding: 0 0.45em;
+  border: 1px solid var(--color-primary);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--color-primary);
+}
+.pipeline__mark {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  margin-right: 4px;
+  transform: translateY(-50%);
+  &:empty { display: none; }
+}
+// On a box the mark sits on the top edge, clear of the lines, which come in at the middle and the sides.
+.pipeline__step .pipeline__mark {
+  top: 0;
+  right: auto;
+  left: 8px;
+  margin: 0;
+  background: var(--color-bg);
+  font-size: 0.72rem;
+  color: var(--color-primary);
+}
+[data-mark="out"] .pipeline__mark, .pipeline__detail .pipeline__row[data-show="out"][aria-pressed="true"] > span:first-child {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+// All panels lie in one cell, so that the tallest sets the height and choosing moves nothing.
+.pipeline__details { display: grid; align-content: start; }
+.pipeline__detail {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  &.is-on { visibility: visible; opacity: 1; transition: opacity 0.2s; }
+  p { margin: 0 0 0.6rem; color: var(--color-text-muted); font-size: 0.95rem; line-height: 1.5; }
+  .pipeline__title { margin: 0 0 0.25rem; line-height: 1.3; }
+  .pipeline__title b { margin-right: 0.35em; font-family: var(--font-display); font-size: 1.5rem; font-weight: 500; color: var(--color-heading); }
+  .pipeline__links { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin: 0.4rem 0 0; }
+  .pipeline__links a { font-weight: 600; }
+}
+// The step's input and its output in one place: one turns into the other.
+.pipeline__pictures {
+  display: grid;
+  margin: 0 0 0.6rem;
+  img { grid-area: 1 / 1; display: block; width: auto; height: 15.625rem; max-width: 100%; object-fit: contain; }
+  img[data-show] { opacity: 0; transition: opacity 0.35s; }
+  img.is-shown { opacity: 1; }
+  // A picture whose colors are a field has its color scale beside its bottom-right corner, clear of
+  // the head that fills it (pipeline.html), its unit under its top number so that it fits beside the
+  // guide's smaller picture: the scale comes and goes with it.
+  .pipeline__scaled { grid-area: 1 / 1; position: relative; width: fit-content; max-width: 100%; }
+  .scale { left: calc(100% + 4px); right: auto; height: 64px; }
+  .scale__ends > :first-child { width: min-content; }
+  img[data-show] + .scale { opacity: 0; transition: opacity 0.35s; }
+  img.is-shown + .scale { opacity: 1; }
+}
+// The hand that taps a montage onto the cap (pipeline.js plays it; at rest it is not there).
+.pipeline__hand {
+  grid-area: 1 / 1;
+  height: 15.625rem;
+  width: auto;
+  aspect-ratio: 1;
+  max-width: 100%;
+  opacity: 0;
+  pointer-events: none;
+  overflow: visible;
+  circle { fill: none; stroke: #5b8ff9; stroke-width: 7; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  g path { fill: #fff; stroke: #1b1d22; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+}
+.pipeline__table {
+  align-self: center;
+  width: auto;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  th, td { padding: 0.3rem 0.9rem 0.3rem 0; border-bottom: 1px solid var(--color-border-soft); text-align: left; }
+  th { font-weight: 400; color: var(--color-text-muted); }
+  td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; color: var(--color-heading); }
+  td:last-child { text-align: left; font-family: inherit; color: var(--color-text-muted); }
+}
+// The table stands where a picture would, at a picture's height.
+.pipeline__pictures:has(table) { height: 15.625rem; align-content: center; }
+
+.pipeline__detail .pipeline__row {
+  display: grid;
+  grid-template-columns: 4.4rem minmax(0, 1fr);
+  align-items: baseline;
+  width: 100%;
+  margin: 0;
+  padding: 0.15rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--color-text);
+  > span:first-child { justify-self: start; color: var(--color-text-muted); }
+  code { justify-self: start; overflow-wrap: anywhere; font-size: 0.8rem; }
+}
+button.pipeline__row { cursor: pointer; }
+button.pipeline__row:hover > span:last-child { color: var(--color-heading); }
+
+// In the guide there is less room beside the diagram: with a smaller picture the text ends with it.
+@container (max-width: 53.75rem) { // 860 px: in rem, so a larger page keeps its layout
+  // A box is a share of the diagram's width (pipeline.yml) and its height is fixed, so its words
+  // shrink with the diagram, as far as each needs to keep its line (the guide's box is 104 px wide):
+  // never past its border (check_home.py, check_diagram).
+  .pipeline__step { padding: 2px; }
+  .pipeline__step b { font-size: #{"min(1rem, 2.3cqi)"}; }
+  .pipeline__step span { font-size: #{"max(0.66rem, min(0.8rem, 1.8cqi))"}; }
+  .pipeline__pictures img, .pipeline__hand { height: 11.25rem; }
+  .pipeline__pictures .scale { left: calc(100% + 2px); gap: 5px; } // beside a picture with 51 px to spare
+  .pipeline__pictures:has(table) { height: 11.25rem; }
+  .pipeline__table th, .pipeline__table td { padding-block: 0.15rem; }
+}
+
+// "Your scan" ends at its arrow, in 27 % of the diagram's width: in a diagram under about 410 px
+// that leaves no room for a mark beside its name, so the mark stands over it, and the diagram moves
+// down to make room (check_home.py, check_diagram).
+@mixin mark-over-name {
+  .pipeline__data--end .pipeline__mark { top: auto; bottom: 100%; right: 6px; margin: 0 0 2px; transform: none; }
+  .pipeline__split { margin-top: 14px; }
+}
+@container (max-width: 25.625rem) {
+  @include mark-over-name;
+  .pipeline__data--end .pipeline__name { padding-right: 2px; } // its words end at the slot's edge, not 6 px before it
+}
+@container (min-width: 37.5625rem) and (max-width: 44.375rem) { @include mark-over-name; }
+
+// Under the diagram the panel stays at the foot of the window, in sight of the part just tapped.
+@container (max-width: 37.5rem) {
+  .pipeline__split { display: block; }
+  // The diagram is the phone's width: where a subtitle still takes two lines, three fit in the box.
+  .pipeline__step { padding: 0 1px; line-height: 1.15; }
+  .pipeline__step b { font-size: #{"min(0.82rem, 3.9cqi)"}; }
+  .pipeline__data { font-size: 0.95rem; }
+  .pipeline__forms { font-size: #{"min(0.78rem, 3.9cqi)"}; } // "T1 · T2 · DWI" in its slot on a 320 px phone
+  .pipeline__step span { font-size: #{"max(0.66rem, min(0.72rem, 3.2cqi))"}; }
+  .pipeline__details {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 1.2rem calc(-1 * var(--gutter)) 0;
+    padding: 0.9rem var(--gutter) 1rem;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+  // The picture beside the name and the rows, the sentence under both.
+  .pipeline__detail {
+    display: none;
+    &.is-on { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 0.9rem; }
+    &.is-on:has(table) { grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
+    > * { grid-column: 2; }
+    .pipeline__pictures { grid-area: 1 / 1 / span 4; margin: 0; }
+    .pipeline__pictures img, .pipeline__hand { width: 84px; height: 84px; }
+    .pipeline__pictures .scale { display: none; } // too small a picture to read it on
+    .pipeline__text, .pipeline__links { grid-column: 1 / -1; order: 1; }
+    .pipeline__pictures:has(table) { grid-area: auto / 1 / auto / -1; order: 1; height: auto; margin: 0.4rem 0 0; }
+    p { margin: 0 0 0.4rem; font-size: 0.875rem; line-height: 1.4; }
+    .pipeline__text { margin-top: 0.4rem; }
+    .pipeline__title b { font-size: 1.2rem; }
+    .pipeline__row { grid-template-columns: 3.6rem minmax(0, 1fr); font-size: 0.85rem; }
+  }
+}
+
+// Without the script the steps are a list, each with its input and its output.
+html:not(.js) {
+  .pipeline__chart, .pipeline__detail[data-kind="data"] { display: none; }
+  .pipeline__split { display: block; }
+  .pipeline__details { position: static; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 2.5rem 2rem; margin: 0; padding: 0; border: 0; }
+  .pipeline__detail { display: block; grid-area: auto; visibility: visible; opacity: 1; }
+  .pipeline__pictures { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .pipeline__pictures img { grid-area: auto; width: 100%; height: auto; opacity: 1; }
+  .pipeline__pictures .pipeline__scaled { grid-area: auto; width: auto; }
+  .pipeline__pictures .scale { display: none; } // pictures half a column wide: a scale would cover the data
+  .pipeline__hand { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pipeline__detail.is-on, .pipeline__pictures img[data-show], .pipeline__pictures img[data-show] + .scale { transition: none; }
+}

@@ -2165,7 +2165,7 @@ const exampleDatasets = [
     id: "ernie", title: "Ernie — SimNIBS example subject",
     description: "The SimNIBS example head: a real adult T1 and T2, and the charm head model built from them.",
     source: "SimNIBS example dataset", source_url: "https://github.com/simnibs/example-dataset",
-    licence: "GPL-3.0", subject: "ernie", bytes: 627045804,
+    licence: "CC BY-NC 4.0", subject: "ernie", bytes: 627045804,
     parts: [
       { id: "ernie/nifti", dataset: "ernie", part: "nifti", title: "Raw MRI", meaning: "Raw T1/T2 — needs pre-processing", subject: "ernie", bytes: 35424659, files: [] },
       { id: "ernie/headmodel", dataset: "ernie", part: "headmodel", title: "Head model", meaning: "Head model — ready for optimizer, simulator, analyzer", subject: "ernie", bytes: 591621145, files: [] },
@@ -2175,7 +2175,7 @@ const exampleDatasets = [
     id: "mni152", title: "MNI152 template",
     description: "The MNI152 standard-space template head: its T1, and the charm head model built from it — a standard-space head for group-level or atlas-driven work.",
     source: "SimNIBS example dataset", source_url: "https://github.com/simnibs/example-dataset",
-    licence: "GPL-3.0", subject: "MNI152", bytes: 477129122,
+    licence: "CC BY-NC 4.0", subject: "MNI152", bytes: 477129122,
     parts: [
       { id: "mni152/nifti", dataset: "mni152", part: "nifti", title: "Raw MRI", meaning: "Raw T1 — needs pre-processing", subject: "MNI152", bytes: 14915970, files: [] },
       { id: "mni152/headmodel", dataset: "mni152", part: "headmodel", title: "Head model", meaning: "Head model — ready for optimizer, simulator, analyzer", subject: "MNI152", bytes: 462213152, files: [] },

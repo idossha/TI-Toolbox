@@ -1,36 +1,64 @@
 ---
 layout: wiki
-title: Flex Search Electrode Optimization
+title: Flex-search
 permalink: /wiki/flex-search/
 ---
 
-**References:**
+Flex-search finds where to put the four electrodes of a TI montage anywhere on the subject's scalp, to best reach a target region. Use it when you are not tied to the positions of an EEG net; [Ex-search]({{ site.baseurl }}/wiki/ex-search/) is the alternative when you are.
 
-- [Original Paper: Weise K, Madsen KH, Worbs T, Knösche TR, Korshøj A, Thielscher A. A Leadfield-Free Optimization Framework for Transcranially Applied Electric Currents](https://www.sciencedirect.com/science/article/pii/S0010482525009990)
+## Run a search
 
-- [SimNIBS Implementation: Leadfield-free TES Optimization Tutorial](https://simnibs.github.io/simnibs/build/html/tutorial/tes_flex_opt.html#tes-flex-opt)
+1. Open the **Optimizer** page (⌘2) and set a job row's method to **Flex**, with the subject.
+2. Open the row's settings and choose the **Target** (see [Choosing the target](#choosing-the-target)), then the goal under **Objective**. The other sections have defaults you can keep for a first run.
+3. Press **Run search** (**Run N searches** for several rows), and follow the job on [Jobs]({{ site.baseurl }}/wiki/jobs/). A run solves the field once per candidate, so it takes a while; the **Solver** section shows how many solves it will need.
+4. Open the finished run in **Results ▸ Evaluated candidates**, and send the one you want to the Simulator (see [Results](#results)).
 
-- [Haber, I., Jackson, A., Thielscher, A., Hai, A., & Tononi, G. TI-Toolbox: An Open-Source Software for Temporal Interference Stimulation Research. Brain Stimulation](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit import get_path_manager
+from tit.opt import FlexConfig, run_flex_search
+
+get_path_manager("/path/to/your/project")
+
+config = FlexConfig(
+    subject_id="ernie",
+    goal="mean",
+    postproc="max_TI",
+    current_mA=1.0,
+    electrode=FlexConfig.ElectrodeConfig(shape="ellipse", dimensions=[8.0, 8.0]),
+    roi=FlexConfig.SphericalROI(x=-37.0, y=-21.0, z=58.0, radius=10.0, use_mni=True),
+    output_folder="motor_mean",  # the run's name; left out, the date and time
+)
+result = run_flex_search(config)
+print(result.success, result.best_value, result.output_folder)
+```
+
+Check `result.success`: a run in which no placement could be scored returns `False` and raises no error. `best_value` is the score the solver minimized, so for `"mean"` it is the negated field, in V/m.
+
+| In the app | In `FlexConfig` |
+|---|---|
+| **Objective** | `goal`: `"mean"`, `"max"`, `"focality"` or `"focality_tf"` |
+| **Target** | `roi`: `SphericalROI`, `AtlasROI` (cortical) or `SubcorticalROI` (volume atlas or mask) |
+| **Fixed thresholds** | `thresholds="0.2,0.5"` |
+| **Adaptive thresholds** | `mode="flex_adaptive"`, `adaptive=FlexConfig.AdaptiveFocalityConfig(roi_percentage=70, nonroi_percentage=30)` |
+| **Multi-threshold** | `mode="flex_multi_threshold"`, `multi_threshold=FlexConfig.MultiThresholdConfig(roi_pcts=[70], nonroi_pcts=[20, 30, 40])` |
+| **Intensity preference** | `intensity_weight` |
+| **Current ratio ▸ Optimize** | `optimize_current_ratio=True` |
+| **Run simulation with mapped electrodes** | `enable_mapping=True`, `eeg_net="EEG10-10_UI_Jurak_2007.csv"` |
+
+A script has two more conductivity models than the app: `anisotropy_type="dir"` and `"mc"`. [Notebooks and scripts]({{ site.baseurl }}/wiki/notebooks/#example-workflow) shows this step in a whole study.
+
+</details>
 
 ## What flex-search does
 
-Flex-search places two channels (four electrodes) freely on the subject's valid scalp and uses differential evolution, solving the FEM for every candidate, to find the placement that best meets a goal in a target region. Unlike [ex-search]({{ site.baseurl }}/wiki/ex-search/) it is not restricted to an EEG net, and unlike ex-search it is stochastic: a finished run is the best placement it evaluated, not a proven global optimum.
-
-- **Goals**: Mean TImax, Max TImax (99.9th percentile), threshold-free focality, threshold-based focality.
-- **Field post-processing**: `max_TI` (the maximum TI envelope over all directions), `dir_TI_normal` (the envelope along the cortical surface normal) or `dir_TI_tangential` (the maximum envelope over the directions within the cortical surface plane). The math is under [Direction on the Field definitions page]({{ site.baseurl }}/wiki/field-definitions/#direction-ti).
-- **Conductivity**: isotropic (`scalar`) or volume-normalized anisotropic (`vn`).
-- **Optional**: a joint search over the two channels' current split, several independent optimization runs, and a simulation of the winner on the free or EEG-net-mapped positions.
-
-For scripting, the same form is `FlexConfig`; see [Scripting]({{ site.baseurl }}/wiki/notebooks/#example-workflow).
+It moves two channels (four electrodes) over the valid scalp with differential evolution, solving the FEM for every candidate. The search is stochastic: a finished run is the best placement it evaluated, not a proven global optimum.
 
 ## In the application
 
-Flex-search is the **Flex** method on the **Optimizer** page (⌘2).
-
-<div class="image-container" style="max-width: min(800px, 100%)">
-  <img src="{{ site.baseurl }}/assets/imgs/v3/flex-search-row.png" alt="An Optimizer job row for subject 101 with Method Flex, Optimised positions and the Threshold-based focality goal; its second line reads lh.rostralmiddlefrontal · DK40, goal focality (adaptive), 2 channels, 1 mA, ratio 1:1" style="width: 100%;">
-  <em>A Flex job row: subject, method, net (or optimised positions) and goal; the second line summarises the target and search.</em>
-</div>
+{% include figure.html src="/assets/imgs/v3/flex-search-row.png" alt="An Optimizer job row with Method Flex, the EEG10-10_UI_Jurak_2007 net and the Threshold-based focality goal; its second line names both thalami and the adaptive goal" caption="A Flex job row: subject, method, net (or optimised positions) and goal. The second line sums up the target and the search." class="figure--wide" %}
 
 A Flex job row has a **Target** and four form sections:
 
@@ -39,31 +67,29 @@ A Flex job row has a **Target** and four form sections:
 - **Solver**: differential-evolution settings, conductivity model and the valid skin region.
 - **After the search**: which simulations run on the winning placement.
 
-<div class="image-container" style="max-width: min(600px, 100%)">
-  <img src="{{ site.baseurl }}/assets/imgs/v3/flex-search-settings-target.png" alt="The Flex search dialog, top half: Target (Cortical, DK40, L rostralmiddlefrontal) and Objective (Threshold-based focality, max_TI, Non-ROI everything else, Adaptive thresholds with 20 % non-ROI and 80 % ROI share)" style="width: 100%;">
-  <em>The Flex job settings: Target and Objective, with a focality goal.</em>
-</div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/v3/flex-search-settings-target.png" alt="The Flex search dialog, top half: Target (Subcortical, aparc.DKTatlas+aseg.deep.nii.gz, both thalami, grey matter) and Objective (Threshold-based focality, max_TI, Non-ROI everything else, Adaptive thresholds with 20 % non-ROI and 80 % ROI share)" caption="The row's settings, top: both thalami as the target, and a focality goal." %}
 
-<div class="image-container" style="max-width: min(600px, 100%)">
-  <img src="{{ site.baseurl }}/assets/imgs/v3/flex-search-settings-solver.png" alt="The Flex search dialog, bottom half: Electrodes (current, shape, diameter, gel thickness, min distance, current ratio), Solver (differential-evolution and anisotropy settings, skin region) and After the search" style="width: 100%;">
-  <em>The same dialog, continued: Electrodes, Solver and After the search.</em>
+{% include figure.html src="/assets/imgs/v3/flex-search-settings-solver.png" alt="The Flex search dialog, bottom half: Electrodes (current, shape, diameter, gel thickness, min distance, current ratio), Solver (differential-evolution and anisotropy settings, skin region) and After the search" caption="The same dialog, continued: Electrodes, Solver and After the search. The line under Solver counts the solves." %}
 </div>
 
 ## Choosing the target
 
-The **Target** picker has four modes:
+The **Target** picker has five modes:
 
 - **Cortical**: regions from a FreeSurfer `.annot` atlas, chosen by name; regions from both hemispheres can be combined into one target.
 - **Subcortical**: labels from a volumetric atlas in subject or MNI space, restricted to GM, WM or both.
 - **Spherical**: one or more spheres (X/Y/Z and radius, mm) in subject or MNI coordinates.
 - **NIfTI mask**: a local `.nii` / `.nii.gz`; positive voxels are the target, in subject or MNI space.
-- **Network**: edges of the subject's white-matter network, written to a mask and evaluated on white matter, in subject space. See [Network targets]({{ site.baseurl }}/wiki/tractography-targets/). A finished run can be [ranked on a network]({{ site.baseurl }}/wiki/tractography-analysis/#rank-an-ex-search-run).
+- **Network**: edges of the subject's white-matter network, as a mask: see [Network targets]({{ site.baseurl }}/wiki/tractography-targets/).
 
 A sphere is evaluated on the cortical surface unless **Volumetric evaluation** is checked. For a deep target (amygdala, hippocampus, thalamus) leave it unchecked and the sphere scores the overlying cortex instead of the structure, so check it and pick the tissue for anything off the cortical ribbon.
 
-The Scene pane follows the active job. Cortical and subcortical regions are drawn, and clicking a region adds it to the target or removes it. A subject-space target is drawn on the subject's own head, or on the packaged reference head when the subject's head model has no copy of the atlas, which is always the case for a subcortical atlas (the pane says which head it shows); an MNI-space target is drawn on MNI152. A volume only the subject has, such as a mask under its head model's `masks/` folder, has no surface on any head, so the pane shows the subject's own scalp without a brain and says so. Cortex is drawn from the head's central surfaces (the midlayer between white matter and pial), and subcortical regions from their NIfTI label volumes. Spherical and NIfTI-mask targets are not drawn in the pane: it offers **Open target in TetraVox** instead. For MNI atlases and the **Explode** view, see [Atlases]({{ site.baseurl }}/wiki/atlases/).
+The Scene pane follows the active job. Cortical and subcortical regions are drawn, and clicking a region adds it to the target or removes it. Which head they are drawn on is under [Targets in the 3D pane]({{ site.baseurl }}/wiki/atlases/#targets-in-the-3d-pane). Spherical and NIfTI-mask targets are not drawn in the pane: it offers **Open target in TetraVox** instead.
 
 ## Goals
+
+Every goal scores the field chosen under **Post-processing**: `max_TI` (`TI_max`), `dir_TI_normal` (`TI_normal`) or `dir_TI_tangential` (the tangential envelope), each defined under [Direction]({{ site.baseurl }}/wiki/field-definitions/#direction-ti). The two directional fields need cortical regions or spheres evaluated on the surface: a volume has no surface to take a direction from.
 
 **Mean TImax** maximizes the mean field in the ROI. **Max TImax** maximizes its 99.9th percentile, a robust peak.
 
@@ -84,12 +110,12 @@ Larger is better. The exponent $$w$$ is **Intensity preference** (0 to 1, defaul
 Under **Threshold mode**:
 
 - **Fixed thresholds**: enter them in V/m. One value is used as both the non-ROI maximum and the ROI minimum; two values are non-ROI maximum, ROI minimum (e.g. `0.2,0.5`).
-- **Adaptive thresholds** (default): a first Mean TImax run finds the achievable ROI intensity, then a focality run uses thresholds at a share of it. Defaults: ROI 80 %, non-ROI 20 %.
-- **Multi-threshold**: one Mean TImax calibration run, then one focality run per ROI × non-ROI pair of percentages. Defaults: ROI 80, non-ROI 20, 30, 40 (three runs). The form shows the number of combinations and the total cost.
+- **Adaptive thresholds** (default): a first Mean TImax run finds the achievable ROI intensity, then a focality run uses thresholds at a share of it. Defaults: ROI 70 %, non-ROI 30 %.
+- **Multi-threshold**: one Mean TImax calibration run, then one focality run per ROI × non-ROI pair of percentages. Defaults: ROI 70, non-ROI 20, 30, 40 (three runs). The form shows the number of combinations and the total cost.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/flex-search/focality_thresholds.png" alt="Focality Threshold Analysis" style="width: 100%; max-width: 620px;">
-</div>
+**No field at all scores -41.4** (`best_value`, lower is better; the report shows it as 41.4, higher is better), so a montage is only useful below that. A strict pair can be unreachable, most often for a deep target: the field outside the target passes the non-ROI threshold almost everywhere, and the search settles on electrodes close together with almost no field in the target. When the winner is not at least 0.5 better than no field, the job log, `summary.txt`, the report, **Results** and the Simulator row say so, and a multi-threshold run marks each such pair. Raise the non-ROI threshold, lower the ROI threshold, or use **Threshold-free focality**.
+
+{% include figure.html src="/assets/imgs/flex-search/focality_thresholds.png" alt="Focality of the best placement under three threshold choices: 50 % relative, 80 % relative and fixed, one line per case, with the mean and spread of each" caption="Focality of the best placement under each threshold choice, one line per case." class="figure--paper" width="420" %}
 
 **Threshold choice changes the result.** Relative thresholds (50 % of the peak from a first Mean TImax pass) gave 75 % higher focality than fixed 0.1/0.3 V/m thresholds, while 80 % thresholds reduced it by 37 %. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
 
@@ -98,9 +124,9 @@ Under **Threshold mode**:
 Both focality goals compare the ROI to a **Non-ROI**:
 
 - **Everything else** (default): the complement of the ROI.
-- **Specific region**: a second picker with the same four modes.
+- **Specific region**: a second picker with the same modes except **Network**.
 
-A specific region can be a different type from the ROI (for example a sphere ROI against a cortical atlas region); each is built as what it is. Non-ROI spheres keep their own Subject/MNI space and their own surface/volumetric setting. A volumetric non-ROI is evaluated on the **ROI's tissue** when the ROI is also volumetric; against a cortical-surface ROI it uses its own tissue setting.
+A specific region can be a different type from the ROI (for example a sphere ROI against a cortical atlas region); each is built as what it is. Non-ROI spheres keep their own Subject/MNI space and their own surface/volumetric setting. A volumetric non-ROI is evaluated on its **own tissue** setting, whatever the ROI's is.
 
 ## Which focality goal?
 
@@ -133,6 +159,11 @@ By default both channels carry the same current. With **Current ratio ▸ Optimi
 
 The split is searched **jointly with placement**: every candidate is scored at its own best split, which costs a rescale of already-solved fields, not a new FEM solve. It works with every goal. The winning split is used in the final simulation and recorded as `current_split` in `flex_meta.json`.
 
+**When to use it:** when placement is constrained (few or fixed electrodes), or to confirm 1:1. Otherwise leave it off (the default).
+
+<details markdown="1">
+<summary>What the current-ratio search buys, and what it costs</summary>
+
 **What it buys: usually little.** In an exhaustive leadfield search of every EEG 10-10 montage at every split (2 heads, 4 targets, 4 mA total), the best 1:1 montage was already optimal or within 0.8 % for **Mean TImax**, and within 4 % for **Threshold-free focality** at **Intensity preference** 1. Winning splits were always near 1:1 (1.9:2.1 to 2.2:1.8). With each channel capped at a fixed current, 1:1 at the cap always won.
 
 **Why.** The envelope is capped by the weaker channel, so the best split is the one that balances the two channels at the target. Placement already does that: the best montages are balanced at 1:1, so a split only rescues montages that start out unbalanced, and those rank lower to begin with.
@@ -141,7 +172,7 @@ The split is searched **jointly with placement**: every candidate is scored at i
 
 **Cost.** It adds no FEM solves. Run time rises under 1 % with **Mean TImax** and about 20 % with **Threshold-free focality**, where every split is scored against the non-ROI. A matched-seed benchmark (ernie, left insula, 4-5 seeds) showed no worse placements, and the search is unchanged when the option is off.
 
-**When to use it:** when placement is constrained (few or fixed electrodes), or to confirm 1:1. Otherwise leave it off (the default).
+</details>
 
 ## Solver
 
@@ -149,25 +180,19 @@ The cost line under the section reads `population × generations [× runs] [× s
 
 Several runs explore different starting populations; each run's best value is listed in `flex_meta.json` (`result.all_values`, with `result.best_run_index` for the winner) and gets its own row in the report.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/flex-search/multi-start.png" alt="Multi-Start Optimization Strategy" style="width: 100%; max-width: 620px;">
-</div>
+{% include figure.html src="/assets/imgs/flex-search/multi-start.png" alt="Mean field in the ROI after one run and after the best of three runs, one line per case, with the mean and spread of each" caption="Mean ROI field after one run and after the best of three, one line per case." class="figure--paper" width="420" %}
 
 **Multiple runs help modestly**: the best of several independent runs improved mean TImax by 4.18 % over a single run, at a proportional cost. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
 
 ## Valid skin region
 
-Electrodes are only placed on the valid skin region. In the figure, green is valid skin and red "x" marks are EEG-net electrodes outside it; turn on **Solver ▸ Skin visualization ▸ Plot EEG net electrodes** and choose a net to draw them.
+Electrodes are only placed on the valid skin region. To see which electrodes of a net fall outside it, turn on **Solver ▸ Skin visualization ▸ Plot EEG net electrodes** and choose the net.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/flex-search/valid_skin.png" alt="Valid Skin Region" style="width: 80%; max-width: 600px;">
-</div>
+{% include figure.html src="/assets/imgs/flex-search/valid_skin.png" alt="A head from the top, front, right and left: allowed skin in green, EEG-net electrodes on it in blue, and those outside it in red" caption="Green is the valid skin. Red dots are EEG-net electrodes outside it, low on the head and around the face and ears." class="figure--wide figure--paper" %}
 
 **Solver ▸ Skin region margin** (mm, default 0) grows (positive) or shrinks (negative) the SimNIBS valid region. With a positive margin, **Landmark exclusion ▸ Avoid eye/ear landmarks** (on by default) keeps zones around the fiducials (`Nz`, `LPA`, `RPA`) invalid. If the target needs positions outside the region, adjust the margin or use ex-search, which is not limited by it.
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/flex-search/valid_skin_region_margin_landmark_guarded.png" alt="Valid skin region margin comparison" style="width: 100%; max-width: 1200px;">
-</div>
+{% include figure.html src="/assets/imgs/flex-search/valid_skin_region_margins.webp" alt="The same head at margins of −20, 0, +20 and +40 mm. The valid skin, in green, grows from the top of the head down to the cheeks, while the skin round the eyes and ears stays out" caption="The valid region at margins of −20, 0, +20 and +40 mm." width="640" %}
 
 ## Anisotropy
 
@@ -180,38 +205,41 @@ Electrodes are only placed on the valid skin region. In the figure, green is val
 
 ## Results
 
-Open a finished run in **Results ▸ Evaluated candidates**. The table and its sort list show only the metrics the run recorded; a line under the sort names the ones it did not. Mean and max goals record ROI mean and ROI p99.9 only, so a run with either goal is sorted by the quantity its goal optimised (ROI mean for **Mean TImax**, ROI p99.9 for **Max TImax**), highest first, and plotted with that quantity horizontally and the other one on the **Vertical axis**. Focality goals also record the non-ROI mean and p95 and their ratio, and the plot defaults to ROI mean against that ratio. The **Objective** column is the value SimNIBS minimised: for the mean and max goals it is the negated ROI mean or ROI p99.9. Expand the preview pane for a side-by-side table and plot; narrower, the plot sits below the table. Selecting a row or point highlights the same candidate and updates the montage preview, with each channel's positive electrode labelled `+`. Outlined points are the frontier among the loaded candidates (up to 10,000), not a guaranteed global Pareto front. Read intensity alongside focality: a high ratio can still have a weak target field. **Use in Simulator** creates an editable draft of the candidate; nothing runs automatically.
+Open a finished run in **Results ▸ Evaluated candidates**. The table and its sort list show only the metrics the run recorded; a line under the sort names the ones it did not. Mean and max goals record ROI mean and ROI p99.9 only, so a run with either goal is sorted by the quantity its goal optimized (ROI mean for **Mean TImax**, ROI p99.9 for **Max TImax**), highest first, and plotted with that quantity horizontally and the other one on the **Vertical axis**. Focality goals also record the non-ROI mean and p95 and their ratio, and the plot defaults to ROI mean against that ratio. The **Objective** column is the value SimNIBS minimized: for the mean and max goals it is the negated ROI mean or ROI p99.9. Expand the preview pane for a side-by-side table and plot; narrower, the plot sits below the table. Selecting a row or point highlights the same candidate and updates the montage preview, with each channel's positive electrode labelled `+`. Outlined points are the frontier among the loaded candidates (up to 10,000), not a guaranteed global Pareto front. **Use in Simulator** sends the candidate to the [Simulator]({{ site.baseurl }}/wiki/simulator/#ex-search-results-and-evaluated-candidates), where it can be [snapped to a cap]({{ site.baseurl }}/wiki/electrode-mapping/#in-the-application).
 
-**Simulating a candidate on a cap.** In the Simulator, the placement selector keeps **Optimised (XYZ)** or snaps the candidate to one of the subject's EEG nets. Snapping assigns distinct cap sites, keeps the currents and electrode settings, and shows hollow original positions with dashed displacement links (straight-line mm). Switching back restores the recorded positions. Optimization metrics describe the original candidate; evaluate a snapped montage with a new simulation.
+**Report.** Every run writes a [flex-search report]({{ site.baseurl }}/wiki/reports/#the-five-reports).
 
-**Report.** Every run writes a flex-search report: the target, what the score means, the optimized electrode centres with the valid-scalp figure, the dose, and one row per optimization run. It draws no EEG cap, because flex positions are free; mapped labels, when mapping ran, are in `electrode_mapping_<net>.json` (older runs wrote `electrode_mapping.json`, which is still read). See [Reports]({{ site.baseurl }}/wiki/reports/).
+<details markdown="1">
+<summary>Files it writes</summary>
 
-**`flex_meta.json`.** Every run writes this manifest to its folder; the app reads it instead of parsing folder names. It records the goal, post-processing, current, electrode, ROI and non-ROI, thresholds, intensity weight, current-ratio settings and chosen `current_split`, number of runs, minimum electrode distance, and the result (`success`, `best_value`, `best_run_index`, `all_values`). Evaluated candidates are under `candidate_history/`. See [Results]({{ site.baseurl }}/wiki/results/#on-disk) for the folder layout.
+Each run has a folder, `derivatives/SimNIBS/sub-<id>/flex-search/<run>/`:
+
+| File | Contents |
+|---|---|
+| `flex_meta.json` | The run's settings and result; the app reads it instead of parsing folder names |
+| `electrode_positions.json` | The winning positions, in subject space |
+| `candidate_history/<nn>/` | The candidates of each start: `candidates.csv` with the metrics, `candidate_geometry.jsonl` with the electrodes. A multi-threshold run has a `point_<nnn>/` folder per threshold pair |
+| `summary.txt` | SimNIBS's summary |
+| `valid_skin_region.png` | The skin where electrodes were allowed |
+| `roi.tetravox.json` | An atlas or mask target on the subject's head, for the TetraVox app |
+| `electrode_mapping_<net>.json` | The placement moved to an EEG net, once it is mapped (see [Electrode mapping]({{ site.baseurl }}/wiki/electrode-mapping/)) |
+| `final_sim_*/`, `mapped_electrodes_simulation/` | The simulations chosen under **After the search** |
+| `mean_calibration/` | The first Mean TImax run of an adaptive or multi-threshold search |
+| `multi_threshold_results.json` | The score of every threshold pair |
+
+`flex_meta.json` records the goal, post-processing, current, electrode, ROI and non-ROI, thresholds, intensity weight, current-ratio settings and chosen `current_split`, number of runs, minimum electrode distance, and the result (`success`, `best_value`, `best_run_index`, `all_values`, and `warning` when a threshold-based winner is no better than no field).
+
+A new run into an existing folder replaces the earlier run's files.
+
+</details>
 
 ## Example outputs
 
-<div class="image-row">
-  <div class="image-container" style="max-width: min(400px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/flex-search/flex-search_flex-search.png" alt="Flex-search optimized electrode placement">
-    <em>Free placement: electrodes anywhere on the valid scalp.</em>
-  </div>
-  <div class="image-container" style="max-width: min(400px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/flex-search/flex-search_mapping.png" alt="Optimized electrodes mapped to an EEG net">
-    <em>The same placement mapped to the nearest distinct EEG-net sites.</em>
-  </div>
+<div class="figures">
+{% include figure.html src="/assets/imgs/flex-search/flex-search_flex-search.png" alt="Flex-search optimized electrode placement on a head seen from above, with the cortex coloured by region" caption="Free placement: electrodes anywhere on the valid scalp." %}
+{% include figure.html src="/assets/imgs/flex-search/flex-search_mapping.png" alt="The same placement mapped to an EEG net, each free position linked to the net site it moved to" caption="The same placement mapped to the nearest distinct EEG-net sites." %}
 </div>
 
-<div class="image-row">
-  <div class="image-container" style="max-width: min(400px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/flex-search/flex-search_max_TI_field.png" alt="Maximum TI field over the brain surface">
-    <em><code>max_TI</code>: the maximum TI envelope.</em>
-  </div>
-  <div class="image-container" style="max-width: min(400px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/flex-search/flex-search_Normal_field.png" alt="Normal field component over the brain surface">
-    <em><code>dir_TI_normal</code>: the envelope along the cortical normal.</em>
-  </div>
-  <div class="image-container" style="max-width: min(400px, 100%)">
-    <img src="{{ site.baseurl }}/assets/imgs/flex-search/flex-search_tangent_field.png" alt="Tangential field component over the brain surface">
-    <em><code>dir_TI_tangential</code>: the strongest envelope within the cortical surface plane.</em>
-  </div>
-</div>
+## References
+
+{% include ref-list.html keys="weise2025,simnibsflex,haber2026" %}

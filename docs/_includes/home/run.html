@@ -1,0 +1,38 @@
+<section class="run" id="pipeline" data-bay="One pipeline" aria-labelledby="run-title">
+  <div class="words">
+    <h2 id="run-title">One pipeline. <span>In the app or in Python</span></h2>
+    <p>Every study follows this pipeline. Each step is a page in the app and a function in Python. Select a step to see its inputs and outputs.</p>
+  </div>
+  {% include pipeline.html %}
+  {%- comment %} The chosen step in the app and in Python (_data/pipeline_run.yml); pipeline.js shows
+  the one that follows the diagram. Without the script, the Simulator's. {% endcomment %}
+  {%- assign runs = site.data.pipeline_run.steps %}
+  {%- assign themes = "light,dark" | split: "," %}
+  {%- comment %} The shared first lines, without their blank line, in a quieter tone. {% endcomment %}
+  {%- assign setup = site.data.pipeline_run.setup | strip | escape | newline_to_br | strip_newlines | replace: "<br /><br />", "<br />" %}
+  <div class="run__strip" data-pipeline-strip>
+  {%- for step in site.data.pipeline.steps %}
+    {%- assign r = runs[step.id] | default: runs.simulate %}
+    <div class="run__step{% if step.id == 'simulate' %} is-on{% endif %}" data-strip="{{ step.id }}">
+      <div class="run__app">
+        <p><b>In the app.</b> {{ r.app.text }} <a href="{{ r.app.link.url | relative_url }}">{{ r.app.link.title }}</a></p>
+        <div class="run__shot">
+        {%- for theme in themes %}
+          {%- capture src %}/assets/imgs/home/{{ r.app.picture }}-{{ theme }}.webp{% endcapture %}
+          {%- assign have = site.static_files | where: "path", src | size %}
+          {%- if have == 0 %}{% capture src %}/assets/imgs/home/app-simulator-{{ theme }}.webp{% endcapture %}{% endif %}
+          <img class="only-{{ theme }}" src="{{ src | relative_url }}" width="{{ r.app.width }}" height="{{ r.app.height }}" alt="{{ r.app.alt }}" loading="lazy">
+        {%- endfor %}
+        </div>
+      </div>
+      <div class="run__code">
+        <p><b>In Python.</b> {{ r.code_text }} <a href="{{ r.code_link.url | relative_url }}">{{ r.code_link.title }}</a></p>
+        <div class="run__box">
+          <pre class="run__setup">{{ setup }}</pre>
+{% highlight python %}{{ r.code }}{% endhighlight %}
+        </div>
+      </div>
+    </div>
+  {%- endfor %}
+  </div>
+</section>

@@ -1,0 +1,156 @@
+// Colours, type and sizes, as CSS custom properties. Everything else reads these;
+// no other file names a colour, except the two electrode pairs and the field colours
+// in the live scenes, which are data.
+
+@font-face {
+  font-family: "Jost";
+  src: url("../fonts/jost-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+// Linux's system font is often DejaVu Sans, a fifth wider than the Mac's: sentences took a line more there and
+// their sections grew. Arial, or Liberation Sans, which has its widths, at 103 % is as wide as the Mac's.
+@font-face {
+  font-family: "Arial fitted";
+  src: local("Arial"), local("Liberation Sans"), local("LiberationSans");
+  size-adjust: 103%;
+}
+@font-face {
+  font-family: "Arial fitted";
+  src: local("Arial Bold"), local("Liberation Sans Bold"), local("LiberationSans-Bold");
+  font-weight: 600 900;
+  size-adjust: 103%;
+}
+
+@mixin light {
+  --on-light: block; // .only-light and .only-dark (_base.scss)
+  --on-dark: none;
+  color-scheme: light;
+
+  --color-bg: #ffffff;
+  --color-surface: #eef1f5;
+  --color-surface-2: #e3e8ee;
+  --color-raised: #ffffff;
+  --color-hover: rgba(21, 24, 29, 0.06);
+
+  --color-text: #15181d;
+  --color-text-muted: #5a6473;
+  --color-heading: #15181d;
+
+  --color-primary: #3b5ba9;
+  --color-primary-dark: #2f4a8c;
+  --color-primary-soft: rgba(59, 91, 169, 0.12);
+  --color-on-primary: #ffffff;
+  --color-link: #3b5ba9;
+
+  --color-border: #ccd2db;
+  --color-border-soft: #e2e6ec;
+  --color-border-strong: #767f8d;
+
+  --color-code-bg: #f3f5f8;
+  --color-mark: #ffe9a8;
+  --color-selection: rgba(59, 91, 169, 0.2);
+  --color-danger: #b3261e;
+  --color-warn: #8a5a00;
+
+  --shadow: rgba(21, 24, 29, 0.1);
+  --cloud: rgba(59, 91, 169, 0.28);
+  --electrode-line: #8b94a1; // reads on the page and on a scan
+  --pair-b-line: #b98600; // a thin line in the pair's own yellow is lost on white (1.8 to 1; this is 3.2)
+  --wave-envelope: #c2410c;
+
+  --code-comment: #5a6473;
+  --code-keyword: #8a3ffc;
+  --code-string: #1c6e3d;
+  --code-number: #a2490c;
+  --code-name: #2f4a8c;
+}
+
+@mixin dark {
+  --on-light: none;
+  --on-dark: block;
+  color-scheme: dark;
+
+  --color-bg: #16181c;
+  --color-surface: #1e2126;
+  --color-surface-2: #282c32;
+  --color-raised: #1e2126;
+  --color-hover: rgba(255, 255, 255, 0.06);
+
+  --color-text: #dfe3ea;
+  --color-text-muted: #99a1ae;
+  --color-heading: #eef0f4;
+
+  --color-primary: #93aae2;
+  --color-primary-dark: #aec0ee;
+  --color-primary-soft: rgba(147, 170, 226, 0.14);
+  --color-on-primary: #16181c;
+  --color-link: #93aae2;
+
+  --color-border: #333941;
+  --color-border-soft: #282d34;
+  --color-border-strong: #7d8794;
+
+  --color-code-bg: #1b1e23;
+  --color-mark: #5c4a12;
+  --color-selection: rgba(147, 170, 226, 0.28);
+  --color-danger: #f0a09a;
+  --color-warn: #d9b76e;
+
+  --shadow: rgba(0, 0, 0, 0.5);
+  --cloud: rgba(147, 170, 226, 0.26);
+  --electrode-line: rgba(205, 212, 224, 0.75);
+  --pair-b-line: #f2b90f;
+  --wave-envelope: #f98e09;
+
+  --code-comment: #99a1ae;
+  --code-keyword: #c3a6ff;
+  --code-string: #9ccf9f;
+  --code-number: #e5b07a;
+  --code-name: #aec0ee;
+}
+
+:root {
+  @include light;
+
+  // The two electrode pairs. Data colours: for marks, never for text.
+  --pair-a: #2f7bff;
+  --pair-b: #f2b90f;
+
+  // The ground of pictures and scenes that are dark in both themes, and text on it.
+  --stage: #16181c;
+  --stage-text: #dfe3ea;
+
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Arial fitted", Roboto, "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  // Headings and the name only. Arial is as wide as Jost at this weight, so a heading
+  // keeps its lines when Jost arrives.
+  --font-display: "Jost", Arial, sans-serif;
+
+  --size-hero: clamp(2.4rem, 1rem + 2.9vw, 3.6rem);
+  --size-title: clamp(1.85rem, 1.3rem + 1.9vw, 2.8rem);
+  --size-h1: clamp(2rem, 1.6rem + 1.4vw, 2.6rem);
+  --size-lead: clamp(1.08rem, 1rem + 0.35vw, 1.28rem);
+  --size-text: 1.0625rem; // an article's running text
+  --size-note: 0.875rem;
+
+  --radius: 6px;
+  --radius-lg: 10px;
+
+  // In rem, so that the layout grows with the text on a large screen (_base.scss, html).
+  --header-height: 3.75rem; // 60 px
+  --sidebar-width: 16rem; // 256 px
+  --toc-width: 12.5rem; // 200 px
+  --page: 80rem; // 1280 px
+  --page-docs: 90rem; // 1440 px
+  --measure: 50rem; // 800 px: figures, tables and code
+  --text: 41rem; // lines of about 80 characters
+  --gutter: clamp(1.25rem, 4vw, 3rem);
+  --section: clamp(5rem, 3rem + 7vw, 9rem);
+}
+
+// The visitor's system decides until they choose (assets/js/site.js keeps the choice).
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { @include dark; }
+}
+:root[data-theme="dark"] { @include dark; }

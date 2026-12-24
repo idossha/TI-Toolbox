@@ -1,0 +1,70 @@
+# Papers and preprints that used TI-Toolbox, newest first: the list on the Publications page.
+#   topic  one word for what was studied; kind: preprint, article or review
+- title: "Post-encoding hippocampal-targeted transcranial temporal interference stimulation alleviates forgetting of object-location associations"
+  url: https://doi.org/10.64898/2026.12.09.767731
+  authors: Yinshang Wu, Fangzhou Lou, Xinyi Yang, Zhiwei Zheng, Qing He, Peng Zhang
+  venue: bioRxiv
+  year: 2026
+  kind: preprint
+  topic: Memory
+
+- title: "Transcranial temporal interference stimulation increases slow waves during human NREM sleep"
+  url: https://doi.org/10.64898/2026.11.21.768349
+  authors: Ido Haber, Erin L. Schaeffer, Simone Bruno, Zhiwei Fan, Beril Mat, Larissa Albantakis, Stephanie G. Jones, Mélanie Boly, Chiara Cirelli, Giulio Tononi
+  venue: bioRxiv
+  year: 2026
+  kind: preprint
+  topic: Sleep
+
+- title: "Same currents, different field: Δf = 0 carrier-only stimulation is not temporal interference without the beat"
+  url: https://doi.org/10.48550/arXiv.2611.14839
+  authors: Ido Haber, Giulio Tononi, Larissa Albantakis
+  venue: arXiv
+  details: "2611.14839"
+  year: 2026
+  kind: preprint
+  topic: Method
+
+- title: "Artefact-free EEG during temporal interference stimulation reveals phase-specific modulation of the human visual cortex"
+  url: https://doi.org/10.64898/2026.10.13.757892
+  authors: Edward Rhodes, Thomas Deegan, Ketevan Alania, Julia Borella, Mischa Sabathy, Myles Capstick, Niels Kuster, Jonathon Howard, David Bono, Nir Grossman
+  venue: bioRxiv
+  year: 2026
+  kind: preprint
+  topic: Vision
+
+- title: "Enhancement of sleep slow wave activity using transcranial electrical stimulation with temporal interference: an interim analysis of the STRENGTHEN study"
+  url: https://doi.org/10.1038/s43856-026-01744-x
+  authors: Erin L. Schaeffer, Ido Haber, Zhiwei Fan, Simone Bruno, Beril Mat, Tariq Alauddin, Giulietta Vigueras, Lindsey Neumann, Richard Smith, Florian Missey, Adam Williamson, Peter Achermann, Stefan Beerli, Myles H. Capstick, Esra Neufeld, Niels Kuster, Robin I. Goldman, Richard J. Davidson, William Marshall, Larissa Albantakis, Stephanie G. Jones, Chiara Cirelli, Mélanie Boly, Giulio Tononi
+  venue: Communications Medicine
+  details: "6"
+  year: 2026
+  kind: article
+  topic: Sleep
+
+- title: "Precision Neuromodulation in Psychiatry: Focus on Temporal Interference Stimulation"
+  url: https://doi.org/10.1176/appi.ajp.20250873
+  authors: Larissa Albantakis, Giulio Tononi
+  venue: American Journal of Psychiatry
+  details: "183(10), 721–733"
+  year: 2026
+  kind: review
+  topic: Psychiatry
+
+- title: "Thalamic transcranial electrical stimulation with temporal interference enhances sleep spindle activity during a daytime nap"
+  url: https://doi.org/10.1093/sleepadvances/zpag069
+  authors: Simone Bruno, Beril Mat, Erin L. Schaeffer, Ido Haber, Zhiwei Fan, S. Prahl, Mackenzie R Wilcox, Emma P. Strainis, M. Loring, Tariq Alauddin, Richard Smith, Peter Achermann, Stefan Beerli, Myles H. Capstick, Esra Neufeld, Niels Kuster, William Marshall, Larissa Albantakis, Stephanie G. Jones, Chiara Cirelli, Mélanie Boly, Giulio Tononi
+  venue: SLEEP Advances
+  details: "7(3), zpag069"
+  year: 2026
+  kind: article
+  topic: Sleep
+
+- title: "TI-Toolbox: An open-source software for temporal interference stimulation research"
+  url: https://doi.org/10.1016/j.brs.2025.103016
+  authors: Ido Haber, Aksel Jackson, Axel Thielscher, Aviad Hai, Giulio Tononi
+  venue: Brain Stimulation
+  details: "19(1), 103016"
+  year: 2026
+  kind: article
+  topic: The toolbox

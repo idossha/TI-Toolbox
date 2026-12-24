@@ -1,10 +1,12 @@
 ---
 layout: wiki
-title: Field Definitions
+title: Field definitions
 permalink: /wiki/field-definitions/
 ---
 
-This page defines the field quantities TI-Toolbox computes and reports: the TI envelope and its directional variants, the carrier fields, and the focality ratios built from them. The [Analyzer]({{ site.baseurl }}/wiki/analyzer/), the [Simulator]({{ site.baseurl }}/wiki/simulator/) and the optimizers link here for the maths. Each section opens with the idea in words and one key equation; derivations, accuracy and edge cases sit in the collapsible **Details** blocks.
+The field quantities TI-Toolbox computes and reports, and how each is calculated: the TI envelope and its directional variants, the carrier fields, and the focality ratios built from them. Come here when you need to know exactly what a number in a simulation, an analysis or a search means.
+
+Each section opens with the idea in words and one key equation; derivations, accuracy and edge cases are in the folded **Details** blocks. The [Analyzer]({{ site.baseurl }}/wiki/analyzer/), the [Simulator]({{ site.baseurl }}/wiki/simulator/) and the optimizers link here for the maths.
 
 Each field has a saved name, used in files, configs and scripts, and a display label the app, the Viewer and these pages show:
 
@@ -30,14 +32,9 @@ Each field has a saved name, used in files, configs and scripts, and a display l
 
 A **channel** is one electrode pair driven by one current source at its own kHz carrier frequency. Two channels whose carrier frequencies differ by a small $$\Delta f$$ form a **beating pair** and beat at $$\Delta f$$. Standard TI is one beating pair: two channels at slightly different carrier frequencies (4 electrodes, for example 2.000 and 2.010 kHz). Multipolar TI (mTI) uses $$2K$$ channels in $$K$$ beating pairs, all beating at a common $$\Delta f$$ (8 electrodes for $$K = 2$$, for example 2.000/2.010 and 4.000/4.010 kHz).
 
-A kHz field alone does not modulate neurons. What matters is the amplitude of the slow beat where the channels' fields overlap (Grossman et al. 2017). Every statistic the Analyzer reports summarises that amplitude, or one of the carrier fields, over space.
+At the strengths used for TI, a kHz field alone is thought to do little to neurons. What matters is the amplitude of the slow beat where the channels' fields overlap (Grossman et al. 2017). Every statistic the Analyzer reports summarises that amplitude, or one of the carrier fields, over space. For the idea in pictures first, read [How temporal interference works]({{ site.baseurl }}/learn/).
 
-<div class="image-container" style="max-width: 800px;">
-  <video controls muted playsinline style="width: 100%; border-radius: 8px;" preload="metadata">
-    <source src="{{ site.baseurl }}/assets/videos/TI_timeDomain.mp4" type="video/mp4">
-  </video>
-  <em>Two channels at slightly different carrier frequencies, each too fast to modulate neurons, sum into a field whose amplitude beats at the difference frequency. The peak-to-trough swing of that envelope is the envelope amplitude; its largest value over directions is what <code>TI_max</code> stores at every mesh element or voxel.</em>
-</div>
+<figure class="figure"><video controls muted playsinline preload="none" width="1600" height="900" poster="{{ '/assets/videos/TI_timeDomain_poster.webp' | relative_url }}" src="{{ '/assets/videos/TI_timeDomain.mp4' | relative_url }}"></video><figcaption>Two channels at slightly different carrier frequencies, each too fast to move neurons much, sum into a field whose amplitude beats at the difference frequency. The peak-to-trough swing of that envelope is the envelope amplitude; its largest value over directions is what <code>TI_max</code> stores at every mesh element or voxel.</figcaption></figure>
 
 ### Two channels: the envelope amplitude {#envelope-math-and-critical-values}
 
@@ -64,6 +61,8 @@ $$
 <details markdown="1">
 <summary>Details: reading the condition, names in the literature, implementation</summary>
 
+With a beat at $$\Delta\omega$$, the envelope along $$\hat{\mathbf{n}}$$ over time is $$\sqrt{a^2 + b^2 + 2ab\cos(\Delta\omega\, t)}$$; $$E_{\mathrm{AM}}$$ is its largest value minus its smallest.
+
 The condition is easiest to read along $$\mathbf{E}_2$$ itself, where the projections are $$\lVert \mathbf{E}_1 \rVert \cos\alpha$$ and $$\lVert \mathbf{E}_2 \rVert$$: when the first is the larger, that direction reaches the full $$2 \lVert \mathbf{E}_2 \rVert$$. Otherwise the maximum lies in the plane of the two fields, perpendicular to $$\mathbf{E}_1 - \mathbf{E}_2$$, and is smaller.
 
 Both formulas are from Grossman et al. 2017 (_Cell_ 169:1029, STAR Methods), who call $$E_{\mathrm{AM}}$$ the envelope modulation amplitude. SimNIBS calls $$E_{\mathrm{AM}}^{\max}$$ "TImax", Hirata et al. 2024 call it the electric field envelope (EFE) amplitude, and this toolbox stores it as **`TI_max`** (V/m). The code and some figures call $$E_{\mathrm{AM}}$$ the modulation depth (MD). `tit.calc.envelope_max` evaluates an equivalent form that needs no relabelling or sign flip (Hirata et al. 2024, _Computers in Biology and Medicine_ 178:108697, Eq. 2); it agrees with SimNIBS's `TI_utils.get_maxTI` to rounding.
@@ -72,7 +71,7 @@ Both formulas are from Grossman et al. 2017 (_Cell_ 169:1029, STAR Methods), who
 
 ### Direction: `TI_max`, `TI_normal`, `TI_avg`, tangential {#direction-ti}
 
-The envelope fields differ only in which directions $$\hat{\mathbf{n}}$$ they use:
+The envelope fields differ only in which directions $$\hat{\mathbf{n}}$$ they use ([Field vectors]({{ site.baseurl }}/learn/vectors/) lets you move two fields and watch each one):
 
 | Field | Direction | Meaning | `tit.calc` function |
 | --- | --- | --- | --- |
@@ -89,10 +88,7 @@ $$
 \mathrm{TI\_avg} = \lVert \mathbf{E}_1 \rVert + \lVert \mathbf{E}_2 \rVert - \tfrac{1}{2}\bigl( \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert + \lVert \mathbf{E}_1 - \mathbf{E}_2 \rVert \bigr)
 $$
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/analyzer/analyzer_fig4c_ti_normal.png" alt="Schematic of two cortical surface points with the TI_max arrow and the surface normal: TI_normal is large where TI_max runs along the normal and small where TI_max runs tangential" style="width: 100%; max-width: 700px;">
-  <em><code>TI_normal</code> is the envelope amplitude along the local surface normal \(\hat{\mathbf{n}}\). Where the strongest modulation runs along \(\hat{\mathbf{n}}\) (left) the two values are close; where it runs tangential to the cortex (right) <code>TI_normal</code> is small although <code>TI_max</code> is unchanged. The dashed drop lines are schematic: <code>TI_normal</code> is the envelope evaluated along \(\hat{\mathbf{n}}\), not the projection of the <code>TI_max</code> vector onto \(\hat{\mathbf{n}}\). Figure 4C from <a href="https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext">Haber et al. 2026</a>.</em>
-</div>
+<figure class="figure">{% include ti-normal.svg %}<figcaption markdown="span">Dotted: each channel's component along the surface normal $$\hat{\mathbf{n}}$$. Where both fields run along the normal (left) `TI_normal` is close to `TI_max`, 0.38 against 0.40 V/m; where they run along the cortex (right) it falls to 0.06 V/m although `TI_max` hardly changes. Every length is computed by `tit.calc`.</figcaption></figure>
 
 <details markdown="1">
 <summary>Details: why <code>TI_normal</code> is not a projection, the <code>TI_avg</code> derivation, the <code>tit.calc</code> functions</summary>
@@ -117,14 +113,14 @@ $$
 
 with $$a = \mathbf{E}_1 \cdot \hat{\mathbf{n}}$$ and $$b = \mathbf{E}_2 \cdot \hat{\mathbf{n}}$$ as above; for `TI_mix_normal`, $$\hat{\mathbf{n}}$$ is the central-surface normal `TI_normal` uses. Where $$\lvert a \rvert = \lvert b \rvert$$ the geometric mean equals the minimum, so `TI_mix_normal` equals `TI_normal` there, and `TI_mix` equals `TI_max` for parallel fields of equal magnitude. Elsewhere the geometric mean is larger than the minimum, so `TI_mix` is never below `TI_max`; for two equal orthogonal fields of magnitude $$E$$, `TI_mix` is $$\sqrt{2}\,E$$ and `TI_max` is $$\sqrt{2}\,E$$ too, while for $$\lVert \mathbf{E}_2 \rVert = 0.25 \lVert \mathbf{E}_1 \rVert$$ along one axis `TI_mix` is twice `TI_max`.
 
-Both are defined for two channels (one beating pair) only and are not computed for mTI. `TI_mix` is an optional output (tick it under **Output fields**); a simulation that saves it also writes `TI_mix_normal` on its central surface. Neither is projected to fsaverage.
+Both are defined for two channels (one beating pair) only and are not computed for mTI. A simulation that saves `TI_mix` ([Output fields]({{ site.baseurl }}/wiki/simulator/#output-fields)) also writes `TI_mix_normal` on its central surface. Neither is projected to fsaverage.
 
 <details markdown="1">
 <summary>Details: the closed form</summary>
 
 $$a b = \hat{\mathbf{n}}^\top \mathbf{M} \hat{\mathbf{n}}$$ with the symmetric $$\mathbf{M} = \tfrac{1}{2}(\mathbf{E}_1 \mathbf{E}_2^\top + \mathbf{E}_2 \mathbf{E}_1^\top)$$, whose nonzero eigenvalues are $$\tfrac{1}{2}(\mathbf{E}_1 \cdot \mathbf{E}_2 \pm \lVert \mathbf{E}_1 \rVert \lVert \mathbf{E}_2 \rVert)$$. The largest $$\lvert a b \rvert$$ over unit $$\hat{\mathbf{n}}$$ is the larger magnitude of the two, $$\tfrac{1}{2}(\lVert \mathbf{E}_1 \rVert \lVert \mathbf{E}_2 \rVert + \lvert \mathbf{E}_1 \cdot \mathbf{E}_2 \rvert)$$, which gives the closed form above.
 
-**Reference:** Luff, C. et al. (2024). The neuron mixer and its impact on human brain dynamics. _Cell Reports_ 43:114274. doi:10.1016/j.celrep.2024.114274.
+{% include ref-list.html keys="luff2024" %}
 
 </details>
 
@@ -166,17 +162,11 @@ A channel with no beating partner enters with a zero field as its partner, `[E1,
 
 </details>
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/mti/mti_envelope_time.png" alt="mTI time domain: per-pair envelopes and the joint envelope at one point" style="width: 100%; max-width: 900px;">
-  <em>One point of an mTI field (4 channels, 2 beating pairs), with every channel field along one axis for clarity. Pair 1's channels carry 0.5 + 0.5 V/m, pair 2's 0.3 + 0.7 V/m. On its own, each pair's envelope amplitude is 1.00 and 0.60 V/m (top, middle). Together (bottom), the pairs' power envelopes add (not their amplitudes) and the joint envelope amplitude is 1.01 V/m (<code>envelope_max</code>). The larger numbers are other quantities: the dotted sum of per-pair envelopes (2.00 V/m) is not a physical envelope, a TI-of-TI recombination would give 1.20 V/m, and <code>hf_peak</code> = 2.00 V/m is the instantaneous peak of the summed field. The dashed running RMS is the power view of the same field; its mean square is <code>hf_power</code> = 0.54 (V/m)², so <code>hf_rms</code> = 0.73 V/m (see <a href="#safety-metrics">Carrier fields</a>).</em>
-</div>
+{% include figure.html src="/assets/imgs/mti/mti_envelope_time.png" alt="mTI time domain: per-pair envelopes and the joint envelope at one point" caption="One point of an mTI field (4 channels, 2 beating pairs), every channel field along one axis. Pair 1 carries 0.5 + 0.5 V/m and pair 2 0.3 + 0.7 V/m: alone, their envelope amplitudes are 1.00 and 0.60 V/m. Together it is 1.01 V/m (`envelope_max`). `hf_peak` = 2.00 V/m is the peak of the summed field and `hf_rms` = 0.73 V/m its RMS over time (see [Carrier fields](#safety-metrics))." class="figure--wide figure--paper" %}
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/mti/mti_envelope_3d.png" alt="mTI directional envelope surface in 3D vector space" style="width: 100%; max-width: 900px;">
-  <em>The same idea in vector space. (A) The four channel fields at one point. (B) The envelope amplitude along each direction, drawn as the radius \(r(\hat{\mathbf{n}}) = E_{\mathrm{AM}}(\hat{\mathbf{n}})\) (MD in the figure). <code>mTI_max</code> is the radius of the farthest point, 0.89 V/m along \(\hat{\mathbf{n}}^{*}\) here, which <code>envelope_max</code> finds. <code>TI_avg</code> is the mean radius over all directions.</em>
-</div>
+{% include figure.html src="/assets/imgs/mti/mti_envelope_3d.png" alt="mTI directional envelope surface in 3D vector space" caption="The same idea in vector space. Left, the four channel fields at one point. Right, the envelope amplitude along each direction drawn as a radius: `mTI_max` is the farthest point, 0.88 V/m here, which `envelope_max` finds, and `TI_avg`, 0.35 V/m, is the mean over all directions." class="figure--wide figure--paper" %}
 
-Two shortcuts give different and wrong numbers, and the toolbox offers neither: adding the per-pair envelopes (the pairs' power envelopes add, not their amplitudes), and feeding per-pair envelopes back into the two-channel formula as if they were fields (TI-of-TI). How the toolbox tells a TI montage from an mTI montage is described on the [Simulator page]({{ site.baseurl }}/wiki/simulator/#how-the-toolbox-detects-mti).
+Two shortcuts give different and wrong numbers, and the toolbox offers neither: adding the per-pair envelopes (1.60 V/m in the time-domain figure), and feeding them back into the two-channel formula as if they were fields (TI-of-TI, 1.20 V/m). How the toolbox tells a TI montage from an mTI montage is described on the [Simulator page]({{ site.baseurl }}/wiki/simulator/#how-the-toolbox-detects-mti).
 
 ### How each quantity is computed {#method-and-accuracy}
 
@@ -231,13 +221,13 @@ Each channel's field oscillates between $$+\mathbf{E}_j$$ and $$-\mathbf{E}_j$$,
 
 For isotropic (`scalar`) conductivity $$p_{HF}$$ is $$\sigma \cdot \mathrm{hf\_power}$$, with each tissue's value including any overrides; for the anisotropic models (`vn`, `dir`, `mc`) each element's full DTI conductivity tensor is used. It is not SAR: SAR is this divided by the tissue density, $$\mathrm{SAR} = p_{HF} / \rho$$ (IEEE C95.1-2019, p. 35; Cassarà Part II, Eq. 1), and the toolbox does not apply $$\rho$$. It is written on the volume mesh and its NIfTIs only, not projected to fsaverage: that projection interpolates the fields onto the cortical surface, not the conductivity.
 
-A simulation saves `TI_max`, `hf_peak` and `hf_rms` by default; `TI_avg`, `TI_mix` and `hf_power_density` only when they are ticked (see [Output Fields on the Simulator page]({{ site.baseurl }}/wiki/simulator/#output-fields)). An analysis of a field the simulation did not save computes it first from the simulation's channel meshes and saves it ([Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand)), except `hf_power_density`, which needs the conductivity of the original solve and must be ticked before the run. The Analyzer treats each like any other field, in its own units.
+Which fields a simulation saves, and which an analysis can still compute later, is under [Output fields on the Simulator page]({{ site.baseurl }}/wiki/simulator/#output-fields).
 
 </details>
 
 #### Carrier-only controls (ΔF = 0) {#carrier-only-controls}
 
-A carrier-only control drives both channels of a two-channel montage at the **same** frequency (for example 15,000 / 15,000 Hz), phase-locked and in phase, so there is no beat and no envelope. The channels then add into one field $$\mathbf{E}_1 + \mathbf{E}_2$$ oscillating at the carrier frequency. Following Cassarà Part II (p. 8: "coherent field superposition was used for identical frequencies"), the fields are summed as vectors first:
+A carrier-only control drives both channels of a two-channel montage at the **same** frequency (for example 15,000 / 15,000 Hz), phase-locked and in phase, so there is no beat and no envelope. The channels then add into one field $$\mathbf{E}_1 + \mathbf{E}_2$$ oscillating at the carrier frequency. Following Cassarà Part II (p. 8: "coherent field superposition was used for identical frequencies"), the fields are summed as vectors first (`tit.calc.hf_peak(fields, coherent=True)` for the peak):
 
 $$
 \mathrm{hf\_peak} = \lVert \mathbf{E}_1 + \mathbf{E}_2 \rVert,
@@ -256,7 +246,6 @@ $$
 
 </details>
 
----
 
 ## Modulation and stimulation focality {#carrier-focality}
 

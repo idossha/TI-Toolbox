@@ -40,6 +40,10 @@ jobs:
   build:
     name: Build Site
     runs-on: ubuntu-latest
+    # A run took 19 minutes up to the lessons on 2026-12-22 (building 2, every page 3.5, the bays 6, the home
+    # page's scenes 8), and the lessons add about 10. Past 45 something hangs, and a hung browser should not
+    # hold a runner for 6 hours.
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -48,6 +52,35 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            docs/api_mkdocs/requirements.txt
+            docs/tests/requirements.txt
+
+      - name: Install what the guards need
+        run: pip install -r docs/tests/requirements.txt
+
+      - name: Cache the browsers for the page checks
+        id: browser-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-webkit-${{ runner.os }}-${{ hashFiles('docs/tests/requirements.txt') }}
+
+      # Chromium for every check, and WebKit, the engine of Safari, for the few that the home check
+      # repeats in it: Safari lays some things out its own way (check_home.py), and without WebKit
+      # those steps print "not run".
+      - name: Install the browsers for the page checks
+        run: |
+          if [ "${{ steps.browser-cache.outputs.cache-hit }}" = "true" ]; then
+            python -m playwright install-deps chromium webkit
+          else
+            python -m playwright install --with-deps --only-shell chromium
+            python -m playwright install --with-deps webkit
+          fi
+
+      - name: Self-test the guards (each rule driven red once)
+        run: python -m unittest discover -s docs/tests -p 'test_*.py' -v
 
       - name: Check page switches cannot flash (pre-paint head, sidebar scroll, view transitions)
         run: python docs/tests/check_no_flash.py docs
@@ -68,6 +101,18 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
+      # A failed request keeps the committed numbers: a star count must never stop a deploy.
+      - name: Take today's stars and forks for the header
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if counts=$(gh api "repos/${{ github.repository }}" --jq '"stars: \(.stargazers_count)\nforks: \(.forks_count)"'); then
+            printf '%s\n' "$counts" > docs/_data/github.yml
+          else
+            echo "::warning::GitHub did not answer; the header shows the committed numbers"
+          fi
+          cat docs/_data/github.yml
+
       - name: Build Jekyll site
         uses: actions/jekyll-build-pages@v1
         with:
@@ -82,6 +127,10 @@ jobs:
           python docs/tests/build_search_index.py ./_site --source docs
           python docs/tests/check_search_index.py ./_site --source docs
 
+      # Before the other checks, so they read the pages as they are published.
+      - name: Serve pictures small (WebP at 800 and 1600 px, sizes on every picture)
+        run: python docs/tests/optimize_images.py ./_site
+
       - name: Check for broken asset references
         run: python docs/tests/check_assets.py ./_site
 
@@ -91,14 +140,110 @@ jobs:
       - name: Check links, anchors, scripts and docs URLs written outside docs/
         run: python docs/tests/check_links.py ./_site --repo .
 
+      - name: Check that every page is in its sidebar and the two audiences stay apart
+        run: python docs/tests/check_nav.py ./_site --source docs
+
+      - name: Check that no home folder, account name or e-mail address is published
+        run: python docs/tests/check_private.py ./_site
+
+      # Every page in both themes at three widths, plus the site-wide checks; 1 to 3 minutes on
+      # a four-processor runner. Ten means a page or the browser hangs.
+      - name: Check every page in a browser, as GitHub Pages serves it
+        timeout-minutes: 10
+        run: python docs/tests/check_pages.py ./_site
+
+      # The home page's live scenes against docs/assets/demo/expected.json, in software rendering;
+      # its WebKit legs included. Its bays, at five window sizes on two pages, take 50 seconds a visit there,
+      # 9 minutes in a row, so the two pages run beside each other. Ten means a scene never settles.
+      - name: Check the bays of the home page and of the lessons
+        timeout-minutes: 10
+        run: |
+          python docs/tests/check_home.py ./_site --only '^bays, ' & home=$!
+          python docs/tests/check_home.py ./_site --only '^bays of the lessons' & lessons=$!
+          wait $home && home=0 || home=1
+          wait $lessons && lessons=0 || lessons=1
+          exit $((home + lessons))
+
+      - name: Check the home page's live scenes
+        timeout-minutes: 10
+        run: python docs/tests/check_home.py ./_site --skip '^bays'
+
+      # The same for the page that teaches temporal interference, against docs/assets/demo/learn-expected.json;
+      # the Field vectors lab within its limits, two thirds of the time (7 of 11 minutes on a Mac), runs beside
+      # the others. Fifteen means a lesson never settles.
+      - name: Check the live lessons of the learning page
+        timeout-minutes: 15
+        run: |
+          python docs/tests/check_learn.py ./_site --only '^field vectors, within its limits$' & lab=$!
+          python docs/tests/check_learn.py ./_site --skip '^field vectors, within its limits$' & lessons=$!
+          wait $lab && lab=0 || lab=1
+          wait $lessons && lessons=0 || lessons=1
+          exit $((lab + lessons))
+
+      # Its numbers and pictures are checked in the next job, with its data.
+      - name: Check how the Montage explorer opens, and what it says without its data
+        run: python docs/tests/check_montage.py ./_site --lost
+
+      # On a pull request too: the next job checks the very files that would be published.
       - name: Upload artifact
-        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
+
+  montage:
+    name: Check Montage Explorer
+    runs-on: ubuntu-latest
+    needs: build
+    # In software rendering, 6 minutes on 12 processors (2026-12-22), not yet timed on a runner. Past 30 a picture
+    # never comes to rest.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # The heads have a repository of their own (docs/README.md, "The Montage explorer's data"). Pinned, so that a change
+      # there cannot turn this red; raise it with the page when the data changes.
+      - name: Fetch the Montage explorer's heads
+        uses: actions/checkout@v4
+        with:
+          repository: idossha/ti-toolbox-heads
+          ref: c32e06f4ea369a28fc45fb9bf5d5a62acaf90c84
+          path: _heads
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: docs/tests/requirements.txt
+
+      - name: Install the check's needs
+        run: |
+          pip install -r docs/tests/requirements.txt
+          python -m playwright install --with-deps --only-shell chromium
+
+      - name: Fetch the built site
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+
+      # This copy of the site has the heads itself, so the browser stays offline; the published one does not.
+      - name: Put the heads into this copy of the site
+        run: |
+          mkdir -p _site/assets/explorer
+          tar -xf artifact.tar -C _site
+          cp -r _heads/v1/. _site/assets/explorer/
+          sed -i 's#data-base="https://idossha.github.io/ti-toolbox-heads/v1/"#data-base="/TI-Toolbox/assets/explorer/"#' _site/learn/montage/index.html
+          grep -q 'data-base="/TI-Toolbox/assets/explorer/"' _site/learn/montage/index.html
+
+      # The eleven window sizes and WebKit are for a person's machine.
+      - name: Check the Montage explorer's numbers and pictures
+        run: python docs/tests/check_montage.py ./_site --sizes '[]'
 
   deploy:
     name: Deploy to GitHub Pages
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, montage]
     if: github.event_name != 'pull_request'
     environment:
       name: github-pages

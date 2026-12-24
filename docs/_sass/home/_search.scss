@@ -1,0 +1,144 @@
+// Search ------------------------------------------------------------------------
+
+.search__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin: 2.2rem 0 1.8rem;
+  .btn { min-width: 12rem; }
+  .btn:disabled { opacity: 0.55; cursor: default; }
+  // Room for two lines, whatever it says, so that nothing below it moves.
+  .fine { display: flex; flex: 1 1 14rem; align-items: center; min-height: 2lh; line-height: 1.45; }
+}
+.search__view {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  margin-bottom: 1.8rem;
+}
+.plot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 2rem 0 0 1.4rem;
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+  figcaption { margin-top: 1.7rem; text-align: right; }
+}
+.plot__y { position: absolute; top: 0; left: 0; text-align: left; }
+.plot__tick {
+  position: absolute;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  &[data-x] { top: calc(100% + 0.5rem); transform: translateX(-50%); }
+  &[data-y] { right: calc(100% + 0.5rem); transform: translateY(50%); }
+  // Before a search, in percent of search.js's AXIS (0 to 0.27 V/m, 0.3 to 2.6); a search places its own.
+  &[data-x="0.1"] { left: 37.04%; }
+  &[data-x="0.2"] { left: 74.07%; }
+  &[data-y="1"] { bottom: 30.43%; }
+  &[data-y="2"] { bottom: 73.91%; }
+  // Focality 1 is the line a montage has to beat: no stronger in the target than elsewhere.
+  &[data-y="1"]::after {
+    content: "";
+    position: absolute;
+    left: calc(100% + 0.5rem);
+    bottom: 50%;
+    width: 100cqw;
+    border-top: 1px dashed var(--color-border-strong);
+  }
+}
+.plot__area {
+  container-type: inline-size;
+  position: relative;
+  flex: 1;
+  min-height: 20rem;
+  border-left: 1px solid var(--color-border-strong);
+  border-bottom: 1px solid var(--color-border-strong);
+  img, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  canvas { color: var(--cloud); cursor: crosshair; }
+}
+.search__ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 2.5px solid var(--color-text);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-bg);
+  pointer-events: none;
+}
+// Above the cloud, where the plot is empty, and so nearer the button.
+.plot__empty {
+  position: absolute;
+  inset: 0 1rem 64%;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  text-align: center;
+  font-size: 1rem;
+  color: var(--color-text);
+  b { font-weight: 600; }
+}
+// The still pictures of the result stand where the search cannot run. Before the first press the plot
+// shows a faint cloud under a line that names the button, and the result shows what goes in, with no
+// numbers. Then, until the first montage is scored, the plot says what is coming.
+.search {
+  .plot__area canvas, .plot__empty, .slice canvas, .slice__still--input { display: none; }
+  &.is-ready:not(.is-live) {
+    .plot__still { opacity: 0.3; }
+    .plot__empty { display: grid; }
+    .slice__still--input { display: block; }
+    .slice__still:not(.slice__still--input) { display: none; }
+    .scale, dl { visibility: hidden; }
+  }
+  &.is-live {
+    .plot__still, .slice__still { display: none; }
+    .plot__area canvas, .slice canvas { display: block; }
+    &:not(.has-dots) {
+      .plot__empty { display: grid; }
+      .scale, dl { visibility: hidden; }
+    }
+  }
+}
+.search__result {
+  .slice { max-width: 19rem; margin: 0 auto; }
+  dl { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 1rem; margin: 1rem 0 0; }
+  dt { font-size: var(--size-note); line-height: 1.4; color: var(--color-text-muted); }
+  dd { margin: 0.1rem 0 0; font-family: var(--font-display); font-size: 1.6rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+}
+.search__pairs {
+  margin: 1.2rem 0 0;
+  font-size: var(--size-note);
+  color: var(--color-text-muted);
+  strong { display: block; font-size: 1.1rem; color: var(--color-text); }
+}
+.search > .fine { max-width: 62em; }
+
+@media (max-width: 900px) { .search__view { grid-template-columns: minmax(0, 1fr); } }
+// "Ratio to the grey-matter mean" just misses one line here: two lines' room in any font, or the plot beside it shrinks.
+@media (min-width: 901px) and (min-height: 741px) { .search__result dt { min-height: 2lh; } }
+// The bay stands whole under the header with 2rem to spare: the slice, and so the result and the plot
+// beside it, is as tall as the window leaves (32.5rem: header, words, bar, numbers, padding and spare).
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  .search__bar { margin: 1.2rem 0 1rem; }
+  .search__view { margin-bottom: 0; }
+  .search__result .slice { max-width: #{"clamp(11rem, (100svh - 32.5rem) * 0.8, 19rem)"}; }
+  .plot__area { min-height: #{"clamp(10rem, 100svh - 27.25rem, 16.25rem)"}; }
+}
+// In a lower window the numbers stand beside the slice, not under it: the slice keeps a size to read.
+@media (min-width: 901px) and (max-height: 740px) and (prefers-reduced-motion: no-preference) {
+  .search__result {
+    display: grid;
+    grid-template-columns: minmax(0, #{"clamp(8rem, (100svh - 23.8rem) * 0.8, 19rem)"}) minmax(9rem, 1fr);
+    grid-template-rows: 1fr auto auto;
+    column-gap: 1.5rem;
+    align-content: start;
+    .slice { grid-area: 1 / 1 / span 2; align-self: start; max-width: none; margin: 0; } // its marks are placed in percent of it
+    .scale { grid-area: 3 / 1; }
+    .search__pairs { grid-area: 1 / 2; align-self: end; margin: 0; }
+    dl { grid-area: 2 / 2; grid-template-columns: minmax(0, 1fr); margin: 1rem 0 0; }
+  }
+}

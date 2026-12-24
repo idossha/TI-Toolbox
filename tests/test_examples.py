@@ -388,7 +388,7 @@ def test_shipped_catalogue_is_complete_and_content_addressed():
     store = examples._load_catalog()["store"]
     for d in datasets:
         assert d.subject in {"ernie", "MNI152"}
-        assert d.licence.startswith("GPL-3.0")
+        assert d.licence.startswith("CC BY-NC 4.0")  # the data's own terms, not the code's GPL-3.0
         assert [p.id for p in d.parts] == ["nifti", "headmodel"]
         for part in d.parts:
             assert part.full_id == f"{d.id}/{part.id}"

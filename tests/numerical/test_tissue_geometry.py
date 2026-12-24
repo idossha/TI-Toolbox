@@ -506,7 +506,7 @@ def test_histogram_on_an_anisotropic_grid_keeps_equal_bins(ta):
 
 # ── tissue_analysis.csv ──────────────────────────────────────────────────────
 
-#: The table's columns, in order, as the wiki documents them.
+#: The table's columns, in order.
 TABLE_COLUMNS = [
     "subject_id",
     "tissue",

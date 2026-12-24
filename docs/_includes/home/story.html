@@ -1,0 +1,57 @@
+{%- comment -%}
+The steps whose picture shows the field's colors (_data/scales.json): the scale stands over those. The
+film's frames and the target's numbers are in _data/story.json, both written by dev/build_site_films.py
+story; a number is written as scale.html writes one.
+{%- endcomment -%}
+{%- assign field = site.data.scales.story.steps | default: "" -%}
+{%- assign target = site.data.story.target -%}
+{%- capture mean %}{% assign t = target.mean | round: 2 | append: "" | split: "." %}{{ t[0] }}.{{ t[1] | append: "00" | slice: 0, 2 }}{% endcapture -%}
+{%- capture most %}{% assign t = target.max | round: 2 | append: "" | split: "." %}{{ t[0] }}.{{ t[1] | append: "00" | slice: 0, 2 }}{% endcapture -%}
+{%- capture ratio %}{% assign t = target.focality | round: 1 | append: "" | split: "." %}{{ t[0] }}.{{ t[1] | append: "0" | slice: 0, 1 }}{% endcapture -%}
+{%- assign v = site.time | date: '%s' -%}
+<section class="story" id="story" data-film="{{ site.data.story.film | jsonify | escape }}" data-ahead="{{ '/assets/demo/story-film.mp4' | relative_url }}?v={{ v }}" data-back="{{ '/assets/demo/story-film-back.mp4' | relative_url }}?v={{ v }}" aria-labelledby="story-title">
+  <div class="story__split">
+    <div class="story__stage">
+      <h2 id="story-title">Plan a study, or look back on one</h2>
+      <div class="story__pictures">
+        <img class="is-on" src="{{ '/assets/imgs/home/story-1-scan.webp' | relative_url }}"{% if field contains 1 %} data-field{% endif %} width="1600" height="1200" alt="An MRI scan of a head as two crossing slices in 3D, one level through the middle of the brain and one standing across it from ear to ear." loading="lazy">
+        <img src="{{ '/assets/imgs/home/story-2-head.webp' | relative_url }}"{% if field contains 2 %} data-field{% endif %} width="1600" height="1200" alt="The head model with its top cut off: rings of scalp, skull, fluid, grey and white matter, each in its own color, above an intact face, with the lines of the mesh over it." loading="lazy" aria-hidden="true">
+        <img src="{{ '/assets/imgs/home/story-3-electrodes.webp' | relative_url }}"{% if field contains 3 %} data-field{% endif %} width="1600" height="1200" alt="A see-through head with grey discs at the cap's positions, two blue stimulation electrodes on its left side and two yellow ones on its right, and inside it both thalami in the color of their mean field under these four." loading="lazy" aria-hidden="true">
+        <img src="{{ '/assets/imgs/home/story-4-field.webp' | relative_url }}"{% if field contains 4 %} data-field{% endif %} width="1600" height="1200" alt="The same head cut level through the thalami: the brain in grey, the beat of the two fields over it in purple to orange, strongest between the two thalami, and the electrodes on the scalp." loading="lazy" aria-hidden="true">
+        <img src="{{ '/assets/imgs/home/story-5-target.webp' | relative_url }}"{% if field contains 5 %} data-field{% endif %} data-readout width="1600" height="1200" alt="Close up, from above and in front, the two thalami side by side, colored by the beat in them in purple to orange, inside a faint outline of the brain." loading="lazy" aria-hidden="true">
+        <canvas class="story__film" width="1600" height="1200" aria-hidden="true"></canvas>
+        {% include home/scale.html name="story" %}
+        <div class="story__readout">
+          <p>Both thalami, {{ target.field | replace: "_", " " }}</p>
+          <dl>
+            <div><dt>Mean</dt><dd data-reads="mean">{{ mean }} V/m</dd></div>
+            <div><dt>Max</dt><dd data-reads="max">{{ most }} V/m</dd></div>
+            <div><dt>Focality ratio</dt><dd data-reads="focality">{{ ratio }}</dd></div>
+          </dl>
+        </div>
+      </div>
+    </div>
+    <ol class="story__steps">
+      <li class="is-on" data-bay="Start from a scan">
+        <h3><button type="button" aria-pressed="true">Start from a scan</button></h3>
+        <p>Import a T1-weighted and a T2-weighted (optional) MRI, as DICOM or NIfTI. The study is stored as one BIDS dataset on your own computer. <a href="{{ '/wiki/pre-processing/' | relative_url }}">Prepare a head</a></p>
+      </li>
+      <li data-bay="Build the head model">
+        <h3><button type="button" aria-pressed="false">Build the head model</button></h3>
+        <p>SimNIBS converts the scan into a volume conductor model of the individual head, a mesh of 4 to 5 million tetrahedra in which each tissue has its own conductivity. <a href="{{ '/learn/#tissues' | relative_url }}">See the modeled tissues</a></p>
+      </li>
+      <li data-bay="Find optimal electrode placements">
+        <h3><button type="button" aria-pressed="false">Find optimal electrode placements</button></h3>
+        <p>Define a target and an objective function, such as the mean field in the target or its focality. A search then scores candidate montages, on the positions of an EEG cap or across the whole scalp, and returns the best. <a href="{{ '/wiki/flex-search/' | relative_url }}">Search for a montage</a></p>
+      </li>
+      <li data-bay="Simulate the field">
+        <h3><button type="button" aria-pressed="false">Simulate the field</button></h3>
+        <p>The finite element method solves the electric field of each pair, and the toolbox computes the amplitude of their beat throughout the head. To analyze a completed study, enter the electrodes and currents that were used. <a href="{{ '/wiki/simulator/' | relative_url }}">Run a simulation</a></p>
+      </li>
+      <li data-bay="Measure the target">
+        <h3><button type="button" aria-pressed="false">Measure the target</button></h3>
+        <p>Select a region to obtain the mean, the maximum and the focality ratio of the field, for one participant or a group. Here, both thalami receive <span data-reads="mean">{{ mean }}</span> V/m on average, <span data-reads="focality">{{ ratio }}</span> times the mean of the grey matter. <a href="{{ '/wiki/analyzer/' | relative_url }}">Analyze a field</a></p>
+      </li>
+    </ol>
+  </div>
+</section>

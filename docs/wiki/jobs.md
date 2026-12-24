@@ -4,12 +4,11 @@ title: Jobs
 permalink: /wiki/jobs/
 ---
 
-Everything in TI-Toolbox v3 is a **job**: pre-processing, a simulation, a search, an
-analysis, a group statistic, a Blender export. A page never runs work in its own process,
-and its process is owned by the server. The Jobs page centralizes status and cancellation; run pages also show their submitted jobs in a live Terminal pane.
+Everything in TI-Toolbox is a **job**: pre-processing, a simulation, a search, an
+analysis, a group statistic, a Blender export. A job runs in its own process,
+owned by the server, not by the page that started it.
 
-<img src="{{ site.baseurl }}/assets/imgs/v3/jobs-page.png" alt="The Jobs page: 201 jobs of a real project, filterable by state, kind and subject, with elapsed time, CPU and memory per job" style="width: 100%; max-width: 1000px;">
-<em>The Jobs page (⌘8). One row per job: state, kind, subjects, stage, elapsed time, CPU and memory.</em>
+{% include figure.html src="/assets/imgs/v3/jobs-page.png" alt="The Jobs page: three jobs that succeeded, an ex-search, an analysis and a simulation, and beside them the ex-search's summary and console" caption="The Jobs page (⌘8). One row per job; the selected one shows its resources and its console." class="figure--wide" %}
 
 ## Where jobs appear
 
@@ -19,12 +18,11 @@ and its process is owned by the server. The Jobs page centralizes status and can
   full-height version is the **System** page, pinned at the bottom of the rail above Settings. The Jobs tab is the table beside the
   selected job's detail pane, split by a divider you can **drag**, **double-click to reset**, and
   which is remembered between sessions.
-- **The Jobs page** (⌘8) — the full table with filters and a detail pane.
+- **The Jobs page** (⌘8) — the full table with filters and a detail pane, where you follow and cancel jobs.
 - **A run page's right pane** — the **Terminal** tab shows the console of the job that page just
   submitted, beside the **Scene** tab.
 
-<img src="{{ site.baseurl }}/assets/imgs/v3/system-page.png" alt="The System page: CPU and memory history, per-core load, processes, memory, storage, Docker and host details" style="width: 100%; max-width: 1000px;">
-<em>The System page: live CPU and memory, the processes in the container, disk use and the Docker engine.</em>
+{% include figure.html src="/assets/imgs/v3/system-page.png" alt="The System page: CPU and memory history, per-core load, processes, memory, storage, Docker and host details" caption="The System page: live CPU and memory, the processes in the container, disk use and the Docker engine." class="figure--wide" %}
 
 ## How many CPUs jobs may use
 
@@ -46,8 +44,7 @@ notifies on its own; they arrive one at a time, since a product runs one job at 
 jobs, and jobs that had already finished before the app opened, do not notify. Clicking a
 notification brings TI-Toolbox to the front.
 
-<img src="{{ site.baseurl }}/assets/imgs/v3/settings-project.png" alt="Settings, Project tab: project paths, theme, the CPU limit, existing-outputs policy, job notifications and telemetry" style="width: 100%; max-width: 1000px;">
-<em>Settings ▸ Project holds the CPU limit (Execution) and the notification choices.</em>
+{% include figure.html src="/assets/imgs/v3/settings-project.png" alt="Settings, Project tab: project paths, theme, the CPU limit, existing-outputs policy, job notifications and telemetry" caption="Settings ▸ Project holds the CPU limit (Execution) and the notification choices." class="figure--wide" %}
 
 **Settings ▸ Project ▸ Notifications** turns them on or off (default on) and chooses:
 
@@ -64,9 +61,6 @@ right under the button whether it was shown or why not.
 
 On macOS the first notification asks for permission; if none appear, allow TI-Toolbox in
 **System Settings ▸ Notifications**. A browser session has no notifications.
-
-Developers running a checkout: see [Desktop Application]({{ site.baseurl }}/wiki/desktop-app/#development)
-for notifications from an unsigned development Electron.
 
 ## Server restart
 

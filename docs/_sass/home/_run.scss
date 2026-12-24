@@ -1,0 +1,65 @@
+// The pipeline, and the chosen step in the app and in Python ------------------------
+
+.run h2 span { display: block; }
+.run .pipeline { margin-top: 2.5rem; }
+
+// The strip under the diagram: the app on the left, Python on the right. Every step lies in one
+// cell, so the tallest sets the height and choosing a step moves nothing. Each keeps its own height:
+// bays.js reads from it where the step shown ends.
+.run__strip { display: grid; margin-top: 2rem; }
+.run__step {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.8rem clamp(1.5rem, 4vw, 3rem);
+  align-items: start;
+  align-self: start;
+  visibility: hidden;
+  &.is-on { visibility: visible; }
+  // Both sentences in one row, so that the picture and the code start at one height.
+  > div { display: contents; }
+  > div > p { grid-row: 1; }
+  .copy { grid-row: 2; min-width: 0; }
+  p { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--color-text-muted); }
+  p b { font-weight: 600; color: var(--color-text); }
+}
+.run__shot {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  img { width: 100%; height: auto; }
+}
+.run__shot, .run__box { grid-row: 2; min-width: 0; }
+// One box: the shared first lines in a quieter tone, then the step's own. Long lines scroll inside
+// it, never the page; the longest code (Ex-search) sets the strip's height for every step.
+.run__box {
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--color-code-bg);
+  pre { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; font-size: 0.72rem; line-height: 1.38; }
+  .highlight { margin: 0; padding: 0 0.9rem 0.6rem; background: none; }
+}
+.run__setup { padding: 0.6rem 0.9rem 1em !important; color: var(--code-comment); }
+
+@media (max-width: 760px) {
+  .run__step { grid-template-columns: minmax(0, 1fr); > div > p, .run__shot, .run__box, .copy { grid-row: auto; } }
+  .run__step p { max-width: 62ch; } // one column: about 90 characters a line
+  .run__shot { margin-bottom: 1rem; }
+}
+// Two columns hold under 90 characters at the reader's text size; where the page is drawn larger (_base.scss)
+// the font's larger sizes run narrower, and a column would hold almost 100.
+@media (min-width: 1921px) and (min-height: 1081px) { .run__step p { max-width: 62ch; } }
+@media (max-width: 560px) {
+  // The start of the row at its own size, not all of it too small to read.
+  .run__shot img { height: 168px; object-fit: cover; object-position: left; }
+}
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  // The whole diagram stands in the window the page lands on.
+  .run h2 { max-width: none; span { display: inline; } }
+  // Taller than the window below 1920 x 1080, the bay lands at its top, not centred: its heading gets
+  // 2rem under the header, as the other bays' headings have at least, and the bay keeps its height.
+  .layout-home .site-main > .run[data-bay] { padding-block: 2rem 0; }
+  .run .words p { max-width: 40em; margin-top: 0.8rem; } // about 90 characters a line
+  .run .words { max-width: 56rem; }
+  .run .pipeline { margin-top: 1.5rem; }
+}

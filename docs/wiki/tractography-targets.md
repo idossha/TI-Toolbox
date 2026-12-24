@@ -4,24 +4,111 @@ title: Network targets
 permalink: /wiki/tractography-targets/
 ---
 
-A flex-search, ex-search or mEx-search row can target the fibres between chosen brain regions. The chosen edges are written to a mask, which the search then uses as its target.
+A flex-search, ex-search or mEx-search row can target the fibres between chosen brain regions. The chosen edges of the subject's [tractography]({{ site.baseurl }}/wiki/tractography/) network are written to a mask, which the search then uses as its target. A subject with no network is offered the tractography step instead.
 
-## What you need
-
-- The subject's [tractography]({{ site.baseurl }}/wiki/tractography/). Without it, the target offers the step.
+<div class="figures figures--steps figures--wide">
+{% include figure.html src="/assets/imgs/tract-renders/step-regions.webp" alt="A dark, see-through brain seen from above, front at the top. Both thalami in the middle and the cortex at the back of each hemisphere glow amber." caption="**1. The regions** you choose: here both thalami and the posterior cortex, seen from above." %}
+{% include figure.html src="/assets/imgs/tract-renders/step-network.webp" alt="A dark, see-through brain seen from above, front at the top. Streamlines now fan out from both thalami, back and up into the glowing cortex, colored mostly green and blue." caption="**2. The network**: the 1,407 streamlines that join them (18 edges). Color is direction: red left–right, green front–back, blue up–down." %}
+{% include figure.html src="/assets/imgs/tract-renders/step-field.webp" alt="A dark, see-through brain seen from above, front at the top. The same streamlines colored from purple to yellow, brightest beside the thalami, with two electrodes on each side of the head." caption="**3. The field on it**: <code>TI_max</code> of one simulation on the same streamlines, purple 0 to yellow 0.69 V/m, with its electrodes." %}
+</div>
 
 ## Run it
 
 In an Optimizer row, set **Target** to **Network**.
 
-1. **Choose the network.**
-   - **Preset**: a set of atlas regions. See [the presets]({{ site.baseurl }}/wiki/tractography-renders/#choosing-a-network).
-   - **By region**: **From** regions and, optionally, **To** regions.
-   - **By connection**: seed regions, which you can click in the 3D pane, then edges from a table with `n`, the edge's streamlines, and `share`, their fraction of all labelled streamlines. Clicking a line in the 3D pane selects its edge. An edge below **Minimum streamlines per edge** cannot be chosen.
+1. **Choose the network**: a preset, by region or by connection (see [Choosing a network](#choosing-a-network)).
 2. **Create the mask.** Set the **Voxel density threshold**, the number of chosen streamlines that must cross a voxel for it to be in the mask, and press **Create mask**.
 
-A network target is in subject space, and flex-search evaluates it on white matter. Changing the selection disables **Run** until you create the mask again, and a mask made before its tractogram or network was rebuilt is refused when you run.
+A network target is in subject space, and flex-search evaluates it on white matter. Ex-search's scores, `TImean_ROI` and the `Composite_Index` built on it, use the field inside the mask, not the fibres' direction. Changing the selection disables **Run** until you create the mask again, and a mask made before its tractogram or network was rebuilt is refused when you run.
+
+To score a finished two-channel ex-search run along the fibres instead, use [Rank on a network]({{ site.baseurl }}/wiki/tractography-analysis/#rank-an-ex-search-run).
+
+<details markdown="1">
+<summary>In a script</summary>
+
+Make the mask from region pairs, then use it as a target:
+
+```python
+from tit import get_path_manager
+from tit.opt import FlexConfig, run_flex_search
+from tit.tract.config import Selection, TargetConfig
+from tit.tract.target import roi_specs, run_target
+
+get_path_manager("/path/to/your/project")
+
+target = run_target("101", TargetConfig(
+    selection=Selection(
+        name="thalamus_precuneus",
+        kind="edges",
+        pairs=[
+            ["Left-Thalamus-Proper", "lh.precuneus"],
+            ["Right-Thalamus-Proper", "rh.precuneus"],
+        ],
+    ),
+    min_count=3,  # the voxel density threshold; 1 by default
+))
+flex_roi, ex_roi = roi_specs(target["mask"]["path"])
+
+run_flex_search(FlexConfig(
+    subject_id="101",
+    goal="mean",
+    postproc="max_TI",
+    current_mA=1.0,
+    electrode=FlexConfig.ElectrodeConfig(),
+    roi=flex_roi,
+))
+```
+
+For [ex-search]({{ site.baseurl }}/wiki/ex-search/), give `ExConfig` the other one: `roi_atlas=[ex_roi]`, with `roi_names=[]`. Region names are the ones in the subject's `network.json` and `network.npz`. Other kinds of selection, such as `"from"` or `"to_cortex"`, also make a mask, but the app lists only masks made from region pairs. The check that a mask still matches its network is the app's: a script uses the mask it is given.
+
+</details>
+
+## Choosing a network
+
+You choose part of the network, and the 3D pane draws it with its streamline count.
+
+- **Preset**: frontal, posterior and temporal thalamocortical, hippocampal-cortical, cingulate-cortical, precentral-brainstem, insular-cortical, amygdala-cortical, basal ganglia-cortical and interhemispheric cortical. A preset is a set of regions on the subject's own labels, not an anatomical claim.
+- **By region**: **From** regions and, optionally, **To** regions.
+- **By connection**: seed regions, which you can click in the 3D pane, then edges from a table with `n`, the edge's streamlines, and `share`, their fraction of all labelled streamlines. Clicking a line in the 3D pane selects its edge. An edge below **Minimum streamlines per edge** cannot be chosen.
+
+**Same-side thalamocortical presets.** Thalamocortical presets keep same-hemisphere connections by default, decided by the subject's atlas labels. This is a specificity convention, not a claim that crossed fibres are false. The count line, the Plan and a render's `network.json` state what was left out, and **Include opposite-hemisphere connections** adds it back, with `_with_opposite` on the network's name. No other way of choosing is filtered.
+
+A [network render]({{ site.baseurl }}/wiki/tractography-renders/#more-ways-to-choose) starts from the same choices and has two more.
 
 ## What you get
 
-`m2m_<id>/masks/tract-<name>.nii.gz`, with a `.json` beside it recording the selection. The search then writes its usual outputs: see [Flex Search]({{ site.baseurl }}/wiki/flex-search/) and [Ex Search]({{ site.baseurl }}/wiki/ex-search/).
+A mask of the chosen fibres, which every search of this subject can use as its target. The search then writes its usual outputs: see [Flex-search]({{ site.baseurl }}/wiki/flex-search/#results) and [Ex-search]({{ site.baseurl }}/wiki/ex-search/#files).
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+In the subject's head model folder, `m2m_<id>/masks/`:
+
+- `tract-<name>.nii.gz`: the mask, on the grid of the head model's T1.
+- `tract-<name>.json`: the selection, its streamline count, the density threshold, the mask's voxels and volume, and a fingerprint of the tractogram and network it came from.
+
+A script also writes `tractography/target_<name>.json`, a record of the target.
+
+</details>
+
+## Check on one participant
+
+Does optimizing for a network beat a random montage? On one adult, for three tracts, we compared each optimum with the mean of 200 random two-channel montages at 1 mA per channel. Ex-search tried all 11,628 montages of 19 electrode positions. Values are in V/m; "at or above" counts the random montages that score at least as high.
+
+| Tract | Optimized for | Optimum | Random mean ± SD | Over the mean | At or above |
+|---|---|---|---|---|---|
+| Posterior thalamocortical | mask `TI_max` | 0.381 | 0.167 ± 0.070 | +129 % | 0 |
+| Superior frontal, callosal | mask `TI_max` | 0.338 | 0.152 ± 0.068 | +122 % | 1 |
+| Left hippocampal-cortical | mask `TI_max` | 0.328 | 0.159 ± 0.066 | +107 % | 0 |
+| Posterior thalamocortical | `ti_along` | 0.149 | 0.052 ± 0.024 | +186 % | 0 |
+| Superior frontal, callosal | `ti_along` | 0.131 | 0.052 ± 0.026 | +150 % | 3 |
+| Left hippocampal-cortical | `ti_along` | 0.154 | 0.048 ± 0.020 | +219 % | 0 |
+
+{% include figure.html class="figure--plain figure--wide" src="/assets/imgs/tract-check/random-light.webp" dark="/assets/imgs/tract-check/random-dark.webp" width="760" alt="Six histograms of 200 random montages, one row per tract. Left column: mean TI_max in the tract mask, with a line for the ex-search optimum and a dashed line for the flex-search optimum, both to the right of the random montages. Right column: ti_along, with a line for the ti_along optimum, to the right of the random montages for T1 and T3, and near the right tail for T2." caption="200 random montages (grey) and the optimum (line) on each tract, in V/m. Left: mean `TI_max` in the tract's mask, with flex-search's optimum, simulated, as a dashed line. Right: median `ti_along`." %}
+
+- **The score decides the montage.** Mean `TI_max` in the mask and `ti_along` put different montages first on every tract. The first ignores fibre direction; the second is the field along the fibres (see [The quantities]({{ site.baseurl }}/wiki/tractography-analysis/#the-quantities)).
+- **A high mask `TI_max` is not specific to the tract.** Montages optimized for other targets came close on it. On `ti_along`, each tract's own optimum was clearly highest.
+- **Flex-search**, which places electrodes freely, reached a higher mask `TI_max` than ex-search on all three tracts.
+- **The along-fibre numbers are computed correctly**: separate code gave the same values at 16.7 million streamline points.
+
+This is one person and an existing tractogram. It does not say how large the gain is in other heads, and an error in the tractogram goes straight into the target.

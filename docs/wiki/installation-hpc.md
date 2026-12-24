@@ -1,6 +1,6 @@
 ---
 layout: installation
-title: HPC Deployment (Apptainer/Singularity)
+title: HPC and remote machines
 permalink: /installation/hpc-apptainer/
 ---
 

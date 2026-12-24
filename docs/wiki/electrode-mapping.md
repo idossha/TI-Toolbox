@@ -1,27 +1,49 @@
 ---
 layout: wiki
-title: Electrode Mapping
+title: Electrode mapping
 permalink: /wiki/electrode-mapping/
 ---
 
-## Overview
+Electrode mapping moves free electrode positions, such as a [flex-search]({{ site.baseurl }}/wiki/flex-search/) result, onto distinct sites of an EEG net, so you can deliver the montage with a real cap. You need it whenever the positions you want are not net sites.
 
-Electrode mapping moves optimized free electrode positions onto distinct sites of an EEG net, using the Hungarian algorithm (linear sum assignment) to minimize the total distance, so a [flex-search]({{ site.baseurl }}/wiki/flex-search/) result can be delivered with a real cap. Distances are straight-line millimetres.
+It uses the Hungarian algorithm (linear sum assignment) to make the total distance moved as small as possible. Distances are straight-line millimetres.
+
+<span id="overview"></span>
 
 ## In the application
 
 Three routes map positions onto a net:
 
 1. **Simulator**: in a job row, choose Source ▸ **Flex result**, the run, then a net in **Placement**. The positions are mapped onto that net and saved in the run folder as `electrode_mapping_<net>.json`. **Optimised (XYZ)** keeps the free positions. See [Simulator]({{ site.baseurl }}/wiki/simulator/#montage-sources).
-2. **Flex-search**: **After the search ▸ Run simulation with mapped electrodes** maps the winning placement onto the net (SimNIBS's own step) and simulates it. It writes the same `electrode_mapping_<net>.json`, so the Simulator reuses it. See [Flex search]({{ site.baseurl }}/wiki/flex-search/).
-3. **Results**: **Evaluated candidates ▸ Use in Simulator**, then a net in **Placement**, snaps a Flex candidate to cap sites. The view shows the original positions hollow, with dashed links to the sites. Nothing is saved.
+2. **Flex-search**: **After the search ▸ Run simulation with mapped electrodes** maps the winning placement onto the net (SimNIBS's own step) and simulates it. It writes the same `electrode_mapping_<net>.json`, so the Simulator reuses it. See [Flex-search]({{ site.baseurl }}/wiki/flex-search/).
+3. **Results**: **Evaluated candidates ▸ Use in Simulator**, then a net in **Placement**, snaps a Flex candidate to distinct cap sites and keeps its currents and electrode settings. The view shows the original positions hollow, with dashed links to the sites (straight-line mm); choosing **Optimised (XYZ)** again restores the recorded positions. Nothing is saved. The candidate's metrics describe its original positions: evaluate a snapped montage with a new simulation.
 
-## From Python
+<span id="from-python"></span><span id="input-format"></span><span id="electrode_positionsjson"></span><span id="eeg-net-csv"></span>
 
-The same mapping helpers can be used from a script:
+<details markdown="1">
+<summary>In a script</summary>
+
+To simulate a flex-search result on a net, as the Simulator does (the mapping is made and saved the first time):
 
 ```python
-import os
+from tit import get_path_manager
+from tit.sim import SimulationConfig, run_simulation
+from tit.sim.montage_sources import resolve_flex_montage
+
+pm = get_path_manager("/path/to/your/project")
+montage = resolve_flex_montage(
+    pm, "ernie", "motor_mean", "mapped", eeg_net="GSN-HydroCel-185.csv"
+)
+run_simulation(SimulationConfig(
+    subject_id="ernie", montages=[montage], intensities=[1.0, 1.0]
+))
+```
+
+`"motor_mean"` is the flex-search run's name. `"optimized"` instead of `"mapped"`, without a net, keeps the free positions.
+
+To map positions yourself:
+
+```python
 from tit.tools.map_electrodes import (
     load_electrode_positions_json,
     read_csv_positions,
@@ -40,9 +62,7 @@ log_mapping_summary(result)    # per-electrode distances, via the tit.tools logg
 
 `save_mapping_result` needs an explicit output path; the `eeg_net` key only appears in the JSON when `eeg_net_name` is given. Saved in the run folder as `electrode_mapping_<net>.json`, as here, the mapping is offered for that net in the Simulator.
 
-## Input Format
-
-### electrode_positions.json
+It reads two files. `electrode_positions.json` holds the positions and, for each, its channel and which of that channel's two electrodes it is, both counted from 0 (shortened here to one channel):
 
 ```json
 {
@@ -57,9 +77,7 @@ log_mapping_summary(result)    # per-electrode distances, via the tit.tools logg
 }
 ```
 
-### EEG Net CSV
-
-Only the SimNIBS layout is read, the format of the nets in `m2m_<id>/eeg_positions/`: one row per position, `Type,X,Y,Z,Name[,…]`, with an optional header row (detected when its second column is not a number):
+The net is a CSV in the SimNIBS layout, the format of the nets in `m2m_<id>/eeg_positions/`: `Type,X,Y,Z,Name[,…]`. Only rows of type `Electrode` are sites to map onto; a header, the reference electrode and fiducials are skipped:
 
 ```csv
 Type,X,Y,Z,Name
@@ -67,9 +85,14 @@ Electrode,-85.5,-28.9,-8.4,E1
 ReferenceElectrode,0.0,85.0,0.0,REF
 ```
 
-## Output Format
+</details>
 
-The tool generates a JSON file with the following structure:
+<span id="output-format"></span>
+
+<details markdown="1">
+<summary>Files it writes</summary>
+
+Routes 1 and 2 write `electrode_mapping_<net>.json` in the run folder, `derivatives/SimNIBS/sub-<id>/flex-search/<run>/`. Distances are in mm (shortened here to one channel):
 
 ```json
 {
@@ -82,27 +105,27 @@ The tool generates a JSON file with the following structure:
     [72.9, -44.5, -17.1]
   ],
   "mapped_labels": ["E1", "E2"],
-  "distances": [0.15, 0.12],
+  "distances": [0.22, 0.21],
   "channel_array_indices": [
     [0, 0],
     [0, 1]
   ],
-  "eeg_net": "EGI_template.csv"
+  "eeg_net": "GSN-HydroCel-185.csv"
 }
 ```
 
-## Mapping Distance and Target Depth
+</details>
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/flex-search/mapping_distance.png" alt="Electrode Mapping Distance Analysis" style="width: 100%; max-width: 504px;">
-</div>
+## Good to know
 
-**Mapping distance grows with target depth**: mapping flex-search positions onto the inner 185 electrodes of the GSN-HydroCel-256 net moved electrodes 11.74 ± 5.33 mm for the hippocampus, against 7.30 ± 1.38 mm for the insula and 8.01 ± 1.43 mm for spherical ROIs. Deep targets favour widely separated electrodes low on the head, where net coverage is sparse. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
+### Mapping distance and target depth {#mapping-distance-and-target-depth}
 
-## EEG Net Density Impact on Optimization Performance
+{% include figure.html src="/assets/imgs/flex-search/mapping_distance.png" alt="Mean mapping distance per subject for three targets: right hippocampus, left insula and a sphere, with the mean and spread of each" caption="Distance the electrodes moved, 37 subjects." class="figure--paper" width="560" %}
 
-<div class="image-container">
-  <img src="{{ site.baseurl }}/assets/imgs/other/net_density_impact.png" alt="Network Density Impact on TImax" style="width: 100%; max-width: 576px;">
-</div>
+Mapping distance grows with target depth. Mapping flex-search positions onto the inner 185 electrodes of the GSN-HydroCel-256 net moved electrodes 11.74 ± 5.33 mm for the hippocampus, against 7.30 ± 1.38 mm for the insula and 8.01 ± 1.43 mm for spherical ROIs. Deep targets favour widely separated electrodes low on the head, where net coverage is sparse. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
 
-**Impact of EEG net density on TImax intensity**: This analysis demonstrates the progressive decline in achievable TImax intensity as electrode density decreases. Starting from fully optimized electrode positions (theoretical maximum), the study shows how mapping to standardized EEG nets progressively reduces field strength: fully optimized positions achieve maximum intensity, followed by 10:5 density (high coverage), 10:10 system (standard density), and finally 10:20 system showing the greatest reduction. This highlights the trade-off between practical electrode accessibility and theoretical optimization performance.
+### Net density and field strength {#eeg-net-density-impact-on-optimization-performance}
+
+{% include figure.html src="/assets/imgs/other/net_density_impact.png" alt="Mean TImax in the left insula for optimised positions and after mapping onto 10-5, 10-10 and 10-20 nets, one line per subject" caption="Mean TImax in the left insula, one line per subject." class="figure--paper" width="600" %}
+
+For the left insula, mapping fully optimized positions onto denser or sparser nets lowered the mean TImax in the ROI by 1.3 % on a 10-5 layout, 4.4 % on 10-10 and 16.1 % on 10-20. The sparser the net, the further the electrodes move from where the search put them. _Data from the supplementary information of the [TI-Toolbox reference](<https://www.brainstimjrnl.com/article/S1935-861X(25)00418-8/fulltext>)._
