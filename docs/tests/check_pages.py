@@ -572,6 +572,34 @@ def check_header_tools(browser, server: Server, pages: list[str]) -> list[str]:
     return faults
 
 
+def check_outline_groups(browser, server: Server, pages: list[str]) -> list[str]:
+    """The changelog's outline: a link past the old versions leaves their group closed and is itself the
+    current one; a link into the group opens it, and leaving closes it again."""
+    faults: list[str] = []
+    ctx, page, f, _, _ = open_page(browser, server, "releases/changelog/")
+    state = """() => ({ old: document.querySelectorAll('.docs__toc details')[1].open,
+      at: (document.querySelector('.docs__toc .is-active') || {}).textContent })"""
+
+    def go(text: str) -> dict:
+        page.evaluate("t => [...document.querySelectorAll('.docs__toc a')].find(a => a.textContent.trim() === t).click()", text)
+        last = -1
+        for _ in range(40):  # the page scrolls smoothly: wait until it has stood still for a while
+            page.wait_for_timeout(300)
+            now = page.evaluate("scrollY")
+            if now == last:
+                break
+            last = now
+        return page.evaluate(state)
+
+    old = page.evaluate("document.querySelectorAll('.docs__toc details')[1].querySelector('a').textContent.trim()")
+    for text, want in (("Version Support", False), ("Getting Help", False), (old, True), ("Getting Help", False)):
+        got = go(text)
+        if got["old"] != want or (got["at"] or "").strip() != text:
+            faults.append(f"outline: after {text!r} the old versions are {'open' if got['old'] else 'closed'} and {got['at']!r} is marked")
+    ctx.close()
+    return faults + [f"outline: {x}" for x in f]
+
+
 def check_widths(browser, server: Server, pages: list[str]) -> list[str]:
     """No page is wider than its window, between the widths of the other checks too."""
     faults: list[str] = []
@@ -1680,7 +1708,7 @@ def check_screens(browser, server: Server, route: str) -> list[str]:
 ONCE: Sequence[Callable] = (
     check_header, check_widths, check_first_screen, check_search, check_search_answers, check_search_order,
     check_pipeline, check_about, check_theme, check_phone, check_keyboard, check_copy, check_missing,
-    check_header_menu, check_header_tools, check_lines, check_sidebar_memory, check_folds,
+    check_header_menu, check_header_tools, check_outline_groups, check_lines, check_sidebar_memory, check_folds,
 )
 PER_PAGE = {check_no_script: "no JavaScript", check_motion: "reduced motion", check_screens: "computer screens"}
 

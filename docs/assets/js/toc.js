@@ -55,14 +55,32 @@
     toc.addEventListener('keydown', function (e) { if (e.key === 'Escape') { close(); toggle.focus(); } });
 
     if (!('IntersectionObserver' in window)) return;
+    var current = null, chosen = null, opened = null, timer = 0;
+    function mark(id) {
+      if (current) linkMap[current].classList.remove('is-active');
+      current = id;
+      linkMap[id].classList.add('is-active');
+    }
+    // A version group opens where the page comes to rest, not as it scrolls past, and closes again when the
+    // page rests elsewhere, unless the reader opened it. The link just chosen is the current one, even when
+    // the page ends before its heading can reach the top.
+    function settle() {
+      if (chosen) { mark(chosen); chosen = null; }
+      if (!current) return;
+      var group = linkMap[current].closest('details');
+      if (opened && opened !== group) { opened.open = false; opened = null; }
+      if (group && !group.open) { group.open = true; opened = group; }
+    }
+    function wait() { clearTimeout(timer); timer = setTimeout(settle, 150); }
+    list.addEventListener('click', function (e) {
+      var a = e.target.closest('a');
+      if (a) { chosen = decodeURIComponent(a.hash.slice(1)); wait(); }
+      else if (e.target.closest('summary')) opened = null; // now the reader's own choice
+    });
+    window.addEventListener('scroll', wait, { passive: true });
     var observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-        Object.keys(linkMap).forEach(function (id) { linkMap[id].classList.remove('is-active'); });
-        linkMap[entry.target.id].classList.add('is-active');
-        var folded = linkMap[entry.target.id].closest('details');
-        if (folded) folded.open = true;
-      });
+      entries.forEach(function (entry) { if (entry.isIntersecting) mark(entry.target.id); });
+      wait();
     }, { rootMargin: '-90px 0px -70% 0px', threshold: 0 });
     headings.forEach(function (h) { observer.observe(h); });
   }
