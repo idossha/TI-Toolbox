@@ -18,12 +18,11 @@ and analyses report how focal the stimulation is as well as the modulation. The
 {% assign parts = notes | split: "#### Highlights" %}
 {% if parts.size > 1 %}{{ parts[1] | split: "#### " | first | markdownify }}{% endif %}
 
-{% include downloads.html %}
-
-The matching Docker image is `idossha/ti-toolbox:v3.1.3`; the desktop app downloads it the first
-time it starts, or fetch it yourself with `docker pull idossha/ti-toolbox:v3.1.3`. The [quick start]({{ site.baseurl }}/installation/#install) walks through the
-installation, and the source is on [GitHub](https://github.com/idossha/TI-Toolbox).
+[Install or update to {{ site.data.downloads.version }}]({{ site.baseurl }}/installation/#download){: .btn .btn--primary}
 {: #download-links}
+
+The desktop app downloads its Docker image, `idossha/ti-toolbox:v3.1.3`, the first time it starts.
+The source is on [GitHub](https://github.com/idossha/TI-Toolbox).
 
 ## Earlier releases {#earlier-releases}
 {: .next-screen}

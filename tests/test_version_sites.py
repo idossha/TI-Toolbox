@@ -300,8 +300,8 @@ def test_publishing_notes_moves_the_latest_release_into_the_table(tmp_path, monk
     assert rows[0] == (old, date)
     assert rows[1:] == re.findall(r"^\| \[(\S+)\].*?\| (.*?) \|", before, re.M)
     assert "## 9.8.7, the latest release {#latest}\n\nReleased January 2, 2027." in after
-    assert "{% include downloads.html %}" in after
-    assert "docker pull idossha/ti-toolbox:v9.8.7" in after
+    assert "/installation/#download" in after  # the download table is on the Install page only
+    assert "`idossha/ti-toolbox:v9.8.7`" in after
     assert f"ti-toolbox:v{old}" not in after
     assert after.split("## Getting help")[1] == before.split("## Getting help")[1]
     files = (tmp_path / downloads).read_text(encoding="utf-8")
