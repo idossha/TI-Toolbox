@@ -28,12 +28,10 @@ def create_glass_brain_entry_point_group(
         output_callback: Optional callback function for output (for GUI integration)
     """
     # Redirect stdout if callback provided (for GUI integration)
-    import sys
     from contextlib import redirect_stdout
     import io
     import os
     import numpy as np
-    import matplotlib.pyplot as plt
     from nilearn import plotting
 
     if output_callback:
@@ -55,7 +53,7 @@ def create_glass_brain_entry_point_group(
                 data_nonzero, min_cutoff, max_cutoff
             )
 
-            print(f"Electric field statistics (averaged data):")
+            print("Electric field statistics (averaged data):")
             print(f"  Absolute maximum: {format_vm(max_value)} V/m")
             print(f"  99.9th percentile: {format_vm(percentile_999)} V/m")
             print(f"  Minimum (non-zero): {format_vm(min_value)} V/m")
@@ -111,7 +109,7 @@ def create_glass_brain_entry_point_group(
 
         min_cutoff, max_cutoff = resolve_cutoffs(data_nonzero, min_cutoff, max_cutoff)
 
-        print(f"Electric field statistics (averaged data):")
+        print("Electric field statistics (averaged data):")
         print(f"  Absolute maximum: {format_vm(max_value)} V/m")
         print(f"  99.9th percentile: {format_vm(percentile_999)} V/m")
         print(f"  Minimum (non-zero): {format_vm(min_value)} V/m")

@@ -37,7 +37,7 @@ import { GROUP_SUBJECT, groupOutputsFor, outputsTreeFor, type SubjectOutputs } f
  * withholds detail from an unselected row of the Results browser — no page renders a project-wide
  * count from these reads any more.
  */
-export const EAGER_SUBJECT_LIMIT = 25;
+const EAGER_SUBJECT_LIMIT = 25;
 
 interface SubjectQueries {
   simulations: SimulationDetail[] | undefined;

@@ -156,7 +156,7 @@ const CONTROL_LABEL: Record<ViewerControl, string> = {
   path: "Path",
 };
 
-export function controlLabel(control: ViewerControl): string {
+function controlLabel(control: ViewerControl): string {
   return CONTROL_LABEL[control];
 }
 
@@ -427,7 +427,7 @@ export interface TreeNode {
 // re-derives a kind from a file extension, which is the mistake that produced the screenshot.
 
 /** The chip a row wears. Four words, because four are what a person is choosing between. */
-export const KIND_CHIP: Record<string, string> = {
+const KIND_CHIP: Record<string, string> = {
   volume: "VOLUME",
   "label-volume": "LABELS",
   surface: "SURFACE",
@@ -467,7 +467,7 @@ export function kindChip(kind: string): string {
  * Volumes first because a scene starts from one; label volumes next because they go on top of
  * one; then the two geometries, which are what the grouping exists to keep apart.
  */
-export const ANATOMY_GROUPS: { key: string; title: string; kinds: string[] }[] = [
+const ANATOMY_GROUPS: { key: string; title: string; kinds: string[] }[] = [
   { key: "volumes", title: "Volumes", kinds: ["volume"] },
   { key: "labels", title: "Label volumes (atlases)", kinds: ["label-volume"] },
   { key: "surfaces", title: "Surfaces", kinds: ["surface"] },

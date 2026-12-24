@@ -140,11 +140,6 @@ export async function getSubjects(): Promise<Subject[]> {
   return unwrap(await api.GET("/api/catalog/subjects"), "/api/catalog/subjects").subjects;
 }
 
-/** Artifact route URL for "View" (PDF/CSV/JSON/text), matching `pages/results/api.ts`. */
-export function artifactUrl(path: string): string {
-  return `/api/files/artifact?path=${encodeURIComponent(path)}`;
-}
-
 /**
  * Submit a synthetic job against the mock's fake job engine (dev-only "Submit test job" button —
  * see PARITY.md). `__mock_fast`/`__mock_fail` are mock-only escape hatches on the config body; a

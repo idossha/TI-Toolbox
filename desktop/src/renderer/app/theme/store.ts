@@ -16,7 +16,7 @@ export type ThemeSetting = "system" | "light" | "dark";
 const STORAGE_KEY = "tit-theme";
 
 /** The setting a machine with no stored preference gets (U9). */
-export const DEFAULT_THEME: ThemeSetting = "light";
+const DEFAULT_THEME: ThemeSetting = "light";
 
 function readStored(): ThemeSetting {
   try {

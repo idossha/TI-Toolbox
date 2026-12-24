@@ -7,7 +7,7 @@ import { arch, platform, release } from "node:os";
 
 const ARCH_MAP: Record<string, string> = { x64: "x86_64", x32: "x86", ia32: "x86", arm64: "arm64" };
 
-export function canonicalArch(nodeArch: string = arch()): string {
+function canonicalArch(nodeArch: string = arch()): string {
   return ARCH_MAP[nodeArch] ?? nodeArch;
 }
 

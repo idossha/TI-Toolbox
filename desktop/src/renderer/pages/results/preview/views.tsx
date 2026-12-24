@@ -122,7 +122,7 @@ const TEXT_PREVIEW_KINDS = new Set(["csv", "json", "text", "log", "manifest"]);
 const DOC_PREVIEW_KINDS = new Set(["pdf", "html"]);
 const IMAGE_PREVIEW_KINDS = new Set(["png", "image", "jpg", "jpeg"]);
 
-export function isPreviewable(kind: string): boolean {
+function isPreviewable(kind: string): boolean {
   return TEXT_PREVIEW_KINDS.has(kind) || DOC_PREVIEW_KINDS.has(kind) || IMAGE_PREVIEW_KINDS.has(kind);
 }
 

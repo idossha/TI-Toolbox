@@ -21,7 +21,7 @@ export type TractRanking = components["schemas"]["TractRanking"];
 export type RegionPair = [string, string];
 
 /** `tit/server/routes/tract.py::MAX_EDGES`. */
-export const MAX_DRAWN_EDGES = 64;
+const MAX_DRAWN_EDGES = 64;
 
 export async function getTractManifest(subject: string): Promise<TractManifest> {
   return unwrap(await api.GET("/api/tract/manifest", { params: { query: { subject } } }), "/api/tract/manifest");
@@ -53,7 +53,7 @@ export async function getTractRankings(subject: string, exRun: string): Promise<
 }
 
 /** `{building: true}` on a cold cache; the query polls. */
-export async function getTractStreamlines(subject: string, pairs: RegionPair[]): Promise<ReturnType<typeof parseTvsl1> | { building: true }> {
+async function getTractStreamlines(subject: string, pairs: RegionPair[]): Promise<ReturnType<typeof parseTvsl1> | { building: true }> {
   const query = new URLSearchParams({ subject });
   for (const [a, b] of pairs) query.append("pair", `${a}|${b}`);
   const response = await fetch(`/api/tract/streamlines?${query}`, { credentials: "same-origin" });

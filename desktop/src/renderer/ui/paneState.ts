@@ -29,7 +29,7 @@ export interface PaneLimits {
  * screen, and a flat px ceiling once sat below the pane's own default on a 2000 px screen.
  */
 export const PREVIEW_PANE_MIN = 320;
-export const PREVIEW_PANE_MAX_VW = 0.7;
+const PREVIEW_PANE_MAX_VW = 0.7;
 
 /** The preview/detail drag limits for a window `viewportWidth` px wide (1280 when unknown). */
 export function previewPaneLimits(viewportWidth: number): PaneLimits {
@@ -54,7 +54,7 @@ export const RUN_WORK_MIN = 640;
 export const RUN_WORK_MAX = 800;
 export const RUN_PANE_MIN = 400;
 /** The undragged pane, clamped by the limits like any other width. */
-export const RUN_PANE_DEFAULT_VW = 45;
+const RUN_PANE_DEFAULT_VW = 45;
 /** The grab strip between the panes (`.page-layout-inspector-handle`'s width). */
 export const PANE_HANDLE = 6;
 export const RUN_STACK_BODY = RUN_WORK_MIN + PANE_HANDLE + RUN_PANE_MIN;

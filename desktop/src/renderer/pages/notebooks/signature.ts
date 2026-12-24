@@ -230,7 +230,7 @@ interface ShownSignature extends SignatureInfo {
   name: string;
 }
 
-export const setSignature = StateEffect.define<ShownSignature | null>();
+const setSignature = StateEffect.define<ShownSignature | null>();
 
 function tooltipFor(shown: ShownSignature): Tooltip {
   return {

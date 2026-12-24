@@ -221,7 +221,7 @@ def _run_flex_focality(project: Path, subject: str) -> None:
 
 def _run_leadfield_and_ex_search(project: Path, subject: str) -> None:
     cap = "EEG10-10_Cutini_2011"
-    leadfield = LeadfieldGenerator(subject, electrode_cap=cap).generate(cleanup=True)
+    leadfield = LeadfieldGenerator(subject, electrode_cap=cap).generate()
     if not leadfield.exists():
         raise AssertionError(f"Leadfield not created: {leadfield}")
 

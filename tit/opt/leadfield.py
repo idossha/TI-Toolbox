@@ -239,7 +239,6 @@ class LeadfieldGenerator:
         self,
         output_dir: str | Path | None = None,
         tissues: list[int] | None = None,
-        cleanup: bool = True,
         electrode: dict[str, Any] | None = None,
     ) -> Path:
         """Generate a leadfield matrix via SimNIBS.
@@ -251,8 +250,6 @@ class LeadfieldGenerator:
             ``pm.leadfields(subject_id)``.
         tissues : list of int or None
             Tissue tags (1 = WM, 2 = GM).  Default: ``[1, 2]``.
-        cleanup : bool
-            Remove stale SimNIBS artefacts before running.
         electrode : dict or None
             The electrode placed at every cap position, as
             :meth:`~tit.opt.leadfield_config.LeadfieldConfig.electrode_record`

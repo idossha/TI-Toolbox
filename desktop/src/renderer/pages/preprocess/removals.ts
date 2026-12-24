@@ -19,7 +19,7 @@ export const PRE_STAGE_HEADING: Record<string, string> = {
 };
 
 /** The dialog's step names: the words of the page's own step checkboxes. */
-export const PRE_STAGE_STEP: Record<string, string> = {
+const PRE_STAGE_STEP: Record<string, string> = {
   G1: "Convert DICOM to NIfTI",
   G2a: "SimNIBS charm",
   G2b: "FastSurfer segmentation",

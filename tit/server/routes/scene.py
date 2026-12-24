@@ -36,7 +36,6 @@ their targets inside the project; a listed filename alone cannot establish that.
 from __future__ import annotations
 
 import json
-import os
 import threading
 import time
 from urllib.parse import quote

@@ -80,7 +80,7 @@ function nonEmpty(section: ResultSection): boolean {
 // ----------------------------------------------------------------------- pieces
 
 /** The 11px eyebrow over a flush section — no card, no border box (DESIGN.md §5). */
-export function SectionShell({
+function SectionShell({
   title,
   testid,
   children,
@@ -126,7 +126,7 @@ function splitUnit(value: string): [string, string | undefined] {
   return [value.slice(0, cut), value.slice(cut + 1)];
 }
 
-export function KeyNumberTable({
+function KeyNumberTable({
   groups,
   testid,
 }: {

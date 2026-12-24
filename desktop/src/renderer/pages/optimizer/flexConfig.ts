@@ -230,7 +230,7 @@ export type FlexBoundKey = keyof typeof FLEX_BOUNDS;
 
 /** Why *value* is outside *key*'s bound — a sentence naming the field — or null. A cleared
  *  optional field (undefined/null) is in bounds. */
-export function boundReason(key: FlexBoundKey, value: number | null | undefined): string | null {
+function boundReason(key: FlexBoundKey, value: number | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   const b: FlexBound = FLEX_BOUNDS[key];
   const unit = b.unit === undefined ? "" : b.unit === "%" ? "%" : ` ${b.unit}`;

@@ -76,6 +76,7 @@ settings.
 - **Fixed: a target made of thousands of separate pieces no longer stalls a search before it starts** — a fragmented mask could hold a run for 10 minutes or more while its ROI scene was written; it now takes seconds. Results never depended on it.
 - **Fixed: switching between Subject and MNI space no longer warns about regions you never selected.**
 - **Fixed: the assistant's time estimate for long searches** — a proposal counted an adaptive or multi-threshold flex-search as one run, and an mEx-search at about a tenth of its real time.
+- **Removed (breaking for scripts): the `cleanup` option of `LeadfieldGenerator.generate`** — it had no effect; leftovers of an earlier run are always cleared. Drop the argument.
 
 #### 3-D view
 

@@ -9,7 +9,7 @@ import { createServer } from "node:net";
 const PORT_RANGE = "a port number from 1 to 65535";
 
 /** A TCP port: an integer 1–65535. Port 0 would ask the OS for any port, which nothing then knows. */
-export function isValidPort(value: number): boolean {
+function isValidPort(value: number): boolean {
   return Number.isInteger(value) && value >= 1 && value <= 65535;
 }
 
@@ -31,7 +31,7 @@ export function positiveFromEnv(name: string, fallback: number, env: NodeJS.Proc
   return value;
 }
 
-export function isPortFree(port: number, host = "127.0.0.1"): Promise<boolean> {
+function isPortFree(port: number, host = "127.0.0.1"): Promise<boolean> {
   return new Promise((resolve) => {
     const srv = createServer();
     srv.once("error", () => resolve(false));

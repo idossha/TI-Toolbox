@@ -80,7 +80,7 @@ export const ANALYZER_ROI_MODES = ["cortical", "subcortical", "spherical", "mask
 
 let rowSeq = 0;
 
-export function newAnalyzerRowId(): string {
+function newAnalyzerRowId(): string {
   rowSeq += 1;
   return `analysis-${rowSeq}`;
 }

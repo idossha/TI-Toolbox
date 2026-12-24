@@ -37,7 +37,7 @@ import type { NotebookPrefs } from "./settings";
  * scanning a cell, and each maps to a token that already exists (DESIGN §3)
  * rather than to a hex value this file would then own.
  */
-export const pythonHighlighting = HighlightStyle.define([
+const pythonHighlighting = HighlightStyle.define([
   { tag: [tags.keyword, tags.modifier, tags.controlKeyword], color: "var(--lost)", fontWeight: "600" },
   { tag: [tags.definitionKeyword, tags.moduleKeyword], color: "var(--lost)", fontWeight: "600" },
   { tag: [tags.string, tags.special(tags.string)], color: "var(--success)" },
@@ -53,7 +53,7 @@ export const pythonHighlighting = HighlightStyle.define([
 ]);
 
 /** Chrome and layout. Colours are variables so the theme switch is free. */
-export const editorTheme = EditorView.theme({
+const editorTheme = EditorView.theme({
   "&": {
     color: "var(--ink)",
     backgroundColor: "var(--surface)",
@@ -123,7 +123,7 @@ export interface CompletionSource {
  * character or a dot, so typing prose in a comment does not produce a round
  * trip per keystroke.
  */
-export function kernelCompletions(source: () => CompletionSource) {
+function kernelCompletions(source: () => CompletionSource) {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
     const api = source();
     if (!api.connected) return null;

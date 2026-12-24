@@ -49,7 +49,7 @@ export interface SchemaProperty {
   [key: string]: unknown;
 }
 
-export function schemaProperties(def: JSONSchema): Record<string, SchemaProperty> {
+function schemaProperties(def: JSONSchema): Record<string, SchemaProperty> {
   return (def.properties as Record<string, SchemaProperty> | undefined) ?? {};
 }
 

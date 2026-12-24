@@ -20,8 +20,8 @@
  */
 import { TvscError } from "./tvsc";
 
-export const TVSL_MAGIC = 0x4c535654; // "TVSL" read as a little-endian u32
-export const TVSL_VERSION = 1;
+const TVSL_MAGIC = 0x4c535654; // "TVSL" read as a little-endian u32
+const TVSL_VERSION = 1;
 export const TVSL_HEADER_BYTES = 32;
 
 export interface Tvsl1 {

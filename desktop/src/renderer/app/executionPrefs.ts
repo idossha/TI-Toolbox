@@ -17,7 +17,7 @@ export interface ExecutionPrefs {
   existingOutputs: ExistingOutputPolicy;
 }
 
-export const DEFAULT_EXECUTION_PREFS: ExecutionPrefs = { existingOutputs: "skip" };
+const DEFAULT_EXECUTION_PREFS: ExecutionPrefs = { existingOutputs: "skip" };
 
 function readStored(): ExecutionPrefs {
   try {

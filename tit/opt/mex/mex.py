@@ -3,11 +3,9 @@
 Public API: ``run_m_ex_search(config) -> MExResult``
 """
 
-import csv
 import logging
 import os
 import time
-from pathlib import Path
 
 
 from tit import constants as const

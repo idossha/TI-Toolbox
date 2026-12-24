@@ -953,7 +953,6 @@ def build_labels(
             labels,
             gifti.label_table_from_legend(legend),
         )
-    blob = blobs["tvsc"]
     build_ms = (time.perf_counter() - started) * 1000.0
 
     fp = labels_fingerprint(pm, sid, atlas_id)

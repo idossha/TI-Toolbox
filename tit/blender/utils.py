@@ -157,7 +157,6 @@ def extract_roi_region_no_zeros(mesh, roi_values, field_values=None, min_triangl
 
     # Get triangular elements
     triangular_elements = mesh.elm.elm_type == 2
-    triangle_indices = np.where(triangular_elements)[0]
     # 0-based; a triangle's fourth column is padding (-1), not a node
     triangle_nodes = mesh.elm.node_number_list[triangular_elements][:, :3] - 1
 

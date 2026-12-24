@@ -32,7 +32,7 @@ import { LogFrameDecoder, NdjsonDecoder, type LogFrame } from "./frames";
 import { IMAGE_PLATFORM } from "../../shared/composeFile";
 
 export type { DockerConnection } from "./discover";
-export type { LogFrame, LogStreamName } from "./frames";
+export type { LogFrame } from "./frames";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 /** `0` means "no timeout" — used for long-lived streaming/blocking calls (pull, logs follow, stop). */

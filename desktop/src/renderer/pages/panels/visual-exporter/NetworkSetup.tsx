@@ -51,7 +51,7 @@ export function summarizeRegions(regions: readonly string[]): string {
 }
 
 /** The setup in a few words, for the collapsed section's own title. */
-export function setupSummary(setup: NetworkSetupRecord): string {
+function setupSummary(setup: NetworkSetupRecord): string {
   const v = setup.values;
   const drawn = setup.n_drawn < setup.n_streamlines ? `${count(setup.n_drawn)} of ${count(setup.n_streamlines)} drawn` : null;
   return [v.lateral_side < 0 ? "left side" : "right side", drawn, v.iso_shell_percentile === null ? "no shell" : `shell p${v.iso_shell_percentile}`].filter(Boolean).join(" · ");
@@ -82,7 +82,7 @@ function rows(setup: NetworkSetupRecord): [string, string, ReactNode][] {
 }
 
 /** Every value the render will use, why, and whether the user set it, in the form that overrides it. */
-export function NetworkSetupPlan({ setup }: { setup: NetworkSetupRecord }) {
+function NetworkSetupPlan({ setup }: { setup: NetworkSetupRecord }) {
   const removed = setup.opposite_removed;
   return (
     <div data-testid="network-setup-plan">

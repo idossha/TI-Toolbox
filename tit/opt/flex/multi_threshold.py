@@ -37,7 +37,7 @@ import copy
 import json
 import os
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from itertools import product
 
 from tit.opt.config import FlexConfig
