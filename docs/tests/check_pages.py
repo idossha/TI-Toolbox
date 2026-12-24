@@ -97,13 +97,13 @@ EXPECTED_ABSENT = {
 # 0.10-1.3 MB except Brain atlases (4.5 MB of volumes, a fault), installation 0.10-0.13 MB, releases
 # 0.10-0.24 MB, About 0.61 MB; 2026-12-16: the home page 2.4 MB (1.0 MB before anyone scrolls; the
 # story's film, two files of 5.8 MB together, is not in it), Learn TI 0.83 MB, 0.39 MB of it the data of its first two
-# lessons. A picture for the other theme is not counted. Each limit leaves room for about one more picture.
+# lessons; 2026-12-23: the changelog 0.66 MB, with four pictures for the next version. A picture for the other theme is not counted. Each limit leaves room for about one more picture.
 BYTE_LIMITS = {
     "home": 3_000_000,
     "learn": 950_000,
     "guide": 1_500_000,
     "install": 600_000,
-    "releases": 400_000,
+    "releases": 750_000,
     "other": 800_000,
 }
 
