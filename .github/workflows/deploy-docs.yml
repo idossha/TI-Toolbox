@@ -101,6 +101,18 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
+      # A failed request keeps the committed numbers: a star count must never stop a deploy.
+      - name: Take today's stars and forks for the header
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if counts=$(gh api "repos/${{ github.repository }}" --jq '"stars: \(.stargazers_count)\nforks: \(.forks_count)"'); then
+            printf '%s\n' "$counts" > docs/_data/github.yml
+          else
+            echo "::warning::GitHub did not answer; the header shows the committed numbers"
+          fi
+          cat docs/_data/github.yml
+
       - name: Build Jekyll site
         uses: actions/jekyll-build-pages@v1
         with:

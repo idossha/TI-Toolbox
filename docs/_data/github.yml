@@ -1,0 +1,4 @@
+# The repository's stars and forks, shown beside the GitHub link until site.js has asked GitHub for
+# today's. The deploy workflow rewrites this file before each build; the numbers here are for local ones.
+stars: 40
+forks: 14

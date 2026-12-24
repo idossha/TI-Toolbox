@@ -87,7 +87,7 @@ EXPECTED_ABSENT = {
     "www.youtube-nocookie.com": "the embedded tutorial videos",
     "i.ytimg.com": "video thumbnails",
     "unpkg.com": "model-viewer, the 3D model on the 3D visual exporter page",
-    "api.github.com": "the stars and forks beside the GitHub link (the icon stands alone without them)",
+    "api.github.com": "today's stars and forks beside the GitHub link (the build's numbers stay without them)",
     # With its folder: the site itself is on this host too, and must never be asked for by its full address.
     "idossha.github.io/ti-toolbox-heads": "the Montage explorer's heads (docs/README.md; check_montage.py has them)",
 }
@@ -543,7 +543,7 @@ HEADER_TOOLS = """() => { const input = document.getElementById('search-input'),
   return { placeholder: input.placeholder, label: input.getAttribute('aria-label'), need: pen.measureText(input.placeholder).width,
     room: input.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), edge: Math.round(edge),
     theme: tool(document.getElementById('theme-toggle')), github: tool(document.querySelector('.site-nav__tools .github')) }; }"""
-HEADER_WIDTHS = (1021, 1024, 1100, 1240)
+HEADER_WIDTHS = (1021, 1024, 1100, 1160, 1240)
 
 
 def check_header_tools(browser, server: Server, pages: list[str]) -> list[str]:

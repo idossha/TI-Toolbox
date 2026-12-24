@@ -76,7 +76,6 @@
       github.querySelector('[data-stars]').textContent = short(repo.stars);
       github.querySelector('[data-forks]').textContent = short(repo.forks);
       github.setAttribute('aria-label', 'TI-Toolbox on GitHub: ' + repo.stars + ' stars, ' + repo.forks + ' forks');
-      github.classList.add('is-counted');
     };
     var kept = null;
     try { kept = JSON.parse(localStorage.getItem('github-counts')); } catch (e) { /* private window */ }
@@ -89,7 +88,7 @@
         show(repo);
         try { localStorage.setItem('github-counts', JSON.stringify(repo)); } catch (e) { /* private window */ }
       })
-      .catch(function () { /* offline: the icon stands alone */ });
+      .catch(function () { /* offline: the build's numbers stay */ });
   }
 
   // A copy button on every block of code. On the home page one box holds two blocks, the shared first
