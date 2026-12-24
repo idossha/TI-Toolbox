@@ -204,7 +204,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [scope, build]
     if: needs.scope.outputs.full == 'true'
-    timeout-minutes: 25
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
@@ -256,9 +256,9 @@ jobs:
       - name: Unpack the site
         run: mkdir _site && tar -xf artifact.tar -C _site
 
-      # The longest takes 10 minutes. Fifteen means a scene never settles.
+      # The lessons took 10 and 13.5 minutes on two runners (2026-12-24). Past 25 a scene never settles.
       - name: Check ${{ matrix.part }}
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: ${{ matrix.run }}
 
   montage:
