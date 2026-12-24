@@ -21,32 +21,38 @@ A wide range does not say which value is right: measurements depend on the metho
 
 ## Change with frequency {#frequency}
 
+The published values above were measured at up to about 1 kHz, but TI carriers run at several kHz. Does that matter? The curves below answer it with a second source, [Gabriel 1996c](https://doi.org/10.1088/0031-9155/41/11/003): a model of each tissue from 10 Hz to 100 GHz, fitted to laboratory measurements. The shaded band, 2 to 20 kHz, covers common TI carriers.
+
+Read the curves for how a tissue *changes*, not for its level. The two sources measured different samples in different ways, so their levels differ: grey matter is about 0.1 S/m here and 0.47 S/m above. The skin here is dry skin, which conducts far less than the whole scalp.
+
 {% include tissue/frequency.html %}
 
-From 2 to 20 kHz, conductivity rises by 17 % in grey matter, 14 % in white matter and 7 % or less in the other tissues. Permittivity falls about eightfold in grey matter and more than tenfold in muscle. For most tissues, the spread between published values is far larger than this change.
+- **Conductivity changes little across the band.** From 2 to 20 kHz it rises by 17 % in grey matter, 14 % in white matter and 7 % or less in the other tissues, far less than the spread between published values.
+- **Permittivity falls steeply, but matters little.** Except in dry skin, the current it carries is at most about 11 % of the current carried by conductivity.
 
-Except in dry skin, the current carried by permittivity is at most about 11 % of the current carried by conductivity between 2 and 20 kHz. SimNIBS solves with conductivity alone, and uses the same value at every carrier frequency.
-
-## The numbers {#numbers}
-
-Conductivities are in S/m. The reported mean, range and numbers of values and studies are those of McCann 2019, Table 3; conductivity and permittivity over frequency are from the model of [Gabriel 1996c](https://doi.org/10.1088/0031-9155/41/11/003). Its scalp is dry skin, which conducts far less than the whole scalp. Permittivity is relative.
-
-{% include tissue/table.html %}
+SimNIBS leaves both effects out: it solves with conductivity alone, and uses one value per tissue at every carrier frequency.
 
 ## Use other values {#use-other-values}
 
-In the [Simulator]({{ site.baseurl }}/wiki/simulator/#conductivity-and-anisotropy), open a job's settings and choose **Conductivity ▸ Edit values…**. In a script, set `tissue_conductivities` on `SimulationConfig`, keyed by SimNIBS tissue number. To see how much a result depends on these values, simulate the same montage with a low and a high value from the table and compare the fields in the target.
+In the [Simulator]({{ site.baseurl }}/wiki/simulator/#conductivity-and-anisotropy), open a job's settings and choose **Conductivity ▸ Edit values…**. In a script, set `tissue_conductivities` on `SimulationConfig`, keyed by SimNIBS tissue number. To see how much a result depends on these values, simulate the same montage with a low and a high published value and compare the fields in the target.
 
 ## Other simulation tools {#other-tools}
 
 The IT'IS Foundation's tools, Sim4Life and the TI Planning tool (TIP), draw on the foundation's own tissue database, whose values differ somewhat from the SimNIBS defaults. You can find them in its [low-frequency conductivity table](https://itis.swiss/virtual-population/tissue-properties/database/low-frequency-conductivity) and in the [TIP manual](https://itisfoundation.github.io/ti-planning-tool-manual/docs/material_methods/dielectric_properties.html). When you compare fields between tools, check the conductivities first.
 
-## Sources {#sources}
+## Data and sources {#sources}
 
-The SimNIBS values are the defaults of SimNIBS 4.6, the version in the TI-Toolbox image. The data behind the figures, and the script that draws them, are in the repository: [`tissue_conductivity.json`](https://github.com/idossha/TI-Toolbox/blob/main/docs/_data/tissue_conductivity.json) and [`build_tissue_figures.py`](https://github.com/idossha/TI-Toolbox/blob/main/dev/build_tissue_figures.py). McCann 2019 prints the highest value for blood as "07622"; it is read here as 0.7622.
+<details markdown="1">
+<summary>The numbers behind both figures</summary>
 
-{% include ref-list.html keys="gabriel1996c,gabriel1996d,gabriel2009,mccann2019,saturnino2019,itis2025" %}
+Conductivity is in S/m; permittivity is relative. Reported values are from McCann 2019, Table 3, which prints the highest value for blood as "07622", read here as 0.7622. The last two columns are the Gabriel model.
 
-## Why this page exists {#why-this-page-exists}
+{% include tissue/table.html %}
 
-This comparison is made for the research community, to make a shared uncertainty easy to see. TI-Toolbox is free, open-source academic software, not a for-profit entity, and has no conflict of interest to declare. The page ranks no tool, and no tool's developers have reviewed it. If a number is wrong or a source is missing, [open an issue](https://github.com/idossha/TI-Toolbox/issues).
+</details>
+
+The SimNIBS defaults are those of version 4.6, the one in the TI-Toolbox image. To redraw the figures, use the [data](https://github.com/idossha/TI-Toolbox/blob/main/docs/_data/tissue_conductivity.json) and the [script](https://github.com/idossha/TI-Toolbox/blob/main/dev/build_tissue_figures.py) in the repository.
+
+{% include ref-list.html keys="gabriel1996c,mccann2019,saturnino2019,itis2025" %}
+
+TI-Toolbox is free academic software with no conflict of interest to declare. If a number is wrong or a source is missing, [open an issue](https://github.com/idossha/TI-Toolbox/issues).

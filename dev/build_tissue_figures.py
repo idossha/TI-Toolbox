@@ -205,7 +205,7 @@ def frequency(tissues: list[dict]) -> str:
         '<label><input type="radio" name="freq" value="all" checked><span>10 Hz to 1 GHz</span></label>'
         '<label><input type="radio" name="freq" value="zoom"><span>2 to 20 kHz</span></label></fieldset>\n'
         '<div class="freq__panels">\n' + "\n".join(panels) + "\n</div>\n"
-        "<figcaption>The model of Gabriel 1996c. The shaded band is 2 to 20 kHz.</figcaption>\n</figure>\n"
+        "<figcaption>Model: Gabriel 1996c. Shaded: 2 to 20 kHz.</figcaption>\n</figure>\n"
     )
 
 
