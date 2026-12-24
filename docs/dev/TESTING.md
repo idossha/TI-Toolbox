@@ -78,6 +78,8 @@ fixed and the rest of the suite run green on Linux at least twice. Then restore 
   directory in `idossha/ti-toolbox:v<tit.__version__>` with the checkout mounted read-only, and
   `build-and-smoke-image` runs it in the image it just built. It is red only on a regression:
   what depends on how the image was built is decided by reading the image, not its version.
+  The nightly leg installs the Dockerfile's pinned pybids into a published image that lacks it
+  (`v3.1.3`), and changes nothing else in it.
   `test_simnibs_vector_warp.py` is a strict `xfail` where the image's SimNIBS
   `transformations.py` still has the removed NumPy `nan_to_num` patch (`v3.1.1`), so an XPASS
   there fails, and an ordinary test in every image built from this source. Its allowlist

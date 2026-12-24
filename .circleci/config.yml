@@ -207,13 +207,19 @@ jobs:
             set -euo pipefail
             VERSION="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' tit/__init__.py)"
             IMAGE="idossha/ti-toolbox:v${VERSION}"
+            # The image's own pin, for a published image older than the pin: without pybids
+            # (v3.1.3) every test that resolves a raw scan stops at `import bids`.
+            PYBIDS="$(grep -o 'pybids==[0-9.]*' container/blueprint/Dockerfile.ti-toolbox)"
             mkdir -p /tmp/test-results
             docker pull --platform linux/amd64 "$IMAGE"
             docker run --rm --platform linux/amd64 --entrypoint bash \
                 -v "$(pwd)":/ti-toolbox:ro -v /tmp/test-results:/out -w /ti-toolbox \
                 -e PYTHONDONTWRITEBYTECODE=1 \
                 -e PYTEST_ADDOPTS="-p no:cacheprovider -o log_file=/tmp/pytest.log" \
-                "$IMAGE" -lc '
+                -e PYBIDS="$PYBIDS" "$IMAGE" -lc '
+                  # Not --target: that would put a second numpy and scipy before those of the image.
+                  simnibs_python -c "import bids" 2>/dev/null ||
+                    simnibs_python -m pip install --quiet --no-cache-dir "$PYBIDS"
                   simnibs_python -c "import pytest" 2>/dev/null || {
                     simnibs_python -m pip install --quiet --target /tmp/pydeps pytest
                     export PYTHONPATH=/tmp/pydeps
