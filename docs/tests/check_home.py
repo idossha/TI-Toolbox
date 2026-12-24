@@ -12,7 +12,8 @@ faults this prevents:
 * the opening's welcome does not swing to both sides, does not come to rest in the middle, keeps
   going after the visitor's first input, or runs with reduced motion;
 * a turn of the wheel, a flick of a trackpad or a key does not land exactly on the next bay of the
-  home page or of the lessons, skips one, or leaves a bay taller than the window before its end; a
+  home page or of the lessons, skips one, or leaves a bay taller than the window before its end; or
+  the pipeline takes a turn more for the empty lines under a step shorter than the longest; a
   page left between two bays stays there; the bays take the keys from a slider; or the rail at the
   side shows another bay than the page's, or goes to another than the mark says;
 * the story shows another picture than the step the page stands at, or two at once, or a step's
@@ -724,10 +725,14 @@ WATCH = """async ([i, ms]) => {
 # In every frame of the screen, from now on: the film's frame, that frame's number in its file, the file, and when.
 RECORD = """() => { window.played = []; const film = document.querySelector('.story__film');
   const look = () => { played.push([Number(film.dataset.frame), Number(film.dataset.n), film.dataset.file, performance.now()]); requestAnimationFrame(look); }; requestAnimationFrame(look); }"""
-# The bays: for each the first and the last scroll position, and where the page is.
+# The bays: for each the first and the last scroll position, and where the page is. The pipeline ends with
+# the pictures, code and sentences it shows, not with the height it keeps for its longest step.
 BAYS = """() => { const top = document.querySelector('.site-header').offsetHeight, most = document.documentElement.scrollHeight - innerHeight;
   const starts = [...document.querySelectorAll('[data-bay]')].map((e) => Math.min(Math.round(e.getBoundingClientRect().top + scrollY - top), most));
-  return { y: scrollY, room: innerHeight - top, bays: starts.map((s, i) => [s, i + 1 < starts.length ? Math.max(s, starts[i + 1] - innerHeight + top) : most]) }; }"""
+  const shown = [...document.querySelectorAll('.run .pipeline, .run__step :is(p, .run__shot, .run__box)')].filter((e) => getComputedStyle(e).visibility === 'visible');
+  const seen = Math.round(Math.max(...shown.map((e) => e.getBoundingClientRect().bottom)) + scrollY - innerHeight);
+  const ends = [...document.querySelectorAll('[data-bay]')].map((e, i) => (e.matches('.run') ? seen : i + 1 < starts.length ? starts[i + 1] - innerHeight + top : most));
+  return { y: scrollY, room: innerHeight - top, bays: starts.map((s, i) => [s, Math.max(s, ends[i])]) }; }"""
 STANDS = """() => new Promise((done) => { let [last, since, frames] = [scrollY, performance.now(), 0];
   const look = (now) => { frames++; if (scrollY !== last) [last, since, frames] = [scrollY, now, 0]; now - since > 600 && frames > 12 ? done(scrollY) : requestAnimationFrame(look); };
   requestAnimationFrame(look); })"""

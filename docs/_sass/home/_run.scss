@@ -4,7 +4,8 @@
 .run .pipeline { margin-top: 2.5rem; }
 
 // The strip under the diagram: the app on the left, Python on the right. Every step lies in one
-// cell, so the tallest sets the height and choosing a step moves nothing.
+// cell, so the tallest sets the height and choosing a step moves nothing. Each keeps its own height:
+// bays.js reads from it where the step shown ends.
 .run__strip { display: grid; margin-top: 2rem; }
 .run__step {
   grid-area: 1 / 1;
@@ -12,7 +13,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0.8rem clamp(1.5rem, 4vw, 3rem);
   align-items: start;
-  align-content: start;
+  align-self: start;
   visibility: hidden;
   &.is-on { visibility: visible; }
   // Both sentences in one row, so that the picture and the code start at one height.

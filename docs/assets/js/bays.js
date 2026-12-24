@@ -31,6 +31,14 @@ export function startBays() {
     const starts = bays.map((bay) => Math.min(Math.round(bay.getBoundingClientRect().top + scrollY - top), most));
     return starts.map((start, i) => [start, i + 1 < starts.length ? Math.max(start, starts[i + 1] - (innerHeight - top)) : most]);
   }
+  /** The first and the last scroll position the turns stop at in bay i. The pipeline's strip has the height
+   *  of its longest step (_run.scss): what a shorter one leaves empty under it takes no turn of its own. */
+  function stops(i = here()) {
+    const [start, end] = ranges()[i];
+    const step = bays[i].querySelector('.run__step.is-on');
+    const empty = step ? bays[i].getBoundingClientRect().bottom - step.getBoundingClientRect().bottom : 0;
+    return [start, Math.max(start, Math.round(end - empty))];
+  }
   const jump = (y) => scrollTo({ top: y, behavior: 'instant' });
   const clamp = (y, [start, end]) => Math.min(Math.max(y, start), end);
   /** The bay the middle of the window stands in. */
@@ -107,13 +115,13 @@ export function startBays() {
   function leave(way) {
     const i = here() + way;
     if (i < 0 || i >= bays.length) return;
-    glide(i, ([start, end]) => (way > 0 ? start : end));
+    glide(i, () => stops(i)[way > 0 ? 0 : 1]);
   }
 
   // Inside a tall bay the page follows the wheel, smoothly, as far as the bay's ends.
   let [aim, following] = [0, 0];
   function follow(by) {
-    const range = ranges()[here()];
+    const range = stops();
     aim = clamp((following ? aim : scrollY) + by, range);
     let last = 0;
     const step = (time) => {
@@ -134,7 +142,7 @@ export function startBays() {
   }
   /** Scrolls on by `by` px inside the bay; false at its end. */
   function within(by) {
-    const range = ranges()[here()];
+    const range = stops();
     const y = following ? aim : scrollY;
     if (by > 0 ? range[1] - y <= EDGE : y - range[0] <= EDGE) return false;
     follow(by);
@@ -175,7 +183,7 @@ export function startBays() {
     if (gliding) return;
     if (is) spent = false;
     if (spent) return;
-    const range = ranges()[here()];
+    const range = stops();
     if (within(by)) {
       spent = aim === (by > 0 ? range[1] : range[0]); // this turn ends at the bay's end
       if (spent) ended = performance.now(); // and so do the notches that follow at once
