@@ -52,9 +52,9 @@ import {
 } from "./glScene";
 import { computeBounds, unionBounds } from "./normals";
 import { EXPLODE_DURATION_MS, explodeStage, explodedPositions } from "./explode";
-import { layoutLabels } from "./labelLayout";
+import { facingAlpha, nameFont, nameOpacities, nameOrder, nameSides, typicalSpacing, type NameBox } from "./labelLayout";
 import { samePickTarget, type PickTarget } from "./pickId";
-import { DEFAULT_OPACITY } from "./palette";
+import { DEFAULT_OPACITY, ELECTRODE_RADIUS_MM, MARKER_SIZE_PX } from "./palette";
 import {
   EMPTY_SELECTION,
   MODE_RULES,
@@ -292,6 +292,20 @@ const PRESET_OPTIONS = [
 const swatch = (color: readonly [number, number, number]): string =>
   `rgb(${color.map((c) => Math.round(c * 255)).join(",")})`;
 
+/** What the name overlay needs of the markers, worked out once per marker change (`labelLayout.ts`). */
+interface NameData {
+  world: Vec3[];
+  center: Vec3;
+  hidden: boolean[];
+  keep: boolean[];
+  order: number[];
+  side: number[];
+  /** From an electrode's centre to its edge, mm. */
+  reach: number[];
+  spacing: number;
+}
+const NO_NAMES: NameData = { world: [], center: [0, 0, 0], hidden: [], keep: [], order: [], side: [], reach: [], spacing: Infinity };
+
 export function SceneCanvas({
   mode,
   parts,
@@ -480,8 +494,8 @@ export function SceneCanvas({
   const connectionsRef = useRef<SVGSVGElement | null>(null);
   const connectionDataRef = useRef(connections);
   const namesRef = useRef<HTMLDivElement | null>(null);
-  const nameDataRef = useRef<{ world: Vec3[]; center: Vec3; hidden: boolean[] }>({ world: [], center: [0, 0, 0], hidden: [] });
-  // Each name's box, measured the first frame it shows: its text only changes with the markers.
+  const nameDataRef = useRef<NameData>(NO_NAMES);
+  // Each name's box in em, measured the first frame it shows: its text only changes with the markers.
   const nameSizeRef = useRef<({ w: number; h: number } | undefined)[]>([]);
   const positionNames = useCallback((camera: OrbitCamera) => {
     const overlay = connectionsRef.current;
@@ -506,43 +520,51 @@ export function SceneCanvas({
     });
     const host = namesRef.current;
     if (!host) return;
-    const { world, center, hidden } = nameDataRef.current;
-    // An electrode's name sits on the top of the model the renderer drew; a dot's on the dot.
+    const { world, center, hidden, keep, order, side, reach, spacing } = nameDataRef.current;
+    // An electrode's name hangs from the top of the model the renderer drew; a dot's from the dot.
     const anchors = sceneRef.current?.electrodeAnchors() ?? null;
     const size = sizeRef.current;
     const { eye } = cameraBasis(camera);
-    const children = host.children;
-    const shown: { el: HTMLElement; i: number; x: number; y: number }[] = [];
-    for (let i = 0; i < children.length && i < world.length; i += 1) {
-      const el = children[i] as HTMLElement;
-      const anchor = anchors?.[i];
-      const point = anchor?.top ?? (world[i] as Vec3);
+    const pxPerMm = size.heightCss / (2 * camera.distance * Math.tan(camera.fovY / 2));
+    const font = nameFont(spacing * pxPerMm);
+    host.style.fontSize = `${font.toFixed(2)}px`;
+    const sizes = nameSizeRef.current;
+    const hovered = hoverRef.current?.kind === "marker" ? hoverRef.current.index : -1;
+    const claims = hovered < 0 ? order : [hovered, ...order.filter((i) => i !== hovered)];
+    const shown: (NameBox & { el: HTMLElement })[] = [];
+    for (const i of claims) {
+      const el = host.children[i] as HTMLElement | undefined;
+      const point = anchors?.[i]?.top ?? world[i];
+      if (!el || !point) continue;
       const p = projectToCanvas(camera, point, size.widthCss, size.heightCss);
-      // An electrode's name shows only while its top faces the viewer: along the scalp's own normal
-      // there, which is what the depth test hides it by. The direction from the head's centre is
-      // only a stand-in for a dot — near the silhouette of a long head it disagrees with the scalp,
-      // and a hidden electrode kept its name.
-      const out = anchor ? anchor.axis : ([point[0] - center[0], point[1] - center[1], point[2] - center[2]] as Vec3);
-      const facing = out[0] * (eye[0] - point[0]) + out[1] * (eye[1] - point[1]) + out[2] * (eye[2] - point[2]);
-      if (!p.inFront || facing <= 0 || hidden[i]) {
+      // The electrode's own axis says whether it faces the viewer; the direction from the head's
+      // centre is only a stand-in for a dot, and disagrees with the scalp near a long head's edge.
+      const out = anchors?.[i]?.axis ?? ([point[0] - center[0], point[1] - center[1], point[2] - center[2]] as Vec3);
+      const to: Vec3 = [eye[0] - point[0], eye[1] - point[1], eye[2] - point[2]];
+      const cos = (out[0] * to[0] + out[1] * to[1] + out[2] * to[2]) / (Math.hypot(...out) * Math.hypot(...to) || 1);
+      const alpha = p.inFront && !hidden[i] ? facingAlpha(cos) : 0;
+      if (alpha === 0) {
         el.hidden = true;
         continue;
       }
       el.hidden = false;
-      shown.push({ el, i, x: p.x, y: p.y });
-    }
-    // Close electrodes would stack their names: nudge each clear of the ones already placed.
-    const sizes = nameSizeRef.current;
-    const boxes = shown.map(({ el, i, x, y }) => {
-      let size = sizes[i];
-      if (!size) {
-        size = { w: el.offsetWidth, h: el.offsetHeight };
-        if (size.w > 0) sizes[i] = size;
+      let em = sizes[i];
+      if (!em) {
+        em = { w: el.offsetWidth / font, h: el.offsetHeight / font };
+        if (em.w > 0) sizes[i] = em;
       }
-      return { x, y, ...size };
+      const w = em.w * font;
+      const h = em.h * font;
+      const away = (anchors ? reach[i]! * pxPerMm : MARKER_SIZE_PX / 2) + 1 + h / 2;
+      shown.push({ el, x: p.x, y: p.y + side[i]! * away, w, h, alpha, keep: keep[i]! || i === hovered });
+    }
+    const opacities = nameOpacities(shown);
+    shown.forEach(({ el, x, y, w, h }, k) => {
+      const opacity = opacities[k]!;
+      el.hidden = opacity === 0;
+      el.style.opacity = opacity.toFixed(3);
+      el.style.transform = `translate(${(x - w / 2).toFixed(2)}px, ${(y - h / 2).toFixed(2)}px)`;
     });
-    const offsets = layoutLabels(boxes);
-    shown.forEach(({ el, x, y }, k) => { el.style.transform = `translate(${x}px, ${y + offsets[k]!}px)`; });
   }, []);
 
   const requestFrame = useCallback(() => {
@@ -608,11 +630,24 @@ export function SceneCanvas({
       (sceneBounds[2] + sceneBounds[5]) / 2,
     ];
     connectionDataRef.current = connections;
-    nameDataRef.current = { world: markers.map((m) => m.world), center, hidden: markers.map((m) => !!m.hidden) };
+    const world = markers.map((m) => m.world);
+    // A montage's or a placed electrode keeps its name whatever the crowd.
+    const chosen = new Set(activeSelection.markers);
+    const keep = markers.map((m, i) => m.channel !== undefined || !!m.color || !!m.pad || chosen.has(i));
+    nameDataRef.current = {
+      world,
+      center,
+      keep,
+      hidden: markers.map((m) => !!m.hidden),
+      order: nameOrder(world, keep),
+      side: nameSides(world, keep),
+      reach: markers.map((m) => (m.pad ? Math.max(m.pad.width, m.pad.height) / 2 : ELECTRODE_RADIUS_MM * (markerScale ?? 1))),
+      spacing: typicalSpacing(world),
+    };
     nameSizeRef.current = [];
     const camera = cameraRef.current;
     if (camera) positionNames(camera);
-  }, [markers, sceneBounds, showNames, positionNames, connections]);
+  }, [markers, sceneBounds, showNames, positionNames, connections, activeSelection, markerScale]);
 
   const setGoal = useCallback(
     (next: OrbitCamera) => {

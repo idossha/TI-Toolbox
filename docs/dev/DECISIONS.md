@@ -5373,3 +5373,15 @@ Verified by `tests/test_telemetry.py`, `tests/test_jobs_manager.py` and `desktop
 **Alternatives rejected.** A non-blocking corner card (prototyped; the maintainer prefers the middle of the window). A popup the moment a recheck finds a release: it would land mid-typing. Timers and a wake-from-sleep hook in main: comparing the clock on each poll covers sleep. Rendering the notes' Markdown: remote content in the app window; plain text is enough. A summary written for the popup alone: the same bullets already open the release page, so that section is the one source for the popup, the website's Releases page and GitHub, `build_plan.py` checks its format, and the changelog stays the only full record. "Skip this version": a week's silence and the dot do the same without another choice.
 
 Verified by `desktop/src/main/updates.test.ts`, `desktop/tests/unit/app-update.test.tsx` and `desktop/tests/e2e/app-update.spec.ts`.
+
+## 2026-12-24 — Electrode names fade when crowded; they never move off their electrode
+
+**Decision.** A name keeps one fixed place under its electrode (over it for the upper of two close montage electrodes) and only its opacity answers to crowding and to its electrode turning away. Names claim their space in an order fixed by the electrodes' positions, montage and selected ones first, then each the farthest from those before. Reverses the 2026-12-17 nudge of up to one row.
+
+**Why.** The nudge was solved afresh each frame, so names hopped between rows while the head turned, and a crowd it could not clear stayed in a pile when zoomed out. Opacity as a continuous function of screen position cannot jump: over a real drag of a 256-electrode cap at 60 fps, no name moved more than 0.14 px against its electrode in a frame.
+
+**Alternatives rejected.** Smoothing the nudge over time: names would lag and still pile up. Hiding names outright on overlap: they blink.
+
+**Cost.** A zoomed-out cap names a subset; hover or zoom in for the rest.
+
+Verified by `desktop/tests/unit/scene-label-layout.test.ts` and `desktop/tests/e2e/scene.spec.ts`.
