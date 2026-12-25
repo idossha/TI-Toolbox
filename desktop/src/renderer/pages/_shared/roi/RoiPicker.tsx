@@ -170,7 +170,11 @@ export function RoiPicker({ value, onChange, modes, subject, space = "subject", 
       {value.mode === "mask" && <MaskPanel value={value} onChange={onChange} disabled={disabled} subject={subject} showTissues={!analyzer && modes.includes("spherical")} />}
       {/* An analysis reads the fibres themselves, so it needs no mask. */}
       {value.mode === "network" && (analyzer
-        ? <NetworkChooser value={value} onChange={onChange} subject={subject} simulation={simulation} disabled={disabled} nameLabel="Name" nameHelp="Letters, digits, _ and -. What Results calls this analysis." />
+        ? (
+          <div className="roi-network" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+            <NetworkChooser value={value} onChange={onChange} subject={subject} simulation={simulation} disabled={disabled} nameLabel="Name" nameHelp="Letters, digits, _ and -. What Results calls this analysis." />
+          </div>
+        )
         : <NetworkPanel value={value} onChange={onChange} subject={subject} disabled={disabled} />)}
       {value.mode === "saved" && <SavedPanel value={value} onChange={onChange} subject={subject} disabled={disabled} allowCombine={allowCombine} />}
     </div>

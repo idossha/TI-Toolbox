@@ -39,7 +39,8 @@ const CONNECTIONS: DataTableColumn<TractConnection>[] = [
   { accessorKey: "n", header: "Lines", numeric: true, cell: ({ row }) => formatCount(row.original.n) },
   ...QUANTITIES.map((q): DataTableColumn<TractConnection> => ({
     accessorKey: q.id,
-    header: q.label,
+    // The unit-free ratio's name is the one too long for the pane.
+    header: q.id === "align_index" ? "align" : q.label,
     numeric: true,
     cell: ({ row }) => fixed(row.original[q.id]),
   })),
@@ -69,7 +70,7 @@ export function NetworkConnections({ network, subject, simulation }: { network: 
         getRowId={(edge) => `${edge.region_a}|${edge.region_b}`}
         emptyMessage={connections.isPending ? "Reading the connections…" : "No connection of this network has streamlines."}
       />
-      <p className="field-help">Lines: how many streamlines the connection has. Values are the median over them; fields in V/m.</p>
+      <p className="field-help">Lines: how many streamlines the connection has. Values are the median over them; fields in V/m, align is align_index.</p>
     </div>
   );
 }

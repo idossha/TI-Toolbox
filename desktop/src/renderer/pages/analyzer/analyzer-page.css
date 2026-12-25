@@ -200,7 +200,7 @@
 }
 
 /* "Volumetric" and its tissue select are one line, the checkbox label kept to a single row. */
-.analysis-target-editor .roi-picker > div > div:last-child {
+.analysis-target-editor .roi-picker > div:not(.roi-network) > div:last-child {
   align-items: center;
   gap: var(--space-2);
 }

@@ -822,6 +822,7 @@
 }
 
 .results-network-pair {
+  font-size: 12px;
   display: flex;
   flex-direction: column;
   line-height: 1.25;
