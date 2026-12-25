@@ -5385,3 +5385,23 @@ Verified by `desktop/src/main/updates.test.ts`, `desktop/tests/unit/app-update.t
 **Cost.** A zoomed-out cap names a subset; hover or zoom in for the rest.
 
 Verified by `desktop/tests/unit/scene-label-layout.test.ts` and `desktop/tests/e2e/scene.spec.ts`.
+
+## 2026-12-24 — The Analyzer measures a network; the exporter only draws it
+
+There is no tractography page. Pre-processing builds the network, an optimizer targets it, the
+Analyzer measures it in a simulation, and the 3D visual exporter renders it. "Assess connections"
+leaves the exporter (amends the 2026-11-05 Networks tab entry): a button that computes numbers sat on
+a page of pictures, and its numbers were shown nowhere.
+
+- The Analyzer's **Network** target submits the `tract` job's `assess` stage with one selection, not an
+  `analyzer` job: the stage already reads the fields along every streamline, and a second
+  implementation could disagree with it. It needs no mask, which only the optimizers do.
+- `GET /api/catalog/analyses` lists each measured network as `tract__<name>` with `network`, so Results
+  shows it where analyses are. Its connections come from `/api/tract/connections`, narrowed to its pairs.
+- The page plans a network by `will_overwrite`, not `exists`: a simulation's networks share `tract/`, and
+  a second network asked whether to replace the first.
+- Group analysis refuses a network. Streamline counts and connections differ between subjects, and no
+  way to pool them has been decided.
+- A render still measures a network it needs, so drawing one takes no detour.
+- The chooser opens on the preset list everywhere, and the first choice records which list it came from;
+  without that a preset was named and drawn as a hand-picked set, with 64 edges of its seeds in the pane.

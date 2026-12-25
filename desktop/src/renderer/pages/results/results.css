@@ -816,3 +816,13 @@
   max-height: 420px;
   overflow: auto;
 }
+
+.results-network-connections .data-table tbody td {
+  padding-block: var(--space-1);
+}
+
+.results-network-pair {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}

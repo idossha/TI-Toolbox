@@ -239,7 +239,7 @@ Exports combine in Blender or a web viewer, such as this model of a GSN-HydroCel
 
 Renders a simulation's white-matter network, colored by fibre direction or by `TI_max` along the fibres: see [Network renders]({{ site.baseurl }}/wiki/tractography-renders/).
 
-**Assess connections**, in the same mode, samples the simulation's fields along every streamline: see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation).
+To measure a network instead of drawing it, choose **Network** as the target on the Analyzer: see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation).
 
 ## Good to know {#tips-and-troubleshooting}
 

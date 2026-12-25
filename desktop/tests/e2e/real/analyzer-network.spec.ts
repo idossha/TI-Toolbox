@@ -102,7 +102,7 @@ test("the Analyzer measures it, with no mask, and Results reads the job's own nu
   await page.getByText(`${SIMULATION} / ${NAME}`).first().click();
   const whole = page.getByTestId("results-network-whole");
   const column = csv[0]!.indexOf("ti_max_mean_median");
-  await expect(whole).toContainText(String(Number(Number(csv[1]![column]).toPrecision(3))));
+  await expect(whole).toContainText(Number(csv[1]![column]).toFixed(3));
   const connections = page.getByTestId("results-network-connections");
   await expect(connections.locator("tbody tr")).toHaveCount(csv.length - 2);
   await connections.getByRole("button", { name: "TI_max" }).or(connections.locator("th", { hasText: "TI_max" })).first().click();

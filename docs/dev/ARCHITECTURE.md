@@ -937,7 +937,9 @@ same-hemisphere pairs by atlas label, not a midline plane, so nothing downstream
 count of kept streamlines more than 5 mm past the plane midway between the hemispheres' mean x and back.
 By-region, by-connection, strongest and other presets are unfiltered. A network this simulation cannot
 draw (no matching `<name>.trx`, no `all.trx`) is assessed first by a `tract` job the render names in
-`after`; there is no other chaining. On this tab the Plan is a one-line `<details>` over the pane
+`after`; there is no other chaining. Measuring a network for its numbers is the Analyzer's: its
+**Network** target (the same `NetworkChooser`, no mask) submits the `assess` stage with that one
+selection, and Results lists it as an analysis (§15). On this tab the Plan is a one-line `<details>` over the pane
 (`ExtensionRunPanel.planLine`), the setup is in the form beside its overrides, and renders are a third tab
 (`RunPaneTabs.extra`). `SceneCanvas` keeps the legend and sliders behind **Layers** on every page, closed by
 default and over the canvas rather than beside it; `desktop/tests/e2e/network-scene-layout.spec.ts` holds the
@@ -1590,7 +1592,9 @@ supplies; there is no default threshold.
 
 **Output contract (consumed by the visualisation exporters).** `derivatives/SimNIBS/sub-<id>/tractography/`
 holds `tractogram.trx` (whole brain, m2m T1 world RAS mm), `qc.json`, `network.npz` (`labels` (S, 2),
-`edge_id`, `pairs`, `names`, `counts`), `network.json` and `connectome_count.npz`. Each assessed
+`edge_id`, `pairs`, `names`, `counts`), `network.json` and `connectome_count.npz`. `tract/<name>.csv`
+(`write_connections_csv`) is a pair-made selection as a table, whole network first;
+`GET /api/catalog/analyses` lists each such selection in `summary.json` as `tract__<name>`. Each assessed
 simulation's `Simulations/<sim>/tract/` holds, per selection, `<name>.trx` (resampled streamlines, same
 space) with data_per_vertex `ti_along`, `ti_max`, `ti_avg`, `e1_par`, `e2_par` (`e<2K>_par` for
 mTI; float32, V/m) and data_per_streamline `length_mm`, `ti_along_max`, `ti_along_mean`, `edge_id`
