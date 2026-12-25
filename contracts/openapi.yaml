@@ -5174,6 +5174,31 @@ components:
         scene:
           type: [string, "null"]
           description: the analysis's own `scene.tetravox.json` (the viewer opens it as is); null when absent
+        network:
+          type: object
+          description: >-
+            present only for a white-matter network measured by the tract job's assess stage
+            (`name` is then `tract__<network>`). It has no `/summary`: its connections are
+            `GET /api/tract/connections`, narrowed to `pairs`
+          required: [name, pairs, n_streamlines, metrics]
+          properties:
+            name: { type: string }
+            pairs:
+              type: array
+              items: { type: array, items: { type: string }, minItems: 2, maxItems: 2 }
+            n_streamlines: { type: integer }
+            metrics:
+              type: object
+              description: >-
+                `ti_along_mean`, `ti_max_mean`, `ti_avg_mean` (V/m) and `align_index`, over the
+                network's streamlines
+              additionalProperties:
+                type: object
+                required: [median, p25, p75]
+                properties:
+                  median: { type: number }
+                  p25: { type: number }
+                  p75: { type: number }
     Report:
       type: object
       required: [id, kind, title, path, created]

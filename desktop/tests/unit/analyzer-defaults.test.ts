@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import Ajv2020 from "ajv/dist/2020";
-import type { RoiValue } from "../../src/renderer/pages/_shared/roi/types";
+import { emptyRoi, type NetworkRoiValue, type RoiValue } from "../../src/renderer/pages/_shared/roi/types";
 import {
   AUTO_FIELD,
   buildConfig,
@@ -426,5 +426,23 @@ describe("Analyzer NIfTI mask targets", () => {
     expect(config).toMatchObject({ analysis_type: "mask", mask_path: "/data/roi.nii.gz", coordinate_space: space, atlas: null, region: null, tissue_type: "both" });
     expect(validate("AnalyzerConfig", config)).toMatchObject({ valid: true, errors: [] });
     expect(analyzerTargetLabel(roi, true)).toContain("roi.nii.gz");
+  });
+});
+
+describe("a network target", () => {
+  const network = { ...(emptyRoi("network") as NetworkRoiValue), seeds: ["Left-Thalamus-Proper"], pairs: [["Left-Thalamus-Proper", "lh.cuneus"], ["Left-Thalamus-Proper", "lh.lingual"]] as [string, string][], name: "posterior" };
+  const row: AnalyzerRow = { ...emptyAnalyzerRow(), subjectId: "ernie", simulation: "Thalamus", roi: network };
+
+  it("needs its connections and a valid name, and no mask", () => {
+    expect(network.mask).toBeFalsy();
+    expect(isPlannableAnalyzerRow(row)).toBe(true);
+    expect(isPlannableAnalyzerRow({ ...row, roi: { ...network, pairs: [] } })).toBe(false);
+    expect(isPlannableAnalyzerRow({ ...row, roi: { ...network, name: "has space" } })).toBe(false);
+    expect(analyzerTargetLabel(network)).toBe("Network · posterior · 2 connections");
+    expect(analyzerTargetLabel({ ...network, pairs: [] })).toBe("Choose a target…");
+  });
+
+  it("is refused in a group analysis, whose subjects have their own fibers", () => {
+    expect(groupMismatchReason([row, { ...row, id: "b", subjectId: "101" }])).toContain("one subject at a time");
   });
 });

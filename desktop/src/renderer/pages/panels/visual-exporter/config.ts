@@ -241,26 +241,6 @@ export function buildOwnAssessConfig(subjectId: string, simulationName: string, 
   } as unknown as TractConfig;
 }
 
-/** The tract job that writes one network's bundle: fields along every streamline, one `.trx`. */
-export function buildNetworkAssessConfig(subjectId: string, simulationName: string, selection: NetworkSelection): TractConfig {
-  return {
-    _type: "TractConfig",
-    subject_id: subjectId,
-    stages: ["assess"],
-    assess: { simulations: [simulationName], selections: [selection] },
-  } as unknown as TractConfig;
-}
-
-/** The assess stage with no bundle: `edges.json` and the rest, which a top-N list is read from. */
-export function buildConnectionsAssessConfig(subjectId: string, simulationName: string): TractConfig {
-  return {
-    _type: "TractConfig",
-    subject_id: subjectId,
-    stages: ["assess"],
-    assess: { simulations: [simulationName], selections: [] },
-  } as unknown as TractConfig;
-}
-
 /**
  * Whether this simulation can draw the network yet: its own bundle holds exactly these edges, or
  * `all.trx` can be cut to them. A bundle of this name holding anything else would be replaced.

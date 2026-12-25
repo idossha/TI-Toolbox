@@ -33,7 +33,7 @@ import { Dialog, Popover } from "../../ui/Overlay";
 import { Switch } from "../../ui/Toggle";
 import { Select } from "../../ui/Select";
 import { SelectionPicker } from "../../ui/SelectionList";
-import { emptyRoi, isRoiComplete, type RoiRegion, type RoiValue, type TissueKind } from "../_shared/roi";
+import { emptyRoi, isRoiComplete, NETWORK_NAME_RE, type RoiRegion, type RoiValue, type TissueKind } from "../_shared/roi";
 import { AUTO_FIELD, rowTargets, type Space } from "./buildConfig";
 import { fieldSpec } from "./fields";
 import { roiForSubject } from "../_shared/roi/subjectChange";
@@ -75,8 +75,14 @@ export const TISSUE_OPTIONS = [
   { value: "both", label: "GM + WM (both)" },
 ] as const;
 
-/** The three target modes the analyzer runner understands (`saved` is an ex/mEx target). */
-export const ANALYZER_ROI_MODES = ["cortical", "subcortical", "spherical", "mask"] as const;
+/** The target modes this page offers (`saved` is an ex/mEx target). The analyzer runner measures
+ *  all but `network`, which the tract job's assess stage reads along the fibres. */
+export const ANALYZER_ROI_MODES = ["cortical", "subcortical", "spherical", "mask", "network"] as const;
+
+/** A network needs its connections and a name here, not the mask an optimizer target does. */
+export function isAnalyzerTargetComplete(roi: RoiValue): boolean {
+  return roi.mode === "network" ? roi.pairs.length > 0 && NETWORK_NAME_RE.test(roi.name) : isRoiComplete(roi);
+}
 
 let rowSeq = 0;
 
@@ -106,7 +112,7 @@ export function isRunnableAnalyzerRow(row: AnalyzerRow): boolean {
 
 /** A runnable row can be *planned* once its own target is complete too. */
 export function isPlannableAnalyzerRow(row: AnalyzerRow): boolean {
-  return isRunnableAnalyzerRow(row) && isRoiComplete(row.roi);
+  return isRunnableAnalyzerRow(row) && isAnalyzerTargetComplete(row.roi);
 }
 
 /** `lh.insula` — the hemisphere is part of a cortical region's identity. */
@@ -141,7 +147,8 @@ export function tissueSuffix(row: Pick<AnalyzerRow, "space" | "tissue">): string
 }
 
 export function analyzerTargetLabel(roi: RoiValue, combine = true): string {
-  if (!isRoiComplete(roi)) return "Choose a target…";
+  if (!isAnalyzerTargetComplete(roi)) return "Choose a target…";
+  if (roi.mode === "network") return `Network · ${roi.name} · ${roi.pairs.length} connection${roi.pairs.length === 1 ? "" : "s"}`;
   if (roi.mode === "spherical") {
     const spheres = roi.spheres.map((s) => `${num(s.x)},${num(s.y)},${num(s.z)} r${num(s.radius)} mm`);
     // No "volumetric" here: the Analyzer never reads it (the row's space and tissue decide). Several
@@ -150,7 +157,7 @@ export function analyzerTargetLabel(roi: RoiValue, combine = true): string {
     return spheres.length > 1 ? `${head} (separate jobs)` : head;
   }
   if (roi.mode === "mask") return `NIfTI mask · ${roi.path.split("/").pop()} · ${roi.space === "mni" ? "MNI" : "Subject"}`;
-  if (roi.mode === "saved" || roi.mode === "network") return "Choose a target…";
+  if (roi.mode === "saved") return "Choose a target…";
   const names = roi.regions.map(regionLabel);
   // Cortical and subcortical both name their atlas: a region name means little without the
   // parcellation it came from, and both panels choose one.
@@ -339,7 +346,8 @@ export function AnalyzerJobRows({
           {rows.map((row, i) => {
             // No suffix on "Choose a target…": a row with no target yet has nothing to qualify.
             const target = analyzerTargetLabel(row.roi, row.combine);
-            const label = isRoiComplete(row.roi) ? `${target}${tissueSuffix(row)}` : target;
+            const network = row.roi.mode === "network";
+            const label = isAnalyzerTargetComplete(row.roi) && !network ? `${target}${tissueSuffix(row)}` : target;
             return (
               /*
                 One job is one `<tbody>` of TWO rows (maintainer: "a thicker two-line row"): line 1
@@ -355,7 +363,7 @@ export function AnalyzerJobRows({
                 data-subject={row.subjectId || undefined}
                 data-simulation={row.simulation || undefined}
                 data-runnable={isRunnableAnalyzerRow(row) ? "true" : "false"}
-                data-target-ready={isRoiComplete(row.roi) ? "true" : "false"}
+                data-target-ready={isAnalyzerTargetComplete(row.roi) ? "true" : "false"}
                 data-active={activeRowId === row.id ? "true" : undefined}
                 aria-selected={activeRowId === row.id}
                 onClick={(e) => {
@@ -409,7 +417,7 @@ export function AnalyzerJobRows({
                     />
                   </td>
                   <td data-cell="space">
-                    <Select
+                    {network ? <span className="analysis-fixed-cell">Fibers</span> : <Select
                       value={row.space}
                       onValueChange={(v) =>
                         // Voxel space cannot analyze a surface field (TI_normal, TI_mix_normal), so a row
@@ -421,10 +429,10 @@ export function AnalyzerJobRows({
                         { value: "voxel", label: "Voxel" },
                       ]}
                       aria-label="Space"
-                    />
+                    />}
                   </td>
                   <td data-cell="field">
-                    <AnalysisFieldSelect value={row.field} space={row.space} available={fieldsFor(row.subjectId,row.simulation)} carrierOnly={carrierOnlyFor(row.subjectId,row.simulation)} onChange={(field)=>patch(row.id,{field})}/>
+                    {network ? <span className="analysis-fixed-cell" title="ti_along, TI_max, ti_avg and align_index, all in one run">All four</span> : <AnalysisFieldSelect value={row.field} space={row.space} available={fieldsFor(row.subjectId,row.simulation)} carrierOnly={carrierOnlyFor(row.subjectId,row.simulation)} onChange={(field)=>patch(row.id,{field})}/>}
                   </td>
                   <td data-cell="actions" className="montage-actions">
                     <IconButton aria-label={`Duplicate row ${i + 1}`} icon={<Copy size={14} />} onClick={() => duplicate(row)} />
@@ -468,7 +476,7 @@ export function AnalyzerJobRows({
                       type="button"
                       className="analysis-target-button"
                       data-testid={`analysis-target-${row.id}`}
-                      data-empty={isRoiComplete(row.roi) ? undefined : "true"}
+                      data-empty={isAnalyzerTargetComplete(row.roi) ? undefined : "true"}
                       title={label}
                       aria-label={`Target for row ${i + 1}: ${label}`}
                       onClick={() => openTarget(row)}

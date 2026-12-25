@@ -2376,6 +2376,52 @@ def analyses(pm: PathManager, sid: str, sim: str) -> list[dict] | None:
         )
         if item:
             out.append(item)
+    return out + _network_analyses(pm, sid, sim)
+
+
+def _network_analyses(pm: PathManager, sid: str, sim: str) -> list[dict]:
+    """The white-matter networks measured in this simulation, one entry each.
+
+    They come from ``tract/summary.json`` (the tract job's ``assess`` stage) rather than an
+    ``analysis.json``, so ``network`` carries what a ``results.csv`` does for a region.
+    """
+    from tit.tract.fields import CONNECTION_METRICS
+
+    tract_dir = _jailed(pm, os.path.join(pm.simulation(sid, sim), "tract"))
+    path = os.path.join(tract_dir, "summary.json") if tract_dir else ""
+    bundles = (_read_json(path) or {}).get("bundles") if os.path.isfile(path) else None
+    out = []
+    for name, record in sorted((bundles or {}).items()):
+        if not record.get("pairs"):
+            continue
+        table = os.path.join(tract_dir, f"{name}.csv")
+        out.append(
+            {
+                "name": f"tract{_ANALYSIS_NAME_SEP}{name}",
+                "space": "subject",
+                "analysis_space": None,
+                "field": "",
+                "roi": name,
+                # An assessment made before the table existed has none.
+                "csv": table if os.path.isfile(table) else "",
+                "json": path,
+                "msh": None,
+                "nifti": None,
+                "pdf": None,
+                "figures": [],
+                "scene": None,
+                "network": {
+                    "name": name,
+                    "pairs": record["pairs"],
+                    "n_streamlines": record.get("n_selected", 0),
+                    "metrics": {
+                        metric: {k: record[metric][k] for k in ("median", "p25", "p75")}
+                        for metric in CONNECTION_METRICS
+                        if record.get(metric)
+                    },
+                },
+            }
+        )
     return out
 
 

@@ -214,3 +214,9 @@
   gap: var(--space-2);
   min-height: var(--row-h);
 }
+
+/* A network row's Space and Field are settled by the target, so they read as text, not a control. */
+.analysis-fixed-cell {
+  padding-inline: var(--space-2);
+  color: var(--ink-2);
+}

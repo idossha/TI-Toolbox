@@ -8,6 +8,8 @@ import { NETWORK_NAME_RE, type NetworkHow, type NetworkRoiValue } from "./types"
 
 export type TractPreset = components["schemas"]["TractPreset"];
 export type TractConnection = components["schemas"]["TractConnection"];
+export type TractConfig = components["schemas"]["TractConfig"];
+export type NetworkSelection = ReturnType<typeof networkSelection>;
 type Pair = [string, string];
 interface EdgeLike {
   region_a: string;
@@ -134,4 +136,14 @@ export const HOW_LABELS: Record<NetworkHow, string> = {
 export function networkSelection(value: NetworkRoiValue): { name: string; kind: "edges"; regions: string[]; pairs: Pair[] } {
   // A top-N list was chosen by no region; the render picks what to light from its busiest ends.
   return { name: value.name, kind: "edges", regions: value.how === "strongest" ? [] : value.seeds, pairs: value.pairs };
+}
+
+/** The tract job that measures one network in one simulation: its fields along every streamline. */
+export function buildNetworkAssessConfig(subjectId: string, simulationName: string, selection: NetworkSelection): TractConfig {
+  return {
+    _type: "TractConfig",
+    subject_id: subjectId,
+    stages: ["assess"],
+    assess: { simulations: [simulationName], selections: [selection] },
+  } as unknown as TractConfig;
 }

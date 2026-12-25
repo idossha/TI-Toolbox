@@ -24,7 +24,7 @@ export interface RunPanelProps {
   /** Subjects the page has selected: the terminal's job filter. */
   subjects: string[];
   /** Extra kinds whose jobs this page's terminal may follow (Optimizer: ["flex","ex","mex"]). */
-  jobKinds?: PlanKind[];
+  jobKinds?: string[];
   pinnedJobId?: string | null;
   onPinJob?: (jobId: string | null) => void;
   /** Ids of the jobs this page session started; they stay in the terminal after they finish. */

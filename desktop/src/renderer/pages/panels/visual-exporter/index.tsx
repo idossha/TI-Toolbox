@@ -30,6 +30,7 @@ import { NumberInput } from "../../../ui/NumberInput";
 import { Checkbox } from "../../../ui/Toggle";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { SelectionPicker, type SelectionItem } from "../../../ui/SelectionList";
+import { useNavigate } from "react-router-dom";
 import { Button } from "../../../ui/Button";
 import { HelpIcon } from "../../../ui/HelpPopover";
 import { notify, notifySubmitError } from "../../../ui/Toast";
@@ -40,8 +41,7 @@ import { PlanSummary } from "../PlanSummary";
 import { ExtensionRunPanel, useExtensionJobs } from "../ExtensionRunPanel";
 import { ExistingOutputsDialog, isExistingOutputsConflict } from "../../_shared/run/ExistingOutputsDialog";
 import { emptyRoi, type NetworkRoiValue, type RoiValue } from "../../_shared/roi/types";
-import { NetworkChooser, autoNetworkName, networkSelection, pairTotals, presetTotals, getTractEdges, getTractConnections, getTractPresets, type TractConnection, type TractPreset } from "../../_shared/roi";
-import { AssessNetworks } from "./AssessNetworks";
+import { NetworkChooser, autoNetworkName, buildNetworkAssessConfig, networkSelection, pairTotals, presetTotals, getTractEdges, getTractConnections, getTractPresets, type TractConnection, type TractPreset } from "../../_shared/roi";
 import { OwnNetworkPicker } from "./OwnNetworkPicker";
 import { NetworkAdvanced, type NetworkSetupRecord } from "./NetworkSetup";
 import { isPicture, NetworkRenders } from "./NetworkRenders";
@@ -52,7 +52,6 @@ import { createBlenderJob, createTractJob, getAtlasRegions, getNiftiLabels, getS
 import {
   assessState,
   buildMontageConfig,
-  buildNetworkAssessConfig,
   buildNetworkConfig,
   buildOwnAssessConfig,
   bundleName,
@@ -108,6 +107,12 @@ function useDebounced<T>(value: T, delayMs: number): T {
     return () => clearTimeout(t);
   }, [value, delayMs]);
   return debounced;
+}
+
+/** The connection values a "Strongest here" list reads are written by the Analyzer's network analysis. */
+function OpenAnalyzer() {
+  const navigate = useNavigate();
+  return <Button variant="secondary" size="sm" onClick={() => navigate("/analyzer")} data-testid="ve-open-analyzer">Measure a network in the Analyzer</Button>;
 }
 
 function VisualExporterPanel() {
@@ -774,7 +779,7 @@ function VisualExporterPanel() {
                             subject={subjectId}
                             simulation={simulationName}
                             defaultHow="preset"
-                            strongestEmpty={<AssessNetworks subjectId={subjectId} simulationName={simulationName} onQueued={(job) => { jobs.trackJob(job); jobs.setPinnedJobId(job.id); }} />}
+                            strongestEmpty={<OpenAnalyzer />}
                             extra={{
                               label: "Your own file",
                               active: networkOwnFile,

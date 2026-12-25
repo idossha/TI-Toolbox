@@ -33,12 +33,13 @@ import { useSubject } from "../../app/subjectContext";
 import { usePageSession } from "../../app/pageSession";
 import { subjectsBlockedReason } from "../_shared/subjects";
 import { ExistingOutputsDialog, collisionReason, planCounts, planFailureReason, jobCountLabel, RunPanel, RunWork, planModelFrom, stepsFor, useRunShortcut, type PlanModel, type PlanResult as SharedPlanResult } from "../_shared/run";
-import { isRoiComplete, type RoiValue } from "../_shared/roi";
+import { buildNetworkAssessConfig, networkSelection, type RoiValue } from "../_shared/roi";
 import { TargetPreview } from "../_shared/scene/TargetPreview";
 import {
   AnalyzerJobRows,
   analyzerJobsSummary,
   emptyAnalyzerRow,
+  isAnalyzerTargetComplete,
   isPlannableAnalyzerRow,
   isRunnableAnalyzerRow,
   sameTarget,
@@ -58,7 +59,8 @@ import {
   planAnalyzer,
   planAnalyzerBatch,
   submitAnalyzerJob,
-  type AnalyzerConfig,
+  isNetworkAnalysis,
+  type AnalysisConfig,
   type AnalyzerJobSpec,
 } from "./api";
 import { batchReceipt, splitOutputConflicts, submitBatch } from "./submitBatch";
@@ -84,6 +86,8 @@ function useDebounced<T>(value: T, delayMs: number): T {
 
 /** One analysis runs the same four steps whatever the ROI is. */
 const ANALYZER_STEPS = stepsFor("analyzer");
+/** A network target runs as a `tract` job, and its log belongs in this page's terminal too. */
+const ANALYZER_JOB_KINDS = ["analyzer", "tract"];
 
 /**
  * The subjects a **group** analysis runs over: the distinct subjects the rows name, in row order
@@ -118,6 +122,8 @@ export function groupMismatchReason(rows: AnalyzerRow[]): string | null {
   // Since the target became a row's own (maintainer, 2026-09-06), a cohort needs the rows to agree
   // about it too — the one ROI the group job is given.
   const lead = runnable[0] as AnalyzerRow;
+  if (runnable.some((r) => r.roi.mode === "network"))
+    return "A network is measured one subject at a time, on that subject's own fibers. Turn off the group analysis.";
   if (lead.roi.mode === "mask" && lead.roi.space !== "mni")
     return "Group mask analysis requires an MNI-space mask, transformed separately for each subject.";
   // The same rule for a sphere: subject-space millimetres are a point in ONE head, so one centre
@@ -225,7 +231,7 @@ export function AnalyzerPage() {
   }
 
   // Every runnable row must carry a complete target of its own; the disabled Run says which.
-  const incompleteTargetRow = runnableRows.find((r) => !isRoiComplete(r.roi));
+  const incompleteTargetRow = runnableRows.find((r) => !isAnalyzerTargetComplete(r.roi));
   const targetReady = runnableRows.length > 0 && incompleteTargetRow === undefined;
   const groupMismatch = group ? groupMismatchReason(rows) : null;
   const plannableRows = rows.filter(isPlannableAnalyzerRow);
@@ -242,11 +248,11 @@ export function AnalyzerPage() {
    * debounce below is keyed on that serialisation instead, which is where identity actually
    * matters.
    */
-  const configs: AnalyzerConfig[] = !configsValid
+  const configs: AnalysisConfig[] = !configsValid
     ? []
     : (() => {
-        const make = (row: AnalyzerRow, roi: RoiValue) =>
-          buildConfig({
+        const make = (row: AnalyzerRow, roi: RoiValue): AnalysisConfig =>
+          roi.mode === "network" ? buildNetworkAssessConfig(row.subjectId, row.simulation, networkSelection(roi)) : buildConfig({
             mode: group ? "group" : "single",
             subjectId: group ? null : row.subjectId,
             subjectIds: group ? cohort : [],
@@ -384,7 +390,12 @@ export function AnalyzerPage() {
     planCurrent && plan.data?.items
       ? collisionReason(
           plan.data.items.flatMap((item, i) =>
-            item.jobs.map((job) => ({ label: debouncedSpecs[i]?.label ?? `Job ${i + 1}`, outputDir: job.output_dir })),
+            item.jobs.map((job) => {
+              const config = debouncedSpecs[i]?.config;
+              // Networks share the simulation's tract/ folder, each under its own name.
+              const own = config && isNetworkAnalysis(config) ? `/${config.assess?.selections?.[0]?.name}` : "";
+              return { label: debouncedSpecs[i]?.label ?? `Job ${i + 1}`, outputDir: `${job.output_dir}${own}` };
+            }),
           ),
         )
       : null;
@@ -440,6 +451,7 @@ export function AnalyzerPage() {
       rightPane={
         <RunPanel
           kind="analyzer"
+          jobKinds={ANALYZER_JOB_KINDS}
           subjects={effectiveSubjectIds}
           pinnedJobId={pinnedJobId}
           startedJobIds={startedJobIds}

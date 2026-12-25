@@ -33,6 +33,7 @@ import { Dialog, AlertDialog, Popover } from "../../../ui/Overlay";
 import { CoordinateInput, type Coordinate } from "../../../ui/CoordinateInput";
 import { notify } from "../../../ui/Toast";
 import { getAtlases, getAtlasRegions, getRois, saveRoi, deleteRoi, type Roi } from "./api";
+import { NetworkChooser } from "./NetworkChooser";
 import { NetworkPanel } from "./NetworkPanel";
 import "./roi.css";
 import {
@@ -137,9 +138,11 @@ export interface RoiPickerProps {
    * the Analyzer never reads, and does not promise a union.
    */
   analyzer?: boolean;
+  /** The simulation being analyzed: a network can then be chosen as its strongest connections. */
+  simulation?: string;
 }
 
-export function RoiPicker({ value, onChange, modes, subject, space = "subject", disabled, onOpenViewer, allowCombine, analyzer = false }: RoiPickerProps) {
+export function RoiPicker({ value, onChange, modes, subject, space = "subject", disabled, onOpenViewer, allowCombine, analyzer = false, simulation }: RoiPickerProps) {
   function setMode(mode: RoiMode) {
     if (mode === value.mode) return;
     // The row's own space survives a mode change: `space` is a property of the target the user is
@@ -165,7 +168,10 @@ export function RoiPicker({ value, onChange, modes, subject, space = "subject", 
           ExConfig/MExConfig carry no tissue, so a Tissue type select there would be dropped. */}
       {value.mode === "subcortical" && <SubcorticalPanel value={value} onChange={onChange} subject={subject} disabled={disabled} analyzer={analyzer} showTissues={!analyzer && !modes.includes("saved")} />}
       {value.mode === "mask" && <MaskPanel value={value} onChange={onChange} disabled={disabled} subject={subject} showTissues={!analyzer && modes.includes("spherical")} />}
-      {value.mode === "network" && <NetworkPanel value={value} onChange={onChange} subject={subject} disabled={disabled} />}
+      {/* An analysis reads the fibres themselves, so it needs no mask. */}
+      {value.mode === "network" && (analyzer
+        ? <NetworkChooser value={value} onChange={onChange} subject={subject} simulation={simulation} disabled={disabled} defaultHow="preset" nameLabel="Name" nameHelp="Letters, digits, _ and -. What Results calls this analysis." />
+        : <NetworkPanel value={value} onChange={onChange} subject={subject} disabled={disabled} />)}
       {value.mode === "saved" && <SavedPanel value={value} onChange={onChange} subject={subject} disabled={disabled} allowCombine={allowCombine} />}
     </div>
   );

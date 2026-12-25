@@ -6930,6 +6930,20 @@ export interface components {
             figures?: components["schemas"]["Artifact"][];
             /** @description the analysis's own `scene.tetravox.json` (the viewer opens it as is); null when absent */
             scene?: string | null;
+            /** @description present only for a white-matter network measured by the tract job's assess stage (`name` is then `tract__<network>`). It has no `/summary`: its connections are `GET /api/tract/connections`, narrowed to `pairs` */
+            network?: {
+                name: string;
+                pairs: string[][];
+                n_streamlines: number;
+                /** @description `ti_along_mean`, `ti_max_mean`, `ti_avg_mean` (V/m) and `align_index`, over the network's streamlines */
+                metrics: {
+                    [key: string]: {
+                        median: number;
+                        p25: number;
+                        p75: number;
+                    };
+                };
+            };
         };
         Report: {
             id: string;

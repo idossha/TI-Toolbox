@@ -2592,7 +2592,16 @@ route("GET", "/api/catalog/analyses", (ctx) => {
   const simulation = ctx.url.searchParams.get("simulation");
   if (!(subject in simulations)) return json(ctx.res, 404, { detail: "unknown subject" });
   if (!simulations[subject].some((s) => s.name === simulation)) return json(ctx.res, 404, { detail: "unknown simulation" });
-  json(ctx.res, 200, analyses[subject]?.[simulation] ?? []);
+  const stats = (median) => ({ median, p25: median * 0.8, p75: median * 1.2 });
+  const measured = (simulationNetworks[`${subject}/${simulation}`]?.assessed ?? []).map((network) => {
+    const dir = `/mnt/example/derivatives/SimNIBS/sub-${subject}/Simulations/${simulation}/tract`;
+    return {
+      name: `tract__${network.name}`, space: "subject", analysis_space: null, field: "", roi: network.name,
+      csv: `${dir}/${network.name}.csv`, json: `${dir}/summary.json`, msh: null, nifti: null, pdf: null, figures: [], scene: null,
+      network: { ...network, metrics: { ti_along_mean: stats(0.1), ti_max_mean: stats(0.3), ti_avg_mean: stats(0.2), align_index: stats(0.5) } },
+    };
+  });
+  json(ctx.res, 200, [...(analyses[subject]?.[simulation] ?? []), ...measured]);
 });
 route("GET", "/api/catalog/analyses/:name/summary", (ctx) => {
   const subject = ctx.url.searchParams.get("subject");

@@ -30,6 +30,7 @@ and the profiles have one sign convention per edge.
 
 from __future__ import annotations
 
+import csv
 import json
 import logging
 import os
@@ -236,6 +237,34 @@ def top_edges(edges: dict, min_streamlines: int, n: int = 10) -> list[dict]:
     ]
 
 
+#: What a network analysis reports: the table's columns, in this order.
+CONNECTION_METRICS = ("ti_along_mean", "ti_max_mean", "ti_avg_mean", "align_index")
+
+
+def write_connections_csv(path: str, bundle: dict, edges: dict, pairs) -> None:
+    """One network as a table: its whole, then each of its connections, most streamlines first.
+
+    Every value is over streamlines: the median and quartiles of each streamline's own mean.
+    """
+    chosen = {frozenset(pair) for pair in pairs}
+    rows = [
+        r for r in edges.values() if frozenset((r["region_a"], r["region_b"])) in chosen
+    ]
+    rows.sort(key=lambda r: (-r["n_streamlines"], r["region_a"], r["region_b"]))
+    header = ["region_a", "region_b", "n_streamlines"]
+    for metric in CONNECTION_METRICS:
+        header += [f"{metric}_median", f"{metric}_p25", f"{metric}_p75"]
+    with open(path, "w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(header)
+        for record in ({**bundle, "region_a": "whole network", "region_b": ""}, *rows):
+            values = [record["region_a"], record["region_b"], record["n_streamlines"]]
+            for metric in CONNECTION_METRICS:
+                stats = record.get(metric) or {}
+                values += [stats.get(k, "") for k in ("median", "p25", "p75")]
+            writer.writerow(values)
+
+
 def assess_simulation(
     subject_id: str,
     simulation: str,
@@ -313,6 +342,14 @@ def assess_simulation(
         }
 
     edges = _edge_records(table, edge_id, pairs, names, cfg.thresholds)
+    for sel in cfg.selections:
+        if sel.pairs:
+            write_connections_csv(
+                os.path.join(out_dir, f"{sel.name}.csv"),
+                bundles[sel.name],
+                edges,
+                sel.pairs,
+            )
     Path(out_dir, "edges.json").write_text(json.dumps(edges, indent=1) + "\n")
     _write_connectomes(out_dir, table, edge_id, pairs, names)
     _write_edge_profiles(out_dir, off, m, edge_id, cfg.profile_points)

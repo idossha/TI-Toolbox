@@ -379,13 +379,12 @@ test("strongest here: no metric is chosen for you, and the list follows the one 
   await expect(page.getByTestId("network-count")).toContainText("300 streamlines · 1 edge");
 });
 
-test("strongest here on a simulation not yet assessed offers its edge table, and nothing else", async () => {
+test("strongest here on a simulation with no measured network sends the user to the Analyzer", async () => {
   await openNetworksOf("ernie", "L_Insula");
   await page.getByRole("radio", { name: "Strongest here" }).click();
   await expect(page.getByTestId("network-strongest-empty")).toContainText("not assessed yet");
-  const job = await submittedJob(() => page.getByTestId("ve-assess-networks").click());
-  expect(job.config).toMatchObject({ stages: ["assess"], assess: { selections: [] } });
-  await expect(page.locator("#network-metric")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("ve-open-analyzer").click();
+  await expect(page.locator('[data-page="analyzer"]').first()).toBeVisible();
 });
 
 test("advanced overrides reach the config and the Plan says who set what", async () => {
