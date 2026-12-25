@@ -63,15 +63,16 @@ test("S1-S4: seeds list the edges, a mask completes the row, an edit makes it st
   const { row, dialog } = await networkEditor("ernie");
   const panel = dialog.getByTestId("network-panel");
   await expect(panel).toHaveAttribute("data-state", "S1");
-  await expect(panel.getByTestId("network-summary")).toContainText("DK40 network");
+  await panel.getByTestId("network-more").locator("summary").click();
+  await expect(panel.getByTestId("network-summary")).toContainText("DK40");
 
   await panel.getByTestId("network-seeds").click();
-  const seeds = page.getByRole("dialog", { name: "Choose seed regions" });
+  const seeds = page.getByRole("dialog", { name: "Choose the regions" });
   await seeds.getByRole("option", { name: /Left-Thalamus-Proper/ }).click();
   await seeds.getByRole("button", { name: "Done" }).click();
   await expect(panel).toHaveAttribute("data-state", "S2");
 
-  // Sorted by n, with no word ranking them; the one under min-n states why.
+  // Sorted by streamlines, with no word ranking them.
   const edges = panel.getByTestId("network-edges");
   const rows = edges.getByRole("option");
   await expect(rows).toHaveCount(2);
@@ -98,20 +99,28 @@ test("S1-S4: seeds list the edges, a mask completes the row, an edit makes it st
     overwrite: false,
   });
   await expect(panel).toHaveAttribute("data-state", "S4");
-  await expect(panel.getByTestId("network-mask-result")).toHaveText("1 edge · 300 streamlines · 1,200 mm³");
+  await expect(panel.getByTestId("network-mask-result")).toHaveText("Ready to search · 1,200 mm³");
   await closeOptEditor(page);
-  await expect(row).toContainText("thal_insula · 1 edge · network");
+  await expect(row).toContainText("thal_insula · 1 connection · network");
 
   // The same mask name again is the explicit overwrite policy.
   const reopened = await openOptEditor(page, row);
+  await reopened.getByTestId("network-more").locator("summary").click();
   await reopened.getByTestId("network-mask-name").fill("thal_insula2");
   await expect(reopened.getByTestId("network-mask-stale")).toBeVisible();
-  await expect(reopened.getByTestId("network-create-mask")).toHaveText("Create the mask again");
+  await expect(reopened.getByTestId("network-create-mask")).toHaveText("Use this network");
   await closeOptEditor(page);
   await expect(page.getByTestId("run-button")).toBeDisabled();
-  await expect(page.getByTestId("run-button")).toHaveAttribute("title", /Create the mask again/);
+  await expect(page.getByTestId("run-button")).toHaveAttribute("title", /Use this network/);
   const third = await openOptEditor(page, row);
+  // The same network under the same name is the mask already there; another one asks first.
+  await third.getByTestId("network-more").locator("summary").click();
   await third.getByTestId("network-mask-name").fill("thal_insula");
+  await third.getByTestId("network-create-mask").click();
+  await expect(third.getByTestId("network-panel")).toHaveAttribute("data-state", "S4");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await third.locator(".field", { hasText: "Voxel density threshold" }).locator("input").fill("2");
+  await page.keyboard.press("Tab");
   await third.getByTestId("network-create-mask").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" }).click();
   await expect(third.getByTestId("network-panel")).toHaveAttribute("data-state", "S4");
@@ -135,7 +144,7 @@ test("the pane draws the listed edges and a click on a line toggles that edge", 
   const canvas = await page.getByTestId("scene-canvas").boundingBox();
   const at = await page.evaluate(() => window.__scene!.project([0, 0, 20]));
   await page.mouse.click(canvas!.x + at.x, canvas!.y + at.y);
-  await expect(page.getByRole("button", { name: "Run search", exact: true })).toHaveAttribute("title", /Create the mask again/);
+  await expect(page.getByRole("button", { name: "Run search", exact: true })).toHaveAttribute("title", /Use this network/);
 });
 
 test("Results: ranking is an action, and every statistic is a column with none preferred", async () => {

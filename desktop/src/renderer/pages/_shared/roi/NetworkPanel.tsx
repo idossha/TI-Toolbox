@@ -13,7 +13,8 @@ import { Field } from "../../../ui/Field";
 import { NumberInput } from "../../../ui/NumberInput";
 import { AlertDialog } from "../../../ui/Overlay";
 import { NetworkChooser } from "./NetworkChooser";
-import { createTractMask, samePair, useTractEdges, useTractManifest } from "./tract";
+import { samePairSet } from "./networkChoice";
+import { createTractMask, getTractMasks, samePair, useTractEdges, useTractManifest } from "./tract";
 import { NETWORK_NAME_RE, withNetworkEdit, type NetworkRoiValue, type RoiValue } from "./types";
 
 export function NetworkPanel({ value, onChange, subject, disabled }: {
@@ -37,8 +38,11 @@ export function NetworkPanel({ value, onChange, subject, disabled }: {
   }, [rebuilt]);
 
   const create = useMutation({
-    mutationFn: (overwrite: boolean) =>
-      createTractMask({ subject: subject as string, name: value.name, pairs: value.pairs, min_count: value.minCount, min_n: value.minN, overwrite }),
+    mutationFn: async (overwrite: boolean) => {
+      // The same network chosen again is the mask already there: nothing to replace, nothing to ask.
+      const same = overwrite ? undefined : (await getTractMasks(subject as string)).find((m) => m.name === value.name && !m.stale && m.min_count === value.minCount && samePairSet(m.pairs, value.pairs));
+      return same ?? createTractMask({ subject: subject as string, name: value.name, pairs: value.pairs, min_count: value.minCount, min_n: value.minN, overwrite });
+    },
     onSuccess: (mask) => {
       onChange({
         ...value,
@@ -63,6 +67,12 @@ export function NetworkPanel({ value, onChange, subject, disabled }: {
       onChange={onChange}
       subject={subject}
       disabled={disabled}
+      advanced={
+        <Field label="Voxel density threshold" help="Voxels crossed by at least this many of the chosen streamlines are in the mask.">
+          <NumberInput value={value.minCount} min={1} step={1} disabled={disabled}
+            onValueChange={(v) => onChange(withNetworkEdit(value, { minCount: Math.max(1, Math.round(v ?? 1)) }))} />
+        </Field>
+      }
       nameLabel="Mask name"
       nameHelp="Letters, digits, _ and -. Written as masks/tract-<name>.nii.gz in this subject's head model."
     />
@@ -73,23 +83,19 @@ export function NetworkPanel({ value, onChange, subject, disabled }: {
   return (
     <div className="roi-network" data-testid="network-panel" data-state={state} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
       {chooser}
-      <Field label="Voxel density threshold" help="Voxels crossed by at least this many of the chosen streamlines are in the mask.">
-        <NumberInput value={value.minCount} min={1} step={1} disabled={disabled}
-          onValueChange={(v) => onChange(withNetworkEdit(value, { minCount: Math.max(1, Math.round(v ?? 1)) }))} />
-      </Field>
       <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
         <Button variant="primary" size="sm" disabled={!canCreate} onClick={() => create.mutate(false)} data-testid="network-create-mask">
-          {create.isPending ? "Creating mask…" : value.stale ? "Create the mask again" : "Create mask"}
+          {create.isPending ? "Preparing…" : "Use this network"}
         </Button>
         {value.mask && (
           <span className="field-help tabular" data-testid="network-mask-result">
-            {value.mask.nEdges} edge{value.mask.nEdges === 1 ? "" : "s"} · {value.mask.nStreamlines.toLocaleString("en-US")} streamlines · {Math.round(value.mask.volumeMm3).toLocaleString("en-US")} mm³
+            Ready to search · {Math.round(value.mask.volumeMm3).toLocaleString("en-US")} mm³
           </span>
         )}
-        {value.stale && !value.mask && <span className="field-help" data-testid="network-mask-stale">The selection changed. Create the mask again to run.</span>}
+        {value.stale && !value.mask && <span className="field-help" data-testid="network-mask-stale">The network changed: press Use this network again.</span>}
       </div>
       {create.error && (create.error as { status?: number }).status !== 409 && <Callout kind="danger">{create.error.message}</Callout>}
-      <p className="field-help">The optimizer evaluates this mask on white matter, in this subject&rsquo;s space.</p>
+      <p className="field-help">The search scores the field in the white matter these fibres pass through.</p>
       <AlertDialog
         open={confirmReplace}
         onOpenChange={setConfirmReplace}

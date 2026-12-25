@@ -220,7 +220,7 @@ function joinNames(names: string[]): string {
  */
 export function optimizerTargetLabel(roi: RoiValue): string {
   if (!isRoiComplete(roi)) return "Choose a target…";
-  if (roi.mode === "network") return `${roi.name} · ${roi.pairs.length} edge${roi.pairs.length === 1 ? "" : "s"} · network`;
+  if (roi.mode === "network") return `${roi.name} · ${roi.pairs.length} connection${roi.pairs.length === 1 ? "" : "s"} · network`;
   if (roi.mode === "mask") return `${roi.path.split("/").pop()} · ${roi.space === "mni" ? "MNI" : "Subject"} mask`;
   if (roi.mode === "saved") return `${joinNames(roi.selected)}${roi.space === "mni" ? " MNI" : ""}`;
   if (roi.mode === "spherical") {

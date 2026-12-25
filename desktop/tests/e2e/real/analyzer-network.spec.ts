@@ -58,12 +58,14 @@ test("the Optimizer lists the network, draws it and makes its mask", async () =>
   await dialog.getByRole("radio", { name: "Network", exact: true }).click();
   await preset().click();
   await shot("1-optimizer-network");
-  const created = page.waitForResponse((r) => r.url().endsWith("/api/tract/mask") && r.status() === 201, { timeout: 300_000 });
-  await dialog.getByTestId("network-create-mask").click();
+  const panel = dialog.getByTestId("network-panel");
+  await panel.getByTestId("network-create-mask").click();
+  // A mask of this name with another network in it asks; the same network is used as it is.
   const replace = page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" });
-  await Promise.race([created, replace.waitFor({ timeout: 300_000 }).then(() => replace.click(), () => undefined)]);
-  expect((await (await created).json()).n_voxels).toBeGreaterThan(0);
-  await expect(dialog.getByTestId("network-panel")).toHaveAttribute("data-state", "S4");
+  const ready = page.getByTestId("network-mask-result");
+  await expect(replace.or(ready)).toBeVisible({ timeout: 300_000 });
+  if (await replace.isVisible()) await replace.click();
+  await expect(panel).toHaveAttribute("data-state", "S4", { timeout: 300_000 });
   await shot("2-optimizer-mask");
   await closeOptEditor(page);
   await linesDrawn();

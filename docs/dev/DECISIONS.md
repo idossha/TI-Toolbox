@@ -5386,6 +5386,18 @@ Verified by `desktop/src/main/updates.test.ts`, `desktop/tests/unit/app-update.t
 
 Verified by `desktop/tests/unit/scene-label-layout.test.ts` and `desktop/tests/e2e/scene.spec.ts`.
 
+## 2026-12-24 — A network is one colour on a grey brain, and its rare settings are under Advanced
+
+**Decision.** In the 3D pane the chosen network is one colour, connections on offer are dark grey behind it, and the cortex is plain except chosen regions. By connection offers the 12 largest unchosen connections, not 64; at most about 700 streamlines are drawn. The form shows the list, one count line and one button (**Use this network**); hemisphere, streamline floor, voxel threshold, name and whole-tractography totals are under **Advanced**. The app says "connection", not "edge". Replaces the per-edge swatches of the network-target entry.
+
+**Why.** Every edge had its own colour over an atlas with its own 34, with no legend for a preset: colour carried nothing and hid the shape. Sixty-four connections were drawn before one was chosen, and the mask step asked for a name and a threshold nobody had a reason to change.
+
+**Alternatives rejected.** Colour by direction in the pane: it means something only to a reader who knows the convention, and the render offers it. Flat lines of one colour (tried): a bundle became a solid patch, hence the shading, rim and thinning. Writing the mask as soon as a network is picked: browsing the list would leave a file per look.
+
+**Cost.** Two connections of one network cannot be told apart by colour; pointing at a line names it.
+
+Verified by `desktop/tests/unit/network-target.test.ts`, `desktop/tests/e2e/scene-lines.spec.ts` and `desktop/tests/e2e/network-target.spec.ts`.
+
 ## 2026-12-24 — The Analyzer measures a network; the exporter only draws it
 
 There is no tractography page. Pre-processing builds the network, an optimizer targets it, the

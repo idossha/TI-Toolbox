@@ -485,7 +485,7 @@ function VisualExporterPanel() {
               serverErrors={serverErrors} idleMessage="Choose a subject and export type to see the plan." />
             {selection && assessing && assessing !== "ready" && (
               <p className="field-help" data-testid="ve-assess-first">
-                {assessing === "replace" ? `Replaces this simulation's ${selection.name}.trx, which holds other edges. ` : ""}
+                {assessing === "replace" ? `Replaces this simulation's ${selection.name}.trx, which holds other connections. ` : ""}
                 A tract job assesses this network first (about 3 min: fields along every streamline), and the render waits for it.
               </p>
             )}

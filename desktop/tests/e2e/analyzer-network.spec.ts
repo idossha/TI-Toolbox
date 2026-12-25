@@ -34,6 +34,7 @@ test("measure a network, then read its connections in Results", async () => {
   await dialog.getByTestId("network-presets").getByRole("option").first().click();
   await expect(dialog.locator("#network-mask-name")).toHaveValue("posterior_thalamocortical");
   await expect(dialog.getByRole("radio", { name: "Preset" })).toBeChecked();
+  await dialog.getByTestId("network-more").locator("summary").click();
   await dialog.locator("#network-mask-name").fill("posterior_test");
   // The Analyzer reads the fibers, so it offers no mask and no tissue choice.
   await expect(dialog.getByTestId("network-create-mask")).toHaveCount(0);

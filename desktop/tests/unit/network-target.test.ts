@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
-import { drawnEdges, edgeSwatch, samePair, type TractEdge } from "../../src/renderer/pages/_shared/roi/tract";
+import { drawnEdges, samePair, thinLines, type TractEdge } from "../../src/renderer/pages/_shared/roi/tract";
 import { autoNetworkName, networkSelection, pairsFromTo, presetPairs, presetTotals, removedSentence, samePairSet, strongestPairs, withChoice, type TractConnection, type TractPreset } from "../../src/renderer/pages/_shared/roi/networkChoice";
 import { emptyRoi, isRoiComplete, roiToConfig, withNetworkEdit, withRoiSpace, type NetworkRoiValue } from "../../src/renderer/pages/_shared/roi/types";
 import { roiForSubject } from "../../src/renderer/pages/_shared/roi/subjectChange";
@@ -21,7 +21,6 @@ import { rankingConfig, rankingEstimate } from "../../src/renderer/pages/results
 import { optimizerTargetLabel, roiModesFor } from "../../src/renderer/pages/optimizer/rows";
 import { decodePickId, decodePickPixel, encodePickId, pickIdToRgb, PICK_KIND_EDGE } from "../../src/renderer/scene/pickId";
 import { EMPTY_SELECTION, MODE_RULES, selectionReducer } from "../../src/renderer/scene/selection";
-import { categoricalColor } from "../../src/renderer/scene/palette";
 
 const PATH = "/p/derivatives/SimNIBS/sub-S1/m2m_S1/masks/tract-net.nii.gz";
 const noAtlas = () => undefined;
@@ -219,7 +218,7 @@ describe("network value", () => {
   });
 
   it("names its mask in the target chip and the preview", () => {
-    expect(optimizerTargetLabel(complete())).toBe("net · 1 edge · network");
+    expect(optimizerTargetLabel(complete())).toBe("net · 1 connection · network");
     expect(optimizerTargetLabel(emptyRoi("network"))).toBe("Choose a target…");
     expect(targetPreviewRoi(complete())).toEqual({ kind: "mask", path: PATH, space: "subject" });
     expect(targetPreviewRoi(emptyRoi("network"))).toBeNull();
@@ -234,18 +233,34 @@ describe("drawn edges", () => {
     expect(samePair(["a", "b"], ["a", "c"])).toBe(false);
   });
 
-  it("keeps a selected edge past the budget and the rest by count", () => {
+  it("draws the selected edge and only the largest dozen of the rest", () => {
     const many = Array.from({ length: 70 }, (_, i) => edge("a", `r${i}`, 1000 - i));
     const drawn = drawnEdges(many, [["r69", "a"]]);
-    expect(drawn).toHaveLength(64);
+    expect(drawn).toHaveLength(13);
     expect(drawn[0]!.region_b).toBe("r69");
-    expect(drawn[1]!.region_b).toBe("r0");
+    expect(drawn.slice(1).map((e) => e.region_b)).toEqual(many.slice(0, 12).map((e) => e.region_b));
   });
 
-  it("colours a row by its table position, whatever is selected", () => {
-    const drawn = drawnEdges(edges, [["a", "d"]]);
-    expect(drawn[0]!.region_b).toBe("d");
-    expect(edgeSwatch(edges, drawn[0]!)).toEqual(categoricalColor(2));
+  it("stops at the server's budget when everything is selected", () => {
+    const many = Array.from({ length: 70 }, (_, i) => edge("a", `r${i}`, 1000 - i));
+    expect(drawnEdges(many, many.map((e): [string, string] => [e.region_a, e.region_b]))).toHaveLength(64);
+  });
+
+  it("draws nothing but the choice when it was made in the form", () => {
+    expect(drawnEdges(edges, [["a", "d"]], true).map((e) => e.region_b)).toEqual(["d"]);
+  });
+});
+
+describe("thinned lines", () => {
+  it("keeps every connection and each kept streamline whole", () => {
+    // Four streamlines of two points; group 1 has a single one.
+    const positions = Float32Array.from({ length: 24 }, (_, i) => i);
+    const lines = { positions, offsets: Uint32Array.of(0, 2, 4, 6, 8), groups: Uint32Array.of(0, 0, 0, 1) };
+    const thin = thinLines(lines, 2);
+    expect([...thin.groups]).toEqual([0, 0, 1]);
+    expect([...thin.offsets]).toEqual([0, 2, 4, 6]);
+    expect([...thin.positions]).toEqual([...positions.slice(0, 6), ...positions.slice(12, 24)]);
+    expect(thinLines(lines, 4)).toBe(lines);
   });
 });
 

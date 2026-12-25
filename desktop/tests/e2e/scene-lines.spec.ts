@@ -2,7 +2,8 @@
  * The pane's line pass, read from the drawing buffer (no screenshot). The gallery draws two straight
  * synthetic streamlines in groups 0 and 1 over its fixture head. The CPU projection
  * (`window.__scene.project`) says where each line's midpoint falls; the GPU must paint that pixel in
- * the group's swatch, exactly, and a pick there must return that group. Between the lines nothing of
+ * the group's swatch, darkened by the one shading factor of the line shader (0.45 to 1, the same for
+ * all three channels), and a pick there must return that group. Between the lines nothing of
  * either colour appears, so a pass that drew one colour for both, or none, fails.
  *
  * Run: cd desktop && npm run pree2e && TIT_E2E_OFFSCREEN=1 npx playwright test --project=default tests/e2e/scene-lines.spec.ts
@@ -61,7 +62,11 @@ test("each line's midpoint is its swatch, a pick there returns its group, and no
 
   for (const group of [0, 1]) {
     const want = swatchByte(group);
-    const hit = read.windows[group]!.some((p) => p[0] === want[0] && p[1] === want[1] && p[2] === want[2]);
+    // The rim is the swatch at a fifth of that, so 0.45 is also what tells a line from its rim.
+    const hit = read.windows[group]!.some((p) => {
+      const lit = Math.max(...p.slice(0, 3)) / Math.max(...want);
+      return lit >= 0.45 && lit <= 1 && want.every((c, k) => Math.abs(p[k]! - c * lit) <= 1.5);
+    });
     expect(hit, `group ${group}: ${JSON.stringify(read.windows[group])} should contain ${want}`).toBe(true);
     expect(read.picks[group]).toEqual({ kind: "edge", index: group });
   }

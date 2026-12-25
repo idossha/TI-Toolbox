@@ -94,11 +94,11 @@ describe("only the Networks tab offers the cortex switch", () => {
     await mount(<NetworkPane subject="CHN" value={value} onChange={() => {}} cortexSwitch />, (client) =>
       client.setQueryData(["tract-manifest", "CHN"], { available: true, atlas: "DK40", regions: [], fingerprint: "f" }),
     );
-    expect(scene.props!.note).toBe("Click a region to add or remove a seed.");
+    expect(scene.props!.note).toBe("Click a region to add or remove it.");
     act(() => (scene.props!.onCortexHiddenChange as (hidden: boolean) => void)(true));
-    expect(scene.props!.note).toBe("The cortex is hidden: switch it on under Layers to add a seed.");
+    expect(scene.props!.note).toBe("The cortex is hidden: switch it on under Layers to add a region.");
     act(() => (scene.props!.onCortexHiddenChange as (hidden: boolean) => void)(false));
-    expect(scene.props!.note).toBe("Click a region to add or remove a seed.");
+    expect(scene.props!.note).toBe("Click a region to add or remove it.");
   });
 
   it("an atlas target does not", async () => {

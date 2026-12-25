@@ -86,6 +86,8 @@ export interface SceneLines {
   groups: Uint32Array;
   /** At most `MAX_LINE_GROUPS`. */
   colors: Rgb[];
+  /** Groups from this index on are drawn behind the others, wherever they are in the head. */
+  behindFrom?: number;
 }
 
 /** One row of the legend. The legend is DOM, not painted into the canvas: a painted legend cannot

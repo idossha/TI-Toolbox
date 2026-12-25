@@ -30,17 +30,16 @@ import {
   type TractConnection,
   type TractPreset,
 } from "./networkChoice";
-import { edgeKey, edgeSwatchHex, getTractConnections, getTractPresets, samePair, useTractEdges, useTractManifest, type RegionPair, type TractEdge } from "./tract";
+import { edgeKey, getTractConnections, getTractPresets, samePair, useTractEdges, useTractManifest, type RegionPair, type TractEdge } from "./tract";
 import { TractJobDialog } from "./TractJobDialog";
 import { NETWORK_NAME_RE, withNetworkEdit, type NetworkHow, type NetworkRoiValue, type RoiValue } from "./types";
 
-const percent = (share: number): string => `${(share * 100).toFixed(share < 0.001 ? 2 : 1)} %`;
 const count = (n: number): string => n.toLocaleString("en-US");
 const DEFAULT_TOP_N = 10;
 /** `tit.server.routes.tract.DEFAULT_MIN_N`. */
 const DEFAULT_MIN_N = 5;
 
-export function NetworkChooser({ value, onChange, subject, simulation, disabled, nameLabel, nameHelp, strongestEmpty, extra }: {
+export function NetworkChooser({ value, onChange, subject, simulation, disabled, nameLabel, nameHelp, advanced, strongestEmpty, extra }: {
   value: NetworkRoiValue;
   onChange: (value: RoiValue) => void;
   subject: string | undefined;
@@ -50,6 +49,8 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
   /** The name field of a choice that keeps one, as a mask does; a dated render has none. */
   nameLabel?: string;
   nameHelp?: string;
+  /** The page's own seldom-changed settings, shown under Advanced with the chooser's. */
+  advanced?: ReactNode;
   /** What the Strongest tab offers while this simulation has no assessed edges. */
   strongestEmpty?: ReactNode;
   /** One more way in, beside the four (the user's own file). A subject with no network has only this. */
@@ -72,6 +73,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
     retry: false,
   });
   const [jobOpen, setJobOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const edit = (patch: Partial<NetworkRoiValue>) => onChange(withChoice(value, { how, ...patch }, withNetworkEdit));
   const list = useMemo(() => edges.data ?? [], [edges.data]);
@@ -100,14 +102,11 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
   );
   const edgeItems = useMemo<SelectionItem[]>(
     () =>
-      list.map((edge) => ({
+      list.filter((edge) => edge.n >= value.minN).map((edge) => ({
         id: edgeKey(edge),
         label: `${edge.region_a} – ${edge.region_b}`,
         search: `${edge.region_a} ${edge.region_b}`,
-        swatch: edgeSwatchHex(list, edge),
         value: edge,
-        disabled: edge.n < value.minN,
-        reason: edge.n < value.minN ? `Fewer than ${value.minN} streamlines` : undefined,
       })),
     [list, value.minN],
   );
@@ -168,7 +167,8 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
         ? presetTotals(chosenPreset, !!value.includeOpposite)
         : { streamlines: 0, edges: 0 }
       : pairTotals(how === "strongest" ? (connections.data ?? []) : list, value.pairs);
-  const nameValid = NETWORK_NAME_RE.test(value.name);
+  const nameInvalid = !!nameLabel && value.name !== "" && !NETWORK_NAME_RE.test(value.name);
+  const sameSideOnly = how === "preset" && !!chosenPreset?.same_side && !value.includeOpposite;
   const howOptions: { value: string; label: string }[] = (["preset", "region", "connection", ...(simulation ? (["strongest"] as const) : [])] as NetworkHow[]).map((option) => ({ value: option, label: HOW_LABELS[option] }));
   if (extra) howOptions.push({ value: "extra", label: extra.label });
 
@@ -185,11 +185,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }} data-testid="network-chooser" data-how={extra?.active ? "extra" : how}>
-      <p className="field-help" data-testid="network-summary">
-        {data.atlas} network · {count(data.n_streamlines ?? 0)} streamlines · {count(data.n_edges ?? 0)} edges
-        {" "}· {((data.frac_both_ends_assigned ?? 0) * 100).toFixed(1)} % with both ends labelled
-        {data.qc_passed === false ? " · the frame check failed" : ""}
-      </p>
+      {data.qc_passed === false && <Callout kind="warning">This tractography failed its frame check: its fibres may not line up with the head.</Callout>}
       <SegmentedControl aria-label="Choose the network" value={extra?.active ? "extra" : how} onValueChange={setHow} options={howOptions} disabled={disabled} />
 
       {extra?.active ? (
@@ -197,7 +193,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
       ) : (
         <>
           {how === "preset" && (
-            <Field label="Region set" help="A set of atlas regions, not an anatomical claim. What it holds depends on the tractography.">
+            <Field label="Network" help="Ready-made sets of atlas regions, not an anatomical claim. What each holds depends on the tractography.">
               <SelectionList
                 items={presetItems}
                 value={value.preset ? [value.preset] : []}
@@ -209,11 +205,10 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
                   edit({ preset: preset.id, presetSameSide: preset.same_side, seeds: preset.seeds, pairs: presetPairs(preset, !!value.includeOpposite), minN: 1 });
                 }}
                 toggleOnRowClick
-                label="Region sets"
-                headers={{ label: "Region set" }}
+                label="Networks"
+                headers={{ label: "Network" }}
                 columns={[
-                  { id: "n", header: "Streamlines", numeric: true, cell: (item) => count(presetTotals(item.value as TractPreset, !!value.includeOpposite).streamlines) },
-                  { id: "edges", header: "Edges", numeric: true, cell: (item) => count(presetTotals(item.value as TractPreset, !!value.includeOpposite).edges) },
+                  { id: "edges", header: "Connections", numeric: true, cell: (item) => count(presetTotals(item.value as TractPreset, !!value.includeOpposite).edges) },
                 ]}
                 idPrefix="network-preset"
                 testId="network-presets"
@@ -221,36 +216,29 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
                 hideBadge
                 hideFilter
                 loading={presets.isPending}
-                emptyMessage="No region set for this network."
-                maxHeight={260}
+                emptyMessage="No ready-made network for this subject."
+                maxHeight={340}
               />
               {presets.error && <Callout kind="danger">{presets.error.message}</Callout>}
-              <Checkbox
-                checked={!!value.includeOpposite}
-                disabled={disabled}
-                onCheckedChange={(includeOpposite) => edit({ includeOpposite, ...(chosenPreset ? { pairs: presetPairs(chosenPreset, includeOpposite) } : {}) })}
-                label="Include opposite-hemisphere connections"
-              />
-              <p className="field-help">Thalamocortical sets only. They keep same-hemisphere edges by default, by atlas label; the others are never filtered.</p>
             </Field>
           )}
 
           {(how === "region" || how === "connection") && (
             <Field
-              label={how === "region" ? "From" : "Seed regions"}
+              label={how === "region" ? "From" : "Regions"}
               required
-              help={how === "region" ? "One region is enough: without a To, every edge it has." : "Every edge touching a seed is listed below. Click cortical regions in the 3D pane, or choose any region here."}
+              help={how === "region" ? "One region is enough: without a To, every connection it has." : "Their connections are listed below. Choose regions here, or click them in the 3D pane."}
             >
               <SelectionPicker
                 items={regionItems}
                 value={value.seeds}
                 onChange={(seeds) => edit({ seeds, pairs: value.pairs.filter((p) => seeds.some((s) => p.includes(s))) })}
                 label="Regions"
-                title={how === "region" ? "Choose the From regions" : "Choose seed regions"}
+                title={how === "region" ? "Choose the From regions" : "Choose the regions"}
                 headers={{ label: "Region", detail: "Kind" }}
                 filterPlaceholder="Filter regions…"
                 idPrefix="network-seed"
-                placeholder={how === "region" ? "Add a region…" : "Add seed…"}
+                placeholder={how === "region" ? "Add a region…" : "Add a region…"}
                 triggerTestId="network-seeds"
                 disabled={disabled}
               />
@@ -276,7 +264,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
           )}
 
           {how === "connection" && value.seeds.length > 0 && (
-            <Field label="Edges" required help="n is the streamlines between the two regions, share their fraction of all labelled streamlines. These counts depend on the tractography and are not connection strengths.">
+            <Field label="Connections" required help="Largest first. Streamline counts depend on the tractography and are not connection strengths.">
               {edges.error ? (
                 <Callout kind="danger">{edges.error.message}</Callout>
               ) : (
@@ -289,17 +277,16 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
                     edit({ pairs });
                   }}
                   toggleOnRowClick
-                  label="Edges"
-                  headers={{ label: "Region A – Region B" }}
+                  label="Connections"
+                  headers={{ label: "Between" }}
                   columns={[
-                    { id: "n", header: "n", numeric: true, cell: (item) => count((item.value as TractEdge).n) },
-                    { id: "share", header: "share", numeric: true, cell: (item) => percent((item.value as TractEdge).share) },
+                    { id: "n", header: "Streamlines", numeric: true, cell: (item) => count((item.value as TractEdge).n) },
                   ]}
-                  filterPlaceholder="Filter edges…"
+                  filterPlaceholder="Filter connections…"
                   idPrefix="network-edge"
                   testId="network-edges"
                   loading={edges.isPending}
-                  emptyMessage="No streamline ends in these regions."
+                  emptyMessage="No connection of these regions has enough streamlines."
                   maxHeight={220}
                 />
               )}
@@ -324,31 +311,50 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
             )
           )}
 
-          {how !== "preset" && (
-            <Field label="Minimum streamlines per edge" help="An edge with fewer streamlines cannot be chosen.">
-              <NumberInput value={value.minN} min={1} step={1} disabled={disabled}
-                onValueChange={(v) => {
-                  const minN = Math.max(1, Math.round(v ?? 1));
-                  const keep = value.pairs.filter((p) => { const e = list.find((row) => samePair(p, [row.region_a, row.region_b])); return !e || e.n >= minN; });
-                  edit({ minN, pairs: keep });
-                }} />
-            </Field>
-          )}
-
           <p className="field-help tabular" data-testid="network-count" data-streamlines={totals.streamlines}>
-            {value.pairs.length === 0 ? "Nothing chosen yet." : `${count(totals.streamlines)} streamlines · ${count(totals.edges)} edge${totals.edges === 1 ? "" : "s"}`}
-            {how === "preset" && chosenPreset?.same_side && !value.includeOpposite && value.pairs.length > 0 && <span data-testid="network-removed"> · {removedSentence(chosenPreset)}</span>}
+            {value.pairs.length === 0 ? "Nothing chosen yet." : `${count(totals.edges)} connection${totals.edges === 1 ? "" : "s"} · ${count(totals.streamlines)} streamlines${sameSideOnly ? " · same hemisphere only" : ""}`}
           </p>
 
-          {nameLabel && <Field label={nameLabel} required help={nameHelp} htmlFor="network-mask-name">
-            <TextInput id="network-mask-name" data-testid="network-mask-name" value={value.name} disabled={disabled} placeholder="e.g. thalamocortical_lh"
-              onChange={(e) => {
-                const typed = e.target.value;
-                // Clearing the field hands the name back to the choice.
-                onChange(withNetworkEdit(value, typed === "" ? { name: autoNetworkName(value), nameEdited: false } : { name: typed, nameEdited: true }));
-              }} />
-          </Field>}
-          {nameLabel && value.name !== "" && !nameValid && <p className="field-help" role="alert">Use letters, digits, _ and - only.</p>}
+          {/* A name that cannot be used has to be seen, so it opens the section it sits in. */}
+          <details data-testid="network-more" open={moreOpen || nameInvalid} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+            <summary className="field-help">Advanced</summary>
+            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", paddingTop: "var(--space-2)" }}>
+              {how === "preset" && chosenPreset?.same_side && (
+                <div>
+                  <Checkbox
+                    checked={!!value.includeOpposite}
+                    disabled={disabled}
+                    onCheckedChange={(includeOpposite) => edit({ includeOpposite, pairs: presetPairs(chosenPreset, includeOpposite) })}
+                    label="Include opposite-hemisphere connections"
+                  />
+                  {!value.includeOpposite && <p className="field-help" data-testid="network-removed">{removedSentence(chosenPreset)}</p>}
+                </div>
+              )}
+              {how !== "preset" && (
+                <Field label="Fewest streamlines" help="A connection with fewer is not listed.">
+                  <NumberInput value={value.minN} min={1} step={1} disabled={disabled}
+                    onValueChange={(v) => {
+                      const minN = Math.max(1, Math.round(v ?? 1));
+                      const keep = value.pairs.filter((p) => { const e = list.find((row) => samePair(p, [row.region_a, row.region_b])); return !e || e.n >= minN; });
+                      edit({ minN, pairs: keep });
+                    }} />
+                </Field>
+              )}
+              {advanced}
+              {nameLabel && <Field label={nameLabel} required help={nameHelp} htmlFor="network-mask-name">
+                <TextInput id="network-mask-name" data-testid="network-mask-name" value={value.name} disabled={disabled} placeholder="Named after the network"
+                  onChange={(e) => {
+                    const typed = e.target.value;
+                    // Clearing the field hands the name back to the choice.
+                    onChange(withNetworkEdit(value, typed === "" ? { name: autoNetworkName(value), nameEdited: false } : { name: typed, nameEdited: true }));
+                  }} />
+              </Field>}
+              {nameInvalid && <p className="field-help" role="alert">Use letters, digits, _ and - only.</p>}
+              <p className="field-help" data-testid="network-summary">
+                Whole tractography ({data.atlas}): {count(data.n_edges ?? 0)} connections, {count(data.n_streamlines ?? 0)} streamlines, {((data.frac_both_ends_assigned ?? 0) * 100).toFixed(1)} % with both ends labelled.
+              </p>
+            </div>
+          </details>
         </>
       )}
     </div>

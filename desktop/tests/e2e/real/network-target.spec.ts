@@ -150,7 +150,7 @@ test("S1-S4, flex: thalamocortical edges, a mask, the pane's lines, one flex job
   await shot("S1_seeds");
 
   await panel.getByTestId("network-seeds").click();
-  const seeds = page.getByRole("dialog", { name: "Choose seed regions" });
+  const seeds = page.getByRole("dialog", { name: "Choose the regions" });
   await seeds.getByPlaceholder("Filter regions…").fill("Left-Thalamus");
   await seeds.getByRole("option", { name: /Left-Thalamus-Proper/ }).click();
   await seeds.getByRole("button", { name: "Done" }).click();
@@ -161,27 +161,21 @@ test("S1-S4, flex: thalamocortical edges, a mask, the pane's lines, one flex job
   await shot("S2_edges");
 
   // Thalamus -> left cortex only: the filter, then All, which skips rows below the minimum.
-  await panel.getByPlaceholder("Filter edges…").fill("lh.");
+  await panel.getByPlaceholder("Filter connections…").fill("lh.");
   await edges.getByRole("button", { name: "All" }).click();
-  await panel.getByPlaceholder("Filter edges…").fill("");
+  await panel.getByPlaceholder("Filter connections…").fill("");
   await expect(panel).toHaveAttribute("data-state", "S3");
+  await panel.getByTestId("network-more").locator("summary").click();
   await panel.getByTestId("network-mask-name").fill(MASK);
   await setNumber(panel, "Voxel density threshold", "2");
   await shot("S3_mask_form");
 
-  const created = page.waitForResponse((r) => r.url().endsWith("/api/tract/mask"));
   await panel.getByTestId("network-create-mask").click();
-  let response = await created;
-  if (response.status() === 409) {
-    const replaced = page.waitForResponse((r) => r.url().endsWith("/api/tract/mask"));
-    await page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" }).click();
-    response = await replaced;
-  }
-  expect(response.status(), await response.text()).toBe(201);
-  const mask = await response.json();
-  console.log(`real/network: mask = ${JSON.stringify({ ...mask, pairs: mask.pairs.length })}`);
-  expect(mask.n_voxels).toBeGreaterThan(0);
-  await expect(panel).toHaveAttribute("data-state", "S4");
+  // A mask of this name with another network in it asks; the same network is used as it is.
+  const replace = page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" });
+  await expect(replace.or(panel.getByTestId("network-mask-result"))).toBeVisible({ timeout: 300_000 });
+  if (await replace.isVisible()) await replace.click();
+  await expect(panel).toHaveAttribute("data-state", "S4", { timeout: 300_000 });
   await shot("S4_complete");
 
   await setNumber(dialog, "Optimization runs", "1");
@@ -233,17 +227,17 @@ test("ex: the same mask, one job", async () => {
   await dialog.getByRole("radio", { name: "By connection" }).click();
   const panel = dialog.getByTestId("network-panel");
   await panel.getByTestId("network-seeds").click();
-  const seeds = page.getByRole("dialog", { name: "Choose seed regions" });
+  const seeds = page.getByRole("dialog", { name: "Choose the regions" });
   await seeds.getByPlaceholder("Filter regions…").fill("Left-Thalamus");
   await seeds.getByRole("option", { name: /Left-Thalamus-Proper/ }).click();
   await seeds.getByRole("button", { name: "Done" }).click();
-  await panel.getByPlaceholder("Filter edges…").fill("lh.");
+  await panel.getByPlaceholder("Filter connections…").fill("lh.");
   await panel.getByTestId("network-edges").getByRole("button", { name: "All" }).click();
-  await panel.getByPlaceholder("Filter edges…").fill("");
+  await panel.getByPlaceholder("Filter connections…").fill("");
+  await panel.getByTestId("network-more").locator("summary").click();
   await panel.getByTestId("network-mask-name").fill(MASK);
   await setNumber(panel, "Voxel density threshold", "2");
   await panel.getByTestId("network-create-mask").click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" }).click();
   await expect(panel).toHaveAttribute("data-state", "S4");
 
   await dialog.getByRole("radio", { name: "All combinations", exact: true }).click();

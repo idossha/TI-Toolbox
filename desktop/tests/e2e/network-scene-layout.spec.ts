@@ -146,7 +146,7 @@ for (const [width, height] of [[1440, 900], [1100, 760]] as const) {
     const count = page.getByTestId("network-count");
     await expect(count).toContainText("Nothing chosen yet");
     await clickALine();
-    await expect(count).toContainText(/\d+ streamlines · 1 edge/);
+    await expect(count).toContainText(/1 connection · \d+ streamlines/);
 
     // The plan is one line until asked for; the renders are a tab, not under the canvas.
     const planHeight = (await plan.boundingBox())!.height;
@@ -200,7 +200,7 @@ test("Networks tab: Layers switches the cortex off and on, and the view does not
   expect(on.opacity).toBe(1);
   expect(on.cortex, "the cortex is drawn by default").toBeGreaterThan(0);
   const hint = pane.getByTestId("scene-pane-hint");
-  await expect(hint).toContainText("Click a region");
+  await expect(hint).toContainText("Click a line");
   const pixels = await canvas().screenshot();
 
   await cortex.click();
@@ -208,7 +208,7 @@ test("Networks tab: Layers switches the cortex off and on, and the view does not
   await expect.poll(async () => (await state()).opacity).toBe(0);
   const off = await state();
   expect(off.cortex, "nothing of it is left to click").toBe(0);
-  await expect(hint).not.toContainText("region");
+  await expect(hint).toHaveText("Click a line to add or remove that connection.");
   expect(off.lines, "the fibres stay").toBe(on.lines);
   expect(off.camera, "the view stays").toBe(on.camera);
   expect(Buffer.compare(await canvas().screenshot(), pixels), "the picture changes").not.toBe(0);
@@ -216,7 +216,7 @@ test("Networks tab: Layers switches the cortex off and on, and the view does not
   await cortex.click();
   await expect(cortex).toBeChecked();
   await expect.poll(state).toEqual(on);
-  await expect(hint).toContainText("Click a region");
+  await expect(hint).toContainText("Click a line");
 });
 
 test("the Optimizer's Network target has the same pane, and it is as usable", async () => {
@@ -230,7 +230,7 @@ test("the Optimizer's Network target has the same pane, and it is as usable", as
   await dialog.getByRole("radio", { name: "Network", exact: true }).click();
   await dialog.getByRole("radio", { name: "By connection" }).click();
   await dialog.getByTestId("network-seeds").click();
-  const seeds = page.getByRole("dialog", { name: "Choose seed regions" });
+  const seeds = page.getByRole("dialog", { name: "Choose the regions" });
   await seeds.getByRole("option", { name: /Left-Thalamus-Proper/ }).click();
   await seeds.getByRole("button", { name: "Done" }).click();
   await closeOptEditor(page);

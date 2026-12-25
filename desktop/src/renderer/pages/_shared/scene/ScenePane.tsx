@@ -216,6 +216,8 @@ export interface ScenePaneProps {
   lines?: SceneLines | null;
   /** A click on a line, by its group: the page's row, which the page toggles. */
   onLinePick?: (group: number) => void;
+  /** Paint only the chosen regions in their atlas colour and leave the rest of the cortex plain. */
+  colorOnlyChosen?: boolean;
   /** What the cursor is over when it is over a line, by group. */
   lineLabel?: (group: number) => string | null;
   /** The page has fixed the atlas (a network's own), so the pane offers no atlas selector. */
@@ -336,6 +338,7 @@ export function ScenePane({
   onRegionsChange,
   lines = null,
   onLinePick,
+  colorOnlyChosen = false,
   lineLabel,
   atlasLocked = false,
   cortexSwitch = false,
@@ -804,7 +807,10 @@ export function ScenePane({
    * already arrive on `legend[].color` — the server has emitted them since the legend existed —
    * so this is only the packing, and it is memoised on the legend because it is an upload.
    */
-  const labelColors = useMemo(() => buildLabelColors(legend), [legend]);
+  const labelColors = useMemo(
+    () => buildLabelColors(colorOnlyChosen ? legend.filter((row) => formRegions.some((region) => region.id === row.id && region.hemi === (row.hemi || undefined))) : legend),
+    [legend, colorOnlyChosen, formRegions],
+  );
 
   const paneLegend = useMemo<LegendEntry[]>(() => {
     const rows: LegendEntry[] = [];

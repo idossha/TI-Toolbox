@@ -629,15 +629,20 @@ surface". Output folders are `subcortical_<region>_<atlas>`, and `mask_<file>_<s
 
 **A network target adds lines, not a viewer.** The Optimizer's `network` ROI mode draws the subject's
 grey matter in the network's own atlas (locked in the pane) and the listed edges' streamlines over it
-(`GlScene.setLines`, `SceneLines`). Lines are `LINE_STRIP` with primitive restart, about two device pixels (half-pixel offset draws, since `gl.lineWidth` is a no-op), no
-depth test, because a streamline runs inside the opaque cortex; each is one flat colour, its edge
-row's swatch (`scene/palette.ts`, dimmed when other rows are selected), so decision S1 still holds: no
-colormap and no field. A click within 4 CSS px of a line wins over the surface and reports pick kind
-3 with the line's group, its position in the page's edge list; the pane holds no selection, and the
-page toggles that pair. At most 64 edges are drawn, selected ones first. The value, table and mask
-form are `pages/_shared/roi/NetworkPanel.tsx`, the pane is `pages/_shared/scene/NetworkPane.tsx`.
-Editing seeds, edges, thresholds or name drops the mask and sets `stale`, which is what disables Run
-("Create the mask again").
+(`GlScene.setLines`, `SceneLines`). Lines are `LINE_STRIP` with primitive restart, about two device
+pixels (half-pixel offset draws, since `gl.lineWidth` is a no-op), drawn over the finished head because a
+streamline runs inside the opaque cortex, and depth-tested against each other only. Each is its group's
+colour, shaded by its angle to the view, over a dark rim. Colour says one thing (`tract.ts`): the chosen
+network is `CHOSEN_LINE`, a connection only on offer is `OFFERED_LINE` and lies behind
+(`SceneLines.behindFrom`), and the cortex keeps atlas colours only for chosen regions once there are any
+(`ScenePane.colorOnlyChosen`); decision S1 still holds: no colormap and no field. A click within 4 CSS px
+of a line wins over the surface and reports pick kind 3 with the line's group; the pane holds no
+selection, and the page toggles that pair. Only By connection takes line clicks, and only By region and
+By connection take region clicks. At most 64 edges are drawn: the selected ones, then the 12 largest
+others; `thinLines` keeps about 700 streamlines, every k-th of each edge. The value, table and mask form are
+`pages/_shared/roi/NetworkPanel.tsx`, the pane is `pages/_shared/scene/NetworkPane.tsx`. Editing the
+selection, thresholds or name drops the mask and sets `stale`, which is what disables Run until **Use this
+network** is pressed; a current mask of the same name, pairs and threshold is reused, not rewritten.
 
 ### 7.3 Pipeline canvas (removed)
 
