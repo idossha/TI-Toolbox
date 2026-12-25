@@ -118,7 +118,8 @@ export const BY_KIND: Readonly<Record<string, readonly QueryKey[]>> = {
   ex: SEARCH_RESULTS,
   mex: SEARCH_RESULTS,
   leadfield: [["leadfields"], ["leadfield-eta"], ["plan"]],
-  analyzer: ANALYSES,
+  // A group run also writes a group folder, and a network's each subject's own network outputs.
+  analyzer: [...ANALYSES, ["results-group"], ["simulation-networks"], ["tract-connections"]],
   stats: GROUP_OUTPUTS,
   nifti_average: GROUP_OUTPUTS,
   nilearn: GROUP_OUTPUTS,

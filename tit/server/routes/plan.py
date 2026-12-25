@@ -646,8 +646,10 @@ def _plan_leadfield(
 def _plan_analyzer(
     kind: str, pm: PathManager, config: Any, subject_ids: list[str], warnings: list[str]
 ) -> tuple[list[PlanJob], None]:
-    from tit.analyzer.config import AnalysisMode
+    from tit.analyzer.config import AnalysisMode, AnalysisType
 
+    if config.analysis_type == AnalysisType.NETWORK:
+        return _plan_group_network(kind, pm, config), None
     group = config.mode == AnalysisMode.GROUP
     if subject_ids:
         subjects = subject_ids
@@ -712,6 +714,45 @@ def _plan_analyzer(
         )
 
     return jobs, None
+
+
+def _plan_group_network(kind: str, pm: PathManager, config: Any) -> list[PlanJob]:
+    """Each subject's ``tract/`` folder, then the group's own (``subject=""``).
+
+    A subject's folder counts as existing only when this run replaces its network of that name:
+    an up-to-date one is read as it is, and the folder is shared with the other networks. Raises
+    ``ValueError`` (``sub-<id>: ...``) when a subject has no such network.
+    """
+    from tit.analyzer.group import group_output_dir
+    from tit.tract.group import group_run_name, needs_replacing, resolve_cohort
+
+    cohort = resolve_cohort(config.subject_ids, config.simulation, config.network)
+    jobs = []
+    for sid, selection in cohort.items():
+        replaces = needs_replacing(sid, config.simulation, selection)
+        jobs.append(
+            PlanJob(
+                kind=kind,
+                subject=sid,
+                output_dir=pm.sim_tract(sid, config.simulation),
+                exists=replaces,
+                will_overwrite=replaces,
+            )
+        )
+    output_dir = group_output_dir(
+        config.output_dir, group_run_name(config.simulation, config.network)
+    )
+    exists = _dir_exists(output_dir)
+    jobs.append(
+        PlanJob(
+            kind=kind,
+            subject="",
+            output_dir=output_dir,
+            exists=exists,
+            will_overwrite=exists,
+        )
+    )
+    return jobs
 
 
 def _analysis_dir(pm: PathManager, sid: str, config: Any) -> str:

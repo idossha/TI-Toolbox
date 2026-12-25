@@ -205,6 +205,9 @@ class TesFlexOptimization:
         self._n_roi = None
         self._vol = []
         self.disable_SPR_for_volume_roi = True
+        # [TI-TOOLBOX] callable(head mesh) -> (points, directions), both (P, 3): ROI 0 is
+        # scored there with e_postproc "dir_TI" instead of at its elements (tit's ti_along).
+        self.target_points = None
 
         # electrode
         self.electrode: list[ElectrodeArray] = []
@@ -389,10 +392,14 @@ class TesFlexOptimization:
                 logger,
                 f"Mapping ROI {i + 1} of {len(self.roi)} onto the head mesh (target point cloud)",
             ):
+                points = self.roi[i].get_nodes()
+                # [TI-TOOLBOX] ROI 0 at the given points; see target_points
+                if i == 0 and self.target_points is not None:
+                    points, self._target_directions = self.target_points(self._mesh)
                 self._roi.append(
                     FemTargetPointCloud(
                         self._mesh,
-                        self.roi[i].get_nodes(),
+                        points,
                         nearest_neighbor=(
                             (
                                 self.roi[i].method == "volume"
@@ -498,7 +505,10 @@ class TesFlexOptimization:
         for i_roi in range(len(self._roi)):
             vol, node_normals = get_element_properties(self.roi[i_roi])
             self._vol.append(vol)
-            if (
+            # [TI-TOOLBOX] the direction of each given point; see target_points
+            if i_roi == 0 and self.target_points is not None:
+                self._goal_dir.append(self._target_directions)
+            elif (
                 "normal" in self.e_postproc
                 or "tangential" in self.e_postproc
                 or "dir_TI" in self.e_postproc
@@ -1611,13 +1621,17 @@ class TesFlexOptimization:
                 recorder is not None
                 and recorder.config.get("optimize_current_ratio", False)
             )
-            if any(callable(goal) for goal in goals) or ratio_scoring:
+            if (
+                any(callable(goal) for goal in goals)
+                or ratio_scoring
+                or self.target_points is not None
+            ):
                 # scipy.io.savemat silently writes a callable as an empty
                 # MATLAB struct; native goal strings also omit ratio scoring.
                 # Such a file would misrepresent the optimization on reload.
                 logger.warning(
-                    "Skipping MATLAB configuration export: callable/current-ratio "
-                    "objectives cannot be serialized faithfully. Preserve the "
+                    "Skipping MATLAB configuration export: callable/current-ratio/"
+                    "given-point objectives cannot be serialized faithfully. Preserve the "
                     "original Python/JSON configuration; TI-Toolbox records it "
                     "in candidate_manifest.json."
                 )
@@ -3355,7 +3369,8 @@ def write_visualization(
             data /= n_results
             headmesh_newdata.append(m_head.add_element_field(data, "average__magnE"))
 
-        if "max_TI" in e_postproc and n_results == 2:
+        # [TI-TOOLBOX] a volume element has no direction of its own: show max_TI for dir_TI
+        if {"max_TI", "dir_TI"} & set(e_postproc) and n_results == 2:
             # append maxTI
             fieldnames = [results_txt[i] + "__E" for i in range(len(results_txt))]
             idx = [
@@ -3595,6 +3610,16 @@ def make_summary_text(m_surf, m_head, tissues_m_head=[ElementTags.GM]):
         summary_text += "\nMedian fields per ROI\n----------------------\n"
         summary_text += mesh_io._format_table(arr_medians)
         return summary_text
+
+    # [TI-TOOLBOX] a white-matter ROI has no element in the grey matter summarised by default,
+    # and an empty ROI crashed the run after its search: include that ROI's own tissue
+    if m_head is not None:
+        for key in m_head.field:
+            if key in ("ROI", "non-ROI") or key.startswith("ROI_"):
+                in_roi = (m_head.field[key].value > 0) & (m_head.elm.elm_type == 4)
+                tags = np.unique(m_head.elm.tag1[in_roi])
+                if not np.isin(tags, tissues_m_head).any():
+                    tissues_m_head = [*tissues_m_head, *tags.tolist()]
 
     summary_text = "\n"
     hlpStr = (

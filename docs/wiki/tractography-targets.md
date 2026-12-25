@@ -19,7 +19,7 @@ In an Optimizer row, set **Target** to **Network**.
 1. **Choose the network**: a preset, by region or by connection (see [Choosing a network](#choosing-a-network)).
 2. **Press Use this network.** This saves the white matter its fibres pass through as a mask for the search. **Advanced** holds the mask's name and the **Voxel density threshold**, the number of chosen streamlines that must cross a voxel for it to be in the mask.
 
-A network target is in subject space, and flex-search evaluates it on white matter. Ex-search's scores, `TImean_ROI` and the `Composite_Index` built on it, use the field inside the mask, not the fibres' direction. Changing the selection disables **Run** until you press **Use this network** again, and a mask made before its tractogram or network was rebuilt is refused when you run.
+A network target is in subject space, and flex-search evaluates it on the white matter in the mask, or [along the fibres](#along-the-fibers). Ex-search's scores, `TImean_ROI` and the `Composite_Index` built on it, use the field inside the mask, not the fibres' direction. Changing the selection disables **Run** until you press **Use this network** again, and a mask made before its tractogram or network was rebuilt is refused when you run.
 
 To score a finished two-channel ex-search run along the fibres instead, use [Rank on a network]({{ site.baseurl }}/wiki/tractography-analysis/#rank-an-ex-search-run).
 
@@ -59,9 +59,23 @@ run_flex_search(FlexConfig(
 ))
 ```
 
-For [ex-search]({{ site.baseurl }}/wiki/ex-search/), give `ExConfig` the other one: `roi_atlas=[ex_roi]`, with `roi_names=[]`. Region names are the ones in the subject's `network.json` and `network.npz`. Other kinds of selection, such as `"from"` or `"to_cortex"`, also make a mask, but the app lists only masks made from region pairs. The check that a mask still matches its network is the app's: a script uses the mask it is given.
+For [ex-search]({{ site.baseurl }}/wiki/ex-search/), give `ExConfig` the other one: `roi_atlas=[ex_roi]`, with `roi_names=[]`. Region names are the ones in the subject's `network.json` and `network.npz`. Other kinds of selection, such as `"from"` or `"to_cortex"`, also make a mask, but the app lists only masks made from region pairs. The check that a mask still matches its network is the app's: a script uses the mask it is given, except with `postproc="ti_along"`, which checks it too.
 
 </details>
+
+## Score along the fibres {#along-the-fibers}
+
+In a flex-search row with a network target, set **Objective ▸ Post-processing** to **TI along the fibers**. The search then maximizes `ti_along`, the TI envelope along each fibre in V/m, instead of `TI_max` in the mask.
+
+$$
+\texttt{ti\_along} = 2 \min\bigl( \lvert \mathbf{E}_1 \cdot \hat{\mathbf{t}} \rvert, \lvert \mathbf{E}_2 \cdot \hat{\mathbf{t}} \rvert \bigr)
+$$
+
+$$\hat{\mathbf{t}}$$ is the fibre's direction at that point. The points lie 0.5 mm apart along every streamline of the network, so the **mean** goal is the mean over the fibres' whole length: a long streamline counts for more than a short one. The **max** goal takes the 99.9th percentile over the same points. A large network is thinned to 100,000 evenly spaced points, and points outside the brain tissue of the head model are left out; the job's log states both counts. The mask's voxel density threshold has no effect on this score.
+
+- **Not the Analyzer's number.** The Analyzer reports the median over streamlines of each streamline's own mean, so it differs from the search's score on the same montage.
+- **Focality goals are not available**, because the region outside the network has no fibres. If you change the target to something else, Post-processing goes back to `max_TI`.
+- **In a script**, use `postproc="ti_along"` with the mask `run_target` or the app made. The mask's `.json` must be beside it and match the current network; otherwise the run stops with an error.
 
 ## Choosing a network
 

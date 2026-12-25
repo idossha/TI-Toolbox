@@ -5412,8 +5412,32 @@ a page of pictures, and its numbers were shown nowhere.
   shows it where analyses are. Its connections come from `/api/tract/connections`, narrowed to its pairs.
 - The page plans a network by `will_overwrite`, not `exists`: a simulation's networks share `tract/`, and
   a second network asked whether to replace the first.
-- Group analysis refuses a network. Streamline counts and connections differ between subjects, and no
-  way to pool them has been decided.
+- Group analysis: see *A network is compared across subjects by its definition*, the same day.
 - A render still measures a network it needs, so drawing one takes no detour.
 - The chooser opens on the preset list everywhere, and the first choice records which list it came from;
   without that a preset was named and drawn as a hand-picked set, with 64 edges of its seeds in the pane.
+
+## 2026-12-24 — A network is compared across subjects by its definition
+
+A group network analysis carries a preset, from/to regions or region pairs, and each subject resolves it
+on its own network, as a cortical region is resolved on each subject's atlas.
+
+- "Strongest here" belongs to one simulation, so it is carried as its pairs.
+- The subject is the unit: its value is the median over its streamlines, and the group mean counts each
+  subject once, because streamline counts depend on the tractography.
+- A connection a subject lacks is empty, never zero.
+- It is an `analyzer` group job, not a new kind: group submission, folder naming and locks exist there.
+
+## 2026-12-24 — Flex-search scores `ti_along` at the network's own streamlines
+
+Points lie 0.5 mm apart on every selected streamline and are passed to SimNIBS as an explicit point cloud
+with one tangent each (`target_points`, scored as `dir_TI`, equal to `tit.calc.envelope` to 3e-16).
+
+- Rejected: a mean direction per voxel, which merges crossing fibers.
+- The mean is weighted by length (`pooled_mean_ti_along`); the Analyzer reports the median over
+  streamlines, so the two can rank montages differently.
+- At most 100,000 points. On sub-001 (189,507 points) that keeps the mean within 0.11 % and the 99.9th
+  percentile within 0.9 %; 50,000 gave 2.7 % on the latter.
+- Points outside brain tissue are dropped and counted, never scored as zero.
+- Focality is refused: the background has no fibers.
+- Checked on sub-001: the search reported 0.1528 V/m, the direct simulation gives 0.1520.

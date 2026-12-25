@@ -2762,7 +2762,7 @@ def group_catalog(pm: PathManager) -> dict:
     ``tit.plotting.nilearn`` runner), ``group_analyses`` (one folder per group analyzer run under
     ``derivatives/ti-toolbox/group_analysis/``, :meth:`PathManager.group_analysis`) and
     ``nifti_average`` (``derivatives/ti-toolbox/nifti_average/<output_name>/``, the
-    ``tit.stats.nifti_average`` runner, with the files it wrote as ``artifacts``).
+    ``tit.stats.nifti_average`` runner); the last two list the files they wrote as ``artifacts``.
     ``tests/test_group_catalog_writers.py`` pins each reader against its writer.
     """
 
@@ -2803,11 +2803,31 @@ def group_catalog(pm: PathManager) -> dict:
         path = os.path.join(nilearn_root, name)
         nilearn.append({"name": name, "path": path, "created": _mtime_iso(path)})
 
+    def _artifacts(path: str) -> list[dict]:
+        return [
+            {
+                "path": f["path"],
+                "kind": f["kind"],
+                "label": f["label"]
+                .removesuffix(".nii.gz")
+                .removesuffix(".json")
+                .replace("_", " "),
+            }
+            for f in output_files(path, project_root=pm.project_dir)
+        ]
+
     group_analyses = []
     group_root = os.path.join(pm.ti_toolbox(), "group_analysis")
     for name in _subdirs(group_root):
         path = os.path.join(group_root, name)
-        group_analyses.append({"name": name, "path": path, "created": _mtime_iso(path)})
+        group_analyses.append(
+            {
+                "name": name,
+                "path": path,
+                "created": _mtime_iso(path),
+                "artifacts": _artifacts(path),
+            }
+        )
 
     nifti_average = []
     average_root = os.path.join(pm.ti_toolbox(), "nifti_average")
@@ -2818,17 +2838,7 @@ def group_catalog(pm: PathManager) -> dict:
                 "name": name,
                 "path": path,
                 "created": _mtime_iso(path),
-                "artifacts": [
-                    {
-                        "path": f["path"],
-                        "kind": f["kind"],
-                        "label": f["label"]
-                        .removesuffix(".nii.gz")
-                        .removesuffix(".json")
-                        .replace("_", " "),
-                    }
-                    for f in output_files(path, project_root=pm.project_dir)
-                ],
+                "artifacts": _artifacts(path),
             }
         )
 

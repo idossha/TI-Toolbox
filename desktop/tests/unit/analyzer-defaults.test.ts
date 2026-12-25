@@ -6,7 +6,9 @@ import { emptyRoi, type NetworkRoiValue, type RoiValue } from "../../src/rendere
 import {
   AUTO_FIELD,
   buildConfig,
+  buildNetworkGroupConfig,
 } from "../../src/renderer/pages/analyzer/buildConfig";
+import { networkDefinition } from "../../src/renderer/pages/_shared/roi/networkChoice";
 import { EMPTY_SPHERE } from "../../src/renderer/pages/analyzer/SphereRows";
 import { corticalSceneRoi, blockedReasonFor, cohortSubjects, groupMismatchReason, rowTargets } from "../../src/renderer/pages/analyzer/AnalyzerPage";
 import {
@@ -442,7 +444,41 @@ describe("a network target", () => {
     expect(analyzerTargetLabel({ ...network, pairs: [] })).toBe("Choose a target…");
   });
 
-  it("is refused in a group analysis, whose subjects have their own fibers", () => {
-    expect(groupMismatchReason([row, { ...row, id: "b", subjectId: "101" }])).toContain("one subject at a time");
+  const other = (patch: Partial<NetworkRoiValue>, over: Partial<AnalyzerRow> = {}): AnalyzerRow => ({ ...row, id: "b", subjectId: "101", roi: { ...network, ...patch }, ...over });
+
+  it("groups over subjects that share a definition, whatever connections it gives each of them", () => {
+    const preset = { how: "preset" as const, preset: "posterior_thalamocortical", presetSameSide: true };
+    const lead = { ...row, roi: { ...network, ...preset } };
+    // Its own fibers, its own pairs; the row's space and field say nothing about a network.
+    expect(groupMismatchReason([lead, other({ ...preset, pairs: [["lh.cuneus", "Left-Thalamus-Proper"]] }, { space: "voxel", field: "TI_max" })])).toBeNull();
+    const region = { how: "region" as const, seeds: ["a", "b"], to: ["c"], minN: 5 };
+    expect(groupMismatchReason([{ ...row, roi: { ...network, ...region } }, other({ ...region, seeds: ["b", "a"], pairs: [["b", "c"]] })])).toBeNull();
+    // Hand-picked connections are the same pairs, whichever way round.
+    expect(groupMismatchReason([row, other({ pairs: network.pairs.map(([a, b]) => [b, a]) })])).toBeNull();
+  });
+
+  it("refuses another definition, or a region beside a network, as it refuses any other target", () => {
+    const preset = { how: "preset" as const, preset: "posterior_thalamocortical", presetSameSide: true };
+    const lead = { ...row, roi: { ...network, ...preset } };
+    const refused = "A group analysis measures one target — these rows name more than one.";
+    expect(groupMismatchReason([lead, other({ ...preset, includeOpposite: true })])).toBe(refused);
+    expect(groupMismatchReason([lead, other({ ...preset, preset: "precentral_brainstem" })])).toBe(refused);
+    expect(groupMismatchReason([row, other({ minN: network.minN + 1 })])).toBe(refused);
+    expect(groupMismatchReason([row, other({}, { roi: corticalRoi })])).toBe(refused);
+    expect(groupMismatchReason([row, other({}, { simulation: "Motor" })])).toMatch(/one simulation/);
+  });
+
+  it("the group job carries the definition, not one subject's connections", () => {
+    const definitions: [Partial<NetworkRoiValue>, object][] = [
+      [{ how: "preset", preset: "posterior_thalamocortical", presetSameSide: true, includeOpposite: true }, { preset: "posterior_thalamocortical", include_opposite: true }],
+      [{ how: "region", seeds: ["a"], to: ["c"], minN: 5 }, { regions_from: ["a"], regions_to: ["c"], min_streamlines: 5 }],
+      [{ how: "connection", minN: 5 }, { pairs: network.pairs, min_streamlines: 5 }],
+      [{ how: "strongest", metric: "ti_avg_mean", topN: 3, minN: 1 }, { pairs: network.pairs, min_streamlines: 1 }],
+    ];
+    for (const [patch, definition] of definitions) {
+      const config = buildNetworkGroupConfig(["ernie", "101"], "Thalamus", networkDefinition({ ...network, ...patch }));
+      expect(config).toEqual({ mode: "group", subject_ids: ["ernie", "101"], simulation: "Thalamus", analysis_type: "network", network: { name: network.name, ...definition } });
+      expect(validate("AnalyzerConfig", config)).toMatchObject({ valid: true, errors: [] });
+    }
   });
 });

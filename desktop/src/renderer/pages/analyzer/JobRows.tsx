@@ -26,7 +26,7 @@ import { AnalyzerSettings } from "./AnalyzerSettings";
  * all of them, and rows that disagree about the simulation, the space, the field **or the target**
  * are refused with the reason on the Run button.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Copy, Info, Plus, SlidersHorizontal, Target as TargetIcon, X } from "lucide-react";
 import { Button, IconButton } from "../../ui/Button";
 import { Dialog, Popover } from "../../ui/Overlay";
@@ -37,6 +37,7 @@ import { emptyRoi, isRoiComplete, NETWORK_NAME_RE, type RoiRegion, type RoiValue
 import { AUTO_FIELD, rowTargets, type Space } from "./buildConfig";
 import { fieldSpec } from "./fields";
 import { roiForSubject } from "../_shared/roi/subjectChange";
+import { networkForSubject } from "../_shared/roi/networkCarry";
 import { notify } from "../../ui/Toast";
 import "./analyzer-page.css";
 
@@ -220,7 +221,7 @@ export function AnalyzerJobRows({
 }: {
   subjects: AnalyzerSubject[];
   rows: AnalyzerRow[];
-  onRowsChange: (next: AnalyzerRow[]) => void;
+  onRowsChange: Dispatch<SetStateAction<AnalyzerRow[]>>;
   /** Cohort mode — the switch lives on the table's own footer line, beside `+ Add row`. */
   group: boolean;
   onGroupChange: (next: boolean) => void;
@@ -255,6 +256,30 @@ export function AnalyzerJobRows({
 
   function simulationsOf(subjectId: string): string[] {
     return subjects.find((s) => s.id === subjectId)?.simulations ?? [];
+  }
+
+  function changeSubject(row: AnalyzerRow, next: string) {
+    // A simulation the new subject has not run is not a job — clear it rather than carrying a row
+    // the plan will refuse.
+    const simulation = simulationsOf(next).includes(row.simulation) ? row.simulation : "";
+    if (row.roi.mode === "network" && row.roi.pairs.length > 0 && next !== row.subjectId) {
+      // The definition carries over; until the new subject's own connections are in, the row has
+      // no target, so nothing can run on the old subject's.
+      const pending: RoiValue = { ...row.roi, pairs: [] };
+      patch(row.id, { subjectId: next, simulation, roi: pending });
+      void networkForSubject(row.roi, next).then((moved) => {
+        // Unless the row has been changed again meanwhile.
+        onRowsChange((all) => all.map((r) => (r.id === row.id && r.subjectId === next && r.roi === pending ? { ...r, roi: moved.roi } : r)));
+        if (moved.note) notify.info(moved.note);
+      });
+      return;
+    }
+    // A target in the old subject's own frame (subject-space sphere or mask) would be measured in
+    // the wrong head without any error — cleared, and said so; atlas and MNI targets carry over
+    // (`roiForSubject`).
+    const moved = roiForSubject(row.roi, row.subjectId, next);
+    patch(row.id, { subjectId: next, simulation, roi: moved.roi });
+    if (moved.note) notify.info(moved.note);
   }
 
   function addRow() {
@@ -387,17 +412,7 @@ export function AnalyzerJobRows({
                       items={subjectItems}
                       value={row.subjectId ? [row.subjectId] : []}
                       onChange={(v) => {
-                        const next = v[0];
-                        if (!next) return;
-                        // A simulation the new subject has not run is not a job — clear it rather
-                        // than carrying a row the plan will refuse.
-                        const keeps = simulationsOf(next).includes(row.simulation);
-                        // A target in the old subject's own frame (subject-space sphere or mask)
-                        // would be measured in the wrong head without any error — cleared, and
-                        // said so; atlas and MNI targets carry over (`roiForSubject`).
-                        const moved = roiForSubject(row.roi, row.subjectId, next);
-                        patch(row.id, { subjectId: next, simulation: keeps ? row.simulation : "", roi: moved.roi });
-                        if (moved.note) notify.info(moved.note);
+                        if (v[0]) changeSubject(row, v[0]);
                       }}
                       placeholder="Subject"
                       headers={{ label: "Subject", reason: "Why not" }}

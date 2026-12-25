@@ -8056,7 +8056,7 @@ export interface components {
          *         ``"focality_tf"``).
          *     postproc : FieldPostproc
          *         Field post-processing method (``"max_TI"``, ``"dir_TI_normal"``,
-         *         or ``"dir_TI_tangential"``).
+         *         ``"dir_TI_tangential"`` or ``"ti_along"``).
          *     current_mA : float
          *         Current per channel in mA -- each of the two channels
          *         injects ``+current_mA`` / ``-current_mA`` (a 1:1 split), so the
@@ -8214,7 +8214,10 @@ export interface components {
          *         in ``mode="flex"`` without explicit *thresholds*, if
          *         *detailed_results* is combined with a callable-goal configuration
          *         (``goal="focality_tf"``, *optimize_current_ratio* or
-         *         *observe_background*), or if *mode* is
+         *         *observe_background*), if *postproc* does not fit the regions
+         *         (a cortical direction on a volume; ``"ti_along"`` on anything but a
+         *         network's mask, or with a focality goal, *observe_background* or
+         *         *detailed_results*), or if *mode* is
          *         ``"flex_adaptive"``/``"flex_multi_threshold"`` while *goal* is not
          *         ``"focality"``.
          *
@@ -8226,7 +8229,7 @@ export interface components {
          *     >>> cfg = FlexConfig(
          *     ...     subject_id="ernie",
          *     ...     goal="mean",                       # "mean" | "max" | "focality" | "focality_tf"
-         *     ...     postproc="max_TI",                 # "max_TI" | "dir_TI_normal" | "dir_TI_tangential"
+         *     ...     postproc="max_TI",                 # or "dir_TI_normal", "dir_TI_tangential", "ti_along"
          *     ...     current_mA=1.0,
          *     ...     electrode=FlexConfig.ElectrodeConfig(shape="ellipse", dimensions=[8.0, 8.0]),
          *     ...     roi=FlexConfig.SphericalROI(x=-35.0, y=5.0, z=5.0, radius=10.0, use_mni=True),
@@ -8818,6 +8821,9 @@ export interface components {
          *         Override output directory. ``None`` derives it from PathManager.
          *     visualize : bool
          *         Generate visualization artifacts.
+         *     network : NetworkDefinition or None
+         *         The network's definition. Required for ``analysis_type="network"``,
+         *         which reads none of the space, tissue, field and region settings.
          *
          *     Raises
          *     ------
@@ -8906,6 +8912,8 @@ export interface components {
              * @default null
              */
             mask_path: string | null;
+            /** @default null */
+            network: components["schemas"]["NetworkDefinition"] | null;
         };
         /**
          * PreprocessConfig
@@ -10925,9 +10933,14 @@ export interface components {
          *     DIR_TI_TANGENTIAL : str
          *         Maximum TI envelope over the directions tangential to the
          *         cortical surface (within its plane).
+         *     TI_ALONG : str
+         *         TI envelope along the fibers of a white-matter network, at points
+         *         on its streamlines instead of at the ROI's elements.  Needs *roi*
+         *         to be a network's own mask (``masks/tract-<name>.nii.gz``) and
+         *         ``goal`` ``"mean"`` (length-weighted over the fibers) or ``"max"``.
          * @enum {string}
          */
-        FieldPostproc: "max_TI" | "dir_TI_normal" | "dir_TI_tangential";
+        FieldPostproc: "max_TI" | "dir_TI_normal" | "dir_TI_tangential" | "ti_along";
         /**
          * AtlasROI
          * @description Cortical surface ROI from a FreeSurfer annotation atlas.
@@ -11393,9 +11406,13 @@ export interface components {
          *         (a subject atlas, or a shipped MNI atlas warped to the subject).
          *     MASK : str
          *         The positive voxels of the NIfTI *mask_path*.
+         *     NETWORK : str
+         *         A white-matter *network*, read along each subject's own fibers
+         *         (:func:`tit.tract.run_group_network`). Group mode only: one subject's
+         *         network is the ``assess`` stage of :mod:`tit.tract`.
          * @enum {string}
          */
-        AnalysisType: "spherical" | "cortical" | "subcortical" | "mask";
+        AnalysisType: "spherical" | "cortical" | "subcortical" | "mask" | "network";
         /**
          * AnalyzerCoordinateSpace
          * @description Space of *center* for a spherical ROI.
@@ -11422,6 +11439,51 @@ export interface components {
          * @enum {string}
          */
         AnalyzerSpace: "mesh" | "voxel";
+        /**
+         * NetworkDefinition
+         * @description A network by its definition, which each subject of a group resolves on its own fibers.
+         *
+         *     Exactly one of ``preset``, ``regions_from`` and ``pairs`` says what it is. A single
+         *     subject's network is a :class:`Selection` instead: the connections already resolved.
+         *
+         *     Attributes:
+         *         name: Output stem in each subject's simulation; letters, digits, ``_`` and ``-``.
+         *         preset: A preset id (:data:`tit.tract.presets.PRESETS`).
+         *         include_opposite: Keep the opposite-hemisphere connections a preset leaves out.
+         *         regions_from: Every connection of these regions ...
+         *         regions_to: ... that ends in one of these; empty means wherever they end.
+         *         pairs: Region-name pairs ``[[a, b], ...]``, the same in every subject.
+         *         min_streamlines: A connection with fewer streamlines in a subject is not part of that
+         *             subject's network.
+         */
+        NetworkDefinition: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Preset
+             * @default null
+             */
+            preset: string | null;
+            /**
+             * Include Opposite
+             * @default false
+             */
+            include_opposite: boolean;
+            /** Regions From */
+            regions_from?: string[];
+            /** Regions To */
+            regions_to?: string[];
+            /** Pairs */
+            pairs?: string[][];
+            /**
+             * Min Streamlines
+             * @default 1
+             */
+            min_streamlines: number;
+        };
         /**
          * QSIPrepSettings
          * @description Subject-independent QSIPrep resource and pipeline settings.

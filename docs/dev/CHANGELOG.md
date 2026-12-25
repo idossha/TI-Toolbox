@@ -35,6 +35,8 @@ Every change in every version of TI-Toolbox, newest first. For a short summary o
 - **Added: tractography and connection networks** — **Pre-processing ▸ Diffusion ▸ Tractography** tracks a subject's whole brain from QSIPrep output and sorts the streamlines by the atlas regions they connect (DK40 by default). So far it has been run end to end on one subject. See [Tractography]({{ site.baseurl }}/wiki/tractography/).
 - **Added: target a white-matter network in the optimizers** — aim a flex-search, ex-search or mEx-search at the fibres between brain regions, by preset, region or connection, with a live 3D preview. See [Network targets]({{ site.baseurl }}/wiki/tractography-targets/).
 - **Added: measure a network in a simulation** — choose **Network** as a target on the **Analyzer** and read the field along its fibres, for the whole network and for each connection, in **Results**. See [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/).
+- **Added: maximize the field along a network's fibres** — with a **Network** target in a flex-search, set **Objective ▸ Post-processing** to **TI along the fibers** (`postproc="ti_along"`). It takes the mean or max goal; `TI_max` stays the default. See [Flex-search]({{ site.baseurl }}/wiki/flex-search/).
+- **Added: compare a network across subjects** — choose a network on the **Analyzer**, duplicate the row for each subject and switch on **Combine into one group analysis**. Each subject is measured on their own fibres and counts once; the tables name the connections missing in whom. From Python: `tit.tract.run_group_network`.
 - **Added: render a simulation's networks** — **Extensions ▸ 3D visual exporter ▸ Networks** draws the fibres coloured by direction or `TI_max`, with an optional turntable video and Blender scene. It also takes your own TRX, TCK or TRK file; check that it belongs to this subject, because the app cannot. See [Network renders]({{ site.baseurl }}/wiki/tractography-renders/).
 - **Added: rank a two-channel ex-search run on a network** — **Results ▸ an ex-search run ▸ Rank on a network** scores its montages along the fibres, by four measures. See [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/).
 
@@ -48,6 +50,7 @@ Every change in every version of TI-Toolbox, newest first. For a short summary o
 - **Changed: adaptive focality thresholds default to 30 % and 70 %** — instead of 20 % and 80 %, which were so strict that the best montage was often one with almost no field. Searches that set their own percentages are not affected; to repeat an older default search, enter 20 and 80.
 - **Changed: a focality search says when its best montage is no better than no field** — common for deep targets whose thresholds cannot be reached. The log, the report and **Results** say so, with what to change. In a run you already have, a `best_value` of about -41.4 or higher in `flex_meta.json` means the same.
 - **Added: a minimum electrode distance for ex-search** — **Optimizer ▸ Ex ▸ Electrodes ▸ Min distance** (mm, centre to centre; off by default) skips montages with electrodes closer than that. A leadfield that records no electrode positions must be generated again to use it. From Python: `ExConfig(..., min_electrode_distance=30)`.
+- **Fixed: a flex-search on a white-matter target no longer fails after its final simulation** — a run that stopped with an `IndexError` there has to be run again.
 - **Changed: the multi-threshold flex-search is no longer called a Pareto sweep** — it finds no Pareto front. Saved settings, jobs and results with the old names still open. `pareto_sweep_plot.png` is gone.
 
 #### File handling
@@ -68,6 +71,7 @@ Every change in every version of TI-Toolbox, newest first. For a short summary o
 
 #### Results and figures
 
+- **Changed: Results lists the tables and figure of every group analysis** — not only its folder.
 - **Fixed: a job that could only fail is refused when you submit it, with the reason** — for example anisotropic conductivity for a subject without its DTI tensor, or a simulation without a montage. The Python API raises the same sentences.
 - **Changed: clearer figures from the analyzer, group analysis, ex-search, flex-search and cluster permutation tests** — no computed number changes.
 - **Changed: Nilearn visuals' slice PDF shows eight large slices where the field is** — instead of 21 small ones at fixed positions, and without atlas outlines.

@@ -68,7 +68,8 @@ const flexRuns = loadJson("flex_runs.json");
 const exRuns = loadJson("ex_runs.json");
 const analyses = loadJson("analyses.json");
 const reports = loadJson("reports.json");
-const groupCatalog = loadJson("group_catalog.json");
+// Mutable: a finished group network analysis adds its folder; `/api/__mock/reset` restores the fixture.
+let groupCatalog = loadJson("group_catalog.json");
 const groupStatsDetail = loadJson("group_stats_detail.json");
 const simulationFigures = loadJson("simulation_figures.json");
 // Mutable: a finished assess job adds its simulation; `/api/__mock/reset` restores the fixture.
@@ -680,7 +681,22 @@ function analysisVariantSuffix(space, field, tissue) {
   if (String(space).toLowerCase() === "voxel" && t !== "GM") parts.push(t === "BOTH" ? "both" : t);
   return parts.map((p) => `_${p}`).join("");
 }
+/** `_plan_group_network`: each subject's tract/ folder, then the group's own (subject ""). */
+const isGroupNetwork = (kind, cfg) => kind === "analyzer" && cfg?.analysis_type === "network";
+function groupNetworkDir(cfg, job) {
+  job ??= {};
+  return cfg.output_dir ?? (job.groupDir ??= `${PROJECT_ROOT}/derivatives/ti-toolbox/group_analysis/${cfg.simulation}_network_${cfg.network?.name}_${networkStamp()}`);
+}
+function groupNetworkFiles(cfg, job) {
+  const dir = groupNetworkDir(cfg, job);
+  return [
+    { path: `${dir}/group_summary.csv`, kind: "csv", label: "group summary" },
+    { path: `${dir}/group_connections.csv`, kind: "csv", label: "group connections" },
+    { path: `${dir}/group_comparison.pdf`, kind: "pdf", label: "group comparison" },
+  ];
+}
 function analyzerOutputDir(subject, cfg) {
+  if (isGroupNetwork("analyzer", cfg)) return subject ? `${PROJECT_ROOT}/derivatives/SimNIBS/sub-${subject}/Simulations/${cfg.simulation}/tract` : groupNetworkDir(cfg);
   // A single-subject run with an output folder writes there; a group run never hands it down.
   if (cfg.output_dir && cfg.mode !== "group") return cfg.output_dir;
   const space = cfg.space ?? "mesh";
@@ -821,6 +837,8 @@ function existsForFixture(kind, subject, config) {
   if (kind === "stats") return (groupCatalog.stats ?? []).some((s) => s.name === cfg.analysis_name && s.type === statsTypeDir(cfg));
   if (kind === "nilearn") return (groupCatalog.nilearn ?? []).some((s) => s.name === (cfg.subdir_name ?? "nilearn_visuals"));
   if (kind === "analyzer") {
+    // An up-to-date network is read as it is, and this mock's are never out of date.
+    if (isGroupNetwork(kind, cfg)) return false;
     // The catalog fixture is this mock's project: the folder exists when it lists an analysis there.
     const dir = analyzerOutputDir(subject, cfg);
     return !!dir && Object.values(analyses[subject] ?? {}).some((list) => list.some((a) => dirname(a.csv) === dir));
@@ -1179,7 +1197,7 @@ function planFor(kind, config, subjectIds, overwrite, montageSources) {
     if (jobsPre.some((j) => j.will_overwrite)) warningsPre.push("Existing output will be replaced.");
     return { jobs: jobsPre, lock_conflicts: conflictsPre, cost: costFor(kind, ids.length, cfg), warnings: warningsPre, resolved: { stages: tags, inputs: preInputs(cfg, ids, warningsPre) } };
   }
-  const planned = PROJECT_LEVEL_KINDS.has(kind) ? [""] : ids;
+  const planned = PROJECT_LEVEL_KINDS.has(kind) ? [""] : isGroupNetwork(kind, cfg) ? [...ids, ""] : ids;
   const jobsPlan = planned.map((subject) => {
     const output_dir = outputDirFor(kind, subject, cfg);
     const exists = existsForFixture(kind, subject, cfg);
@@ -1640,6 +1658,7 @@ function buildArtifacts(job) {
     case "mex":
       return [{ path: `${base}/${job.status.kind === "mex" ? "m-ex" : "ex"}-search/mock_${id}/final_output.csv`, kind: "table", label: "Final output" }];
     case "analyzer": {
+      if (isGroupNetwork("analyzer", job.spec.config)) return groupNetworkFiles(job.spec.config, job);
       // The five files a real mesh-space analyzer run writes, in the order the maintainer's
       // screenshot showed them. The mesh and its `.opt` sidecar are what the Artifacts tab's
       // "Open in Tetravox" rule is decided on, so the mock has to carry both or the e2e is
@@ -1744,6 +1763,11 @@ function finishJob(job) {
           renders: earlier.renders,
         };
       }
+    }
+    if (isGroupNetwork(job.status.kind, cfg)) {
+      const path = groupNetworkDir(cfg, job);
+      const made = { name: basename(path), path, created: nowIso(), artifacts: artifacts.map((a) => ({ ...a })) };
+      groupCatalog = { ...groupCatalog, group_analyses: [made, ...groupCatalog.group_analyses] };
     }
     if (job.status.kind === "blender" && cfg._type === "TractVisualConfig" && (cfg.selection || cfg.own_network)) {
       const key = `${cfg.subject_id}/${cfg.simulation_name}`;
@@ -2986,7 +3010,14 @@ route("POST", "/api/scene/target-preview", async (ctx) => {
 
 // ---------------------------------------------------------------------------------- tract (v1)
 // `tit/server/routes/tract.py`, on one authored network for `ernie`. `101` has QSIPrep and no
-// network (the empty state's action); every other subject has neither.
+// network (the empty state's action); every other subject has neither. Mock-only:
+// `POST /api/__mock/tract {"subjects": ["ernie", "101"]}` gives others the same network, for a
+// group analysis; `/api/__mock/reset` takes it back.
+let tractSubjects = new Set(["ernie"]);
+route("POST", "/api/__mock/tract", async (ctx) => {
+  tractSubjects = new Set((await ctx.body())?.subjects ?? ["ernie"]);
+  json(ctx.res, 200, { subjects: [...tractSubjects] });
+});
 const TRACT_REGIONS = [
   { name: "lh.insula", cortical: true },
   { name: "lh.precentral", cortical: true },
@@ -3012,13 +3043,13 @@ const tractEdge = (a, b) => TRACT_EDGES.find((e) => (e.region_a === a && e.regio
 route("GET", "/api/tract/manifest", (ctx) => {
   const subject = ctx.url.searchParams.get("subject");
   if (tractSubjectProblem(ctx.res, subject)) return;
-  if (subject !== "ernie") return json(ctx.res, 200, { available: false, qsiprep_available: subject === "101", tractogram_available: false, regions: [] });
+  if (!tractSubjects.has(subject)) return json(ctx.res, 200, { available: false, qsiprep_available: subject === "101", tractogram_available: false, regions: [] });
   json(ctx.res, 200, { available: true, qsiprep_available: true, tractogram_available: true, atlas: "DK40", n_streamlines: 1000, n_edges: TRACT_EDGES.length, frac_both_ends_assigned: 0.998, qc_passed: true, fingerprint: TRACT_FINGERPRINT, regions: TRACT_REGIONS });
 });
 route("GET", "/api/tract/edges", (ctx) => {
   const subject = ctx.url.searchParams.get("subject");
   if (tractSubjectProblem(ctx.res, subject)) return;
-  if (subject !== "ernie") return json(ctx.res, 404, { detail: `sub-${subject} has no network yet.` });
+  if (!tractSubjects.has(subject)) return json(ctx.res, 404, { detail: `sub-${subject} has no network yet.` });
   const seeds = ctx.url.searchParams.getAll("seed");
   const unknown = seeds.filter((s) => !TRACT_REGIONS.some((r) => r.name === s));
   if (unknown.length || seeds.length === 0) return json(ctx.res, 422, { detail: `Unknown region(s): ${unknown.join(", ")}` });
@@ -3053,7 +3084,7 @@ route("POST", "/api/tract/own", async (ctx) => {
 route("GET", "/api/tract/presets", (ctx) => {
   const subject = ctx.url.searchParams.get("subject");
   if (tractSubjectProblem(ctx.res, subject)) return;
-  if (subject !== "ernie") return json(ctx.res, 404, { detail: `sub-${subject} has no network yet.` });
+  if (!tractSubjects.has(subject)) return json(ctx.res, 404, { detail: `sub-${subject} has no network yet.` });
   json(ctx.res, 200, { presets: TRACT_PRESETS });
 });
 route("GET", "/api/tract/connections", (ctx) => {
@@ -3077,7 +3108,7 @@ route("GET", "/api/tract/connections", (ctx) => {
 route("GET", "/api/tract/streamlines", (ctx) => {
   const subject = ctx.url.searchParams.get("subject");
   if (tractSubjectProblem(ctx.res, subject)) return;
-  if (subject !== "ernie") return json(ctx.res, 404, { detail: `sub-${subject} has no network yet.` });
+  if (!tractSubjects.has(subject)) return json(ctx.res, 404, { detail: `sub-${subject} has no network yet.` });
   const pairs = ctx.url.searchParams.getAll("pair").map((p) => p.split("|"));
   if (pairs.length === 0 || pairs.length > 64 || pairs.some((p) => p.length !== 2 || !tractEdge(p[0], p[1]))) {
     return json(ctx.res, 422, { detail: "Ask for 1 to 64 known region_a|region_b edges." });
@@ -3989,6 +4020,8 @@ route("POST", "/api/__mock/reset", (ctx) => {
   project.host_path = FIXTURE_HOST_PATH;
   simulationNetworks = loadJson("simulation_networks.json");
   ownNetworks.clear();
+  tractSubjects = new Set(["ernie"]);
+  groupCatalog = loadJson("group_catalog.json");
   mockAmbiguousScans = false;
   json(ctx.res, 200, { jobs_cleared: cleared });
 });
@@ -4038,7 +4071,7 @@ route("POST", "/api/jobs/preflight", async (ctx) => {
     return json(ctx.res, 422, { detail: `unknown kind ${JSON.stringify(body?.kind)}` });
   }
   const { config, kind } = body;
-  if (kind === "tract" && config?.subject_id !== "ernie" && !config?.stages?.includes("track")) {
+  if (kind === "tract" && !tractSubjects.has(config?.subject_id) && !config?.stages?.includes("track")) {
     const sid = config?.subject_id;
     const how_to_fix = `Run Tractography for sub-${sid} first (Pre-processing page, Diffusion).`;
     const tract = `${PROJECT_ROOT}/derivatives/SimNIBS/sub-${sid}/tractography`;

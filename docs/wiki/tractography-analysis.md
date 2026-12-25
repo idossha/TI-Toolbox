@@ -4,7 +4,7 @@ title: Network analysis
 permalink: /wiki/tractography-analysis/
 ---
 
-Two ways to read a TI field along the streamlines of a subject's [tractography]({{ site.baseurl }}/wiki/tractography/) network: measure a network in one simulation, or rank the montages of an ex-search run. A [check on one participant]({{ site.baseurl }}/wiki/tractography-targets/#check-on-one-participant) recomputed every along-fibre quantity with separate code and compared the ranking with random montages.
+Two ways to read a TI field along the streamlines of a subject's [tractography]({{ site.baseurl }}/wiki/tractography/) network: measure a network in a simulation, for one subject or [several](#compare-subjects), or rank the montages of an ex-search run. A [check on one participant]({{ site.baseurl }}/wiki/tractography-targets/#check-on-one-participant) recomputed every along-fibre quantity with separate code and compared the ranking with random montages.
 
 {% include figure.html src="/assets/imgs/tract-renders/ti_max-posterior.webp" width="480" alt="A dark, see-through head seen from behind, with electrodes on both sides. Streamlines run from both thalami up and back into the parietal and occipital cortex, colored from purple through pink to yellow; the yellow, strongest stretches lie low and to the sides, nearer the electrodes." caption="`TI_max` along the 1,407 streamlines of one subject's posterior thalamocortical preset for one simulation, seen from behind: purple 0, yellow 0.69 V/m, the 99.5th percentile along the drawn fibres. Over these streamlines the median `TI_max` is 0.364 V/m, `ti_along` 0.101 V/m and `align_index` 0.571." %}
 
@@ -18,7 +18,7 @@ It needs a simulation of the subject.
 
 **Results ▸ Analyses** then lists the network. It shows [four quantities](#the-quantities) over all its streamlines, and a table of its connections that sorts by any column.
 
-One run reads the fields along every streamline of the subject, so afterwards **Strongest here** can list the top connections of this simulation, among all of them, in a metric you name. A network is measured in one subject at a time; **Combine into one group analysis** does not take it.
+One run reads the fields along every streamline of the subject, so afterwards **Strongest here** can list the top connections of this simulation, among all of them, in a metric you name.
 
 <details markdown="1">
 <summary>In a script</summary>
@@ -52,6 +52,50 @@ In `Simulations/<sim>/tract/`:
 | `edges.json` | Every edge's regions, streamline count and summary statistics |
 | `connectome_<metric>.npz` | One region-by-region matrix per metric |
 | `summary.json`, `streamline_metrics.npz`, `profiles.npz` | Whole-run summary, per-streamline values, per-edge profiles along the tract |
+
+</details>
+
+## Compare a network across subjects {#compare-subjects}
+
+Every subject needs its own [tractography]({{ site.baseurl }}/wiki/tractography/), made with the same atlas, and a simulation of the same name.
+
+1. On the [Analyzer]({{ site.baseurl }}/wiki/analyzer/), choose the network in one row, as above.
+2. Duplicate the row and change its subject. The network's definition carries over, and the row takes the connections that subject has. A subject without the network is named, and its row's target is cleared.
+3. Switch on **Combine into one group analysis** and press **Run analysis**.
+
+What the subjects share is the definition, not the connections it gives:
+
+| Chosen with | The same in every subject |
+|---|---|
+| **Preset** | The set of regions, and whether opposite-hemisphere connections are included |
+| **By region** | The From and To regions, and the fewest streamlines a connection needs |
+| **By connection** | The region pairs, and the fewest streamlines a connection needs |
+| **Strongest here** | The pairs it listed in the first subject, since the ranking belongs to that simulation |
+
+Each subject counts once. A subject's value is the median over all the network's streamlines in that subject, for each of the [four quantities](#the-quantities), and the average is the plain mean of those medians. Streamlines are never pooled across subjects, because their number depends on the tractography.
+
+If a subject has no network, no simulation of that name, another atlas or no streamline of the network, nothing runs and the message names the subject. A subject whose simulation already holds this network, up to date, is not measured again.
+
+**Results ▸ Group** then lists the run. In `derivatives/ti-toolbox/group_analysis/<simulation>_network_<name>_<date>_<time>/`:
+
+| File | Contents |
+|---|---|
+| `group_summary.csv` | One row per subject: its connections, its streamlines and the four medians. The last row is the subjects' average. |
+| `group_connections.csv` | One row per connection and subject, with the number of subjects that have the connection. Empty cells mean the subject does not have it; they are not zeros. |
+| `group_comparison.pdf` | One dot per subject for each of the four quantities, with the group mean and one standard deviation |
+
+<details markdown="1">
+<summary>In a script</summary>
+
+```python
+from tit.tract import NetworkDefinition, run_group_network
+
+network = NetworkDefinition(name="posterior", preset="posterior_thalamocortical")
+group = run_group_network(["101", "102", "103"], "L_Insula", network)
+print(group.summary_csv_path)
+```
+
+Instead of `preset`, give `regions_from` (and `regions_to`), or `pairs`; `min_streamlines` is the fewest a connection needs.
 
 </details>
 

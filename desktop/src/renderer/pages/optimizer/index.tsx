@@ -93,6 +93,7 @@ import {
   rowPlanKind,
   type OptimizerRow,
   isFlexMethod,
+  withRoi,
 } from "./rows";
 import "./optimizer.css";
 
@@ -665,7 +666,7 @@ function OptimizerPage() {
 
   function patchActiveRoi(next: RoiValue): void {
     if (!activeRow) return;
-    setRows(rows.map((r) => (r.id === activeRow.id ? { ...r, roi: next } : r)));
+    setRows(rows.map((r) => (r.id === activeRow.id ? withRoi(r, next) : r)));
   }
 
   function openViewer(): void {

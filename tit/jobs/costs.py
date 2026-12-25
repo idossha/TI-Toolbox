@@ -193,6 +193,8 @@ def default_cost(
     ):
         # One network. A whole tractogram's render stays at the full claim, unmeasured.
         base = Cost(cpus=1, mem_gb=TRACT_RENDER_MEM_GB)
+    if kind == "analyzer" and config.get("analysis_type") == "network":
+        base = DEFAULT_COSTS["tract"]  # it runs the assess stage, one subject at a time
     if kind in FLEX_KINDS:
         restarts = _count(config.get("n_multistart")) or 1
         base = Cost(

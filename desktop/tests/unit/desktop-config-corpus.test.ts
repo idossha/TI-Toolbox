@@ -361,6 +361,7 @@ function optimizerFlexCases(): CorpusCase[] {
     flexCase("mean-subcortical", "Goal mean, subject labeling.nii.gz thalamus", { goal: "mean" }, subcortical, { kind: "flex" }),
     flexCase("mean-mask", "Goal mean, an imported subject mask", { goal: "mean" }, subjectMask, { kind: "flex" }),
     flexCase("mean-network", "Goal mean, a network mask", { goal: "mean" }, network, { kind: "flex" }),
+    flexCase("mean-network-along", "Goal mean, the TI envelope along a network's fibers", { goal: "mean", postproc: "ti_along" }, network, { kind: "flex" }),
     flexCase("mean-network-stale", "Goal mean, a network whose selection changed after its mask", { goal: "mean" }, networkStale, { kind: "flex" }),
     flexCase("mean-ratio", "Goal mean with the current ratio optimised", { goal: "mean", optimizeCurrentRatio: true }, sphere, { kind: "flex" }),
     flexCase("focality-manual", "Focality, manual thresholds 0.1,0.3", { goal: "focality", focalityMode: "manual", manualThresholds: "0.1,0.3" }, sphere, { kind: "flex" }),

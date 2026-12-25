@@ -73,6 +73,7 @@ Switch on **Combine into one group analysis** to run the same analysis over ever
 - Every row must share the simulation, space, field and target; otherwise the run is refused with the difference named.
 - MNI coordinates, masks and atlases are moved into each subject's anatomy; a group's spheres and masks must be in MNI space.
 - Several spheres, or uncombined regions, give one group job each.
+- A **network** is compared by its definition, which each subject resolves on their own fibers: see [Compare a network across subjects]({{ site.baseurl }}/wiki/tractography-analysis/#compare-subjects).
 
 The run writes a table with one row per subject and their average, and a figure comparing the subjects, to `derivatives/ti-toolbox/group_analysis/`.
 

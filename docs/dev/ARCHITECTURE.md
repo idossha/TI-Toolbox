@@ -1616,7 +1616,13 @@ unweighted and are not a connection strength. Selections: `all`, `between`, `fro
 mask), `to_cortex` (seed regions to any cortical label; thalamocortical) and `top_edges` (the most
 populated edges of a seed).
 
-**Targeting reuses the optimizers unchanged.** The target stage and `POST /api/tract/mask` write a
+**Groups.** `analysis_type="network"` (group mode only) runs `tit.tract.run_group_network`. It resolves
+the `NetworkDefinition` for every subject before computing, reuses or runs each subject's `assess` output
+under that simulation's write lock, and writes `group_summary.csv`, `group_connections.csv` and
+`group_comparison.pdf` to `group_analysis/<sim>_network_<name>_<stamp>/`. `/api/catalog/group` lists each
+group analysis's files as `artifacts`.
+
+**Targeting reuses the optimizers.** The target stage and `POST /api/tract/mask` write a
 tract-density mask (voxels crossed by >= `min_count` streamlines of a selection) on the m2m T1 grid
 as `m2m_<id>/masks/tract-<name>.nii.gz` with a sidecar `tract-<name>.json` (`selection`, counts,
 `fingerprint`), where the ROI pickers already find custom masks; it is used as
@@ -1631,6 +1637,11 @@ streamlines of each streamline's arc-mean `ti_along`, loading the leadfield thro
 the pooled point mean, the same statistics of `ti_max` and `ti_avg`, the alignment index and both
 ranks are reported beside it, and `ranking.ex_run` names the run. It keeps a mask already current for
 that selection rather than rewriting one an optimizer may be reading.
+
+`FlexConfig.postproc="ti_along"` needs a `SubcorticalROI` on `masks/tract-<name>.nii.gz` (label `None`,
+subject space) whose sidecar matches the current network, and goal `mean` or `max`. Config checks the
+form; preflight and the runner check the sidecar. `tit.tract.target.fiber_points` supplies the points and
+tangents.
 
 **The `tract` job and route contract (additive to every other kind).** One job per subject.
 `TractConfig` = `{subject_id, stages, track, network, assess, target, skip_existing}`; `stages` is any of

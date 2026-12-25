@@ -154,7 +154,21 @@ export function withMethod(row: OptimizerRow, method: OptMethod): OptimizerRow {
   if (method === row.method) return row;
   // A saved CSV is not a cortical parcellation: carrying a target across families would leave a
   // row that looks configured and can never be planned.
-  return { ...row, method, roi: emptyRoi(method === "flex" ? "cortical" : "subcortical") };
+  return withRoi({ ...row, method }, emptyRoi(method === "flex" ? "cortical" : "subcortical"));
+}
+
+/**
+ * A target whose fibers `ti_along` can follow: a network, or its mask picked as a file (which is
+ * how a plan step's config comes back). The rule is `FlexConfig`'s (`_check_ti_along`).
+ */
+export function isNetworkTarget(roi: RoiValue): boolean {
+  return roi.mode === "network" || (roi.mode === "mask" && roi.space === "subject" && /(^|\/)tract-[^/]*$/.test(roi.path.trim()));
+}
+
+/** The row with another target; `ti_along` goes back to `max_TI` when that is not a network. */
+export function withRoi(row: OptimizerRow, roi: RoiValue): OptimizerRow {
+  const flex = row.flex.postproc === "ti_along" && !isNetworkTarget(roi) ? { ...row.flex, postproc: "max_TI" as const } : row.flex;
+  return { ...row, roi, flex };
 }
 
 /** The goal a row optimises. Ex/mEx rank montages by ROI field and have no goal of their own. */

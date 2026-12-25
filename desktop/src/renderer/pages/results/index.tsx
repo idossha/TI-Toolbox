@@ -641,7 +641,7 @@ function Preview({
       },
     ];
   } else {
-    sections = [{ kind: "header", rows: [{ label: "Kind", value: node.kind }] }, filesSection()];
+    sections = [{ kind: "header", rows: [{ label: "Kind", value: node.kind }] }, { kind: "figures", figures }, filesSection()];
   }
 
   if (!flush) {

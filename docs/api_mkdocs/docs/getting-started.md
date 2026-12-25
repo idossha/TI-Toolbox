@@ -116,7 +116,7 @@ from tit.opt import FlexConfig, run_flex_search
 config = FlexConfig(
     subject_id="001",
     goal="mean",              # "mean", "max", or "focality"
-    postproc="max_TI",        # "max_TI", "dir_TI_normal", "dir_TI_tangential"
+    postproc="max_TI",        # "max_TI", "dir_TI_normal", "dir_TI_tangential", "ti_along"
     current_mA=1.0,
     electrode=FlexConfig.ElectrodeConfig(shape="ellipse", dimensions=[8.0, 8.0]),
     roi=FlexConfig.SphericalROI(x=-42, y=-20, z=55, radius=10, use_mni=True),

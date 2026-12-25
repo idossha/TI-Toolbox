@@ -455,6 +455,16 @@ def _prepare_inputs(
                 csv = eeg_net_csv_path(pm.eeg_positions(sid), net)
                 csv.parent.mkdir(parents=True, exist_ok=True)
                 csv.touch()
+    if config.get("postproc") == "ti_along":
+        # The runner refuses a mask that does not name its (current) network.
+        from tit.tract.network import network_fingerprint
+
+        record = {
+            "selection": {"name": "net", "kind": "all"},
+            "fingerprint": network_fingerprint(pm, config["subject_id"]),
+        }
+        mask = config["roi"]["atlas_path"]
+        Path(mask.replace(".nii.gz", ".json")).write_text(json.dumps(record))
 
 
 def replay(

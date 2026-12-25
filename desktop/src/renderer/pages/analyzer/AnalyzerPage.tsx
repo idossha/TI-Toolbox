@@ -34,6 +34,7 @@ import { usePageSession } from "../../app/pageSession";
 import { subjectsBlockedReason } from "../_shared/subjects";
 import { ExistingOutputsDialog, collisionReason, planCounts, planFailureReason, jobCountLabel, RunPanel, RunWork, planModelFrom, stepsFor, useRunShortcut, type PlanModel, type PlanResult as SharedPlanResult } from "../_shared/run";
 import { buildNetworkAssessConfig, networkSelection, type RoiValue } from "../_shared/roi";
+import { networkDefinition, sameNetworkDefinition } from "../_shared/roi/networkChoice";
 import { TargetPreview } from "../_shared/scene/TargetPreview";
 import {
   AnalyzerJobRows,
@@ -49,7 +50,7 @@ import {
 import { EMPTY_SPHERE } from "./SphereRows";
 import { useOpenInViewer } from "../../app/openInViewer";
 import {
-  buildConfig, rowTargets,
+  buildConfig, buildNetworkGroupConfig, rowTargets,
   type AnalysisType,
 } from "./buildConfig";
 import {
@@ -98,6 +99,8 @@ export function cohortSubjects(rows: AnalyzerRow[]): string[] {
   return [...new Set(rows.filter(isRunnableAnalyzerRow).map((r) => r.subjectId))];
 }
 
+const ONE_TARGET = "A group analysis measures one target — these rows name more than one.";
+
 /**
  * A group analysis is one job over one simulation name in one space, measuring one field in one
  * ROI (`run_group_analysis` reads the same thing out of every subject's derivatives), so rows that
@@ -108,6 +111,13 @@ export function groupMismatchReason(rows: AnalyzerRow[]): string | null {
   if (runnable.length === 0) return null;
   const sims = [...new Set(runnable.map((r) => r.simulation))];
   if (sims.length > 1) return `A group analysis runs one simulation — these rows name ${sims.join(", ")}.`;
+  // A network's own rule: each subject has its own fibers, so its rows agree about the definition
+  // rather than the connections it gives, and none of the settings below apply to it.
+  const networks = runnable.flatMap((r) => (r.roi.mode === "network" ? [r.roi] : []));
+  if (networks.length > 0) {
+    const same = networks.length === runnable.length && networks.every((n) => sameNetworkDefinition(networks[0]!, n));
+    return same ? null : ONE_TARGET;
+  }
   const spaces = [...new Set(runnable.map((r) => r.space))];
   if (spaces.length > 1) return "A group analysis runs in one space — these rows mix mesh and voxel.";
   const fields = [...new Set(runnable.map((r) => r.field))];
@@ -122,8 +132,6 @@ export function groupMismatchReason(rows: AnalyzerRow[]): string | null {
   // Since the target became a row's own (maintainer, 2026-09-06), a cohort needs the rows to agree
   // about it too — the one ROI the group job is given.
   const lead = runnable[0] as AnalyzerRow;
-  if (runnable.some((r) => r.roi.mode === "network"))
-    return "A network is measured one subject at a time, on that subject's own fibers. Turn off the group analysis.";
   if (lead.roi.mode === "mask" && lead.roi.space !== "mni")
     return "Group mask analysis requires an MNI-space mask, transformed separately for each subject.";
   // The same rule for a sphere: subject-space millimetres are a point in ONE head, so one centre
@@ -131,7 +139,7 @@ export function groupMismatchReason(rows: AnalyzerRow[]): string | null {
   if (lead.roi.mode === "spherical" && lead.roi.space !== "mni")
     return "Group sphere analysis requires MNI coordinates, transformed separately for each subject.";
   if (runnable.some((r) => !sameTarget(lead, r)))
-    return "A group analysis measures one target — these rows name more than one.";
+    return ONE_TARGET;
   return null;
 }
 
@@ -220,10 +228,6 @@ export function AnalyzerPage() {
   const activeRow = rows.find((r) => r.id === activeRowId) ?? rows[0] ?? null;
   const effectiveSubjectIds = group ? cohort : runnableRows.map((r) => r.subjectId);
 
-  function setRows2(next: AnalyzerRow[]) {
-    setRows(next);
-  }
-
   /** Patches the ACTIVE row's ROI — the writer the 3-D pane's region/atlas picks go through. */
   function patchActiveRoi(roi: RoiValue) {
     if (!activeRow) return;
@@ -251,8 +255,12 @@ export function AnalyzerPage() {
   const configs: AnalysisConfig[] = !configsValid
     ? []
     : (() => {
-        const make = (row: AnalyzerRow, roi: RoiValue): AnalysisConfig =>
-          roi.mode === "network" ? buildNetworkAssessConfig(row.subjectId, row.simulation, networkSelection(roi)) : buildConfig({
+        const make = (row: AnalyzerRow, roi: RoiValue): AnalysisConfig => {
+          if (roi.mode === "network")
+            return group
+              ? buildNetworkGroupConfig(cohort, row.simulation, networkDefinition(roi))
+              : buildNetworkAssessConfig(row.subjectId, row.simulation, networkSelection(roi));
+          return buildConfig({
             mode: group ? "group" : "single",
             subjectId: group ? null : row.subjectId,
             subjectIds: group ? cohort : [],
@@ -266,6 +274,7 @@ export function AnalyzerPage() {
             roiValue: roi,
             sphere: roi.mode === "spherical" ? (roi.spheres[0] ?? EMPTY_SPHERE) : EMPTY_SPHERE,
           });
+        };
         if (group) {
           const lead = plannableRows[0];
           return lead ? rowTargets(lead).map((roi) => make(lead, roi)) : [];
@@ -505,7 +514,7 @@ export function AnalyzerPage() {
                 <AnalyzerJobRows
                   subjects={jobSubjects}
                   rows={rows}
-                  onRowsChange={setRows2}
+                  onRowsChange={setRows}
                   fieldsFor={fieldsFor}
                   carrierOnlyFor={carrierOnlyFor}
                   group={group}
