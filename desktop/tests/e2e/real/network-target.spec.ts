@@ -144,6 +144,7 @@ test("S1-S4, flex: thalamocortical edges, a mask, the pane's lines, one flex job
   await setOptSubject(page, row, SUBJECT);
   const dialog = await openOptEditor(page, row);
   await dialog.getByRole("radio", { name: "Network", exact: true }).click();
+  await dialog.getByRole("radio", { name: "By connection" }).click();
   const panel = dialog.getByTestId("network-panel");
   await expect(panel).toHaveAttribute("data-state", "S1");
   await shot("S1_seeds");
@@ -229,6 +230,7 @@ test("ex: the same mask, one job", async () => {
   const dialog = await openOptEditor(page, row);
   await field("Run name", dialog).getByRole("textbox").fill(`${RUN}-ex`);
   await dialog.getByRole("radio", { name: "Network", exact: true }).click();
+  await dialog.getByRole("radio", { name: "By connection" }).click();
   const panel = dialog.getByTestId("network-panel");
   await panel.getByTestId("network-seeds").click();
   const seeds = page.getByRole("dialog", { name: "Choose seed regions" });

@@ -40,14 +40,13 @@ const DEFAULT_TOP_N = 10;
 /** `tit.server.routes.tract.DEFAULT_MIN_N`. */
 const DEFAULT_MIN_N = 5;
 
-export function NetworkChooser({ value, onChange, subject, simulation, disabled, defaultHow = "connection", nameLabel, nameHelp, strongestEmpty, extra }: {
+export function NetworkChooser({ value, onChange, subject, simulation, disabled, nameLabel, nameHelp, strongestEmpty, extra }: {
   value: NetworkRoiValue;
   onChange: (value: RoiValue) => void;
   subject: string | undefined;
   /** Offers "Strongest here", which reads this simulation's assessed edges. */
   simulation?: string;
   disabled?: boolean;
-  defaultHow?: NetworkHow;
   /** The name field of a choice that keeps one, as a mask does; a dated render has none. */
   nameLabel?: string;
   nameHelp?: string;
@@ -58,7 +57,8 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
 }) {
   const manifest = useTractManifest(subject);
   const fingerprint = manifest.data?.fingerprint;
-  const how = value.how ?? defaultHow;
+  // The preset list opens first; a region clicked in the pane before any choice is a seed to narrow.
+  const how = value.how ?? (value.seeds.length > 0 || value.pairs.length > 0 ? "connection" : "preset");
   const edges = useTractEdges(subject, value.seeds, fingerprint);
   const presets = useQuery({
     queryKey: ["tract-presets", subject, fingerprint],
@@ -73,7 +73,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
   });
   const [jobOpen, setJobOpen] = useState(false);
 
-  const edit = (patch: Partial<NetworkRoiValue>) => onChange(withChoice(value, patch, withNetworkEdit));
+  const edit = (patch: Partial<NetworkRoiValue>) => onChange(withChoice(value, { how, ...patch }, withNetworkEdit));
   const list = useMemo(() => edges.data ?? [], [edges.data]);
 
   // By region and strongest are rules, not rows: the pairs follow the answer whenever it changes.

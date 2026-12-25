@@ -37,6 +37,10 @@ async function networkEditor(subject: string): Promise<{ row: Locator; dialog: L
   await setOptSubject(page, row, subject);
   const dialog = await openOptEditor(page, row);
   await dialog.getByRole("radio", { name: "Network", exact: true }).click();
+  // A subject with no network has nothing to choose from.
+  const byConnection = dialog.getByRole("radio", { name: "By connection" });
+  await expect(byConnection.or(dialog.getByTestId("network-unavailable")).first()).toBeVisible();
+  if (await byConnection.isVisible()) await byConnection.click();
   return { row, dialog };
 }
 

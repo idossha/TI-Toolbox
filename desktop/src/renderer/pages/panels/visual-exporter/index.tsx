@@ -778,7 +778,6 @@ function VisualExporterPanel() {
                             onChange={onNetworkChange}
                             subject={subjectId}
                             simulation={simulationName}
-                            defaultHow="preset"
                             strongestEmpty={<OpenAnalyzer />}
                             extra={{
                               label: "Your own file",

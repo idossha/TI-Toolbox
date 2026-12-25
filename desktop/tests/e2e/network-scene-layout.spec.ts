@@ -228,6 +228,7 @@ test("the Optimizer's Network target has the same pane, and it is as usable", as
   await setOptSubject(page, row, "ernie");
   const dialog = await openOptEditor(page, row);
   await dialog.getByRole("radio", { name: "Network", exact: true }).click();
+  await dialog.getByRole("radio", { name: "By connection" }).click();
   await dialog.getByTestId("network-seeds").click();
   const seeds = page.getByRole("dialog", { name: "Choose seed regions" });
   await seeds.getByRole("option", { name: /Left-Thalamus-Proper/ }).click();
