@@ -428,6 +428,9 @@ def keys_for(
                 or "default"
             )
             requests.append(LockRequest(f"subject:{sid}:analysis:{output_dir}"))
+            if config.get("analysis_type") == "network":
+                # It runs the assess stage, which reads the tractogram and its network.
+                requests.append(LockRequest(f"subject:{sid}:tract", mode="read"))
             requests.append(LockRequest(f"subject:{sid}:m2m", mode="read"))
             # On-demand fields and NIfTIs are persisted into the simulation it analyses.
             if config.get("simulation"):

@@ -509,6 +509,25 @@ def _generate_comparison_plot(df: pd.DataFrame, output_dir: Path) -> Path:
     if subject_df["Normal_Mean"].isna().all():
         del panels["Normal_Mean"]
 
+    return comparison_plot(
+        subjects,
+        {
+            label: subject_df[metric].to_numpy(dtype=float)
+            for metric, label in panels.items()
+        },
+        "The target's field in each subject",
+        output_dir,
+    )
+
+
+def comparison_plot(
+    subjects: list[str], panels: dict[str, np.ndarray], title: str, output_dir: Path
+) -> Path:
+    """``group_comparison.pdf``: up to four panels, one dot per subject in each.
+
+    *panels* maps a panel's label to its values in subject order; NaN is no dot. The
+    line and band are the mean and one standard deviation over the subjects, each once.
+    """
     x = np.arange(len(subjects))
     with plt.rc_context(FIGURE_RC):
         # Wide enough that the subject labels never touch.
@@ -522,8 +541,7 @@ def _generate_comparison_plot(df: pd.DataFrame, output_dir: Path) -> Path:
         fig.get_layout_engine().set(hspace=0.06, wspace=0.06, rect=(0, 0, 1, 0.9))
         for ax in axes.flat[len(panels) :]:
             ax.remove()
-        for ax, (metric, label) in zip(axes.flat, panels.items()):
-            values = subject_df[metric].to_numpy(dtype=float)
+        for ax, (label, values) in zip(axes.flat, panels.items()):
             present = values[np.isfinite(values)]
             mean = present.mean()
             summary = f"{mean:#.3g}"
@@ -544,9 +562,7 @@ def _generate_comparison_plot(df: pd.DataFrame, output_dir: Path) -> Path:
         subtitle = f"{len(subjects)} subjects; line: group mean, band: \u00b11 SD"
         if len(subjects) == 1:
             subtitle = "1 subject"
-        fig.text(
-            0.01, 0.96, "The target's field in each subject", weight="bold", size=12
-        )
+        fig.text(0.01, 0.96, title, weight="bold", size=12)
         fig.text(0.01, 0.92, subtitle, color="#5a6473", size=9.5)
         return Path(
             savefig_close(

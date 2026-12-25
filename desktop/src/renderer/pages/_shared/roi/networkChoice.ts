@@ -8,6 +8,9 @@ import { NETWORK_NAME_RE, type NetworkHow, type NetworkRoiValue } from "./types"
 
 export type TractPreset = components["schemas"]["TractPreset"];
 export type TractConnection = components["schemas"]["TractConnection"];
+export type TractConfig = components["schemas"]["TractConfig"];
+export type NetworkDefinition = Partial<components["schemas"]["NetworkDefinition"]>;
+export type NetworkSelection = ReturnType<typeof networkSelection>;
 type Pair = [string, string];
 interface EdgeLike {
   region_a: string;
@@ -134,4 +137,32 @@ export const HOW_LABELS: Record<NetworkHow, string> = {
 export function networkSelection(value: NetworkRoiValue): { name: string; kind: "edges"; regions: string[]; pairs: Pair[] } {
   // A top-N list was chosen by no region; the render picks what to light from its busiest ends.
   return { name: value.name, kind: "edges", regions: value.how === "strongest" ? [] : value.seeds, pairs: value.pairs };
+}
+
+/** The network by its definition, which every subject of a group resolves on its own fibers. "By
+ *  connection" and "Strongest here" are their pairs. */
+export function networkDefinition(value: NetworkRoiValue): NetworkDefinition {
+  if (value.how === "preset") return { name: value.name, preset: value.preset, include_opposite: !!value.presetSameSide && !!value.includeOpposite };
+  if (value.how === "region") return { name: value.name, regions_from: value.seeds, regions_to: value.to ?? [], min_streamlines: value.minN };
+  return { name: value.name, pairs: value.pairs, min_streamlines: value.minN };
+}
+
+/** The same definition, whatever each is called and in whatever order it was picked. */
+export function sameNetworkDefinition(a: NetworkRoiValue, b: NetworkRoiValue): boolean {
+  const key = (value: NetworkRoiValue) => {
+    const d = networkDefinition(value);
+    const pairs = d.pairs?.map((p) => [...p].sort().join("|")).sort();
+    return JSON.stringify({ ...d, name: "", regions_from: d.regions_from && [...d.regions_from].sort(), regions_to: d.regions_to && [...d.regions_to].sort(), pairs });
+  };
+  return key(a) === key(b);
+}
+
+/** The tract job that measures one network in one simulation: its fields along every streamline. */
+export function buildNetworkAssessConfig(subjectId: string, simulationName: string, selection: NetworkSelection): TractConfig {
+  return {
+    _type: "TractConfig",
+    subject_id: subjectId,
+    stages: ["assess"],
+    assess: { simulations: [simulationName], selections: [selection] },
+  } as unknown as TractConfig;
 }

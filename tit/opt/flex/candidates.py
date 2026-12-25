@@ -264,8 +264,18 @@ class CandidateRecorder:
             "objective_direction": "minimize",
             "definitions": definition,
             "metric_definitions": {
-                "roi_mean": "unweighted mean of target samples, V/m",
-                "roi_p99_9": "target sample percentile 99.9, V/m",
+                **(
+                    {
+                        "roi_mean": "mean ti_along (TI envelope along the fiber) over points "
+                        "equally spaced on the network's fibers, V/m",
+                        "roi_p99_9": "percentile 99.9 of ti_along over the same points, V/m",
+                    }
+                    if self.config.get("postproc") == "ti_along"
+                    else {
+                        "roi_mean": "unweighted mean of target samples, V/m",
+                        "roi_p99_9": "target sample percentile 99.9, V/m",
+                    }
+                ),
                 "non_roi_mean": "unweighted mean of background samples, V/m",
                 "non_roi_p95": "background sample percentile 95, V/m",
                 "target_background_ratio": "roi_mean / non_roi_mean; null for missing or nonpositive denominator; not Ex focality",

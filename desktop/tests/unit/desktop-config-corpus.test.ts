@@ -116,15 +116,15 @@ import { defaultFlexFormState, type FlexFormState } from "../../src/renderer/pag
 import { defaultExFormState, defaultMExFormState } from "../../src/renderer/pages/optimizer/exConfig";
 import { buildConfig as buildAnalyzerConfig, rowTargets, type AnalysisType } from "../../src/renderer/pages/analyzer/buildConfig";
 import { blockedReasonFor, cohortSubjects, groupMismatchReason } from "../../src/renderer/pages/analyzer/AnalyzerPage";
-import { isPlannableAnalyzerRow, isRunnableAnalyzerRow, type AnalyzerRow } from "../../src/renderer/pages/analyzer/JobRows";
+import { isAnalyzerTargetComplete, isPlannableAnalyzerRow, isRunnableAnalyzerRow, type AnalyzerRow } from "../../src/renderer/pages/analyzer/JobRows";
 import { EMPTY_SPHERE } from "../../src/renderer/pages/analyzer/SphereRows";
-import { isRoiComplete, type RoiValue } from "../../src/renderer/pages/_shared/roi";
+import { buildNetworkAssessConfig, type RoiValue } from "../../src/renderer/pages/_shared/roi";
 import { subjectsBlockedReason } from "../../src/renderer/pages/_shared/subjects";
 import { defaultConfig as defaultPreConfig, plannedSteps, toSubmitConfig } from "../../src/renderer/pages/preprocess/index";
 import { buildCorrelationConfig, buildGroupComparisonConfig, type SharedStatsFields } from "../../src/renderer/pages/panels/cluster-permutation/config";
 import { buildNiftiAverageConfig } from "../../src/renderer/pages/panels/nifti-group-average/config";
 import { buildNilearnConfig } from "../../src/renderer/pages/panels/nilearn-visuals/config";
-import { buildConnectionsAssessConfig, buildNetworkAssessConfig, buildMontageConfig, buildNetworkConfig, buildOwnAssessConfig, buildRegionConfigs, buildSubcorticalConfig, buildVectorConfig } from "../../src/renderer/pages/panels/visual-exporter/config";
+import { buildMontageConfig, buildNetworkConfig, buildOwnAssessConfig, buildRegionConfigs, buildSubcorticalConfig, buildVectorConfig } from "../../src/renderer/pages/panels/visual-exporter/config";
 import { clearPageSession, sessionSlot, writeSession } from "../../src/renderer/app/pageSession";
 import * as statsApi from "../../src/renderer/pages/panels/cluster-permutation/api";
 import * as niftiApi from "../../src/renderer/pages/panels/nifti-group-average/api";
@@ -361,6 +361,7 @@ function optimizerFlexCases(): CorpusCase[] {
     flexCase("mean-subcortical", "Goal mean, subject labeling.nii.gz thalamus", { goal: "mean" }, subcortical, { kind: "flex" }),
     flexCase("mean-mask", "Goal mean, an imported subject mask", { goal: "mean" }, subjectMask, { kind: "flex" }),
     flexCase("mean-network", "Goal mean, a network mask", { goal: "mean" }, network, { kind: "flex" }),
+    flexCase("mean-network-along", "Goal mean, the TI envelope along a network's fibers", { goal: "mean", postproc: "ti_along" }, network, { kind: "flex" }),
     flexCase("mean-network-stale", "Goal mean, a network whose selection changed after its mask", { goal: "mean" }, networkStale, { kind: "flex" }),
     flexCase("mean-ratio", "Goal mean with the current ratio optimised", { goal: "mean", optimizeCurrentRatio: true }, sphere, { kind: "flex" }),
     flexCase("focality-manual", "Focality, manual thresholds 0.1,0.3", { goal: "focality", focalityMode: "manual", manualThresholds: "0.1,0.3" }, sphere, { kind: "flex" }),
@@ -435,7 +436,7 @@ function analyzerJobs(rows: AnalyzerRow[], group: boolean): { jobs: CorpusJob[];
   const runnableRows = rows.filter(isRunnableAnalyzerRow);
   const cohort = cohortSubjects(rows);
   const effectiveSubjectIds = group ? cohort : runnableRows.map((r) => r.subjectId);
-  const incompleteTargetRow = runnableRows.find((r) => !isRoiComplete(r.roi));
+  const incompleteTargetRow = runnableRows.find((r) => !isAnalyzerTargetComplete(r.roi));
   const targetReady = runnableRows.length > 0 && incompleteTargetRow === undefined;
   const groupMismatch = group ? groupMismatchReason(rows) : null;
   // Every corpus subject is eligible, so the page's per-subject blocked list is empty.
@@ -818,7 +819,7 @@ const ANALYZER_MIRROR = [
   "const runnableRows = rows.filter(isRunnableAnalyzerRow);",
   "const cohort = cohortSubjects(rows);",
   "const effectiveSubjectIds = group ? cohort : runnableRows.map((r) => r.subjectId);",
-  "const incompleteTargetRow = runnableRows.find((r) => !isRoiComplete(r.roi));",
+  "const incompleteTargetRow = runnableRows.find((r) => !isAnalyzerTargetComplete(r.roi));",
   "const targetReady = runnableRows.length > 0 && incompleteTargetRow === undefined;",
   "const groupMismatch = group ? groupMismatchReason(rows) : null;",
   "const plannableRows = rows.filter(isPlannableAnalyzerRow);",
@@ -842,7 +843,7 @@ const OPTIMIZER_MIRROR = [
   // need the server's plan (a refused plan; a minimum electrode distance that leaves no montage,
   // which needs the leadfield's positions: optimizer-ex-min-distance-wiring.test.tsx; two jobs
   // writing one folder: run-output-collision.test.ts).
-  "if (rows.length === 0) return \"Add a search job.\"; const staleNetwork = rows.findIndex((row) => row.roi.mode === \"network\" && row.roi.stale); if (staleNetwork >= 0) return `Job ${staleNetwork + 1}: the network selection changed. Create the mask again.`; if (runnableRows.length === 0) return \"Complete a job: choose a subject, a target, and (for Ex/mEx) a leadfield.\"; if (subjectsBlocked) return subjectsBlocked; for (const [i, row] of runnableRows.entries()) { const reason = rowFormReason(row); if (reason) return `Job ${rows.indexOf(row) + 1}: ${reason}`; void i; } if (jobs.length === 0) return \"No job resolves to a target yet.\"; if (jobsSig === debouncedSig && planFailure) return planFailure; if (jobsSig !== debouncedSig || !allPlanned) return \"Resolving the run folders…\"; for (const row of runnableRows) { const refusal = row.ex.minElectrodeDistance > 0 ? exPlanSentence(exPlanCounts[row.id]) : null; if (refusal) return `Job ${rows.indexOf(row) + 1}: ${refusal}`; } if (outputCollision) return outputCollision; return null;",
+  "if (rows.length === 0) return \"Add a search job.\"; const staleNetwork = rows.findIndex((row) => row.roi.mode === \"network\" && row.roi.stale); if (staleNetwork >= 0) return `Job ${staleNetwork + 1}: the network changed. Open it and press Use this network.`; if (runnableRows.length === 0) return \"Complete a job: choose a subject, a target, and (for Ex/mEx) a leadfield.\"; if (subjectsBlocked) return subjectsBlocked; for (const [i, row] of runnableRows.entries()) { const reason = rowFormReason(row); if (reason) return `Job ${rows.indexOf(row) + 1}: ${reason}`; void i; } if (jobs.length === 0) return \"No job resolves to a target yet.\"; if (jobsSig === debouncedSig && planFailure) return planFailure; if (jobsSig !== debouncedSig || !allPlanned) return \"Resolving the run folders…\"; for (const row of runnableRows) { const refusal = row.ex.minElectrodeDistance > 0 ? exPlanSentence(exPlanCounts[row.id]) : null; if (refusal) return `Job ${rows.indexOf(row) + 1}: ${refusal}`; } if (outputCollision) return outputCollision; return null;",
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -875,8 +876,7 @@ describe("desktop config corpus", () => {
       tractCase("network-only", "A subject with a tractogram: another atlas", tractJobConfig("001", "HCP_MMP1", false, true)),
       tractCase("retrack", "Track again over an existing tractogram", tractJobConfig("001", "DK40", true, true)),
       tractCase("assess-own", "Assess a file the user loaded before its render", buildOwnAssessConfig("001", "M1", "mine") as unknown as { stages: string[] }),
-      tractCase("assess-network", "Assess one chosen network before its render", buildNetworkAssessConfig("001", "M1", { name: "posterior_thalamocortical", kind: "edges", regions: ["Left-Thalamus-Proper"], pairs: [["Left-Thalamus-Proper", "lh.lingual"]] }) as { stages: string[] }),
-      tractCase("assess-connections", "Assess a simulation's edge table for a top-N list", buildConnectionsAssessConfig("001", "M1") as { stages: string[] }),
+      tractCase("assess-network", "Measure one chosen network: an Analyzer job, or before its render", buildNetworkAssessConfig("001", "M1", { name: "posterior_thalamocortical", kind: "edges", regions: ["Left-Thalamus-Proper"], pairs: [["Left-Thalamus-Proper", "lh.lingual"]] }) as { stages: string[] }),
       tractCase("rank", "Rank an ex run on a network mask", rankingConfig("001", "run1", "GSN-HydroCel-185_leadfield.hdf5", mask, 20)),
     ]);
   });

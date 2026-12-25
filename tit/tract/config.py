@@ -17,6 +17,8 @@ from typing import Literal
 
 from tit.paths import validate_name
 
+from .presets import PRESETS
+
 #: Stages, in the order the runner executes them.
 STAGES = ("track", "network", "assess", "target")
 SELECTION_KINDS = (
@@ -89,6 +91,46 @@ class Selection:
             not self.pairs or any(len(p) != 2 for p in self.pairs)
         ):
             raise ValueError("'edges' needs pairs: [[region_a, region_b], ...]")
+
+
+@dataclass
+class NetworkDefinition:
+    """A network by its definition, which each subject of a group resolves on its own fibers.
+
+    Exactly one of ``preset``, ``regions_from`` and ``pairs`` says what it is. A single
+    subject's network is a :class:`Selection` instead: the connections already resolved.
+
+    Attributes:
+        name: Output stem in each subject's simulation; letters, digits, ``_`` and ``-``.
+        preset: A preset id (:data:`tit.tract.presets.PRESETS`).
+        include_opposite: Keep the opposite-hemisphere connections a preset leaves out.
+        regions_from: Every connection of these regions ...
+        regions_to: ... that ends in one of these; empty means wherever they end.
+        pairs: Region-name pairs ``[[a, b], ...]``, the same in every subject.
+        min_streamlines: A connection with fewer streamlines in a subject is not part of that
+            subject's network.
+    """
+
+    name: str = ""
+    preset: str | None = None
+    include_opposite: bool = False
+    regions_from: list[str] = field(default_factory=list)
+    regions_to: list[str] = field(default_factory=list)
+    pairs: list[list[str]] = field(default_factory=list)
+    min_streamlines: int = 1
+
+    def __post_init__(self) -> None:
+        Selection(name=self.name)  # the same rule for the name
+        if sum(map(bool, (self.preset, self.regions_from, self.pairs))) != 1:
+            raise ValueError(
+                "a network is defined by one of preset, regions_from or pairs"
+            )
+        if self.preset and self.preset not in {p.id for p in PRESETS}:
+            raise ValueError(f"unknown network preset {self.preset!r}")
+        if any(len(p) != 2 for p in self.pairs):
+            raise ValueError("pairs must be [[region_a, region_b], ...]")
+        if self.min_streamlines < 1:
+            raise ValueError("min_streamlines must be >= 1")
 
 
 #: What the ``track`` and ``network`` stages write into ``pm.tractography(sid)``, each

@@ -18,7 +18,19 @@
     {
       "name": "group_avg_TI_max_DK40_20260817",
       "path": "/mnt/example/derivatives/ti-toolbox/group_analysis/group_avg_TI_max_DK40_20260817",
-      "created": "2026-08-17T15:45:00Z"
+      "created": "2026-08-17T15:45:00Z",
+      "artifacts": [
+        {
+          "path": "/mnt/example/derivatives/ti-toolbox/group_analysis/group_avg_TI_max_DK40_20260817/group_comparison.pdf",
+          "kind": "pdf",
+          "label": "group comparison.pdf"
+        },
+        {
+          "path": "/mnt/example/derivatives/ti-toolbox/group_analysis/group_avg_TI_max_DK40_20260817/group_summary.csv",
+          "kind": "csv",
+          "label": "group summary.csv"
+        }
+      ]
     }
   ],
   "nifti_average": [

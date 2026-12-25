@@ -48,6 +48,7 @@ All but `analyze_cortex` take `coordinate_space`: `"subject"` (the default) or `
 - **Sphere**: X / Y / Z and radius in subject or MNI space; several spheres run as separate analyses.
 - **Atlas region**: cortical (surface atlases `DK40`, `a2009s`, `HCP_MMP1`) or subcortical (subject label volumes or the shipped MNI atlases); several regions combine into one ROI unless you untick **Combine regions into one ROI**.
 - **NIfTI mask**: a `.nii`/`.nii.gz` in subject or MNI space; every positive voxel is in the target.
+- **Network**: the streamlines between brain regions, from the subject's [tractography]({{ site.baseurl }}/wiki/tractography/). The fields are read along the fibres, so space, field and tissue do not apply: see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation).
 - **Tissue**: grey matter, white matter or both; voxel space only.
 
 MNI targets are moved into each subject's anatomy automatically.
@@ -72,6 +73,7 @@ Switch on **Combine into one group analysis** to run the same analysis over ever
 - Every row must share the simulation, space, field and target; otherwise the run is refused with the difference named.
 - MNI coordinates, masks and atlases are moved into each subject's anatomy; a group's spheres and masks must be in MNI space.
 - Several spheres, or uncombined regions, give one group job each.
+- A **network** is compared by its definition, which each subject resolves on their own fibers: see [Compare a network across subjects]({{ site.baseurl }}/wiki/tractography-analysis/#compare-subjects).
 
 The run writes a table with one row per subject and their average, and a figure comparing the subjects, to `derivatives/ti-toolbox/group_analysis/`.
 
@@ -118,4 +120,3 @@ Each subject's own analysis is also written, to that subject's [analysis folder]
 - <span id="mti-analyses"></span>Multipolar (mTI) simulations are analysed the same way; `TI_max` resolves to `mTI_max`.
 - The fields a simulation can write are under [Simulator output fields]({{ site.baseurl }}/wiki/simulator/#output-fields). An analysis can compute most fields the simulation did not save: see [Fields computed on demand]({{ site.baseurl }}/wiki/simulator/#fields-computed-on-demand).
 - Ex-search scores its candidates with related metrics on the leadfield: see [Ex-search metrics]({{ site.baseurl }}/wiki/ex-search/#metrics).
-- To read a field along the streamlines of a white-matter network instead of in a region, see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/).

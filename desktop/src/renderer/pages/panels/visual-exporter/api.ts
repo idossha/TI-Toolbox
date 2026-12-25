@@ -97,19 +97,6 @@ export async function createBlenderJob(config: BlenderConfig, subjectIds: string
   return unwrap(await api.POST("/api/jobs", { body: { kind: "blender", config: asPipelineConfig(config), subject_ids: subjectIds, overwrite, after } }), "/api/jobs");
 }
 
-/** What the assess stage needs and does not have (`tit/jobs/preflight.py::_check_tract`), in the server's words. */
-export async function preflightTract(config: TractConfig, subjectId: string): Promise<MissingInput[]> {
-  const body = { kind: "tract" as const, config: asPipelineConfig(config), subject_ids: [subjectId] };
-  return unwrap(await api.POST("/api/jobs/preflight", { body }), "/api/jobs/preflight").missing;
-}
-
-export async function planTract(config: TractConfig, subjectId: string): Promise<PlanResult> {
-  return unwrap(
-    await api.POST("/api/plan/{kind}", { params: { path: { kind: "tract" } }, body: { config: asPipelineConfig(config), subject_ids: [subjectId] } }),
-    "/api/plan/tract",
-  );
-}
-
 /** `overwrite` is the user's "Replace and rerun"; without it the server refuses (409) an existing `tract/` folder. */
 export async function createTractJob(config: TractConfig, subjectId: string, overwrite = false): Promise<JobStatus> {
   return unwrap(await api.POST("/api/jobs", { body: { kind: "tract", config: asPipelineConfig(config), subject_ids: [subjectId], overwrite } }), "/api/jobs");

@@ -33,12 +33,14 @@ import { useSubject } from "../../app/subjectContext";
 import { usePageSession } from "../../app/pageSession";
 import { subjectsBlockedReason } from "../_shared/subjects";
 import { ExistingOutputsDialog, collisionReason, planCounts, planFailureReason, jobCountLabel, RunPanel, RunWork, planModelFrom, stepsFor, useRunShortcut, type PlanModel, type PlanResult as SharedPlanResult } from "../_shared/run";
-import { isRoiComplete, type RoiValue } from "../_shared/roi";
+import { buildNetworkAssessConfig, networkSelection, type RoiValue } from "../_shared/roi";
+import { networkDefinition, sameNetworkDefinition } from "../_shared/roi/networkChoice";
 import { TargetPreview } from "../_shared/scene/TargetPreview";
 import {
   AnalyzerJobRows,
   analyzerJobsSummary,
   emptyAnalyzerRow,
+  isAnalyzerTargetComplete,
   isPlannableAnalyzerRow,
   isRunnableAnalyzerRow,
   sameTarget,
@@ -48,7 +50,7 @@ import {
 import { EMPTY_SPHERE } from "./SphereRows";
 import { useOpenInViewer } from "../../app/openInViewer";
 import {
-  buildConfig, rowTargets,
+  buildConfig, buildNetworkGroupConfig, rowTargets,
   type AnalysisType,
 } from "./buildConfig";
 import {
@@ -58,7 +60,8 @@ import {
   planAnalyzer,
   planAnalyzerBatch,
   submitAnalyzerJob,
-  type AnalyzerConfig,
+  isNetworkAnalysis,
+  type AnalysisConfig,
   type AnalyzerJobSpec,
 } from "./api";
 import { batchReceipt, splitOutputConflicts, submitBatch } from "./submitBatch";
@@ -84,6 +87,8 @@ function useDebounced<T>(value: T, delayMs: number): T {
 
 /** One analysis runs the same four steps whatever the ROI is. */
 const ANALYZER_STEPS = stepsFor("analyzer");
+/** A network target runs as a `tract` job, and its log belongs in this page's terminal too. */
+const ANALYZER_JOB_KINDS = ["analyzer", "tract"];
 
 /**
  * The subjects a **group** analysis runs over: the distinct subjects the rows name, in row order
@@ -93,6 +98,8 @@ const ANALYZER_STEPS = stepsFor("analyzer");
 export function cohortSubjects(rows: AnalyzerRow[]): string[] {
   return [...new Set(rows.filter(isRunnableAnalyzerRow).map((r) => r.subjectId))];
 }
+
+const ONE_TARGET = "A group analysis measures one target — these rows name more than one.";
 
 /**
  * A group analysis is one job over one simulation name in one space, measuring one field in one
@@ -104,6 +111,13 @@ export function groupMismatchReason(rows: AnalyzerRow[]): string | null {
   if (runnable.length === 0) return null;
   const sims = [...new Set(runnable.map((r) => r.simulation))];
   if (sims.length > 1) return `A group analysis runs one simulation — these rows name ${sims.join(", ")}.`;
+  // A network's own rule: each subject has its own fibers, so its rows agree about the definition
+  // rather than the connections it gives, and none of the settings below apply to it.
+  const networks = runnable.flatMap((r) => (r.roi.mode === "network" ? [r.roi] : []));
+  if (networks.length > 0) {
+    const same = networks.length === runnable.length && networks.every((n) => sameNetworkDefinition(networks[0]!, n));
+    return same ? null : ONE_TARGET;
+  }
   const spaces = [...new Set(runnable.map((r) => r.space))];
   if (spaces.length > 1) return "A group analysis runs in one space — these rows mix mesh and voxel.";
   const fields = [...new Set(runnable.map((r) => r.field))];
@@ -125,7 +139,7 @@ export function groupMismatchReason(rows: AnalyzerRow[]): string | null {
   if (lead.roi.mode === "spherical" && lead.roi.space !== "mni")
     return "Group sphere analysis requires MNI coordinates, transformed separately for each subject.";
   if (runnable.some((r) => !sameTarget(lead, r)))
-    return "A group analysis measures one target — these rows name more than one.";
+    return ONE_TARGET;
   return null;
 }
 
@@ -214,10 +228,6 @@ export function AnalyzerPage() {
   const activeRow = rows.find((r) => r.id === activeRowId) ?? rows[0] ?? null;
   const effectiveSubjectIds = group ? cohort : runnableRows.map((r) => r.subjectId);
 
-  function setRows2(next: AnalyzerRow[]) {
-    setRows(next);
-  }
-
   /** Patches the ACTIVE row's ROI — the writer the 3-D pane's region/atlas picks go through. */
   function patchActiveRoi(roi: RoiValue) {
     if (!activeRow) return;
@@ -225,7 +235,7 @@ export function AnalyzerPage() {
   }
 
   // Every runnable row must carry a complete target of its own; the disabled Run says which.
-  const incompleteTargetRow = runnableRows.find((r) => !isRoiComplete(r.roi));
+  const incompleteTargetRow = runnableRows.find((r) => !isAnalyzerTargetComplete(r.roi));
   const targetReady = runnableRows.length > 0 && incompleteTargetRow === undefined;
   const groupMismatch = group ? groupMismatchReason(rows) : null;
   const plannableRows = rows.filter(isPlannableAnalyzerRow);
@@ -242,11 +252,15 @@ export function AnalyzerPage() {
    * debounce below is keyed on that serialisation instead, which is where identity actually
    * matters.
    */
-  const configs: AnalyzerConfig[] = !configsValid
+  const configs: AnalysisConfig[] = !configsValid
     ? []
     : (() => {
-        const make = (row: AnalyzerRow, roi: RoiValue) =>
-          buildConfig({
+        const make = (row: AnalyzerRow, roi: RoiValue): AnalysisConfig => {
+          if (roi.mode === "network")
+            return group
+              ? buildNetworkGroupConfig(cohort, row.simulation, networkDefinition(roi))
+              : buildNetworkAssessConfig(row.subjectId, row.simulation, networkSelection(roi));
+          return buildConfig({
             mode: group ? "group" : "single",
             subjectId: group ? null : row.subjectId,
             subjectIds: group ? cohort : [],
@@ -260,6 +274,7 @@ export function AnalyzerPage() {
             roiValue: roi,
             sphere: roi.mode === "spherical" ? (roi.spheres[0] ?? EMPTY_SPHERE) : EMPTY_SPHERE,
           });
+        };
         if (group) {
           const lead = plannableRows[0];
           return lead ? rowTargets(lead).map((roi) => make(lead, roi)) : [];
@@ -384,7 +399,12 @@ export function AnalyzerPage() {
     planCurrent && plan.data?.items
       ? collisionReason(
           plan.data.items.flatMap((item, i) =>
-            item.jobs.map((job) => ({ label: debouncedSpecs[i]?.label ?? `Job ${i + 1}`, outputDir: job.output_dir })),
+            item.jobs.map((job) => {
+              const config = debouncedSpecs[i]?.config;
+              // Networks share the simulation's tract/ folder, each under its own name.
+              const own = config && isNetworkAnalysis(config) ? `/${config.assess?.selections?.[0]?.name}` : "";
+              return { label: debouncedSpecs[i]?.label ?? `Job ${i + 1}`, outputDir: `${job.output_dir}${own}` };
+            }),
           ),
         )
       : null;
@@ -440,6 +460,7 @@ export function AnalyzerPage() {
       rightPane={
         <RunPanel
           kind="analyzer"
+          jobKinds={ANALYZER_JOB_KINDS}
           subjects={effectiveSubjectIds}
           pinnedJobId={pinnedJobId}
           startedJobIds={startedJobIds}
@@ -493,7 +514,7 @@ export function AnalyzerPage() {
                 <AnalyzerJobRows
                   subjects={jobSubjects}
                   rows={rows}
-                  onRowsChange={setRows2}
+                  onRowsChange={setRows}
                   fieldsFor={fieldsFor}
                   carrierOnlyFor={carrierOnlyFor}
                   group={group}

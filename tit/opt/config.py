@@ -226,7 +226,7 @@ class FlexConfig:
         ``"focality_tf"``).
     postproc : FieldPostproc
         Field post-processing method (``"max_TI"``, ``"dir_TI_normal"``,
-        or ``"dir_TI_tangential"``).
+        ``"dir_TI_tangential"`` or ``"ti_along"``).
     current_mA : float
         Current per channel in mA -- each of the two channels
         injects ``+current_mA`` / ``-current_mA`` (a 1:1 split), so the
@@ -384,7 +384,10 @@ class FlexConfig:
         in ``mode="flex"`` without explicit *thresholds*, if
         *detailed_results* is combined with a callable-goal configuration
         (``goal="focality_tf"``, *optimize_current_ratio* or
-        *observe_background*), or if *mode* is
+        *observe_background*), if *postproc* does not fit the regions
+        (a cortical direction on a volume; ``"ti_along"`` on anything but a
+        network's mask, or with a focality goal, *observe_background* or
+        *detailed_results*), or if *mode* is
         ``"flex_adaptive"``/``"flex_multi_threshold"`` while *goal* is not
         ``"focality"``.
 
@@ -396,7 +399,7 @@ class FlexConfig:
     >>> cfg = FlexConfig(
     ...     subject_id="ernie",
     ...     goal="mean",                       # "mean" | "max" | "focality" | "focality_tf"
-    ...     postproc="max_TI",                 # "max_TI" | "dir_TI_normal" | "dir_TI_tangential"
+    ...     postproc="max_TI",                 # or "dir_TI_normal", "dir_TI_tangential", "ti_along"
     ...     current_mA=1.0,
     ...     electrode=FlexConfig.ElectrodeConfig(shape="ellipse", dimensions=[8.0, 8.0]),
     ...     roi=FlexConfig.SphericalROI(x=-35.0, y=5.0, z=5.0, radius=10.0, use_mni=True),
@@ -465,11 +468,17 @@ class FlexConfig:
         DIR_TI_TANGENTIAL : str
             Maximum TI envelope over the directions tangential to the
             cortical surface (within its plane).
+        TI_ALONG : str
+            TI envelope along the fibers of a white-matter network, at points
+            on its streamlines instead of at the ROI's elements.  Needs *roi*
+            to be a network's own mask (``masks/tract-<name>.nii.gz``) and
+            ``goal`` ``"mean"`` (length-weighted over the fibers) or ``"max"``.
         """
 
         MAX_TI = "max_TI"
         DIR_TI_NORMAL = "dir_TI_normal"
         DIR_TI_TANGENTIAL = "dir_TI_tangential"
+        TI_ALONG = "ti_along"
 
     class NonROIMethod(StrEnum):
         """Non-ROI specification method for focality optimization.
@@ -959,7 +968,9 @@ class FlexConfig:
             )
         if self.enable_mapping and not self.eeg_net:
             raise ValueError("enable_mapping requires an EEG net name: set eeg_net")
-        if self.postproc is not FlexConfig.FieldPostproc.MAX_TI:
+        if self.postproc is FlexConfig.FieldPostproc.TI_ALONG:
+            self._check_ti_along()
+        elif self.postproc is not FlexConfig.FieldPostproc.MAX_TI:
             regions = [("ROI", self.roi)]
             if (
                 self.is_focality
@@ -1089,6 +1100,31 @@ class FlexConfig:
                 "whole run. Set detailed_results=False."
             )
         self.skin_region_margin_mm = float(self.skin_region_margin_mm)
+
+    def _check_ti_along(self) -> None:
+        """Refuse what ``ti_along`` cannot score; the mask's record is read at preflight and run."""
+        roi = self.roi
+        if not (
+            isinstance(roi, FlexConfig.SubcorticalROI)
+            and roi.label is None
+            and roi.atlas_space == "subject"
+            and os.path.basename(roi.atlas_path).startswith("tract-")
+        ):
+            raise ValueError(
+                "postproc 'ti_along' scores the fibers of a white-matter network: set roi "
+                "to a network's own mask (masks/tract-<name>.nii.gz, label=None, subject "
+                "space), or use postproc 'max_TI'"
+            )
+        if self.is_focality or self.observe_background:
+            raise ValueError(
+                "postproc 'ti_along' has no value outside the network's fibers, so it takes "
+                "goal 'mean' or 'max' without observe_background"
+            )
+        if self.detailed_results:
+            raise ValueError(
+                "detailed_results=True is not supported with postproc 'ti_along': its files "
+                "pair the scores with the ROI's elements, not with the fiber points"
+            )
 
     @property
     def is_focality(self) -> bool:

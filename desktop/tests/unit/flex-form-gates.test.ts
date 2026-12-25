@@ -25,7 +25,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultFlexFormState, flexFormReason, thresholdsReason, FLEX_BOUNDS, type FlexFormState } from "../../src/renderer/pages/optimizer/flexConfig";
 import { rowFormReason } from "../../src/renderer/pages/optimizer/plan";
-import { emptyOptimizerRow } from "../../src/renderer/pages/optimizer/rows";
+import { emptyOptimizerRow, withMethod, withRoi } from "../../src/renderer/pages/optimizer/rows";
 import { ElectrodesSection, ObjectiveSection, SolverSection } from "../../src/renderer/pages/optimizer/FlexSections";
 import { emptyRoi, type RoiValue } from "../../src/renderer/pages/_shared/roi";
 
@@ -154,6 +154,27 @@ describe("rowFormReason: a post-processing direction relative to the cortex", ()
     expect(row(SURFACE, VOLUME, { goal: "mean", postproc })).toBeNull();
   });
 
+  it("ti_along takes a network with a Mean or Max goal", () => {
+    const NETWORK: RoiValue = emptyRoi("network");
+    const MASK: RoiValue = { mode: "mask", path: "/p/m2m_001/masks/tract-a.nii.gz", space: "subject", tissues: "WM" };
+    for (const roi of [NETWORK, MASK]) {
+      expect(row(roi, SURFACE, { goal: "mean", postproc: "ti_along" })).toBeNull();
+      expect(row(roi, SURFACE, { goal: "max", postproc: "ti_along" })).toBeNull();
+      expect(row(roi, SURFACE, { goal: "focality_tf", postproc: "ti_along" })).toMatch(/needs a Mean or Max goal/);
+    }
+    expect(row(VOLUME, SURFACE, { goal: "mean", postproc: "ti_along" })).toMatch(/needs a network target/);
+    expect(row({ ...MASK, space: "mni" }, SURFACE, { goal: "mean", postproc: "ti_along" })).toMatch(/needs a network target/);
+  });
+
+  it("ti_along falls back to max_TI when the target stops being a network", () => {
+    const net = emptyOptimizerRow({ subjectId: "001", method: "flex", roi: emptyRoi("network"), flex: form({ postproc: "ti_along" }) });
+    expect(withRoi(net, emptyRoi("network")).flex.postproc).toBe("ti_along");
+    expect(withRoi(net, VOLUME).flex.postproc).toBe("max_TI");
+    expect(withMethod(net, "ex").flex.postproc).toBe("max_TI");
+    const normal = { ...net, flex: form({ postproc: "dir_TI_normal" }) };
+    expect(withRoi(normal, VOLUME).flex.postproc).toBe("dir_TI_normal");
+  });
+
   it("max_TI takes any region", () => {
     expect(row(VOLUME, SURFACE, { goal: "mean", postproc: "max_TI" })).toBeNull();
   });
@@ -271,11 +292,27 @@ describe("ElectrodesSection", () => {
 });
 
 describe("ObjectiveSection and SolverSection", () => {
+  it.each([[true, true], [false, false]])("network target %s: TI along the fibers offered %s", (networkTarget, offered) => {
+    render(
+      React.createElement(ObjectiveSection, {
+        form: form({ postproc: "ti_along" }),
+        onChange: () => {},
+        networkTarget,
+        nonRoi: emptyRoi("spherical"),
+        onNonRoiChange: () => {},
+        subject: "001",
+      }),
+    );
+    // The control shows the label of the option the value names, so it shows only one it has.
+    expect(document.body.textContent?.includes("TI along the fibers")).toBe(offered);
+  });
+
   it("shows the blank fixed-threshold box's reason under it", () => {
     render(
       React.createElement(ObjectiveSection, {
         form: form({ goal: "focality", focalityMode: "manual", manualThresholds: "" }),
         onChange: () => {},
+        networkTarget: false,
         nonRoi: emptyRoi("spherical"),
         onNonRoiChange: () => {},
         subject: "001",

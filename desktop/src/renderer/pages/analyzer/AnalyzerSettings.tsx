@@ -18,6 +18,7 @@ export function AnalyzerSettings({row,onChange,onOpenViewer}: {row:AnalyzerRow;o
               analyzer
               subject={row.subjectId || undefined}
               space={row.space === "voxel" ? "mni" : "subject"}
+              simulation={row.simulation || undefined}
               onOpenViewer={onOpenViewer}
             />
             {(row.roi.mode === "cortical" || row.roi.mode === "subcortical") && (
@@ -50,7 +51,7 @@ export function AnalyzerSettings({row,onChange,onOpenViewer}: {row:AnalyzerRow;o
                 `AnalyzerConfig.tissue_type` is "voxel space only" (`tit/analyzer/config.py`) and
                 the runner overwrites it with GM in mesh (`analyzer.py`), so a mesh row states the
                 value it will actually run with and says why it cannot be changed. */}
-            <section className="analysis-settings-group" data-testid="analysis-space-options">
+            {row.roi.mode !== "network" && <section className="analysis-settings-group" data-testid="analysis-space-options">
               <h4 className="text-eyebrow">Space options</h4>
               <Field
                 label="Tissue"
@@ -71,7 +72,7 @@ export function AnalyzerSettings({row,onChange,onOpenViewer}: {row:AnalyzerRow;o
                   aria-label="Tissue"
                 />
               </Field>
-            </section>
+            </section>}
           </div>
   );
 }

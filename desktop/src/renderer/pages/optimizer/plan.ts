@@ -16,7 +16,7 @@ import type { FlexConfigWire, ValidateResult } from "./api";
 import { buildFlexConfig, flexFormReason } from "./flexConfig";
 import { buildExConfig, buildMExConfig, exTargets, EX_BUCKET_KEYS, MEX_BUCKET_KEYS, type ExTarget } from "./exConfig";
 import { exFormReason, mexFormReason } from "./cost";
-import { OPT_METHOD_LABEL, rowJobKind, rowStage, type OptimizerRow } from "./rows";
+import { isNetworkTarget, OPT_METHOD_LABEL, rowJobKind, rowStage, type OptimizerRow } from "./rows";
 
 /** One planned/submitted job: which row it came from, its kind, its subject and its wire config. */
 export interface OptimizerJobSpec {
@@ -111,8 +111,11 @@ export function rowFormReason(row: OptimizerRow): string | null {
     if ((form.goal === "focality" || form.goal === "focality_tf") && form.nonRoiMethod === "specific" && nonRoiIsRoi(row)) {
       return "The non-ROI region is the ROI itself; pick a different non-ROI region or Everything else.";
     }
-    // `FlexConfig` refuses it: a direction relative to the cortical surface has no value in a volume.
-    if (form.postproc !== "max_TI") {
+    if (form.postproc === "ti_along") {
+      if (!isNetworkTarget(row.roi)) return "TI along the fibers needs a network target; set Target to Network or Post-processing to max_TI.";
+      if (form.goal !== "mean" && form.goal !== "max") return "TI along the fibers needs a Mean or Max goal; focality also scores a region without fibers.";
+    } else if (form.postproc !== "max_TI") {
+      // `FlexConfig` refuses it: a direction relative to the cortical surface has no value in a volume.
       const specific = (form.goal === "focality" || form.goal === "focality_tf") && form.nonRoiMethod === "specific";
       const volume = isVolumeRoi(row.roi) ? "ROI" : specific && isVolumeRoi(row.nonRoi) ? "non-ROI" : null;
       if (volume) return `${form.postproc} needs a cortical surface; pick a cortical ${volume} or set Post-processing to max_TI.`;

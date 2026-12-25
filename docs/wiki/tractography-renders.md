@@ -10,7 +10,7 @@ Renders a simulation's white-matter network as a PNG figure, with an optional MP
 
 ## Run it
 
-Open **Extensions ▸ 3D visual exporter ▸ Networks**, choose the subject, simulation and network, then press **Run export**. A simulation not yet [assessed]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation) is assessed first, and the render waits for it.
+Open **Extensions ▸ 3D visual exporter ▸ Networks**, choose the subject, simulation and network, then press **Run export**. A network not yet [measured]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation) in this simulation is measured first, and the render waits for it.
 
 <details markdown="1">
 <summary>In a script</summary>
@@ -50,7 +50,7 @@ print(folder)
 
 Besides a preset, by region and by connection ([Choosing a network]({{ site.baseurl }}/wiki/tractography-targets/#choosing-a-network)), a render can take:
 
-- **Strongest here**: the top N connections of this simulation in a metric you name. None is preselected.
+- **Strongest here**: the top N connections of this simulation in a metric you name. None is preselected. It needs one network analysis of this simulation on the [Analyzer]({{ site.baseurl }}/wiki/analyzer/).
 - **Your own file**: a TRX, TCK or TRK made for this head model, in its world coordinates in millimetres. Coordinates are never converted, and a file with no streamlines or under 95 % of its points in the head model's brain is refused. These checks cannot prove the file was made for this subject.
 
 ### Options

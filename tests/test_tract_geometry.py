@@ -360,3 +360,41 @@ def test_ranked_edges_carry_n_share_and_iqr():
         top[0]["ti_along_mean_iqr"], np.percentile(np.arange(8) / 10, [25, 75])
     )
     assert "1" in edges  # still in the raw output
+
+
+def test_connections_csv_is_the_network_then_its_own_edges_most_streamlines_first(
+    tmp_path,
+):
+    import csv
+
+    from tit.tract.fields import CONNECTION_METRICS, write_connections_csv
+
+    def record(n, value, **where):
+        stats = {"median": value, "p25": value - 0.1, "p75": value + 0.1}
+        return {"n_streamlines": n, **{m: stats for m in CONNECTION_METRICS}, **where}
+
+    edges = {
+        "0": record(5, 0.5, region_a="Thal", region_b="cuneus"),
+        "1": record(9, 0.25, region_a="Thal", region_b="lingual"),
+        "2": record(99, 1.0, region_a="insula", region_b="lingual"),
+    }
+    path = tmp_path / "net.csv"
+    # Pairs name an edge in either order.
+    write_connections_csv(
+        str(path), record(14, 0.375), edges, [("cuneus", "Thal"), ("Thal", "lingual")]
+    )
+    rows = list(csv.DictReader(path.open()))
+    assert [(r["region_a"], r["region_b"], r["n_streamlines"]) for r in rows] == [
+        ("whole network", "", "14"),
+        ("Thal", "lingual", "9"),
+        ("Thal", "cuneus", "5"),
+    ]
+    assert [r["ti_max_mean_median"] for r in rows] == ["0.375", "0.25", "0.5"]
+
+
+def test_connections_csv_of_a_network_without_streamlines(tmp_path):
+    from tit.tract.fields import write_connections_csv
+
+    path = tmp_path / "net.csv"
+    write_connections_csv(str(path), {"n_streamlines": 0}, {}, [("a", "b")])
+    assert len(path.read_text().splitlines()) == 2

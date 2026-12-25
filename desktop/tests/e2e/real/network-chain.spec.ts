@@ -70,17 +70,16 @@ async function succeeded(id: string, timeoutMs = JOB_TIMEOUT): Promise<void> {
 
 /** The mask of the panel's current choice, replacing any of this name; its record from the server. */
 async function createMask(panel: Locator): Promise<{ name: string; path: string; n_streamlines: number; n_voxels: number; n_edges: number }> {
-  const created = page.waitForResponse((r) => r.url().endsWith("/api/tract/mask"));
   await panel.getByTestId("network-create-mask").click();
-  let response = await created;
-  if (response.status() === 409) {
-    const replaced = page.waitForResponse((r) => r.url().endsWith("/api/tract/mask"));
-    await page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" }).click();
-    response = await replaced;
-  }
-  expect(response.status(), await response.text()).toBe(201);
-  await expect(panel).toHaveAttribute("data-state", "S4");
-  return response.json();
+  // A mask of this name with another network in it asks; the same network is used as it is.
+  const replace = page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" });
+  const ready = page.getByTestId("network-mask-result");
+  await expect(replace.or(ready)).toBeVisible({ timeout: 300_000 });
+  if (await replace.isVisible()) await replace.click();
+  await expect(panel).toHaveAttribute("data-state", "S4", { timeout: 300_000 });
+  const name = await panel.getByTestId("network-mask-name").inputValue();
+  const { masks } = await server<{ masks: { name: string; path: string; n_streamlines: number; n_voxels: number; n_edges: number }[] }>(`/api/tract/masks?subject=${SUBJECT}`);
+  return masks.find((mask) => mask.name === name)!;
 }
 
 test.beforeAll(async () => {
@@ -145,6 +144,7 @@ test("2. the posterior preset gives a mask with and without opposite-hemisphere 
   await shot("02_optimizer_preset_same_side");
   const count = panel.getByTestId("network-count");
   const sameSideCount = Number(await count.getAttribute("data-streamlines"));
+  await panel.getByTestId("network-more").locator("summary").click();
   const removedLine = await panel.getByTestId("network-removed").textContent();
 
   const threshold = field("Voxel density threshold", panel).locator("input");
@@ -309,7 +309,7 @@ test("6. another network renders beside the first, and each way of choosing is o
   await page.locator("#network-metric").click();
   await page.getByRole("option", { name: "Median TI_max (V/m)" }).click();
   // The pane's own words, not `window.__scene`: a release image's interface has no debug hook.
-  await expect(page.getByText(/^Showing 10 of this network's 10 edges/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/^Your network\./)).toBeVisible({ timeout: 60_000 });
   await shot("15_strongest_here");
   await page.getByRole("radio", { name: "Your own file" }).click();
   await expect(page.getByTestId("ve-own-load")).toBeVisible();

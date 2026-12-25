@@ -1,0 +1,338 @@
+"""One network measured in several subjects and compared: :func:`run_group_network`.
+
+The subjects share a definition (:class:`~tit.tract.config.NetworkDefinition`), as they share a
+cortical region's name, and each resolves it on its own network. The subject is the unit: each
+gives one number per quantity, its median over streamlines, and the group's mean and spread count
+every subject once. Streamlines are never pooled, because their number depends on the tractography.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import logging
+import os
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from tit import constants as const
+from tit.paths import get_path_manager
+from tit.telemetry import track_operation
+
+from .config import AssessConfig, NetworkDefinition, Selection
+from .fields import CONNECTION_METRICS, carrier_meshes, run_assess
+from .presets import PRESETS, resolve_preset
+
+logger = logging.getLogger(__name__)
+
+#: Every value is a subject's median over streamlines, as its own ``<name>.csv`` names it.
+VALUES = tuple(f"{metric}_median" for metric in CONNECTION_METRICS)
+_PANELS = (
+    "ti_along (V/m)",
+    "TI_max (V/m)",
+    "ti_avg (V/m)",
+    "align_index = ti_along / ti_avg",
+)
+
+
+@dataclass
+class GroupNetworkResult:
+    """The files of one group run.
+
+    Attributes:
+        summary_csv_path: One row per subject, then their average.
+        connections_csv_path: One row per subject and connection.
+        comparison_plot_path: One dot per subject for each quantity.
+    """
+
+    summary_csv_path: Path
+    connections_csv_path: Path
+    comparison_plot_path: Path
+
+
+def resolve_network(definition: NetworkDefinition, network: dict) -> Selection:
+    """*definition* on one subject's *network* (``names``, ``pairs``, ``counts``).
+
+    Raises:
+        ValueError: a named region is not in the network's labels, or no connection is left.
+    """
+    names = [str(n) for n in network["names"]]
+    regions = [*definition.regions_from, *definition.regions_to]
+    chosen = definition.pairs
+    lit = definition.regions_from
+    if definition.preset:
+        preset = next(p for p in PRESETS if p.id == definition.preset)
+        found = resolve_preset(preset, names, network["pairs"], network["counts"])
+        if found["reason"]:
+            raise ValueError(found["reason"])
+        lit = found["seeds"]
+        chosen = found["pairs"]
+        if definition.include_opposite:
+            chosen = chosen + found["opposite_pairs"]
+    regions += [region for pair in chosen for region in pair]
+    missing = sorted(set(regions) - set(names))
+    if missing:
+        raise ValueError(f"its network has no region {', '.join(missing[:4])}")
+
+    wanted = {frozenset(pair) for pair in chosen}
+    start, end = set(definition.regions_from), set(definition.regions_to)
+
+    def joins(a: str, b: str) -> bool:
+        return a in start and (not end or b in end)
+
+    pairs = []
+    for (i, j), n in zip(network["pairs"].tolist(), network["counts"].tolist()):
+        a, b = names[i], names[j]
+        if n >= definition.min_streamlines and (
+            frozenset((a, b)) in wanted or joins(a, b) or joins(b, a)
+        ):
+            pairs.append([a, b])
+    if not pairs:
+        least = definition.min_streamlines
+        raise ValueError(
+            f"no connection of {definition.name} has "
+            + (f"{least} streamlines or more" if least > 1 else "a streamline")
+        )
+    return Selection(name=definition.name, kind="edges", regions=list(lit), pairs=pairs)
+
+
+def _subject_network(sid: str, simulation: str) -> tuple[dict, str]:
+    """*sid*'s network and its atlas, once everything the assess stage reads is there."""
+    pm = get_path_manager()
+    if not Path(pm.simulation(sid, simulation)).is_dir():
+        raise ValueError(f"it has no simulation {simulation!r}")
+    carrier_meshes(pm, sid, simulation)
+    folder = Path(pm.tractography(sid))
+    if not all((folder / n).is_file() for n in ("tractogram.trx", "network.npz")):
+        raise ValueError(
+            "it has no network. Run Tractography first (Pre-processing page, Diffusion)"
+        )
+    with np.load(folder / "network.npz", allow_pickle=False) as data:
+        network = {k: data[k] for k in ("names", "pairs", "counts")}
+    try:
+        atlas = json.loads((folder / "network.json").read_text()).get("atlas")
+    except (OSError, ValueError):
+        atlas = None
+    return network, str(atlas or "unrecorded")
+
+
+def resolve_cohort(
+    subject_ids: list[str], simulation: str, definition: NetworkDefinition
+) -> dict[str, Selection]:
+    """Every subject's own connections of *definition*, before anything is computed.
+
+    Raises:
+        ValueError: ``sub-<id>: ...`` for the first subject that has no such simulation, no
+            network, another atlas than the first subject, or no streamline of the definition.
+    """
+    cohort: dict[str, Selection] = {}
+    first = ""
+    for sid in subject_ids:
+        try:
+            network, atlas = _subject_network(sid, simulation)
+            first = first or atlas
+            if atlas != first:
+                raise ValueError(
+                    f"its network uses the atlas {atlas}, and sub-{subject_ids[0]}'s {first}"
+                )
+            cohort[sid] = resolve_network(definition, network)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"sub-{sid}: {exc}") from exc
+    return cohort
+
+
+def group_run_name(simulation: str, definition: NetworkDefinition) -> str:
+    """What the run's folder is named by, before its date and time."""
+    return f"{simulation}_network_{definition.name}"
+
+
+def _outputs(sid: str, simulation: str, name: str) -> tuple[Path, Path]:
+    folder = Path(get_path_manager().sim_tract(sid, simulation))
+    return folder / f"{name}.trx", folder / f"{name}.csv"
+
+
+def is_current(sid: str, simulation: str, selection: Selection) -> bool:
+    """The simulation already holds *selection*, measured from the inputs as they are now."""
+    pm = get_path_manager()
+    bundle, table = _outputs(sid, simulation, selection.name)
+    record = bundle.with_name("summary.json")
+    tract_dir = Path(pm.tractography(sid))
+    try:
+        written = [bundle.stat().st_mtime, table.stat().st_mtime]
+        inputs = [tract_dir / "tractogram.trx", tract_dir / "network.npz"]
+        inputs += carrier_meshes(pm, sid, simulation)
+        if any(p.stat().st_mtime > min(written) for p in inputs):
+            return False
+        # Written last: an older one is a run that stopped before the end.
+        if record.stat().st_mtime < max(written):
+            return False
+        summary = json.loads(record.read_text())
+        held = summary["bundles"][selection.name]["pairs"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return summary.get("step_mm") == AssessConfig().step_mm and (
+        {frozenset(p) for p in held} == {frozenset(p) for p in selection.pairs}
+    )
+
+
+def needs_replacing(sid: str, simulation: str, selection: Selection) -> bool:
+    """A run would write over another network, or an outdated copy, of the same name."""
+    exists = any(p.is_file() for p in _outputs(sid, simulation, selection.name))
+    return exists and not is_current(sid, simulation, selection)
+
+
+def _read_table(path: Path) -> list[dict[str, str]]:
+    with path.open(newline="", encoding="utf-8") as stream:
+        return list(csv.DictReader(stream))
+
+
+def _write_table(path: Path, header: list[str], rows: list[dict]) -> Path:
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, header, restval="")
+        writer.writeheader()
+        writer.writerows(rows)
+    return path
+
+
+def _number(value: float) -> str:
+    return f"{value:.6g}"
+
+
+def summary_rows(tables: dict[str, list[dict[str, str]]]) -> list[dict]:
+    """One row per subject from its own table's whole-network row, then their plain mean."""
+    rows = []
+    for sid, (whole, *connections) in tables.items():
+        rows.append(
+            {
+                "Subject": sid,
+                "n_connections": len(connections),
+                "n_streamlines": int(whole["n_streamlines"]),
+                **{key: _number(float(whole[key])) for key in VALUES},
+            }
+        )
+    average = {
+        key: _number(
+            float(np.mean([float(whole[key]) for whole, *_ in tables.values()]))
+        )
+        for key in VALUES
+    }
+    return [*rows, {"Subject": "AVERAGE", **average}]
+
+
+def connection_rows(
+    tables: dict[str, list[dict[str, str]]], asked: list[list[str]]
+) -> list[dict]:
+    """One row per connection and subject, the connections most subjects have first.
+
+    A connection a subject lacks has empty cells, never zeros. *asked* are the pairs the
+    definition names itself: one that no subject has is still listed.
+    """
+    found: dict[frozenset, dict[str, dict[str, str]]] = {}
+    names: dict[frozenset, tuple[str, str]] = {}
+    for sid, (_, *connections) in tables.items():
+        for row in connections:
+            key = frozenset((row["region_a"], row["region_b"]))
+            names.setdefault(key, (row["region_a"], row["region_b"]))
+            found.setdefault(key, {})[sid] = row
+    for a, b in asked:
+        names.setdefault(frozenset((a, b)), (a, b))
+        found.setdefault(frozenset((a, b)), {})
+    rows = []
+    for key in sorted(found, key=lambda k: (-len(found[k]), names[k])):
+        for sid in tables:
+            out = {
+                "region_a": names[key][0],
+                "region_b": names[key][1],
+                "n_subjects": len(found[key]),
+                "Subject": sid,
+            }
+            row = found[key].get(sid)
+            if row:
+                out["n_streamlines"] = row["n_streamlines"]
+                out.update({k: _number(float(row[k])) for k in VALUES})
+            rows.append(out)
+    return rows
+
+
+def run_group_network(
+    subject_ids: list[str],
+    simulation: str,
+    network: NetworkDefinition,
+    output_dir: str | os.PathLike | None = None,
+) -> GroupNetworkResult:
+    """Measure one network in several subjects, each on its own fibers, and compare them.
+
+    Every subject is checked first, so nothing runs when one cannot be measured. A subject whose
+    simulation already holds this network, up to date, is read as it is; the others run the
+    ``assess`` stage, which writes the subject's own network analysis as a single run does.
+
+    Args:
+        subject_ids: Subjects (without ``sub-``); each counts once.
+        simulation: Simulation folder name, shared by all subjects.
+        network: The network's definition.
+        output_dir: Output folder; by default a new
+            ``derivatives/ti-toolbox/group_analysis/<simulation>_network_<name>_<timestamp>/``.
+
+    Returns:
+        The paths of ``group_summary.csv``, ``group_connections.csv`` and
+        ``group_comparison.pdf``.
+
+    Raises:
+        ValueError: ``sub-<id>: ...``, see :func:`resolve_cohort`.
+    """
+    from tit.analyzer.group import (
+        _detach_log_handler,
+        _resolve_output_dir,
+        comparison_plot,
+    )
+    from tit.logger import add_file_handler
+
+    with track_operation(const.TELEMETRY_OP_GROUP_ANALYSIS):
+        cohort = resolve_cohort(subject_ids, simulation, network)
+        if not cohort:
+            raise ValueError("a group analysis needs at least one subject")
+        out = _resolve_output_dir(output_dir, group_run_name(simulation, network))
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        handler = add_file_handler(out / f"group_analysis_{stamp}.log")
+        try:
+            logger.info("Group network analysis: %s in %s", network, simulation)
+            tables = {}
+            for sid, selection in cohort.items():
+                if is_current(sid, simulation, selection):
+                    logger.info("sub-%s: already measured, up to date", sid)
+                else:
+                    logger.info("sub-%s: measuring", sid)
+                    cfg = AssessConfig(simulations=[simulation], selections=[selection])
+                    try:
+                        run_assess(sid, cfg)
+                    except (OSError, ValueError) as exc:
+                        raise ValueError(f"sub-{sid}: {exc}") from exc
+                tables[sid] = _read_table(_outputs(sid, simulation, network.name)[1])
+            summary = summary_rows(tables)
+            summary_path = _write_table(
+                out / "group_summary.csv",
+                ["Subject", "n_connections", "n_streamlines", *VALUES],
+                summary,
+            )
+            connections_path = _write_table(
+                out / "group_connections.csv",
+                ["region_a", "region_b", "n_subjects", "Subject", "n_streamlines"]
+                + list(VALUES),
+                connection_rows(tables, network.pairs),
+            )
+            plot = comparison_plot(
+                list(tables),
+                {
+                    label: np.array([float(t[0][key]) for t in tables.values()])
+                    for label, key in zip(_PANELS, VALUES)
+                },
+                f"{network.name}: median over each subject's streamlines",
+                out,
+            )
+            logger.info("Group tables and figure written to %s", out)
+            return GroupNetworkResult(summary_path, connections_path, plot)
+        finally:
+            _detach_log_handler(handler)

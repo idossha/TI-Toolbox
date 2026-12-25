@@ -187,6 +187,7 @@ const TISSUE_COLUMNS: DataTableColumn<TissueRow>[] = [
 // stays the import site its existing callers (Optimizer, Analyzer) already use.
 export { viewerSearch, useOpenInViewer, type ViewerLink } from "../../app/openInViewer";
 import { useOpenInViewer } from "../../app/openInViewer";
+import { NetworkConnections, NetworkWhole } from "./NetworkAnalysis";
 // The link a node stands for is a pure function of the node; it lives beside the tree.
 export { viewerLinkFor };
 
@@ -302,7 +303,8 @@ function Preview({
         subject,
         (preview as { simulation: string }).simulation,
       ),
-    enabled: preview.type === "analysis",
+    // A network's numbers come with its list entry; only a region analysis has a summary to read.
+    enabled: preview.type === "analysis" && !!analysisList.data && !analysisList.data.find((a) => a.name === preview.name)?.network,
   });
 
   // The three manifest files the catalog does not inline. `retry: false`: a run written by an older
@@ -459,7 +461,7 @@ function Preview({
                 onClick={() => onSelectNode?.(analysisNodeId(subject, node.label, a.name))}
               >
                 <Chip kind="neutral">analysis</Chip>
-                {a.name}
+                {a.network?.name ?? a.name}
               </button>
             ))}
             {simReports.map((r) => (
@@ -520,6 +522,18 @@ function Preview({
         content: <NetworkRanking key={`${subject}:${preview.run}`} subject={subject} run={preview.run} runConfig={exConfig.data} />,
       },
       { kind: "figures", figures },
+      filesSection(),
+    ];
+  } else if (preview.type === "analysis" && analysis?.network) {
+    const { network } = analysis;
+    sections = [
+      { kind: "header", rows: [
+        { label: "Network", value: network.name },
+        { label: "Simulation", value: preview.simulation },
+        { label: "Holds", value: `${network.pairs.length} connection${network.pairs.length === 1 ? "" : "s"} · ${network.n_streamlines.toLocaleString("en-US")} streamlines` },
+      ] },
+      { kind: "table", title: "Whole network, over its streamlines", testid: "results-network-whole", content: <NetworkWhole network={network} /> },
+      { kind: "table", title: "Each connection", testid: "results-network-connections", content: <NetworkConnections network={network} subject={subject} simulation={preview.simulation} /> },
       filesSection(),
     ];
   } else if (preview.type === "analysis") {
@@ -627,7 +641,7 @@ function Preview({
       },
     ];
   } else {
-    sections = [{ kind: "header", rows: [{ label: "Kind", value: node.kind }] }, filesSection()];
+    sections = [{ kind: "header", rows: [{ label: "Kind", value: node.kind }] }, { kind: "figures", figures }, filesSection()];
   }
 
   if (!flush) {

@@ -46,6 +46,10 @@ const POSTPROC_OPTIONS = [
 
 const POSTPROC_HELP = "max_TI: the maximum TI envelope over all directions. dir_TI_normal: the envelope along the surface normal. dir_TI_tangential: the maximum envelope over directions within the surface plane.";
 
+/** Offered only on a network target: nothing else has fibers to follow. */
+const ALONG_OPTION = { value: "ti_along", label: "TI along the fibers" };
+const ALONG_HELP = " TI along the fibers: the envelope along each fiber of the network, instead of in the mask's volume. It takes a Mean or Max goal.";
+
 // `FlexConfig.anisotropy_type` per contracts/generated/config.schema.json documents "scalar"/"vn" only; the v2.5.0
 // Qt tab also offered "dir"/"mc", left out pending confirmation `run_flex_search` takes them.
 const ANISOTROPY_OPTIONS = [
@@ -82,12 +86,14 @@ function bounded(form: FlexFormState, key: FlexBoundKey) {
 export function ObjectiveSection({
   form,
   onChange,
+  networkTarget,
   nonRoi,
   onNonRoiChange,
   subject,
 }: {
   form: FlexFormState;
   onChange: FlexPatch;
+  networkTarget: boolean;
   nonRoi: RoiValue;
   onNonRoiChange: (v: RoiValue) => void;
   subject: string | undefined;
@@ -102,8 +108,8 @@ export function ObjectiveSection({
         <Field label="Goal" help={GOAL_HELP}>
           <Select value={form.goal} onValueChange={(v) => onChange({ goal: v as FlexFormState["goal"] })} options={GOAL_OPTIONS} />
         </Field>
-        <Field label="Post-processing" help={POSTPROC_HELP}>
-          <Select value={form.postproc} onValueChange={(v) => onChange({ postproc: v as FlexFormState["postproc"] })} options={POSTPROC_OPTIONS} />
+        <Field label="Post-processing" help={networkTarget ? POSTPROC_HELP + ALONG_HELP : POSTPROC_HELP}>
+          <Select value={form.postproc} onValueChange={(v) => onChange({ postproc: v as FlexFormState["postproc"] })} options={networkTarget ? [...POSTPROC_OPTIONS, ALONG_OPTION] : POSTPROC_OPTIONS} />
         </Field>
         {isFocality && (
           <Field label="Non-ROI">

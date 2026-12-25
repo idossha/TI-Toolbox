@@ -143,6 +143,31 @@ def test_simulation_networks_lists_trx_stems_and_finished_renders(tree):
     }
 
 
+def test_a_measured_network_is_listed_as_an_analysis(tree):
+    pm, _root, _outside = tree
+    _simulation(pm, "simA")
+    assert catalog.analyses(pm, "001", "simA") == []
+    tract = Path(pm.simulation("001", "simA"), "tract")
+    tract.mkdir(parents=True)
+    stats = {"median": 0.2, "p25": 0.1, "p75": 0.3, "p5": 0.0, "p95": 0.4}
+    bundle = {"n_selected": 7, "pairs": [["a", "b"]], "ti_max_mean": stats}
+    (tract / "summary.json").write_text(
+        json.dumps({"bundles": {"net": bundle, "all": {"n_selected": 50}}})
+    )
+    [entry] = catalog.analyses(pm, "001", "simA")
+    assert entry["name"] == "tract__net"
+    assert entry["csv"] == ""  # assessed before the table existed
+    assert entry["network"] == {
+        "name": "net",
+        "pairs": [["a", "b"]],
+        "n_streamlines": 7,
+        "metrics": {"ti_max_mean": {"median": 0.2, "p25": 0.1, "p75": 0.3}},
+    }
+    (tract / "net.csv").touch()
+    [entry] = catalog.analyses(pm, "001", "simA")
+    assert entry["csv"] == str(tract / "net.csv")
+
+
 @pytest.mark.parametrize("internal", [False, True])
 def test_simulation_network_render_leaf_alias(tree, internal):
     pm, root, outside = tree

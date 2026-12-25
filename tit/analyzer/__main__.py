@@ -124,11 +124,11 @@ def main() -> None:
 
 
 def _emit_group_artifacts(result) -> None:
-    """Report the two files a group run itself writes: the summary CSV and its plot.
+    """Report the files a group run itself writes: its tables and its plot.
 
     Named rather than walked (which is how the single-subject branch does it): a group run
     writes each subject's own analysis into that subject's own directory, and only
-    ``GroupResult``'s two paths belong to the group job. Without this a finished group
+    the result's own paths belong to the group job. Without this a finished group
     analysis reported ``artifacts: []`` -- the same hole as the three silent runners.
     """
     try:
@@ -137,6 +137,11 @@ def _emit_group_artifacts(result) -> None:
         summary = getattr(result, "summary_csv_path", None)
         if summary:
             events.emit_artifact(str(summary), kind="csv", label="group summary")
+        connections = getattr(result, "connections_csv_path", None)
+        if connections:
+            events.emit_artifact(
+                str(connections), kind="csv", label="group connections"
+            )
         plot = getattr(result, "comparison_plot_path", None)
         if plot:
             events.emit_artifact(str(plot), kind="pdf", label="group comparison")
@@ -151,6 +156,21 @@ def _run_group(config: AnalyzerConfig):
     files it wrote.
     """
     from tit.analyzer import run_group_analysis
+
+    if config.analysis_type is AnalysisType.NETWORK:
+        from tit.tract import run_group_network
+
+        print(
+            f"Group analysis: {len(config.subject_ids)} subjects, "
+            f"network={config.network.name}",
+            flush=True,
+        )
+        return run_group_network(
+            config.subject_ids,
+            config.simulation,
+            config.network,
+            output_dir=config.output_dir,
+        )
 
     print(
         f"Group analysis: {len(config.subject_ids)} subjects, "

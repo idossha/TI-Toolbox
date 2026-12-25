@@ -374,15 +374,23 @@ void main() {
 const MAX_LINE_GROUPS = 64;
 
 const LINE_VS = `#version 300 es
-in vec3 aPosition;
-in highp uint aGroup;
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in highp uint aGroup;
+layout(location = 2) in vec3 aTangent;
 uniform mat4 uViewProj;
 uniform vec2 uOffsetNdc;
+uniform float uPushNdc;
+uniform highp uint uBehindFrom;
 flat out highp uint vGroup;
+out vec3 vTangent;
 void main() {
   vGroup = aGroup;
+  vTangent = aTangent;
   gl_Position = uViewProj * vec4(aPosition, 1.0);
   gl_Position.xy += uOffsetNdc * gl_Position.w;
+  // Two depth halves, so a group that belongs behind is behind whatever the viewpoint.
+  gl_Position.z = 0.5 * gl_Position.z + (aGroup >= uBehindFrom ? 0.5 : -0.5) * gl_Position.w;
+  gl_Position.z += uPushNdc * gl_Position.w;
 }`;
 
 const LINE_FS = `#version 300 es
@@ -390,9 +398,16 @@ precision highp float;
 precision highp int;
 flat in highp uint vGroup;
 uniform vec3 uColors[${MAX_LINE_GROUPS}];
+uniform vec3 uTowardEye;
+uniform float uHalo;
+in vec3 vTangent;
 out vec4 outColor;
 void main() {
-  outColor = vec4(uColors[vGroup], 1.0);
+  // A thread is brightest where it lies across the view and darker where it runs along it: that and
+  // the halo are what keep a bundle of one colour readable as threads instead of a flat patch.
+  float along = dot(normalize(vTangent + vec3(1e-6)), uTowardEye);
+  float lit = mix(0.45, 1.0, sqrt(max(0.0, 1.0 - along * along)));
+  outColor = vec4(uColors[vGroup] * lit * (1.0 - 0.8 * uHalo), 1.0);
 }`;
 
 const LINE_PICK_FS = `#version 300 es
@@ -412,6 +427,10 @@ void main() {
  * device pixels wide, with full coverage along its centre.
  */
 const LINE_OFFSETS_PX: readonly (readonly [number, number])[] = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]];
+
+/** The dark rim under each line, and how far behind its own line it is drawn (NDC depth). */
+const LINE_HALO_PX: readonly (readonly [number, number])[] = [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]];
+const LINE_HALO_PUSH_NDC = 0.0004;
 
 /** How far from the cursor a thin line still counts as hit, in CSS pixels. */
 const LINE_PICK_RADIUS_PX = 4;
@@ -963,8 +982,8 @@ function buildScene(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, palet
   let surfacePickProgram = link(gl, SURFACE_VS, SURFACE_PICK_FS, SURFACE_PICK_UNIFORMS);
   let surfaceDepthProgram = link(gl, SURFACE_VS, DEPTH_FS, ["uViewProj", "uView"]);
   let markerPrograms = linkMarkerPrograms(gl);
-  let lineProgram = link(gl, LINE_VS, LINE_FS, ["uViewProj", "uOffsetNdc", "uColors"]);
-  let linePickProgram = link(gl, LINE_VS, LINE_PICK_FS, ["uViewProj", "uOffsetNdc", "uKind"]);
+  let lineProgram = link(gl, LINE_VS, LINE_FS, ["uViewProj", "uOffsetNdc", "uPushNdc", "uBehindFrom", "uColors", "uTowardEye", "uHalo"]);
+  let linePickProgram = link(gl, LINE_VS, LINE_PICK_FS, ["uViewProj", "uOffsetNdc", "uPushNdc", "uBehindFrom", "uKind"]);
 
   let labelTexture = createLabelTexture(gl);
   let labelColorTexture = createLabelColorTexture(gl);
@@ -1421,6 +1440,7 @@ function buildScene(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, palet
     const points = next.positions.length / 3;
     const count = next.groups.length;
     const perVertex = new Uint32Array(points);
+    const tangents = new Float32Array(points * 3);
     const indices = new Uint32Array(points + count);
     let at = 0;
     for (let s = 0; s < count; s += 1) {
@@ -1428,6 +1448,9 @@ function buildScene(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, palet
       const to = next.offsets[s + 1] as number;
       for (let p = from; p < to; p += 1) {
         perVertex[p] = next.groups[s] as number;
+        const ahead = Math.min(p + 1, to - 1) * 3;
+        const behind = Math.max(p - 1, from) * 3;
+        for (let k = 0; k < 3; k += 1) tangents[p * 3 + k] = (next.positions[ahead + k] as number) - (next.positions[behind + k] as number);
         indices[at] = p;
         at += 1;
       }
@@ -1446,19 +1469,26 @@ function buildScene(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, palet
     gl.bufferData(gl.ARRAY_BUFFER, asBufferSource(perVertex), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_INT, 0, 0);
+    const tangent = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, tangent);
+    gl.bufferData(gl.ARRAY_BUFFER, asBufferSource(tangents), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
     const element = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, element);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, asBufferSource(indices), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
-    lineBuffers = [position, group, element];
+    lineBuffers = [position, group, tangent, element];
     lineIndexCount = indices.length;
   }
 
   /** Drawn over the anatomy: a streamline runs inside the opaque cortex, so a depth-tested line
    *  would hide exactly what the pane is showing. Only the draw; the caller set the program. */
-  function drawLines(program: Program, offsets: readonly (readonly [number, number])[]): void {
+  function drawLines(program: Program, offsets: readonly (readonly [number, number])[], pushNdc = 0): void {
     gl.bindVertexArray(lineVao);
+    gl.uniform1f(program.uniforms.uPushNdc as WebGLUniformLocation, pushNdc);
+    gl.uniform1ui(program.uniforms.uBehindFrom as WebGLUniformLocation, lines?.behindFrom ?? 0xffffffff);
     for (const [x, y] of offsets) {
       gl.uniform2f(program.uniforms.uOffsetNdc as WebGLUniformLocation, (2 * x) / drawWidth, (2 * y) / drawHeight);
       gl.drawElements(gl.LINE_STRIP, lineIndexCount, gl.UNSIGNED_INT, 0);
@@ -1849,16 +1879,23 @@ function buildScene(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, palet
       gl.viewport(0, 0, drawWidth, drawHeight);
 
       // Lines go over the head, before anything decides what the markers may cover.
+      // They hide each other by depth, and only each other: the head's depth is cleared first.
       if (lineVao && lines) {
         gl.disable(gl.BLEND);
-        gl.disable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.useProgram(lineProgram.program);
         setUniformMatrix(lineProgram, "uViewProj", vp);
         const colors = new Float32Array(MAX_LINE_GROUPS * 3);
         lines.colors.slice(0, MAX_LINE_GROUPS).forEach((color, i) => colors.set(color, i * 3));
         gl.uniform3fv(lineProgram.uniforms.uColors as WebGLUniformLocation, colors);
+        // The third row of the view matrix: the world direction pointing at the viewer.
+        setUniform3f(lineProgram, "uTowardEye", [view[2] as number, view[6] as number, view[10] as number]);
+        gl.uniform1f(lineProgram.uniforms.uHalo as WebGLUniformLocation, 1);
+        drawLines(lineProgram, LINE_HALO_PX, LINE_HALO_PUSH_NDC);
+        gl.uniform1f(lineProgram.uniforms.uHalo as WebGLUniformLocation, 0);
         drawLines(lineProgram, LINE_OFFSETS_PX);
-        gl.enable(gl.DEPTH_TEST);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.BLEND);
       }
 
@@ -2073,8 +2110,8 @@ function buildScene(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, palet
       surfacePickProgram = link(gl, SURFACE_VS, SURFACE_PICK_FS, SURFACE_PICK_UNIFORMS);
       surfaceDepthProgram = link(gl, SURFACE_VS, DEPTH_FS, ["uViewProj", "uView"]);
       markerPrograms = linkMarkerPrograms(gl);
-      lineProgram = link(gl, LINE_VS, LINE_FS, ["uViewProj", "uOffsetNdc", "uColors"]);
-      linePickProgram = link(gl, LINE_VS, LINE_PICK_FS, ["uViewProj", "uOffsetNdc", "uKind"]);
+      lineProgram = link(gl, LINE_VS, LINE_FS, ["uViewProj", "uOffsetNdc", "uPushNdc", "uBehindFrom", "uColors", "uTowardEye", "uHalo"]);
+      linePickProgram = link(gl, LINE_VS, LINE_PICK_FS, ["uViewProj", "uOffsetNdc", "uPushNdc", "uBehindFrom", "uKind"]);
       lineVao = null;
       lineBuffers = [];
       labelTexture = createLabelTexture(gl);

@@ -126,6 +126,11 @@
   width: min(560px, calc(100vw - 32px));
 }
 
+/* The network list has names, counts and a filter beside its label, as in the Optimizer's editor. */
+.dialog-content:has(.analysis-target-editor .roi-network) {
+  width: min(760px, calc(100vw - 32px));
+}
+
 /* A group inside the settings dialog (Space options), the same eyebrow-titled section the
    Optimizer's row editor uses for its own groups. */
 .analysis-settings-group {
@@ -190,12 +195,12 @@
 /* The sentence under the sphere table ("Each row is a sphere. Multiple rows union…") is dropped
    here: the row's own target line already says how many spheres there are, and in this dialog it
    was a third paragraph competing with the two controls under it. */
-.analysis-target-editor .roi-picker > div > p.field-help {
+.analysis-target-editor .roi-picker > div:not(.roi-network) > p.field-help {
   display: none;
 }
 
 /* "Volumetric" and its tissue select are one line, the checkbox label kept to a single row. */
-.analysis-target-editor .roi-picker > div > div:last-child {
+.analysis-target-editor .roi-picker > div:not(.roi-network) > div:last-child {
   align-items: center;
   gap: var(--space-2);
 }
@@ -213,4 +218,10 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--row-h);
+}
+
+/* A network row's Space and Field are settled by the target, so they read as text, not a control. */
+.analysis-fixed-cell {
+  padding-inline: var(--space-2);
+  color: var(--ink-2);
 }

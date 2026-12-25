@@ -629,15 +629,20 @@ surface". Output folders are `subcortical_<region>_<atlas>`, and `mask_<file>_<s
 
 **A network target adds lines, not a viewer.** The Optimizer's `network` ROI mode draws the subject's
 grey matter in the network's own atlas (locked in the pane) and the listed edges' streamlines over it
-(`GlScene.setLines`, `SceneLines`). Lines are `LINE_STRIP` with primitive restart, about two device pixels (half-pixel offset draws, since `gl.lineWidth` is a no-op), no
-depth test, because a streamline runs inside the opaque cortex; each is one flat colour, its edge
-row's swatch (`scene/palette.ts`, dimmed when other rows are selected), so decision S1 still holds: no
-colormap and no field. A click within 4 CSS px of a line wins over the surface and reports pick kind
-3 with the line's group, its position in the page's edge list; the pane holds no selection, and the
-page toggles that pair. At most 64 edges are drawn, selected ones first. The value, table and mask
-form are `pages/_shared/roi/NetworkPanel.tsx`, the pane is `pages/_shared/scene/NetworkPane.tsx`.
-Editing seeds, edges, thresholds or name drops the mask and sets `stale`, which is what disables Run
-("Create the mask again").
+(`GlScene.setLines`, `SceneLines`). Lines are `LINE_STRIP` with primitive restart, about two device
+pixels (half-pixel offset draws, since `gl.lineWidth` is a no-op), drawn over the finished head because a
+streamline runs inside the opaque cortex, and depth-tested against each other only. Each is its group's
+colour, shaded by its angle to the view, over a dark rim. Colour says one thing (`tract.ts`): the chosen
+network is `CHOSEN_LINE`, a connection only on offer is `OFFERED_LINE` and lies behind
+(`SceneLines.behindFrom`), and the cortex keeps atlas colours only for chosen regions once there are any
+(`ScenePane.colorOnlyChosen`); decision S1 still holds: no colormap and no field. A click within 4 CSS px
+of a line wins over the surface and reports pick kind 3 with the line's group; the pane holds no
+selection, and the page toggles that pair. Only By connection takes line clicks, and only By region and
+By connection take region clicks. At most 64 edges are drawn: the selected ones, then the 12 largest
+others; `thinLines` keeps about 700 streamlines, every k-th of each edge. The value, table and mask form are
+`pages/_shared/roi/NetworkPanel.tsx`, the pane is `pages/_shared/scene/NetworkPane.tsx`. Editing the
+selection, thresholds or name drops the mask and sets `stale`, which is what disables Run until **Use this
+network** is pressed; a current mask of the same name, pairs and threshold is reused, not rewritten.
 
 ### 7.3 Pipeline canvas (removed)
 
@@ -937,7 +942,9 @@ same-hemisphere pairs by atlas label, not a midline plane, so nothing downstream
 count of kept streamlines more than 5 mm past the plane midway between the hemispheres' mean x and back.
 By-region, by-connection, strongest and other presets are unfiltered. A network this simulation cannot
 draw (no matching `<name>.trx`, no `all.trx`) is assessed first by a `tract` job the render names in
-`after`; there is no other chaining. On this tab the Plan is a one-line `<details>` over the pane
+`after`; there is no other chaining. Measuring a network for its numbers is the Analyzer's: its
+**Network** target (the same `NetworkChooser`, no mask) submits the `assess` stage with that one
+selection, and Results lists it as an analysis (§15). On this tab the Plan is a one-line `<details>` over the pane
 (`ExtensionRunPanel.planLine`), the setup is in the form beside its overrides, and renders are a third tab
 (`RunPaneTabs.extra`). `SceneCanvas` keeps the legend and sliders behind **Layers** on every page, closed by
 default and over the canvas rather than beside it; `desktop/tests/e2e/network-scene-layout.spec.ts` holds the
@@ -1590,7 +1597,9 @@ supplies; there is no default threshold.
 
 **Output contract (consumed by the visualisation exporters).** `derivatives/SimNIBS/sub-<id>/tractography/`
 holds `tractogram.trx` (whole brain, m2m T1 world RAS mm), `qc.json`, `network.npz` (`labels` (S, 2),
-`edge_id`, `pairs`, `names`, `counts`), `network.json` and `connectome_count.npz`. Each assessed
+`edge_id`, `pairs`, `names`, `counts`), `network.json` and `connectome_count.npz`. `tract/<name>.csv`
+(`write_connections_csv`) is a pair-made selection as a table, whole network first;
+`GET /api/catalog/analyses` lists each such selection in `summary.json` as `tract__<name>`. Each assessed
 simulation's `Simulations/<sim>/tract/` holds, per selection, `<name>.trx` (resampled streamlines, same
 space) with data_per_vertex `ti_along`, `ti_max`, `ti_avg`, `e1_par`, `e2_par` (`e<2K>_par` for
 mTI; float32, V/m) and data_per_streamline `length_mm`, `ti_along_max`, `ti_along_mean`, `edge_id`
@@ -1607,7 +1616,13 @@ unweighted and are not a connection strength. Selections: `all`, `between`, `fro
 mask), `to_cortex` (seed regions to any cortical label; thalamocortical) and `top_edges` (the most
 populated edges of a seed).
 
-**Targeting reuses the optimizers unchanged.** The target stage and `POST /api/tract/mask` write a
+**Groups.** `analysis_type="network"` (group mode only) runs `tit.tract.run_group_network`. It resolves
+the `NetworkDefinition` for every subject before computing, reuses or runs each subject's `assess` output
+under that simulation's write lock, and writes `group_summary.csv`, `group_connections.csv` and
+`group_comparison.pdf` to `group_analysis/<sim>_network_<name>_<stamp>/`. `/api/catalog/group` lists each
+group analysis's files as `artifacts`.
+
+**Targeting reuses the optimizers.** The target stage and `POST /api/tract/mask` write a
 tract-density mask (voxels crossed by >= `min_count` streamlines of a selection) on the m2m T1 grid
 as `m2m_<id>/masks/tract-<name>.nii.gz` with a sidecar `tract-<name>.json` (`selection`, counts,
 `fingerprint`), where the ROI pickers already find custom masks; it is used as
@@ -1622,6 +1637,11 @@ streamlines of each streamline's arc-mean `ti_along`, loading the leadfield thro
 the pooled point mean, the same statistics of `ti_max` and `ti_avg`, the alignment index and both
 ranks are reported beside it, and `ranking.ex_run` names the run. It keeps a mask already current for
 that selection rather than rewriting one an optimizer may be reading.
+
+`FlexConfig.postproc="ti_along"` needs a `SubcorticalROI` on `masks/tract-<name>.nii.gz` (label `None`,
+subject space) whose sidecar matches the current network, and goal `mean` or `max`. Config checks the
+form; preflight and the runner check the sidecar. `tit.tract.target.fiber_points` supplies the points and
+tangents.
 
 **The `tract` job and route contract (additive to every other kind).** One job per subject.
 `TractConfig` = `{subject_id, stages, track, network, assess, target, skip_existing}`; `stages` is any of

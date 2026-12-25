@@ -260,6 +260,10 @@ def _validate_flex_inputs(config: FlexConfig) -> None:
         if roi is None:
             continue
         _validate_roi_input(label, roi)
+    if config.postproc is FlexConfig.FieldPostproc.TI_ALONG:
+        from tit.tract.target import mask_selection
+
+        mask_selection(pm, config.subject_id, config.roi.atlas_path)
 
 
 def _require_file(path: Path, description: str) -> None:
@@ -474,6 +478,9 @@ def _run_flex_search_inner(
             count=1,
             flags=re.MULTILINE,
         )
+        if config.postproc is FlexConfig.FieldPostproc.TI_ALONG:
+            # SimNIBS knows this score as its "dir_TI", at the fibers' own points.
+            summary_text = summary_text.replace("['dir_TI']", "['ti_along']", 1)
         if warning:
             summary_text = f"WARNING: {warning}\n\n{summary_text}"
         with open(summary_path, "w") as f:

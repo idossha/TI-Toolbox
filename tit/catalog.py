@@ -2376,6 +2376,52 @@ def analyses(pm: PathManager, sid: str, sim: str) -> list[dict] | None:
         )
         if item:
             out.append(item)
+    return out + _network_analyses(pm, sid, sim)
+
+
+def _network_analyses(pm: PathManager, sid: str, sim: str) -> list[dict]:
+    """The white-matter networks measured in this simulation, one entry each.
+
+    They come from ``tract/summary.json`` (the tract job's ``assess`` stage) rather than an
+    ``analysis.json``, so ``network`` carries what a ``results.csv`` does for a region.
+    """
+    from tit.tract.fields import CONNECTION_METRICS
+
+    tract_dir = _jailed(pm, os.path.join(pm.simulation(sid, sim), "tract"))
+    path = os.path.join(tract_dir, "summary.json") if tract_dir else ""
+    bundles = (_read_json(path) or {}).get("bundles") if os.path.isfile(path) else None
+    out = []
+    for name, record in sorted((bundles or {}).items()):
+        if not record.get("pairs"):
+            continue
+        table = os.path.join(tract_dir, f"{name}.csv")
+        out.append(
+            {
+                "name": f"tract{_ANALYSIS_NAME_SEP}{name}",
+                "space": "subject",
+                "analysis_space": None,
+                "field": "",
+                "roi": name,
+                # An assessment made before the table existed has none.
+                "csv": table if os.path.isfile(table) else "",
+                "json": path,
+                "msh": None,
+                "nifti": None,
+                "pdf": None,
+                "figures": [],
+                "scene": None,
+                "network": {
+                    "name": name,
+                    "pairs": record["pairs"],
+                    "n_streamlines": record.get("n_selected", 0),
+                    "metrics": {
+                        metric: {k: record[metric][k] for k in ("median", "p25", "p75")}
+                        for metric in CONNECTION_METRICS
+                        if record.get(metric)
+                    },
+                },
+            }
+        )
     return out
 
 
@@ -2716,7 +2762,7 @@ def group_catalog(pm: PathManager) -> dict:
     ``tit.plotting.nilearn`` runner), ``group_analyses`` (one folder per group analyzer run under
     ``derivatives/ti-toolbox/group_analysis/``, :meth:`PathManager.group_analysis`) and
     ``nifti_average`` (``derivatives/ti-toolbox/nifti_average/<output_name>/``, the
-    ``tit.stats.nifti_average`` runner, with the files it wrote as ``artifacts``).
+    ``tit.stats.nifti_average`` runner); the last two list the files they wrote as ``artifacts``.
     ``tests/test_group_catalog_writers.py`` pins each reader against its writer.
     """
 
@@ -2757,11 +2803,31 @@ def group_catalog(pm: PathManager) -> dict:
         path = os.path.join(nilearn_root, name)
         nilearn.append({"name": name, "path": path, "created": _mtime_iso(path)})
 
+    def _artifacts(path: str) -> list[dict]:
+        return [
+            {
+                "path": f["path"],
+                "kind": f["kind"],
+                "label": f["label"]
+                .removesuffix(".nii.gz")
+                .removesuffix(".json")
+                .replace("_", " "),
+            }
+            for f in output_files(path, project_root=pm.project_dir)
+        ]
+
     group_analyses = []
     group_root = os.path.join(pm.ti_toolbox(), "group_analysis")
     for name in _subdirs(group_root):
         path = os.path.join(group_root, name)
-        group_analyses.append({"name": name, "path": path, "created": _mtime_iso(path)})
+        group_analyses.append(
+            {
+                "name": name,
+                "path": path,
+                "created": _mtime_iso(path),
+                "artifacts": _artifacts(path),
+            }
+        )
 
     nifti_average = []
     average_root = os.path.join(pm.ti_toolbox(), "nifti_average")
@@ -2772,17 +2838,7 @@ def group_catalog(pm: PathManager) -> dict:
                 "name": name,
                 "path": path,
                 "created": _mtime_iso(path),
-                "artifacts": [
-                    {
-                        "path": f["path"],
-                        "kind": f["kind"],
-                        "label": f["label"]
-                        .removesuffix(".nii.gz")
-                        .removesuffix(".json")
-                        .replace("_", " "),
-                    }
-                    for f in output_files(path, project_root=pm.project_dir)
-                ],
+                "artifacts": _artifacts(path),
             }
         )
 

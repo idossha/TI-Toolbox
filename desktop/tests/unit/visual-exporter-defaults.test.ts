@@ -11,8 +11,6 @@ import Ajv2020 from "ajv/dist/2020";
 import {
   buildMontageConfig,
   assessState,
-  buildConnectionsAssessConfig,
-  buildNetworkAssessConfig,
   buildOwnAssessConfig,
   buildNetworkConfig,
   buildRegionConfigs,
@@ -23,6 +21,8 @@ import {
   type NetworkColour,
   parseLabels,
 } from "../../src/renderer/pages/panels/visual-exporter/config";
+
+import { buildNetworkAssessConfig } from "../../src/renderer/pages/_shared/roi/networkChoice";
 
 const schemaPath = join(__dirname, "..", "..", "..", "contracts", "generated", "config.schema.json");
 const schemaDoc = JSON.parse(readFileSync(schemaPath, "utf8")) as { $schema: string; $defs: Record<string, unknown> };
@@ -188,12 +188,6 @@ describe("networks mode", () => {
     const config = buildNetworkAssessConfig("CHN", "thalamus", selection);
     expect(validate("TractConfig", config)).toMatchObject({ valid: true, errors: [] });
     expect(config).toEqual({ _type: "TractConfig", subject_id: "CHN", stages: ["assess"], assess: { simulations: ["thalamus"], selections: [selection] } });
-  });
-
-  it("the connections-only assess writes no bundle", () => {
-    const config = buildConnectionsAssessConfig("CHN", "thalamus");
-    expect(validate("TractConfig", config)).toMatchObject({ valid: true, errors: [] });
-    expect(config.assess?.selections).toEqual([]);
   });
 
   describe("assessState", () => {

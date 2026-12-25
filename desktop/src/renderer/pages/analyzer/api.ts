@@ -5,12 +5,18 @@
  */
 import { api, unwrap } from "../../api/client";
 import type { components } from "../../api/schema";
+import type { TractConfig } from "../_shared/roi/networkChoice";
 import { mergePlanResults, type PlanResult as SharedPlanResult } from "../_shared/run/planModel";
 
 export type PlanResult = components["schemas"]["PlanResult"];
 export type JobStatus = components["schemas"]["JobStatus"];
 export type AnalyzerConfig = components["schemas"]["AnalyzerConfig"];
 export type SimulationDetail = components["schemas"]["SimulationDetail"];
+
+/** A region analysis, or a network's, which is the tract job's assess stage. */
+export type AnalysisConfig = AnalyzerConfig | TractConfig;
+export const isNetworkAnalysis = (config: AnalysisConfig): config is TractConfig => "stages" in config;
+const kindOf = (config: AnalysisConfig) => (isNetworkAnalysis(config) ? "tract" as const : "analyzer" as const);
 
 /** One subject's simulations as the v1 catalog describes them (`fields`, `montages`, `space`, ...). */
 export async function getSimulationDetails(
@@ -27,23 +33,26 @@ export async function getSimulationDetails(
 }
 
 export async function planAnalyzer(
-  config: AnalyzerConfig,
+  config: AnalysisConfig,
   subjectIds: string[],
   overwrite: boolean,
   client = api,
 ): Promise<PlanResult> {
-  return unwrap(
+  const plan = unwrap(
     await client.POST("/api/plan/{kind}", {
-      params: { path: { kind: "analyzer" } },
+      params: { path: { kind: kindOf(config) } },
       body: { config, subject_ids: subjectIds, overwrite },
     }),
     "/api/plan/{kind}",
   );
+  if (!isNetworkAnalysis(config)) return plan;
+  // The simulation's networks share one folder, so a folder that is there says nothing about this one.
+  return { ...plan, jobs: plan.jobs.map((job) => ({ ...job, exists: job.will_overwrite })) };
 }
 
 /** One planned/submitted analysis: a config and the subjects it runs over. */
 export interface AnalyzerJobSpec {
-  config: AnalyzerConfig;
+  config: AnalysisConfig;
   subjectIds: string[];
   /** How the page names this job's row in a blocked sentence ("Job 2"); never sent. */
   label?: string;
@@ -104,7 +113,7 @@ export function newAnalysisTag(): string {
 }
 
 export async function submitAnalyzerJob(
-  config: AnalyzerConfig,
+  config: AnalysisConfig,
   subjectIds: string[],
   overwrite: boolean,
   tags: string[] = [],
@@ -113,7 +122,7 @@ export async function submitAnalyzerJob(
   return unwrap(
     await client.POST("/api/jobs", {
       body: {
-        kind: "analyzer",
+        kind: kindOf(config),
         config,
         subject_ids: subjectIds,
         tags,

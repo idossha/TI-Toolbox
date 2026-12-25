@@ -118,14 +118,15 @@ export const BY_KIND: Readonly<Record<string, readonly QueryKey[]>> = {
   ex: SEARCH_RESULTS,
   mex: SEARCH_RESULTS,
   leadfield: [["leadfields"], ["leadfield-eta"], ["plan"]],
-  analyzer: ANALYSES,
+  // A group run also writes a group folder, and a network's each subject's own network outputs.
+  analyzer: [...ANALYSES, ["results-group"], ["simulation-networks"], ["tract-connections"]],
   stats: GROUP_OUTPUTS,
   nifti_average: GROUP_OUTPUTS,
   nilearn: GROUP_OUTPUTS,
   source: GROUP_OUTPUTS,
   // A rebuilt network changes what a target can name; a ranking is a result of an ex run; an
   // assess writes a simulation's network outputs, and track or network what the next assess needs.
-  tract: [["tract-manifest"], ["tract-manifests"], ["tract-edges"], ["tract-masks"], ["tract-rankings"], ["tract-streamlines"], ["simulation-networks"], ["tract-preflight"], ["tract-presets"], ["tract-connections"]],
+  tract: [["tract-manifest"], ["tract-manifests"], ["tract-edges"], ["tract-masks"], ["tract-rankings"], ["tract-streamlines"], ["simulation-networks"], ["tract-preflight"], ["tract-presets"], ["tract-connections"], ...ANALYSES],
   blender: [...GROUP_OUTPUTS, ["simulation-networks"]],
   tools: [],
 };

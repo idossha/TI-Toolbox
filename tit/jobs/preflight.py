@@ -250,6 +250,25 @@ def _stale_tract_masks(
     return out
 
 
+def _unrecorded_network(roi: Any) -> list[MissingInput]:
+    """A mask that does not say which fibers it came from, which ``ti_along`` scores."""
+    path = roi.get("atlas_path") if isinstance(roi, dict) else None
+    if not isinstance(path, str) or not Path(path).is_file():
+        return []  # a missing mask is reported as itself
+    from tit.tract.target import mask_sidecar_path, read_mask_sidecar
+
+    record = read_mask_sidecar(path) or {}
+    if record.get("selection") and record.get("fingerprint"):
+        return []
+    return [
+        MissingInput(
+            "the record of the network this mask was made from",
+            mask_sidecar_path(path),
+            "Create the network target again (Target, Network).",
+        )
+    ]
+
+
 def _subject_ids(config: dict[str, Any]) -> list[str]:
     sid = config.get("subject_id")
     if isinstance(sid, str) and sid:
@@ -405,6 +424,8 @@ def _check_flex(pm: PathManager, config: dict[str, Any]) -> list[MissingInput]:
             )
             missing.extend(_stale_tract_masks(pm, sid, roi))
             missing.extend(_empty_annot_labels(roi, label))
+    if config.get("postproc") == "ti_along":
+        missing.extend(_unrecorded_network(config.get("roi")))
     return missing
 
 
@@ -615,6 +636,18 @@ def _check_analyzer(pm: PathManager, config: dict[str, Any]) -> list[MissingInpu
     space = config.get("space", "mesh")
     analysis_type = config.get("analysis_type", "spherical")
     missing: list[MissingInput] = []
+    if analysis_type == "network":
+        for sid in _subject_ids(config):
+            missing.extend(_head_model(pm, sid))
+        if not missing:
+            from tit.analyzer.config import AnalyzerConfig
+            from tit.config_io import deserialize_config
+            from tit.tract.group import resolve_cohort
+
+            # Raises "sub-<id>: ..." for the first subject that cannot be measured.
+            parsed = deserialize_config(AnalyzerConfig, config)
+            resolve_cohort(parsed.subject_ids, sim, parsed.network)
+        return missing
     for sid in _subject_ids(config):
         head = _head_model(pm, sid)
         if head:

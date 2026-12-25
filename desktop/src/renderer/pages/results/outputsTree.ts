@@ -100,7 +100,7 @@ function simulationArtifacts(sim: SimulationDetail): Artifact[] {
  */
 export function analysisArtifacts(a: Analysis): Artifact[] {
   const out: Artifact[] = [];
-  if (a.csv) out.push({ path: a.csv, kind: "csv", label: "Summary table" });
+  if (a.csv) out.push({ path: a.csv, kind: "csv", label: a.network ? "Connections table" : "Summary table" });
   if (a.json) out.push({ path: a.json, kind: "json", label: "Summary JSON" });
   if (a.nifti) out.push(nifti(a.nifti, "Masked field"));
   if (a.msh) out.push({ path: a.msh, kind: "mesh", label: "Masked mesh" });
@@ -165,11 +165,11 @@ function analysisNode(subject: string, simulation: string, a: Analysis): OutputN
   return {
     id: analysisNodeId(subject, simulation, a.name),
     kind: "analysis",
-    label: `${simulation} / ${a.name}`,
-    badges: ["analysis"],
+    label: `${simulation} / ${a.network?.name ?? a.name}`,
+    badges: [a.network ? "network" : "analysis"],
     // An analysis has no directory of its own in the schema; its summary table is the anchor the
     // user reveals, and every other file sits beside it.
-    path: a.csv ?? a.json ?? a.pdf ?? a.nifti ?? a.msh ?? "",
+    path: (a.csv || a.json) ?? a.pdf ?? a.nifti ?? a.msh ?? "",
     preview: { type: "analysis", subject, simulation, name: a.name },
     ...(viewTarget ? { viewTarget } : {}),
   };

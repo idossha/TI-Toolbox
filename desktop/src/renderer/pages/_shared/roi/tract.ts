@@ -7,7 +7,6 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { api, unwrap } from "../../../api/client";
 import type { components } from "../../../api/schema";
-import { categoricalColor, rgbToHex } from "../../../scene/palette";
 import { parseTvsl1 } from "../../../scene/tvsl";
 import type { Rgb, SceneLines } from "../../../scene/types";
 import type { TractConnection, TractPreset } from "./networkChoice";
@@ -22,6 +21,13 @@ export type RegionPair = [string, string];
 
 /** `tit/server/routes/tract.py::MAX_EDGES`. */
 const MAX_DRAWN_EDGES = 64;
+/** Connections on offer beside the chosen ones: more than a dozen is a tangle nobody can click in. */
+const MAX_OFFERED_EDGES = 12;
+/** Streamlines drawn at once. Past this a bundle is a solid patch and shows less, not more. */
+const MAX_DRAWN_STREAMLINES = 700;
+/** Colour means one thing in the pane: these lines are the chosen network. The rest is grey. */
+export const CHOSEN_LINE: Rgb = [1, 0.72, 0.22];
+export const OFFERED_LINE: Rgb = [0.3, 0.34, 0.42];
 
 export async function getTractManifest(subject: string): Promise<TractManifest> {
   return unwrap(await api.GET("/api/tract/manifest", { params: { query: { subject } } }), "/api/tract/manifest");
@@ -87,26 +93,33 @@ export const samePair = (a: readonly string[], b: readonly string[]): boolean =>
 export const edgeKey = (edge: { region_a: string; region_b: string }): string => `${edge.region_a}|${edge.region_b}`;
 
 /**
- * The rows the pane draws, in a stable order: a table row and its lines share a position, which is
- * what makes the swatch the line's colour. A selected edge is always drawn; the rest by streamline
- * count until the server's budget runs out.
+ * The rows the pane draws. A selected edge is always drawn, up to the server's budget; the largest
+ * few of the rest are drawn beside it to click on, and the table lists every one.
  */
 export function drawnEdges(edges: readonly TractEdge[], pairs: readonly RegionPair[], onlyPicked = false): TractEdge[] {
   const isPicked = (edge: TractEdge) => pairs.some((pair) => samePair(pair, [edge.region_a, edge.region_b]));
   const picked = edges.filter(isPicked);
   const rest = onlyPicked ? [] : edges.filter((edge) => !isPicked(edge));
-  return [...picked, ...rest].slice(0, MAX_DRAWN_EDGES);
+  return [...picked, ...rest.slice(0, MAX_OFFERED_EDGES)].slice(0, MAX_DRAWN_EDGES);
 }
 
-/** The row's colour by its position in the whole table, so selecting a row does not repaint it. */
-export function edgeSwatch(edges: readonly TractEdge[], edge: TractEdge): Rgb {
-  return categoricalColor(edges.indexOf(edge));
+/** Every k-th streamline of each group, so a dense network keeps its shape and every connection. */
+export function thinLines(lines: Pick<SceneLines, "positions" | "offsets" | "groups">, most = MAX_DRAWN_STREAMLINES): Pick<SceneLines, "positions" | "offsets" | "groups"> {
+  const step = Math.ceil(lines.groups.length / most);
+  if (step <= 1) return lines;
+  const seen = new Map<number, number>();
+  const kept: number[] = [];
+  lines.groups.forEach((group, i) => {
+    const at = seen.get(group) ?? 0;
+    if (at % step === 0) kept.push(i);
+    seen.set(group, at + 1);
+  });
+  const offsets = new Uint32Array(kept.length + 1);
+  kept.forEach((i, k) => { offsets[k + 1] = offsets[k]! + lines.offsets[i + 1]! - lines.offsets[i]!; });
+  const positions = new Float32Array(offsets[kept.length]! * 3);
+  kept.forEach((i, k) => positions.set(lines.positions.subarray(lines.offsets[i]! * 3, lines.offsets[i + 1]! * 3), offsets[k]! * 3));
+  return { positions, offsets, groups: Uint32Array.from(kept, (i) => lines.groups[i]!) };
 }
-
-export const edgeSwatchHex = (edges: readonly TractEdge[], edge: TractEdge): string => rgbToHex(edgeSwatch(edges, edge));
-
-/** Unselected lines stay in the scene at this fraction of their swatch, once something is selected. */
-const UNSELECTED_DIM = 0.35;
 
 /** The drawn edges' lines, or `null` until there is something to draw. Polls a cold cache. */
 export function useTractLines(subject: string | undefined, value: NetworkRoiValue | null, fingerprint: string | null | undefined): {
@@ -119,7 +132,9 @@ export function useTractLines(subject: string | undefined, value: NetworkRoiValu
   const pairs = value?.pairs;
   // A preset, a region list or a top-N is already the choice: only by-connection offers the rest.
   const onlyPicked = !!value?.how && value.how !== "connection";
-  const drawn = useMemo(() => drawnEdges(edges.data ?? [], pairs ?? [], onlyPicked), [edges.data, pairs, onlyPicked]);
+  const minN = value?.minN ?? 1;
+  const offered = useMemo(() => (edges.data ?? []).filter((edge) => edge.n >= minN), [edges.data, minN]);
+  const drawn = useMemo(() => drawnEdges(offered, pairs ?? [], onlyPicked), [offered, pairs, onlyPicked]);
   const wanted = useMemo(() => drawn.map((edge): RegionPair => [edge.region_a, edge.region_b]), [drawn]);
   const stream = useQuery({
     queryKey: ["tract-streamlines", subject, fingerprint, wanted],
@@ -132,14 +147,10 @@ export function useTractLines(subject: string | undefined, value: NetworkRoiValu
   const lines = useMemo<SceneLines | null>(() => {
     const data = stream.data;
     if (!data || "building" in data || !data.groups || drawn.length === 0) return null;
-    const colors = drawn.map((edge) => {
-      const color = edgeSwatch(edges.data ?? [], edge);
-      const dim = (pairs ?? []).length > 0 && !(pairs ?? []).some((pair) => samePair(pair, [edge.region_a, edge.region_b]));
-      return dim ? (color.map((c) => c * UNSELECTED_DIM) as Rgb) : color;
-    });
+    const colors = drawn.map((edge) => ((pairs ?? []).some((pair) => samePair(pair, [edge.region_a, edge.region_b])) ? CHOSEN_LINE : OFFERED_LINE));
     // A held previous payload may name more groups than the new list has until the new one lands.
     if (data.groups.some((g) => g >= colors.length)) return null;
-    return { positions: data.positions, offsets: data.offsets, groups: data.groups, colors };
-  }, [stream.data, drawn, edges.data, pairs]);
-  return { lines, drawn, listed: edges.data?.length ?? 0, building: !!stream.data && "building" in stream.data };
+    return { ...thinLines(data as Pick<SceneLines, "positions" | "offsets" | "groups">), colors, behindFrom: colors.indexOf(OFFERED_LINE) < 0 ? undefined : colors.indexOf(OFFERED_LINE) };
+  }, [stream.data, drawn, pairs]);
+  return { lines, drawn, listed: offered.length, building: !!stream.data && "building" in stream.data };
 }

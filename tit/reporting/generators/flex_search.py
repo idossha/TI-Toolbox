@@ -45,6 +45,7 @@ _POSTPROC = {
     "max_TI": "the TI envelope in its strongest direction",
     "dir_TI_normal": "the TI envelope normal to the cortex",
     "dir_TI_tangential": "the strongest TI envelope within the cortical surface plane",
+    "ti_along": "the TI envelope along the network's fibers",
 }
 
 

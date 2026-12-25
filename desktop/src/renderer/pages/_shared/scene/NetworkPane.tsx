@@ -65,22 +65,26 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
     [drawn],
   );
 
-  const onlyPicked = !!value.how && value.how !== "connection";
+  // A ready-made or ranked network is chosen in the form: a click here would quietly unmake it.
+  const byConnection = !value.how || value.how === "connection";
+  const picksRegions = byConnection || value.how === "region";
   const note = !manifest.data?.available
     ? "No network yet: this subject's head is shown for orientation."
     : building
       ? "Preparing this network's streamlines…"
-      : onlyPicked && value.pairs.length > 0
-        ? `Showing ${drawn.length} of this network's ${value.pairs.length} edges, up to 100 streamlines each. The render draws them all.`
-      : listed > drawn.length
-        ? `Showing the ${drawn.length} largest of ${listed} edges. A selected edge is always shown.`
+      : !picksRegions
+        ? lines
+          ? drawn.length < value.pairs.length
+            ? `Your network, drawn with ${drawn.length} of its ${value.pairs.length} connections.`
+            : "Your network. Point at a line to see which regions it joins."
+          : "Choose a network to see it here."
         : cortexHidden
           ? lines
-            ? "Click a line to select or clear its edge."
-            : "The cortex is hidden: switch it on under Layers to add a seed."
-          : lines
-            ? "Click a region to add or remove a seed, or a line to select or clear its edge."
-            : "Click a region to add or remove a seed.";
+            ? "Click a line to add or remove that connection."
+            : "The cortex is hidden: switch it on under Layers to add a region."
+          : byConnection && lines
+            ? `Click a line to add or remove that connection. ${listed > drawn.length ? "Only the largest are drawn; the list has them all." : "Grey ones are not chosen."}`
+            : "Click a region to add or remove it.";
 
   return (
     <div className="scene-pane-wrap" data-testid="scene-pane-wrap" data-target="network">
@@ -92,9 +96,11 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
         cortexSwitch={cortexSwitch}
         onCortexHiddenChange={setCortexHidden}
         regions={regions}
-        onRegionsChange={onChange ? onRegionsChange : undefined}
+        onRegionsChange={onChange && picksRegions ? onRegionsChange : undefined}
+        // The atlas colours are a map to pick from; once a network is drawn they only compete with it.
+        colorOnlyChosen={!picksRegions || value.seeds.length > 0}
         lines={lines}
-        onLinePick={onChange ? onLinePick : undefined}
+        onLinePick={onChange && byConnection ? onLinePick : undefined}
         lineLabel={lineLabel}
         note={note}
         toolbarLead={openMask}

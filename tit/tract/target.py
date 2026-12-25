@@ -38,6 +38,9 @@ from .network import network_fingerprint, select
 
 logger = logging.getLogger(__name__)
 
+#: Most fiber points a flex-search scores per candidate (docs/dev/DECISIONS.md, 2026-12-24).
+MAX_FIBER_POINTS = 100_000
+
 #: Seconds between progress lines of a long ranking (about 0.12 s per montage emulated).
 RANK_REPORT_S = 30.0
 
@@ -92,6 +95,97 @@ def read_mask_sidecar(mask_path: str) -> dict | None:
     except (OSError, ValueError):
         return None
     return record if isinstance(record, dict) else None
+
+
+def mask_selection(pm, subject_id: str, mask_path: str):
+    """The :class:`~tit.tract.config.Selection` a network mask was made from.
+
+    Raises:
+        ValueError: the mask has no sidecar, or its network was rebuilt since.
+    """
+    from .config import Selection
+
+    record = read_mask_sidecar(mask_path) or {}
+    if not record.get("selection") or not record.get("fingerprint"):
+        raise ValueError(
+            f"{mask_path} does not say which network it was made from. "
+            "Create the network target again (Target, Network)."
+        )
+    if record["fingerprint"] != network_fingerprint(pm, subject_id):
+        raise ValueError(
+            f"sub-{subject_id}'s tractogram or network was rebuilt after {mask_path} was "
+            "made. Create the network target again (Target, Network)."
+        )
+    return Selection(**record["selection"])
+
+
+def _bundle(pm, subject_id: str, selection) -> list:
+    """The streamlines *selection* picks from the subject's tractogram."""
+    from .fields import load_network
+
+    streamlines = load_streamlines(
+        os.path.join(pm.tractography(subject_id), "tractogram.trx")
+    )
+    network = load_network(subject_id)
+    names = [str(n) for n in network["names"]]
+    pick = np.flatnonzero(
+        select(selection, network["labels"], names, network["edge_id"], streamlines)
+    )
+    if not len(pick):
+        raise ValueError(f"selection {selection.name!r} picks no streamline")
+    return [streamlines[i] for i in pick]
+
+
+def fiber_points(
+    subject_id: str,
+    mask_path: str,
+    mesh,
+    step_mm: float = 0.5,
+    max_points: int = MAX_FIBER_POINTS,
+    log: logging.Logger = logger,
+) -> tuple[np.ndarray, np.ndarray]:
+    """``(points, unit tangents)``, both (P, 3), on the fibers *mask_path* was made from.
+
+    Points are *step_mm* apart along every streamline, so an unweighted mean over them is the
+    length-weighted mean over the network (``pooled_mean_*`` of :func:`rank_montages`). More
+    than *max_points* are thinned to an evenly spaced subset, the same one every time. Points
+    outside the brain tissues of *mesh* (the head model) are dropped, never scored as zero.
+    *log* takes the counts.
+    """
+    from tit.paths import get_path_manager
+
+    from .fields import BRAIN_TAGS
+
+    pm = get_path_manager()
+    bundle = _bundle(pm, subject_id, mask_selection(pm, subject_id, mask_path))
+    points, offsets, h = geometry.resample(bundle, step_mm)
+    tangents = geometry.tangents(points, offsets, h)
+    n_all = len(points)
+    if n_all > max_points:
+        keep = np.linspace(0, n_all - 1, max_points).astype(np.intp)
+        points, tangents = points[keep], tangents[keep]
+    inside = (
+        mesh.crop_mesh(tags=list(BRAIN_TAGS)).find_tetrahedron_with_points(
+            points, compute_baricentric=False
+        )
+        > 0
+    )
+    # A streamline that doubles back on itself has no direction at the turn.
+    inside &= tangents.any(axis=1)
+    if not inside.any():
+        raise ValueError(
+            f"No point of {mask_path}'s fibers lies in the brain tissue of the head model."
+        )
+    log.info(
+        "ti_along: %d of %d points (%g mm apart) on %d streamlines scored; "
+        "%d dropped outside the brain tissue of the head model",
+        int(inside.sum()),
+        n_all,
+        step_mm,
+        len(bundle),
+        int((~inside).sum()),
+    )
+    return points[inside], tangents[inside]
 
 
 def write_mask_with_sidecar(
@@ -265,20 +359,10 @@ def run_target(subject_id: str, cfg, step_mm: float = 0.5) -> dict:
     """The ``target`` stage: the bundle's density mask, and the ranking when a leadfield is set."""
     from tit.paths import get_path_manager
 
-    from .fields import load_network
-
     pm = get_path_manager()
     tract_dir = pm.tractography(subject_id)
-    streamlines = load_streamlines(os.path.join(tract_dir, "tractogram.trx"))
-    network = load_network(subject_id)
-    names = [str(n) for n in network["names"]]
     sel = cfg.selection
-    pick = np.flatnonzero(
-        select(sel, network["labels"], names, network["edge_id"], streamlines)
-    )
-    bundle = [streamlines[i] for i in pick]
-    if not bundle:
-        raise ValueError(f"selection {sel.name!r} picks no streamline")
+    bundle = _bundle(pm, subject_id, sel)
     # A ranking of an existing target must not rewrite the mask an optimizer may be reading.
     record = _current_mask(pm, subject_id, sel, cfg.min_count)
     if record is None:
