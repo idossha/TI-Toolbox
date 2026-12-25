@@ -63,7 +63,7 @@ Every change in every version of TI-Toolbox, newest first. For a short summary o
 
 - **Fixed: atlas regions on the cortex no longer have broken borders and holes** — each subject's scene is rebuilt once, the first time you open it.
 - **Added: MNI cortical atlases on the MNI152 cortex** — with **Target space** set to MNI, Harvard-Oxford cortical, Schaefer and Glasser regions can be seen and clicked.
-- **Changed: a clearer pane** — the legend and opacity sliders sit behind **Layers**, names of close electrodes no longer overlap, and a line says when labels are loading or cannot be drawn. The EEG caps panel draws nets the same way, no longer through the head.
+- **Changed: a clearer pane** — the legend and opacity sliders sit behind **Layers**, electrode names stay beside their electrodes as the head turns and thin out instead of piling up when you zoom out, and a line says when labels are loading or cannot be drawn. The EEG caps panel draws nets the same way, no longer through the head.
 
 #### Results and figures
 

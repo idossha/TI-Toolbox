@@ -275,13 +275,12 @@
   position: absolute;
   top: 0;
   left: 0;
-  margin: -8px 0 0 8px;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: rgba(11, 13, 16, 0.6);
-  color: rgba(240, 244, 248, 0.95);
-  font-size: 10px;
-  line-height: 14px;
+  /* No box behind the text, which covered the next electrode; the dark halo keeps it readable on
+     skin. The size is the container's, set with the zoom. */
+  color: rgb(248, 250, 252);
+  font-weight: 600;
+  line-height: 1.15;
+  text-shadow: 0 0 2px rgba(11, 13, 16, 0.95), 0 0 2px rgba(11, 13, 16, 0.95), 0 0 4px rgba(11, 13, 16, 0.8);
   white-space: nowrap;
-  will-change: transform;
+  will-change: transform, opacity;
 }
