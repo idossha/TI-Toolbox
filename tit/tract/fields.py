@@ -17,6 +17,8 @@ Output, per simulation, in ``Simulations/<sim>/tract/`` (the data contract):
   data_per_vertex ``ti_along``, ``ti_max``, ``ti_avg``, ``e1_par``, ``e2_par`` (...
   ``e<2K>_par`` for mTI; float32, V/m) and data_per_streamline ``length_mm``,
   ``ti_along_max``, ``ti_along_mean``, ``edge_id`` (int, -1 = unassigned);
+* ``<selection>.tetravox.json`` and ``<selection>_histogram.png`` for a selection made from
+  region pairs (:mod:`tit.tract.visuals`);
 * ``edges.json`` -- edge_id -> region_a, region_b, n_streamlines, summary statistics;
 * ``connectome_<metric>.npz`` -- ``matrix``, ``labels``, ``definition``;
 * ``summary.json``; plus ``streamline_metrics.npz`` (every per-streamline metric, keyed by
@@ -44,7 +46,7 @@ from tit import constants as const
 from tit.telemetry import track_operation
 from tit.paths import is_junk
 
-from . import geometry
+from . import geometry, visuals
 from .config import Selection, own_selection_name
 from .io import load_streamlines, save_tractogram
 from .network import orient, select
@@ -333,6 +335,15 @@ def assess_simulation(
             summary["profile_median"] = {
                 k: np.median(v, axis=0).round(5).tolist() for k, v in prof.items()
             }
+        if sel.pairs:
+            visuals.write_all(
+                out_dir,
+                sel.name,
+                ref,
+                sub_pts,
+                {k: dpv[k] for k in visuals.SCENE_FIELDS},
+                {k: table[k][pick] for k in ("ti_max_mean", "ti_along_mean")},
+            )
         bundles[sel.name] = {
             "selection": sel.kind,
             "regions": sel.regions,

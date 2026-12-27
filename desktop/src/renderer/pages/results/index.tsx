@@ -534,6 +534,7 @@ function Preview({
       ] },
       { kind: "table", title: "Whole network, over its streamlines", testid: "results-network-whole", content: <NetworkWhole network={network} /> },
       { kind: "table", title: "Each connection", testid: "results-network-connections", content: <NetworkConnections network={network} subject={subject} simulation={preview.simulation} /> },
+      { kind: "figures", figures },
       filesSection(),
     ];
   } else if (preview.type === "analysis") {

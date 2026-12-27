@@ -2621,7 +2621,8 @@ route("GET", "/api/catalog/analyses", (ctx) => {
     const dir = `/mnt/example/derivatives/SimNIBS/sub-${subject}/Simulations/${simulation}/tract`;
     return {
       name: `tract__${network.name}`, space: "subject", analysis_space: null, field: "", roi: network.name,
-      csv: `${dir}/${network.name}.csv`, json: `${dir}/summary.json`, msh: null, nifti: null, pdf: null, figures: [], scene: null,
+      csv: `${dir}/${network.name}.csv`, json: `${dir}/summary.json`, msh: null, nifti: null, pdf: null,
+      figures: [{ path: `${dir}/${network.name}_histogram.png`, kind: "image", label: "histogram" }], scene: `${dir}/${network.name}.tetravox.json`,
       network: { ...network, metrics: { ti_along_mean: stats(0.1), ti_max_mean: stats(0.3), ti_avg_mean: stats(0.2), align_index: stats(0.5) } },
     };
   });

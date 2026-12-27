@@ -16,7 +16,7 @@ It needs a simulation of the subject.
 2. Choose the network as for an optimizer ([Choosing a network]({{ site.baseurl }}/wiki/tractography-targets/#choosing-a-network)). No mask is needed, because the fields are read along the streamlines themselves. The 3D pane shows the network you chose.
 3. Press **Run analysis**.
 
-**Results ▸ Analyses** then lists the network. It shows [four quantities](#the-quantities) over all its streamlines, and a table of its connections that sorts by any column.
+**Results ▸ Analyses** then lists the network. It shows [four quantities](#the-quantities) over all its streamlines, and a table of its connections that sorts by any column. Under them are a histogram of the streamlines' mean `TI_max` and `ti_along`, whose lines are the medians in the table, and, when TetraVox is installed, a picture of the network. **Open in viewer** opens the network in TetraVox: its fibres colored by `ti_along`, inside a see-through cortex and over the T1. `ti_max` is a second layer, hidden until you turn it on.
 
 One run reads the fields along every streamline of the subject, so afterwards **Strongest here** can list the top connections of this simulation, among all of them, in a metric you name.
 
@@ -49,6 +49,8 @@ In `Simulations/<sim>/tract/`:
 |---|---|
 | `<name>.csv` | The network, then each of its connections: streamlines, and the median and quartiles of the four quantities |
 | `<name>.trx` | The network's streamlines with the fields along them; the whole tractogram, `all.trx`, is about 0.5 GB at 200,000 seeds |
+| `<name>.tetravox.json` | The TetraVox scene of the network, for a network made of chosen connections. `<name>.png` is its picture, made by the desktop app. |
+| `<name>_histogram.png` | The spread of the streamlines' mean `TI_max` and `ti_along` |
 | `edges.json` | Every edge's regions, streamline count and summary statistics |
 | `connectome_<metric>.npz` | One region-by-region matrix per metric |
 | `summary.json`, `streamline_metrics.npz`, `profiles.npz` | Whole-run summary, per-streamline values, per-edge profiles along the tract |

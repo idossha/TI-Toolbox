@@ -5414,6 +5414,11 @@ a page of pictures, and its numbers were shown nowhere.
   a second network asked whether to replace the first.
 - Group analysis: see *A network is compared across subjects by its definition*, the same day.
 - A render still measures a network it needs, so drawing one takes no detour.
+- Each measured network also leaves `<name>.tetravox.json` (its `.trx` over the T1 in a see-through
+  cortex, `ti_along` shown and `ti_max` one click away) and `<name>_histogram.png` (2026-12-27,
+  `tit/tract/visuals.py`), as a region analysis does. Numbers alone did not say where along the network
+  the field is high. The scene points at the measured `.trx`, so it cannot disagree with the table. The
+  exporter stays the place for made-to-order pictures.
 - The chooser opens on the preset list everywhere, and the first choice records which list it came from;
   without that a preset was named and drawn as a hand-picked set, with 64 edges of its seeds in the pane.
 

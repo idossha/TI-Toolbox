@@ -2386,6 +2386,7 @@ def _network_analyses(pm: PathManager, sid: str, sim: str) -> list[dict]:
     ``analysis.json``, so ``network`` carries what a ``results.csv`` does for a region.
     """
     from tit.tract.fields import CONNECTION_METRICS
+    from tit.tract.visuals import histogram_name, picture_name, scene_name
 
     tract_dir = _jailed(pm, os.path.join(pm.simulation(sid, sim), "tract"))
     path = os.path.join(tract_dir, "summary.json") if tract_dir else ""
@@ -2395,6 +2396,11 @@ def _network_analyses(pm: PathManager, sid: str, sim: str) -> list[dict]:
         if not record.get("pairs"):
             continue
         table = os.path.join(tract_dir, f"{name}.csv")
+        scene = os.path.join(tract_dir, scene_name(name))
+        pictures = (
+            ("fibers", os.path.join(tract_dir, picture_name(name))),
+            ("histogram", os.path.join(tract_dir, histogram_name(name))),
+        )
         out.append(
             {
                 "name": f"tract{_ANALYSIS_NAME_SEP}{name}",
@@ -2408,8 +2414,12 @@ def _network_analyses(pm: PathManager, sid: str, sim: str) -> list[dict]:
                 "msh": None,
                 "nifti": None,
                 "pdf": None,
-                "figures": [],
-                "scene": None,
+                "figures": [
+                    {"path": picture, "kind": "image", "label": label}
+                    for label, picture in pictures
+                    if os.path.isfile(picture)
+                ],
+                "scene": scene if os.path.isfile(scene) else None,
                 "network": {
                     "name": name,
                     "pairs": record["pairs"],

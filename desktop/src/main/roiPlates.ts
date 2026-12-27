@@ -2,7 +2,8 @@
  * The optional host-side picture of a finished job's scenes.
  *
  * The job itself writes one small `*.tetravox.json` scene: an optimizer's `roi.tetravox.json`
- * (`tit/roi_confirmation.py`: the subject's T1, the ROI layer, the cursor and the zoom) or an
+ * (`tit/roi_confirmation.py`: the subject's T1, the ROI layer, the cursor and the zoom), a network's
+ * `<name>.tetravox.json` (`tit/tract/visuals.py`) or an
  * analysis's `scene.tetravox.json` (`tit/analyzer/scene.py`: the field masked to the ROI over the
  * anatomy), all pointing at files that already exist. That scene is the artefact. This module is
  * the *extra*: when Tetravox is installed on this machine, each scene is photographed once into a
@@ -69,12 +70,12 @@ export function pngFor(scenePath: string): string {
  * `scene.path` restores everything the scene carries — layers, colours, thresholds, the cursor and
  * the camera (Tetravox `docs/AUTOMATION.md` §2.1) — so this document decides nothing about how the
  * scene looks. It only says which panels to lay out and how big. The 3D pane is in the figure only
- * when the scene has a mesh or surface to draw in it (an analysis's cortex, a cortical target);
+ * when the scene has a mesh, surface or fibers to draw in it (an analysis's cortex, a network);
  * a scene of volumes alone would put an empty pane on the page. `out` is a bare name under
  * `--out`, which is the scene's own directory.
  */
 export function buildJob(scenePath: string, sceneText?: string): unknown {
-  const has3d = sceneHasMesh(sceneText);
+  const has3d = sceneHas3d(sceneText);
   return {
     version: 1,
     scene: { path: scenePath },
@@ -106,12 +107,12 @@ export function buildJob(scenePath: string, sceneText?: string): unknown {
   };
 }
 
-/** Whether a scene file (its JSON text) lists a mesh or surface dataset. */
-export function sceneHasMesh(sceneText: string | undefined): boolean {
+/** Whether a scene file (its JSON text) lists a dataset the 3D pane draws: a mesh, a surface or fibers. */
+export function sceneHas3d(sceneText: string | undefined): boolean {
   if (!sceneText) return false;
   try {
     const parsed = JSON.parse(sceneText) as { datasets?: { kind?: string }[] };
-    return (parsed.datasets ?? []).some((d) => d.kind === "mesh" || d.kind === "surface");
+    return (parsed.datasets ?? []).some((d) => ["mesh", "surface", "tractogram"].includes(d.kind ?? ""));
   } catch {
     return false;
   }

@@ -1599,7 +1599,9 @@ supplies; there is no default threshold.
 holds `tractogram.trx` (whole brain, m2m T1 world RAS mm), `qc.json`, `network.npz` (`labels` (S, 2),
 `edge_id`, `pairs`, `names`, `counts`), `network.json` and `connectome_count.npz`. `tract/<name>.csv`
 (`write_connections_csv`) is a pair-made selection as a table, whole network first;
-`GET /api/catalog/analyses` lists each such selection in `summary.json` as `tract__<name>`. Each assessed
+`GET /api/catalog/analyses` lists each such selection in `summary.json` as `tract__<name>`.
+Beside it `tit/tract/visuals.py` writes `<name>.tetravox.json` and `<name>_histogram.png`, and the desktop
+photographs the scene to `<name>.png` (`desktop/src/main/roiPlates.ts`); none of them can fail the job. Each assessed
 simulation's `Simulations/<sim>/tract/` holds, per selection, `<name>.trx` (resampled streamlines, same
 space) with data_per_vertex `ti_along`, `ti_max`, `ti_avg`, `e1_par`, `e2_par` (`e<2K>_par` for
 mTI; float32, V/m) and data_per_streamline `length_mm`, `ti_along_max`, `ti_along_mean`, `edge_id`

@@ -58,6 +58,8 @@ test("measure a network, then read its connections in Results", async () => {
   await node.click();
   await expect(page.getByTestId("results-network-whole").locator("tbody tr")).toHaveCount(4);
   await expect(page.getByTestId("results-network-connections").locator("tbody tr").first()).toBeVisible();
+  await expect(page.locator('[data-testid="results-figures"] img').first()).toHaveAttribute("src", /posterior_test_histogram\.png/);
+  await expect(page.getByRole("button", { name: "Open in viewer" })).toBeEnabled();
 });
 
 test("the same network in two subjects is one group job, and Results holds its tables", async () => {
