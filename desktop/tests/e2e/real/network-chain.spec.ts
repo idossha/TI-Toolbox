@@ -305,7 +305,8 @@ test("6. another network renders beside the first, and each way of choosing is o
   await page.locator("#network-metric").click({ timeout: JOB_TIMEOUT });
   await page.getByRole("option", { name: "Median TI_max (V/m)" }).click();
   // The pane's own words, not `window.__scene`: a release image's interface has no debug hook.
-  await expect(page.getByText(/^Your network\./)).toBeVisible({ timeout: 60_000 });
+  // It says nothing of a network drawn whole, and how many of one drawn in part.
+  await expect(page.locator('[data-page-active="true"]').getByTestId("scene-pane-hint")).toHaveText(/^$|^Your network, drawn with/, { timeout: 60_000 });
   await shot("15_strongest_here");
   await page.getByRole("radio", { name: "Your own file" }).click();
   await expect(page.getByTestId("ve-own-load")).toBeVisible();

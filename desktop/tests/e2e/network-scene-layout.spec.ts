@@ -218,6 +218,60 @@ test("Networks tab: Layers switches the cortex off and on, and the view does not
   await expect(cortex).toBeChecked();
   await expect.poll(state).toEqual(on);
   await expect(hint).toContainText("Click a line");
+  // The note lies over the scene: with it gone, the canvas neither moves nor grows.
+  const box = (await canvas().boundingBox())!;
+  await page.getByRole("radio", { name: "By region" }).click();
+  // This choice starts empty.
+  await page.getByTestId("network-seeds").click();
+  await page.getByRole("dialog").getByRole("option", { name: /^Left-Thalamus-Proper/ }).click();
+  await page.keyboard.press("Escape");
+  await ready();
+  await expect(hint).toBeHidden();
+  expect(await canvas().boundingBox()).toEqual(box);
+});
+
+test("the scene's controls share the tabs' line where they fit, and take the next one whole where they do not", async () => {
+  test.setTimeout(120_000);
+  await launch(1440, 900);
+  await openNetworks();
+  await ready();
+  // The atlas picker and Clear selection: the widest row of controls this page has.
+  await page.getByRole("radio", { name: "Cortical regions" }).click();
+  const tabs = page.locator('[data-page-active="true"]').getByTestId("run-pane-tabs");
+  await expect(tabs.getByRole("button", { name: "Clear selection" })).toBeVisible();
+  const measure = (width: number) =>
+    tabs.evaluate((host, w) => {
+      host.style.width = `${w}px`;
+      const box = (el: Element) => el.getBoundingClientRect();
+      const head = host.querySelector(".run-tabs-head")!;
+      const tabRow = box(head.querySelector('[aria-label="Run pane"]')!);
+      const icons = box(head.querySelector(".pane-controls")!);
+      const controls = [...head.querySelectorAll('[data-testid="scene-pane-atlas"] > *')].map(box);
+      const middle = (r: DOMRect) => r.top + r.height / 2;
+      return {
+        height: box(head).height,
+        bodyTop: box(host.querySelector(".run-tabs-body")!).top,
+        overflow: head.scrollWidth - head.clientWidth,
+        iconsAtTheRight: Math.abs(icons.right - box(head).right) <= 1,
+        iconsOnTheTabsLine: Math.abs(middle(icons) - middle(tabRow)) <= 1,
+        controlsOnTheTabsLine: controls.map((r) => Math.abs(middle(r) - middle(tabRow)) <= 1),
+        inOrder: controls.every((r, i) => r.left >= (i ? controls[i - 1]!.right : tabRow.right) && r.right <= icons.left),
+        controlsUnderTheTabs: controls.every((r) => r.top >= tabRow.bottom),
+        controlsInside: controls.every((r) => r.left >= box(head).left && r.right <= box(head).right),
+      };
+    }, width);
+
+  const wide = await measure(900);
+  expect(wide).toMatchObject({ overflow: 0, iconsAtTheRight: true, iconsOnTheTabsLine: true, controlsOnTheTabsLine: [true, true], inOrder: true });
+  // Terminal shows no controls, and what is under the line stays where it was.
+  await tabs.getByRole("radio", { name: "Terminal", exact: true }).click();
+  await expect(tabs.getByTestId("run-pane-tools")).toBeHidden();
+  expect((await measure(900)).bodyTop).toBe(wide.bodyTop);
+  await tabs.getByRole("radio", { name: "Scene", exact: true }).click();
+
+  const narrow = await measure(340);
+  expect(narrow).toMatchObject({ overflow: 0, iconsAtTheRight: true, iconsOnTheTabsLine: true, controlsUnderTheTabs: true, controlsInside: true });
+  expect(narrow.height).toBeGreaterThan(wide.height);
 });
 
 test("the Optimizer's Network target has the same pane, and it is as usable", async () => {

@@ -55,20 +55,20 @@ beforeEach(() => {
   host = document.createElement("div");
   const root = createRoot(host);
   unmount = () => act(() => root.unmount());
-  mount = (atlas) =>
-    act(async () => root.render(<ScenePane mode="target" subject="S1" atlas={atlas} atlasLocked tinted={[{ id: 1, name: "insula", hemi: "lh" }]} lines={LINES} linesKey={<p data-testid="key" />} note="Click a line." />));
+  mount = (atlas, note = "Click a line.") =>
+    act(async () => root.render(<ScenePane mode="target" subject="S1" atlas={atlas} atlasLocked tinted={[{ id: 1, name: "insula", hemi: "lh" }]} lines={LINES} note={note} />));
 });
-let mount: (atlas: string | null) => Promise<void>;
+let mount: (atlas: string | null, note?: string) => Promise<void>;
 afterEach(() => unmount());
 const hint = () => host.querySelector('[data-testid="scene-pane-hint"]')!.textContent;
-const key = () => host.querySelector('[data-testid="key"]');
 
-it("draws a network's lines on its own subject's head, with the note and the key to their colours", async () => {
+it("draws a network's lines on its own subject's head, with the page's note and never a sentence of its own", async () => {
   head.subject = { building: false, atlases: [{ id: "DK40" }], nets: [], parts: [] };
   await mount("DK40");
   expect(canvas.props!.lines).toBe(LINES);
   expect(hint()).toBe("Click a line.");
-  expect(key()).not.toBeNull();
+  await mount("DK40", "");
+  expect(hint()).toBe("");
 });
 
 it.each([
@@ -80,7 +80,6 @@ it.each([
   expect(canvas.props!.lines).toBeNull();
   expect(canvas.props!.label).toBe("guide head model");
   expect(hint()).toBe(says);
-  expect(key()).toBeNull();
 });
 
 it("says the subject's own head is drawn, without a brain, when no head has the network's atlas", async () => {
@@ -89,6 +88,8 @@ it("says the subject's own head is drawn, without a brain, when no head has the 
   expect(canvas.props!.label).toBe("S1 head model");
   expect(canvas.props!.lines).toBe(LINES);
   expect(hint()).toBe("S1's head is shown without a brain: gone has no surface to draw. Click a line.");
+  await mount("gone", "");
+  expect(hint()).toBe("S1's head is shown without a brain: gone has no surface to draw.");
 });
 
 it("a page that fixes the atlas offers no atlas selector, whether or not it has one yet", async () => {

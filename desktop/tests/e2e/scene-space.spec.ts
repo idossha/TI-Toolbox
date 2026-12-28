@@ -173,7 +173,7 @@ test("Optimizer: MNI opens on the whole cortex, and a sub-cortical atlas on its 
  */
 test("Optimizer: Explode pulls the MNI atlas apart, and only in MNI", async () => {
   const host = page.locator('[data-page-panel="optimizer"]').getByTestId("scene-pane-host");
-  const explode = host.getByTestId("scene-pane-explode");
+  const explode = page.locator('[data-page-panel="optimizer"]').getByTestId("scene-pane-explode");
   await expect(host).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
   await expect(explode).toHaveCount(0); // Subject space: a subject's own head has no Explode.
   await paneSwitch().getByRole("radio", { name: "MNI", exact: true }).click();

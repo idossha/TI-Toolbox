@@ -127,13 +127,6 @@ export const DEFAULT_OPACITY: Record<string, number> = { skin: 0.22 };
 /** The cortex under a network's fibres. */
 export const SEE_THROUGH_OPACITY = 0.25;
 
-/** What the line shader paints a fibre along each world axis (x, y, z), and what the key calls it. */
-export const DIRECTIONS = [
-  ["#ff0000", "Red: left–right"],
-  ["#00ff00", "Green: front–back"],
-  ["#0000ff", "Blue: up–down"],
-] as const;
-
 /** Marker diameter in CSS pixels. 11 px is comfortably clickable (the WCAG 2.2 target-size floor
  *  is 24 px including spacing, and electrodes on a 10-10 net are ~20 px apart at the default
  *  framing) without covering the anatomy underneath. */

@@ -39,7 +39,8 @@
  *  - **Every failure is a sentence, not an error box** — the server's own `detail` verbatim, and a
  *    page that still works without the pane.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   SCENE_DEBUG,
   SceneCanvas,
@@ -102,6 +103,7 @@ import {
   useSceneSurfaceRequests,
   useSceneSurfaces,
 } from "./queries";
+import { PaneToolsContext } from "../run/paneTools";
 import "./scene-pane.css";
 import { capDisplacements } from "./displacements";
 
@@ -113,7 +115,7 @@ export type SceneGesture = "electrode" | "region" | "place" | "none";
 
 export interface ScenePaneProps {
   mode: ScenePaneMode;
-  /** Rendered first in the atlas toolbar, on the same line as the atlas picker and Clear selection. */
+  /** Rendered first among the pane's controls, on the same line as the atlas picker and Clear selection. */
   toolbarLead?: ReactNode;
   /**
    * Draw **this subject's own head** instead of the packaged guide.
@@ -218,8 +220,6 @@ export interface ScenePaneProps {
   /** Streamlines over the head, grouped by the page's own rows (a network target's edge table). They
    *  are in the subject's own millimetres, so they are drawn on the subject's own head only. */
   lines?: SceneLines | null;
-  /** What the lines' colours mean, under the pane while the lines are drawn. */
-  linesKey?: ReactNode;
   /** A click on a line, by its group: the page's row, which the page toggles. */
   onLinePick?: (group: number) => void;
   /** Draw the cortex see-through and colourless but for these regions, faint in their atlas colours:
@@ -343,7 +343,6 @@ export function ScenePane({
   regions,
   onRegionsChange,
   lines: givenLines = null,
-  linesKey,
   onLinePick,
   tinted: givenTinted,
   lineLabel,
@@ -719,6 +718,7 @@ export function ScenePane({
   );
 
   const [hovered, setHovered] = useState<string | null>(null);
+  const tools = useContext(PaneToolsContext);
   const onHoverChange = useCallback(
     (target: PickTarget | null) => {
       if (gesture === "place") {
@@ -877,6 +877,8 @@ export function ScenePane({
     if (note) return note;
     if (noBrain) return noBrain;
     if (sideError) return sideError instanceof SceneError ? sideError.message : "Some of this scene could not be loaded.";
+    // A network pane with an empty note has nothing to say.
+    if (tinted) return "";
     if (gesture === "electrode" && mode !== "montage") return "Click an electrode to add or remove it from the active bucket.";
     if (gesture === "electrode") {
       return activePairs.length === 0
@@ -945,33 +947,9 @@ export function ScenePane({
     [manifestData],
   );
 
-  return (
-    <div
-      className={`scene-pane-host ${className ?? ""}`.trim()}
-      data-testid="scene-pane-host"
-      data-mode={mode}
-      data-gesture={gesture}
-      data-state={state}
-      data-renderer="native"
-      data-active-channel={activeChannel ?? ""}
-      data-pick={capOffered ? pickKind : ""}
-    >
-      {showing || gesture === "electrode" ? (
-        <div className="scene-pane-head">
-          {showing ? (
-            <p className="scene-pane-showing" data-testid="scene-pane-showing">
-              Showing: <strong>{showing.montage}</strong> · {showing.net}
-            </p>
-          ) : null}
-          {gesture === "electrode" ? (
-            mode === "montage" ? (
-              <ChannelLegend pairs={activePairs} activeChannel={activeChannel} onActivate={activateChannel} />
-            ) : (
-              electrodeLegend
-            )
-          ) : null}
-        </div>
-      ) : null}
+  // One node, so the legend that a click on Electrodes adds goes under the toggle just clicked.
+  const toolbar = (
+    <>
       {wantsRegions && atlasOptions.length > 0 ? (
         <div className="scene-pane-atlas" data-testid="scene-pane-atlas">
           {toolbarLead}
@@ -1007,11 +985,39 @@ export function ScenePane({
             </Button>
           ) : null}
           {canExplode && !lines ? <ExplodeButton exploded={exploded} onToggle={() => setExploded((value) => !value)} /> : null}
-          <span className="scene-pane-hovered" data-testid="scene-pane-hovered">
-            {hovered ?? ""}
-          </span>
         </div>
       ) : null}
+      {showing || gesture === "electrode" ? (
+        <div className="scene-pane-head">
+          {showing ? (
+            <p className="scene-pane-showing" data-testid="scene-pane-showing">
+              Showing: <strong>{showing.montage}</strong> · {showing.net}
+            </p>
+          ) : null}
+          {gesture === "electrode" ? (
+            mode === "montage" ? (
+              <ChannelLegend pairs={activePairs} activeChannel={activeChannel} onActivate={activateChannel} />
+            ) : (
+              electrodeLegend
+            )
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+
+  return (
+    <div
+      className={`scene-pane-host ${className ?? ""}`.trim()}
+      data-testid="scene-pane-host"
+      data-mode={mode}
+      data-gesture={gesture}
+      data-state={state}
+      data-renderer="native"
+      data-active-channel={activeChannel ?? ""}
+      data-pick={capOffered ? pickKind : ""}
+    >
+      {tools === undefined ? toolbar : tools && createPortal(toolbar, tools)}
       <div className="scene-pane-stage">
         {state === "ready" ? (
           <SceneCanvas
@@ -1076,16 +1082,22 @@ export function ScenePane({
             ) : null}
           </div>
         )}
-        {labelsSentence ? (
-          <p className="scene-pane-status" role="status" data-testid="scene-pane-status" title={labelsSentence}>
-            {labelsSentence}
-          </p>
-        ) : null}
+        <div className="scene-pane-over">
+          {labelsSentence ? (
+            <p className="scene-pane-status" role="status" data-testid="scene-pane-status" title={labelsSentence}>
+              {labelsSentence}
+            </p>
+          ) : null}
+          {wantsRegions && atlasOptions.length > 0 ? (
+            <span className="scene-pane-hovered" data-testid="scene-pane-hovered">
+              {hovered ?? ""}
+            </span>
+          ) : null}
+        </div>
       </div>
       <p className="scene-pane-hint" data-testid="scene-pane-hint">
         {state === "ready" ? hint : ""}
       </p>
-      {lines ? linesKey : null}
     </div>
   );
 }

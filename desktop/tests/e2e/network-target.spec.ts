@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { connectLauncher, gotoPage, launchElectronApp } from "./_helpers";
 import { OFFERED_LINE } from "../../src/renderer/pages/_shared/roi/tract";
-import { DIRECTIONS, SCENE_PALETTE } from "../../src/renderer/scene/palette";
+import { SCENE_PALETTE } from "../../src/renderer/scene/palette";
 import { clearOptRows, addOptRow, openOptEditor, closeOptEditor, setOptSubject } from "./_jobs";
 
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL ?? "http://127.0.0.1:8790";
@@ -177,13 +177,6 @@ test("the pane draws the listed edges and a click on a line toggles that edge", 
   await expect(page.getByTestId("scene-pane-atlas-locked")).toHaveText("Atlas: DK40");
 
   // The mock's lines run left to right, so the chosen one is red alone and the offered one is grey.
-  const key = page.getByTestId("network-direction-key");
-  await expect(key).toHaveText("Red: left–rightGreen: front–backBlue: up–down");
-  // Each swatch is its own axis's colour, x, y, z being pure red, green, blue (`scene-lines.spec.ts`).
-  const swatches = await key.locator(".scene-direction").evaluateAll((items) =>
-    items.map((item) => [getComputedStyle(item.querySelector(".scene-legend-swatch")!).backgroundColor, item.textContent]),
-  );
-  expect(swatches).toEqual(DIRECTIONS.map(([, label], axis) => [`rgb(${[0, 1, 2].map((c) => (c === axis ? 255 : 0)).join(", ")})`, label]));
   await expect(page.getByTestId("scene-pane-hint")).toContainText("Click a line");
   await page.waitForFunction(() => window.__scene?.camera.settled === true);
   const [red, grey] = await page.evaluate(() =>

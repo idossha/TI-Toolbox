@@ -18,6 +18,7 @@ import { QueryClient, QueryClientProvider, type UseQueryResult } from "@tanstack
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { atlasSurfacePart } from "../../src/renderer/pages/_shared/scene/model";
 import { NetworkPane } from "../../src/renderer/pages/_shared/scene/NetworkPane";
+import { OFFERED_LINE } from "../../src/renderer/pages/_shared/roi/tract";
 import { TargetPreview } from "../../src/renderer/pages/_shared/scene/TargetPreview";
 import { ExportPreview } from "../../src/renderer/pages/panels/visual-exporter/ExportPreview";
 import type { NetworkRoiValue, RoiValue } from "../../src/renderer/pages/_shared/roi/types";
@@ -26,7 +27,7 @@ const scene = vi.hoisted(() => ({ props: null as Record<string, unknown> | null 
 vi.mock("../../src/renderer/pages/_shared/scene/ScenePane", () => ({
   ScenePane: (props: Record<string, unknown>) => {
     scene.props = props;
-    return props.linesKey;
+    return null;
   },
 }));
 
@@ -103,7 +104,6 @@ describe("what a network pane shows", () => {
   // Authored: two connections, three cortical ends, one subcortical end, and a seed nothing joins.
   const chosen: NetworkRoiValue = { ...value, seeds: ["lh.insula", "rh.cuneus"], pairs: [["lh.insula", "rh.insula"], ["lh.precentral", "Left-Thalamus-Proper"]] };
   const manifest = (client: QueryClient) => client.setQueryData(["tract-manifest", "CHN"], { available: true, atlas: "DK40", regions: [], fingerprint: "f" });
-  const key = () => host.querySelector('[data-testid="network-direction-key"]');
 
   it("a network pane takes no region click, and tints both ends of each chosen connection and nothing else", async () => {
     const row = (label: number, name: string, hemi: "lh" | "rh") => ({ label, id: label, name, hemi, color: "#102030" });
@@ -197,13 +197,13 @@ describe("what a network pane shows", () => {
     expect(read()).toEqual({ 1: { label: "lh.insula – rh.insula · n 20", chosen: false }, 2: { label: "lh.insula – Brain-Stem · n 10", chosen: true } });
   });
 
-  it("explains the direction colours only when a chosen connection is drawn", async () => {
+  it("colours a chosen connection by its direction, and one only on offer grey", async () => {
+    // `null` is the shader's own direction colour.
+    const colors = () => (scene.props!.lines as { colors: unknown[] }).colors;
     await drawnFor([["lh.insula", "rh.insula"]]);
-    expect(scene.props!.lines).not.toBeNull();
-    expect(key()).not.toBeNull();
+    expect(colors()).toEqual([null]);
     // The one chosen connection is not in this subject's list: what is drawn is only on offer, grey.
     await drawnFor([["lh.precentral", "Left-Thalamus-Proper"]]);
-    expect(scene.props!.lines).not.toBeNull();
-    expect(key()).toBeNull();
+    expect(colors()).toEqual([OFFERED_LINE]);
   });
 });

@@ -183,7 +183,8 @@ test("the label browser falls back to the typed field when the volume cannot be 
   // clicking it says so in a toast rather than doing nothing (DESIGN.md §6.3).
   await expect(page.getByTestId("run-button")).toHaveAttribute("title", /Invalid label format/);
   await page.getByTestId("run-button").click();
-  await expect(page.getByText(/Invalid label format/)).toBeVisible();
+  // The toast by its own element: the Plan card says the same sentence a moment later.
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: /Invalid label format/ })).toBeVisible();
 
   await page.fill("#ve-labels", "10, 49");
   const job = await submittedJob(() => page.getByTestId("run-button").click());

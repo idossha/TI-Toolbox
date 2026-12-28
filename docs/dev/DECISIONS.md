@@ -5461,6 +5461,8 @@ with one tangent each (`target_points`, scored as `dir_TI`, equal to `tit.calc.e
 
 ## 2026-12-27 — A network is coloured by direction in a see-through brain, and the pane picks no region
 
+**Superseded 2026-12-28** for the key under the pane: see "The network pane explains nothing under it, and the scene's controls share the tabs' line". The rest stands.
+
 **Decision.** In the 3D pane of a network target the chosen streamlines are coloured by local direction (red left-right, green front-back, blue up-down), with a key under the pane. The cortex is see-through and colourless, and only the regions the chosen connections join are tinted, faintly, in their atlas colours. Connections on offer stay grey and behind. A click on the brain does nothing; regions are chosen in the form, and a click on a line still toggles a connection. Supersedes the 2026-12-24 entry "A network is one colour on a grey brain" for colour and region picking.
 
 **Why.** The maintainer asked for it. One yellow said only "chosen", which grey against colour already says; direction shows the shape of a bundle and is the convention of the renders. An opaque cortex could not show what lies inside it or behind it. The objection of 2026-12-24, that direction means nothing to a reader who does not know the convention, is answered by the key.
@@ -5505,3 +5507,24 @@ This amends *The Analyzer measures a network; the exporter only draws it* (2026-
 **Cost.** "Strongest here" waits for a job of minutes the first time in a simulation, and again after the simulation or the tractography changes. A render with `connectome` on has no connectome figure until then, and the log says why.
 
 Verified by `tests/test_tract_assess.py`, `tests/numerical/test_tract_fields.py`, `tests/test_tract_routes.py`, `tests/test_tract_viz.py`, `desktop/tests/unit/network-measure-all.test.tsx` and `desktop/tests/e2e/visual-exporter.spec.ts`.
+
+## 2026-12-28 — The network pane explains nothing under it, and the scene's controls share the tabs' line
+
+**Decision.** The colour key under the network pane and the sentence "Your network. Point at a line to see which regions it joins." are removed. The colours stay, and pointing at a line still names its connection. What a network pane still has to say (how to pick by connection, or that the lines are loading, thinned out or not drawable) lies over the scene at the bottom right, and an empty note is not drawn. This supersedes the key in "A network is coloured by direction in a see-through brain, and the pane picks no region" (2026-12-27).
+
+On every page with Terminal/Scene tabs, the scene's own controls sit on the tabs' line, between the tabs and the Expand and Collapse icons:
+
+- Controls that do not fit wrap under the tabs as a group, and wrap again rather than cut one off. The icons are outside what wraps, so they stay at the right of the first line.
+- The Simulator's **Showing** chip and channel chips ask for a fixed 560 px, not their content's width, and get the pane's whole width on a line of their own: the chips grow as electrodes are picked, and the scene must not move under the pointer.
+- The Terminal tab shows no scene control and keeps no blank line for them.
+- The name of what the pointer is on lies over the scene at the top left. On the controls' line it would have no room, or would push them onto a second one.
+
+**Why.** The maintainer, using the app: the key and the sentence are not needed, and the controls should be on the same line as the tabs if possible. `docs/wiki/tractography-targets.md` explains the colours, which answers the objection of 2026-12-24 that the key was there to answer.
+
+**Alternatives rejected.** Keeping a row under the pane for the note: blank most of the time, or a scene that changes height as a note comes and goes. Keeping the wrapped line's height on the Terminal tab: a blank band above the log.
+
+**Cost.** A reader who does not know the colour convention has to open the wiki. The atlas picker is narrower on the shared line, so a long atlas name is shortened there sooner; its full name is in the list. Where the controls wrap, the content under them starts higher on Terminal than on Scene.
+
+Measured in headless Chromium on the mock server's data, in windows of 1600x1000 and 1180x800 and with the run pane at its narrowest there (inner widths of 678, 434, 518 and 388 px). The atlas controls of a flex row share the tabs' line at 678 and 518 px and take one line of their own at 434 and 388 px; a network's do so at all four, but for **Open mask in TetraVox** at 388 px. The centres on a shared line agree within 1 px, the icons stay at the right edge of the first line, nothing overlaps, and the line is 28 px high on both tabs. A network's canvas ends at the pane's bottom edge (0 px, against 18 px where a pane keeps its hint under the scene).
+
+Verified by `desktop/tests/unit/run-pane-tools.test.tsx`, `desktop/tests/unit/scene-hint-dialog.test.tsx` and `desktop/tests/e2e/network-scene-layout.spec.ts`.

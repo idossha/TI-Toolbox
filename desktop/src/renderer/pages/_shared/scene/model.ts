@@ -326,10 +326,10 @@ export function explodeOffered(guide: string, drawnSubject: string | null, atlas
 }
 
 /**
- * A pane's hint while a dialog covers it: a click needs the dialog closed first, and there is
- * nothing to hover. Every hint and `note` words its offers as "Click …" and "Point at …" sentences,
- * so the rule is here once instead of in each page that writes one.
+ * A pane's hint while a dialog covers it: a click needs the dialog closed first. Every hint and
+ * `note` words its offers as "Click …" sentences, so the rule is here once instead of in each page
+ * that writes one.
  */
 export function hintUnderDialog(hint: string): string {
-  return hint.replace(/ ?Point at [^.]*\./, "").replace(/(^|\. )Click /, "$1Close the dialog, then click ");
+  return hint.replace(/(^|\. )Click /, "$1Close the dialog, then click ");
 }

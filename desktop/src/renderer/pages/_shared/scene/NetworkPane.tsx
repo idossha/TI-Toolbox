@@ -8,7 +8,6 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { useTractLines, useTractManifest, type RegionPair } from "../roi/tract";
 import { samePair, withChoice } from "../roi/networkChoice";
 import { withNetworkEdit, type NetworkRoiValue, type RoiValue } from "../roi/types";
-import { DIRECTIONS } from "../../../scene/palette";
 import { ScenePane } from "./ScenePane";
 import { useSceneRegions } from "./queries";
 import type { SceneRegionRef } from "./model";
@@ -54,6 +53,7 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
   );
 
   // A ready-made or ranked network is chosen in the form: a click here would quietly unmake it.
+  // Drawn whole, it needs no sentence.
   const byConnection = !value.how || value.how === "connection";
   const note = !manifest.data?.available
     ? "No network yet: this subject's head is shown for orientation."
@@ -69,7 +69,7 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
           ? `Click a line to add or remove that connection. ${listed > drawn.length ? "Only the largest are drawn; the list has them all." : "Grey ones are not chosen."}`
           : drawn.length < value.pairs.length
             ? `Your network, drawn with ${drawn.length} of its ${value.pairs.length} connections.`
-            : "Your network. Point at a line to see which regions it joins.";
+            : "";
 
   return (
     <div className="scene-pane-wrap" data-testid="scene-pane-wrap" data-target="network">
@@ -81,18 +81,6 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
         cortexSwitch={cortexSwitch}
         tinted={connected}
         lines={lines}
-        linesKey={
-          lines?.colors.includes(null) ? (
-            <p className="scene-pane-hint" data-testid="network-direction-key">
-              {DIRECTIONS.map(([color, label]) => (
-                <span key={color} className="scene-direction">
-                  <span className="scene-legend-swatch" style={{ background: color }} aria-hidden />
-                  {label}
-                </span>
-              ))}
-            </p>
-          ) : null
-        }
         onLinePick={onChange && byConnection ? onLinePick : undefined}
         lineLabel={lineLabel}
         note={note}

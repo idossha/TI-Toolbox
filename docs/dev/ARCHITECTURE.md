@@ -633,8 +633,8 @@ grey matter in the network's own atlas (the pane never offers another) and the l
 pixels (half-pixel offset draws, since `gl.lineWidth` is a no-op), drawn over the finished head because a
 streamline runs inside the cortex, whose depth would hide it, and depth-tested against each other only. Each is
 shaded by its angle to the view, over a dark rim. The chosen network is coloured by local direction in the
-subject's world axes (red left-right, green front-back, blue up-down; a `null` in `SceneLines.colors`), with a
-key under the pane; a connection only on offer is `OFFERED_LINE`, grey, and lies behind
+subject's world axes (red left-right, green front-back, blue up-down; a `null` in `SceneLines.colors`). No key
+is drawn; the wiki explains the colours. A connection only on offer is `OFFERED_LINE`, grey, and lies behind
 (`SceneLines.behindFrom`). The cortex is see-through and colourless, and only the regions the chosen
 connections join are tinted in their atlas colours (`ScenePane.tinted`). Subcortical ends are not tinted: a
 subject's scene serves the skin and the cortex and no subcortical surface. Decision S1 still holds: no
@@ -1207,7 +1207,9 @@ properties that the stylesheet's `min-width`/`max-width` read, so a remembered w
 on load and on every window resize while the preference itself is kept. Below a 1140 px window
 (`@media (max-width: 1139px)`, pinned to the constants by `tests/unit/pane-state.test.ts`) the
 panes stack instead. Expand gives the pane the whole box and hides the work pane until Esc or
-restore; collapse hides the pane behind a 16 px rail. The Terminal does not wrap; long lines
+restore; collapse hides the pane behind a 16 px rail. The scene's controls share the line of the
+Terminal/Scene tabs, or wrap under it as a group when they do not fit; Expand and Collapse stay at the
+right of the first line (`RunPaneTabs`, `paneTools.ts`). The Terminal does not wrap; long lines
 scroll sideways. Results' preview and Jobs' detail column keep a 320 px floor and a 70 vw ceiling.
 
 The context bar owns command search, connection state and running-job count. Scientific scope stays

@@ -58,6 +58,7 @@ const { emptyAnalyzerRow } = await import("../../src/renderer/pages/analyzer/Job
 const { default: optimizer } = await import("../../src/renderer/pages/optimizer/index");
 const { emptyOptimizerRow } = await import("../../src/renderer/pages/optimizer/rows");
 const { ScenePane } = await import("../../src/renderer/pages/_shared/scene/ScenePane");
+const { NetworkPane } = await import("../../src/renderer/pages/_shared/scene/NetworkPane");
 const { ExportPreview } = await import("../../src/renderer/pages/panels/visual-exporter/ExportPreview");
 const { sceneFor } = await import("../../src/renderer/pages/simulator/sceneFocus");
 
@@ -102,7 +103,7 @@ const pages = {
 const targets: [string, RoiValue, string, string][] = [
   ["an atlas target", { mode: "cortical", space: "subject", atlas: "DK40", regions: [] }, "Click a region to add or remove it from the ROI.", "Close the dialog, then click a region to add or remove it from the ROI."],
   ["a network chosen by connection", network("connection"), "Click a line to add or remove that connection. Grey ones are not chosen.", "Close the dialog, then click a line to add or remove that connection. Grey ones are not chosen."],
-  ["a ready-made network", network("preset"), "Your network. Point at a line to see which regions it joins.", "Your network."],
+  ["a ready-made network", network("preset"), "", ""],
 ];
 
 it.each((["Analyzer", "Optimizer"] as const).flatMap((page) => targets.map((target) => [page, ...target] as const)))("%s, %s: open Job settings change what the pane offers, until they close", async (page, _what, roi, offers, covered) => {
@@ -121,6 +122,21 @@ it.each((["Analyzer", "Optimizer"] as const).flatMap((page) => targets.map((targ
   expect(hint()).toBe(covered);
   await press('button[aria-label="Close dialog"]');
   expect(hint()).toBe(offers);
+});
+
+it("a drawn network is shown without a sentence or a key to its colours, unless a click picks", async () => {
+  const pane = async (how: NetworkRoiValue["how"], pairs?: NetworkRoiValue["pairs"]) => {
+    const value = network(how) as NetworkRoiValue;
+    await render(<NetworkPane subject="101" value={{ ...value, pairs: pairs ?? value.pairs }} onChange={() => {}} />);
+    return host.querySelector('[data-testid="scene-pane-hint"]')!;
+  };
+  for (const how of ["preset", "region", "strongest"] as const) {
+    // Empty to the stylesheet as well: scene-pane.css hides an `:empty` note, and draws no box for it.
+    expect((await pane(how)).matches(":empty"), how).toBe(true);
+    expect(host.textContent, how).not.toMatch(/Your network|left–right|front–back|up–down/);
+  }
+  expect((await pane("connection")).textContent).toBe("Click a line to add or remove that connection. Grey ones are not chosen.");
+  expect((await pane("preset", [])).textContent).toBe("Choose a network to see it here.");
 });
 
 const nothing = () => {};
