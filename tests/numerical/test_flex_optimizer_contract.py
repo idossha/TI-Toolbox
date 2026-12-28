@@ -64,6 +64,11 @@ with tempfile.TemporaryDirectory() as folder:
     opt.run()
     assert not list(Path(folder).glob("*.mat"))
     del opt._candidate_recorder
+    # Points given in place of the ROI's elements are not in the MATLAB file either.
+    opt.target_points = lambda mesh: None
+    opt.run()
+    assert not list(Path(folder).glob("*.mat"))
+    opt.target_points = None
     module.logger.removeHandler(handler)
 assert opt.optim_funvalue == 0.0
 assert np.array_equal(opt.optim_parameters, [0.0])

@@ -13,7 +13,7 @@ Pre-processing turns a subject's MRI into the head model that every simulation a
 3. Review the plan. It shows how the stages depend on each other and which outputs already exist; for those, choose whether to skip them or replace and rerun.
 4. Press **Run preprocessing** (**Queue N jobs** for several subjects), and follow the jobs on [Jobs]({{ site.baseurl }}/wiki/jobs/): live progress, logs, cancelling and failures. The [Overview]({{ site.baseurl }}/wiki/overview/) shows which outputs each subject has.
 
-{% include figure.html src="/assets/imgs/v3/preprocessing-page.png" alt="The Pre-processing page: a table of subjects with the outputs each has and ernie ticked, the structural and DWI stages as checkboxes below, and an idle terminal beside them" caption="The subjects and what each already has on top, the structural and diffusion stages below. Each (i) explains its stage: what it reads, runs and writes." width="640" %}
+{% include figure.html src="/assets/imgs/v3/preprocessing-page.png" alt="The Pre-processing page: a table of subjects with the outputs each has and ernie ticked, the structural and diffusion stages, Tractography among them, as checkboxes below, and an idle terminal beside them" caption="The subjects and what each already has on top, the structural and diffusion stages below. Each (i) explains its stage: what it reads, runs and writes." width="640" %}
 
 <details markdown="1">
 <summary>In a script</summary>
@@ -46,7 +46,7 @@ CHARM creates the head model required for simulations. Reconstruction, segmentat
 - **SimNIBS charm** builds the head model, then `subject_atlas` writes the subject's atlas. The [Tissue analyzer]({{ site.baseurl }}/wiki/tissue-analyzer/) runs on that head model.
 - **FastSurfer segmentation**, or the optional **FreeSurfer** reconstruction, gives finer regions. FastSurfer reads the converted T1 and runs beside charm. See [FastSurfer and FreeSurfer]({{ site.baseurl }}/wiki/fastsurfer/).
 - **QSIPrep** preprocesses a diffusion scan in its own container. **Extract DTI tensor** fits the conductivity tensor from its output with DIPY, and also needs the CHARM head model. See [QSIPrep]({{ site.baseurl }}/wiki/diffusion-processing/).
-- **Tractography** tracks the whole brain from QSIPrep's output and the head model, and builds the network between atlas regions that the optimizers can target. See [Tractography]({{ site.baseurl }}/wiki/tractography/).
+- **Tractography** tracks the whole brain from QSIPrep's output and the head model, and builds the network between atlas regions that the optimizers can target, the Analyzer can measure and the 3D visual exporter can draw. See [Tractography]({{ site.baseurl }}/wiki/tractography/).
 - We also offer **QSIRecon**, for those who need other reconstructions of their diffusion data, such as NODDI, scalar maps or connectivity. See [QSIRecon]({{ site.baseurl }}/wiki/diffusion-processing/#stage-3-optional-qsirecon).
 
 <div class="flow" role="group" aria-label="What the stages make, and from what">

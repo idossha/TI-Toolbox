@@ -810,3 +810,20 @@
   font-size: 12px;
   color: var(--ink-3);
 }
+
+/* A network of many regions has hundreds of connections: its table scrolls, the pane does not grow. */
+.results-network-connections .data-table-container {
+  max-height: 420px;
+  overflow: auto;
+}
+
+.results-network-connections .data-table tbody td {
+  padding-block: var(--space-1);
+}
+
+.results-network-pair {
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}

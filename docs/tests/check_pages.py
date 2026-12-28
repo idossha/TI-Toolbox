@@ -246,16 +246,20 @@ class Server:
         h.end_headers()
         if head or status == 304:
             return
-        sent = 0
-        try:
-            for i in range(0, len(body), 65536):  # count what the browser read, not what it was offered
-                h.wfile.write(body[i:i + 65536])
-                sent += len(body[i:i + 65536])
-        except ConnectionError:
-            pass  # the browser stopped reading: a video needs only its first bytes to show
-        if tag := h.headers.get("x-check"):
+        tag = h.headers.get("x-check")
+        for i in range(0, len(body), 65536):  # count what the browser read, not what it was offered
+            part = body[i:i + 65536]
+            self._count(tag, len(part))  # before it is sent: whoever has read it may ask for the count at once
+            try:
+                h.wfile.write(part)
+            except ConnectionError:  # the browser stopped reading: a video needs only its first bytes to show
+                self._count(tag, -len(part))
+                return
+
+    def _count(self, tag: str | None, n: int) -> None:
+        if tag:
             with self._lock:
-                self._bytes[tag] = self._bytes.get(tag, 0) + sent
+                self._bytes[tag] = self._bytes.get(tag, 0) + n
 
 
 def parts(args: list[str]) -> dict[str, str] | None:

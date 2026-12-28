@@ -71,6 +71,10 @@ function part(
 const GALLERY_LINES: [number, number, number][][] = [
   [[-60, 0, 30], [0, 0, 30], [60, 0, 30]],
   [[-60, 0, -30], [0, 0, -30], [60, 0, -30]],
+  // One along each axis, coloured by direction.
+  [[-40, 0, 55], [0, 0, 55], [40, 0, 55]],
+  [[45, -40, 0], [45, 0, 0], [45, 40, 0]],
+  [[-45, 0, -20], [-45, 0, 0], [-45, 0, 20]],
 ];
 
 export function SceneGallery() {
@@ -104,15 +108,15 @@ export function SceneGallery() {
     }));
   }, [mounted]);
 
-  /** Two straight streamlines across the fixture, one group each: what a spec reads a line off. */
+  /** Straight streamlines across the fixture, one group each: what a spec reads a line off. */
   const lines = useMemo<SceneLines | null>(
     () =>
       showLines
         ? {
             positions: new Float32Array(GALLERY_LINES.flat(2)),
-            offsets: new Uint32Array([0, 3, 6]),
-            groups: new Uint32Array([0, 1]),
-            colors: [categoricalColor(0), categoricalColor(1)],
+            offsets: new Uint32Array([0, 3, 6, 9, 12, 15]),
+            groups: new Uint32Array([0, 1, 2, 3, 4]),
+            colors: [categoricalColor(0), categoricalColor(1), null, null, null],
           }
         : null,
     [showLines],

@@ -16,6 +16,7 @@
         "field": "TI_max",
         "mask_path": null,
         "mode": "single",
+        "network": null,
         "output_dir": null,
         "radius": 8,
         "region": null,

@@ -26,7 +26,7 @@ type Vec3 = Rgb;
  */
 export type { Rgb as Vec3, SceneMarker } from "../../../scene/types";
 export type { SceneSelection } from "../../../scene/selection";
-export { SCENE_PALETTE, DEFAULT_OPACITY } from "../../../scene/palette";
+export { SCENE_PALETTE, DEFAULT_OPACITY, SEE_THROUGH_OPACITY } from "../../../scene/palette";
 
 /** A region as the ROI picker holds it (`pages/_shared/roi/types.ts`'s `RoiRegion`). */
 export interface SceneRegionRef {
@@ -323,4 +323,13 @@ export function atlasSurfacePart(entry?: { kind?: string; aligned_to?: string })
  */
 export function explodeOffered(guide: string, drawnSubject: string | null, atlasLabelled: boolean, atlasPart: string): boolean {
   return guide === "mni" && drawnSubject === null && atlasLabelled && atlasPart !== "gm";
+}
+
+/**
+ * A pane's hint while a dialog covers it: a click needs the dialog closed first. Every hint and
+ * `note` words its offers as "Click …" sentences, so the rule is here once instead of in each page
+ * that writes one.
+ */
+export function hintUnderDialog(hint: string): string {
+  return hint.replace(/(^|\. )Click /, "$1Close the dialog, then click ");
 }

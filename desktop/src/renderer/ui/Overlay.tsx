@@ -3,7 +3,7 @@ import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePageActive } from "../app/pageActivity";
 import { Button, IconButton, type ButtonVariant } from "./Button";
 
@@ -22,6 +22,39 @@ function usePageOverlay(open?: boolean, onOpenChange?: (open: boolean) => void) 
       if (!active) event.preventDefault();
     },
   };
+}
+
+let modals = 0;
+const modalListeners = new Set<() => void>();
+
+/** Tells `useModalOpen` of a modal: while it is open nothing under it takes the pointer. */
+export function useCountedModal(open: boolean): void {
+  useEffect(() => {
+    if (!open) return;
+    const count = (by: number) => {
+      modals += by;
+      modalListeners.forEach((listener) => listener());
+    };
+    count(1);
+    return () => count(-1);
+  }, [open]);
+}
+
+function useModalOverlay(open?: boolean, onOpenChange?: (open: boolean) => void) {
+  const overlay = usePageOverlay(open, onOpenChange);
+  useCountedModal(overlay.open);
+  return overlay;
+}
+
+/** Whether a dialog covers the page, for text that says what a click on the page does. */
+export function useModalOpen(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      modalListeners.add(listener);
+      return () => modalListeners.delete(listener);
+    },
+    () => modals > 0,
+  );
 }
 
 export function Dialog({
@@ -47,7 +80,7 @@ export function Dialog({
   footer?: ReactNode;
   trigger?: ReactNode;
 }) {
-  const overlay = usePageOverlay(open, onOpenChange);
+  const overlay = useModalOverlay(open, onOpenChange);
   return (
     <DialogPrimitive.Root open={overlay.open} onOpenChange={overlay.onOpenChange}>
       {trigger && <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>}
@@ -99,7 +132,7 @@ export function AlertDialog({
   cancelLabel?: string;
   trigger?: ReactNode;
 }) {
-  const overlay = usePageOverlay(open, onOpenChange);
+  const overlay = useModalOverlay(open, onOpenChange);
   return (
     <AlertDialogPrimitive.Root open={overlay.open} onOpenChange={overlay.onOpenChange}>
       {trigger && <AlertDialogPrimitive.Trigger asChild>{trigger}</AlertDialogPrimitive.Trigger>}
@@ -139,7 +172,7 @@ export function Drawer({
   side?: "right";
 }) {
   void side;
-  const overlay = usePageOverlay(open, onOpenChange);
+  const overlay = useModalOverlay(open, onOpenChange);
   return (
     <DialogPrimitive.Root open={overlay.open} onOpenChange={overlay.onOpenChange}>
       <DialogPrimitive.Portal>

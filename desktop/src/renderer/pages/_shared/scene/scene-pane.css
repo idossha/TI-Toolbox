@@ -40,12 +40,26 @@
   color: var(--ink-2);
 }
 
-/* Over the stage, clear of the camera presets in the top-right corner. */
-.scene-pane-status {
+/* Over the stage, clear of the camera presets in the top-right corner: what is loading or failed,
+   and the name of what the pointer is on (N3's "hover names the region"; a highlight with no name
+   leaves the user guessing which of 70 atlas rows lit up). Nothing beside it moves for it. */
+.scene-pane-over {
   position: absolute;
   top: 8px;
   left: 8px;
   max-width: calc(100% - 136px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  pointer-events: none;
+}
+
+.scene-pane-status,
+.scene-pane-hovered,
+.scene-pane-wrap[data-target="network"] .scene-pane-hint {
+  box-sizing: border-box;
+  max-width: 100%;
   margin: 0;
   padding: 2px var(--space-2);
   overflow: hidden;
@@ -58,6 +72,11 @@
   border: 1px solid rgba(230, 235, 241, 0.14);
   border-radius: var(--radius-control);
   pointer-events: none;
+}
+
+.scene-pane-hovered:empty,
+.scene-pane-wrap[data-target="network"] .scene-pane-hint:empty {
+  display: none;
 }
 
 .scene-pane-retry {
@@ -77,7 +96,7 @@
 }
 
 /*
- * One 24 px row above the stage: the "Showing:" chip first, the channel legend's chips immediately
+ * One 24 px row: the "Showing:" chip first, the channel legend's chips immediately
  * to its right, sharing a vertical centre. It wraps only when the pane is narrower than the two
  * together, and then it is the legend that moves to the second line — the "Showing" claim stays
  * first because it names what everything else in the row is about. Top-aligned, so a legend that
@@ -179,25 +198,21 @@
   font-weight: 600;
 }
 
-/* The atlas selector and the hovered region's name, above the stage: N3's "hover names the
-   region". A highlight with no name leaves the user guessing which of 70 atlas rows lit up. */
+/* The atlas selector and what goes with it. It wraps rather than cut a control off. */
 .scene-pane-atlas {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 0 2px 6px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
-.scene-pane-hovered {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
+/* One starting width whatever the atlas is called, so choosing another never moves the row; it grows
+   into the room that is left. 72 px shows DK40, and keeps the space switch, this and Clear selection on
+   one line in the narrowest run pane (400 px). */
+.scene-pane-atlas > .select-trigger {
+  flex: 1 1 72px;
+  width: 72px;
 }
 
 /* Below the run shape's 1140px breakpoint the scene sits in a full-width, content-sized pane
@@ -217,6 +232,22 @@
   flex-direction: column;
   min-height: 0;
   height: 100%;
+}
+
+/*
+ * A network pane's note lies over the stage, opposite Layers, and is gone when it is empty: the
+ * scene keeps one size whether the note is there or not, and no blank row waits under it.
+ */
+.scene-pane-wrap[data-target="network"] > .scene-pane-host {
+  position: relative;
+}
+
+.scene-pane-wrap[data-target="network"] .scene-pane-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 96px);
+  white-space: normal;
 }
 
 .scene-pane-wrap > .scene-pane-host {

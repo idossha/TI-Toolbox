@@ -4613,12 +4613,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every edge of an assessed simulation with its medians along the fibres */
+        /** A simulation's edges with their medians along the fibres, all of them or one network's */
         get: {
             parameters: {
                 query: {
                     subject: string;
                     simulation: string;
+                    /** @description A network measured in this simulation: its connections, from its own table. Without it, every edge of the brain, from a whole-tractogram run made after the simulation and the tractography last changed. A network measured before it had a table answers with its own pairs from such a run. */
+                    network?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4636,7 +4638,7 @@ export interface paths {
                     };
                 };
                 401: components["responses"]["Unauthorized"];
-                /** @description No such subject or simulation, or it is not assessed yet. */
+                /** @description No such subject or simulation, the network is not measured, or without `network` the whole tractogram was never measured or was measured before its inputs changed; `detail` says which. */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6726,15 +6728,17 @@ export interface components {
             kind: string;
         };
         SimulationNetworks: {
-            /** @description Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess stage has run. */
+            /** @description Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess stage has run. Every one that is there is listed, whether it can be used or not, but for an `all` that cannot be used, which would stand in for any network. A run that would replace one is asked about first. `assessed` says which of those made from region pairs are `current`. A listed `all` can be used; any other name that is absent from `assessed` is not confirmed. */
             networks: string[];
-            /** @description The networks recorded as made from region pairs, for telling a network already assessed from one that only shares its name. */
+            /** @description The networks recorded as made from region pairs, for telling a network from one that only shares its name. */
             assessed: {
                 name: string;
                 pairs: string[][];
                 n_streamlines: number;
+                /** @description Its file is the one that was recorded, and neither the simulation nor the tractography has changed since. Any other is measured again, under its own name, before it is drawn. */
+                current: boolean;
             }[];
-            /** @description Whether the assess stage has written this simulation's edges.json. */
+            /** @description Whether this simulation's whole tractogram was measured, which writes edges.json (a network's own run does not), and neither the simulation nor the tractography changed since. */
             has_edges: boolean;
             /** @description The files the user loaded that this simulation has assessed (tract/own_<name>/). */
             own_assessed: string[];
@@ -6930,6 +6934,20 @@ export interface components {
             figures?: components["schemas"]["Artifact"][];
             /** @description the analysis's own `scene.tetravox.json` (the viewer opens it as is); null when absent */
             scene?: string | null;
+            /** @description present only for a white-matter network measured by the tract job's assess stage (`name` is then `tract__<network>`). It has no `/summary`: its connections are `GET /api/tract/connections` with `network`, narrowed to `pairs` */
+            network?: {
+                name: string;
+                pairs: string[][];
+                n_streamlines: number;
+                /** @description `ti_along_mean`, `ti_max_mean`, `ti_avg_mean` (V/m) and `align_index`, over the network's streamlines */
+                metrics: {
+                    [key: string]: {
+                        median: number;
+                        p25: number;
+                        p75: number;
+                    };
+                };
+            };
         };
         Report: {
             id: string;
@@ -8042,7 +8060,7 @@ export interface components {
          *         ``"focality_tf"``).
          *     postproc : FieldPostproc
          *         Field post-processing method (``"max_TI"``, ``"dir_TI_normal"``,
-         *         or ``"dir_TI_tangential"``).
+         *         ``"dir_TI_tangential"`` or ``"ti_along"``).
          *     current_mA : float
          *         Current per channel in mA -- each of the two channels
          *         injects ``+current_mA`` / ``-current_mA`` (a 1:1 split), so the
@@ -8200,7 +8218,10 @@ export interface components {
          *         in ``mode="flex"`` without explicit *thresholds*, if
          *         *detailed_results* is combined with a callable-goal configuration
          *         (``goal="focality_tf"``, *optimize_current_ratio* or
-         *         *observe_background*), or if *mode* is
+         *         *observe_background*), if *postproc* does not fit the regions
+         *         (a cortical direction on a volume; ``"ti_along"`` on anything but a
+         *         network's mask, or with a focality goal, *observe_background* or
+         *         *detailed_results*), or if *mode* is
          *         ``"flex_adaptive"``/``"flex_multi_threshold"`` while *goal* is not
          *         ``"focality"``.
          *
@@ -8212,7 +8233,7 @@ export interface components {
          *     >>> cfg = FlexConfig(
          *     ...     subject_id="ernie",
          *     ...     goal="mean",                       # "mean" | "max" | "focality" | "focality_tf"
-         *     ...     postproc="max_TI",                 # "max_TI" | "dir_TI_normal" | "dir_TI_tangential"
+         *     ...     postproc="max_TI",                 # or "dir_TI_normal", "dir_TI_tangential", "ti_along"
          *     ...     current_mA=1.0,
          *     ...     electrode=FlexConfig.ElectrodeConfig(shape="ellipse", dimensions=[8.0, 8.0]),
          *     ...     roi=FlexConfig.SphericalROI(x=-35.0, y=5.0, z=5.0, radius=10.0, use_mni=True),
@@ -8804,6 +8825,9 @@ export interface components {
          *         Override output directory. ``None`` derives it from PathManager.
          *     visualize : bool
          *         Generate visualization artifacts.
+         *     network : NetworkDefinition or None
+         *         The network's definition. Required for ``analysis_type="network"``,
+         *         which reads none of the space, tissue, field and region settings.
          *
          *     Raises
          *     ------
@@ -8892,6 +8916,8 @@ export interface components {
              * @default null
              */
             mask_path: string | null;
+            /** @default null */
+            network: components["schemas"]["NetworkDefinition"] | null;
         };
         /**
          * PreprocessConfig
@@ -10165,8 +10191,9 @@ export interface components {
          *         The simulation whose ``tract/`` directory is read.
          *     tractogram : str
          *         A ``.trx`` file name inside ``Simulations/<sim>/tract/`` or an absolute path; its
-         *         directory supplies ``edges.json`` and ``connectome_*.npz``. Blank picks ``all.trx``,
-         *         else the directory's only ``.trx``.
+         *         directory supplies ``summary.json`` and, where the whole tractogram was measured,
+         *         ``edges.json`` and ``connectome_*.npz``. Blank picks ``all.trx``, else the directory's
+         *         only ``.trx``.
          *     metric : Metric
          *         What colours the tubes: ``ti_along``, ``ti_max``, ``ti_ratio``, ``align_index``
          *         (``ti_along / ti_avg``: field along the fibre over a random direction's, diverging
@@ -10183,7 +10210,10 @@ export interface components {
          *         foregrounds the top edges only.
          *     network_top_edges, network_min_streamlines : int
          *         How many of ``summary.json``'s top edges join the foreground, and the streamline
-         *         count an edge needs to be one of them.
+         *         count an edge needs to be one of them. They are drawn from ``all.trx``, which an assess
+         *         writes for a selection of kind ``"all"``; the connectome figure needs only a
+         *         whole-tractogram run (no selection). Both must be newer than the simulation and the
+         *         tractography.
          *     context_streamlines : int
          *         Faint context fibres drawn behind the network (0: none).
          *     network_from, network_to, network_name : list of str, list of str, str
@@ -10911,9 +10941,14 @@ export interface components {
          *     DIR_TI_TANGENTIAL : str
          *         Maximum TI envelope over the directions tangential to the
          *         cortical surface (within its plane).
+         *     TI_ALONG : str
+         *         TI envelope along the fibers of a white-matter network, at points
+         *         on its streamlines instead of at the ROI's elements.  Needs *roi*
+         *         to be a network's own mask (``masks/tract-<name>.nii.gz``) and
+         *         ``goal`` ``"mean"`` (length-weighted over the fibers) or ``"max"``.
          * @enum {string}
          */
-        FieldPostproc: "max_TI" | "dir_TI_normal" | "dir_TI_tangential";
+        FieldPostproc: "max_TI" | "dir_TI_normal" | "dir_TI_tangential" | "ti_along";
         /**
          * AtlasROI
          * @description Cortical surface ROI from a FreeSurfer annotation atlas.
@@ -11379,9 +11414,13 @@ export interface components {
          *         (a subject atlas, or a shipped MNI atlas warped to the subject).
          *     MASK : str
          *         The positive voxels of the NIfTI *mask_path*.
+         *     NETWORK : str
+         *         A white-matter *network*, read along each subject's own fibers
+         *         (:func:`tit.tract.run_group_network`). Group mode only: one subject's
+         *         network is the ``assess`` stage of :mod:`tit.tract`.
          * @enum {string}
          */
-        AnalysisType: "spherical" | "cortical" | "subcortical" | "mask";
+        AnalysisType: "spherical" | "cortical" | "subcortical" | "mask" | "network";
         /**
          * AnalyzerCoordinateSpace
          * @description Space of *center* for a spherical ROI.
@@ -11408,6 +11447,51 @@ export interface components {
          * @enum {string}
          */
         AnalyzerSpace: "mesh" | "voxel";
+        /**
+         * NetworkDefinition
+         * @description A network by its definition, which each subject of a group resolves on its own fibers.
+         *
+         *     Exactly one of ``preset``, ``regions_from`` and ``pairs`` says what it is. A single
+         *     subject's network is a :class:`Selection` instead: the connections already resolved.
+         *
+         *     Attributes:
+         *         name: Output stem in each subject's simulation; letters, digits, ``_`` and ``-``.
+         *         preset: A preset id (:data:`tit.tract.presets.PRESETS`).
+         *         include_opposite: Keep the opposite-hemisphere connections a preset leaves out.
+         *         regions_from: Every connection of these regions ...
+         *         regions_to: ... that ends in one of these; empty means wherever they end.
+         *         pairs: Region-name pairs ``[[a, b], ...]``, the same in every subject.
+         *         min_streamlines: A connection with fewer streamlines in a subject is not part of that
+         *             subject's network.
+         */
+        NetworkDefinition: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Preset
+             * @default null
+             */
+            preset: string | null;
+            /**
+             * Include Opposite
+             * @default false
+             */
+            include_opposite: boolean;
+            /** Regions From */
+            regions_from?: string[];
+            /** Regions To */
+            regions_to?: string[];
+            /** Pairs */
+            pairs?: string[][];
+            /**
+             * Min Streamlines
+             * @default 1
+             */
+            min_streamlines: number;
+        };
         /**
          * QSIPrepSettings
          * @description Subject-independent QSIPrep resource and pipeline settings.
@@ -11868,7 +11952,8 @@ export interface components {
          * @description A named subset of the whole-brain tractogram.
          *
          *     Attributes:
-         *         name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``.
+         *         name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``. ``all``, in any
+         *             case, is only for kind ``"all"``.
          *         kind: ``"all"``; ``"between"`` (one end in ``regions[0]``, the other in
          *             ``regions[1]``); ``"edges"`` (the union of the region pairs in ``pairs``);
          *             ``"from"`` (either end in any of ``regions``); ``"through"``
@@ -11963,8 +12048,10 @@ export interface components {
          *
          *     Attributes:
          *         simulations: Simulation folder names under ``Simulations/``.
-         *         selections: Bundles to write; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.
-         *             Edges, connectomes and per-streamline metrics always cover every streamline.
+         *         selections: Bundles to measure; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.
+         *             Only their streamlines are measured. None, or one of kind ``"all"``, measures the
+         *             whole tractogram, which also writes ``edges.json``, ``connectome_<metric>.npz``,
+         *             ``profiles.npz`` and ``streamline_metrics.npz``.
          *         step_mm: Uniform arc-length step the streamlines are resampled to before sampling.
          *             The activating function converges once the step is at most a quarter of
          *             ``af_scale_mm`` (on ernie, 0.5 vs 0.25 mm moves its median maximum by 1 %).
@@ -11973,8 +12060,8 @@ export interface components {
          *             pointwise derivative at a finite scale otherwise).
          *         thresholds: User thresholds (V/m) for the fraction-above summaries; none by default.
          *         profile_points: Nodes of the along-tract profiles.
-         *         min_streamlines: Edges with fewer streamlines are left out of the ``top_edges``
-         *             ranking in ``summary.json`` (they stay in every raw output).
+         *         min_streamlines: Edges with fewer streamlines are left out of a whole-tractogram run's
+         *             ``top_edges`` ranking in ``summary.json`` (they stay in every raw output).
          *         own_network: A file the user loaded for this head model (:mod:`tit.tract.own`), assessed in
          *             place of the tractogram: every output goes to ``tract/own_<name>/``, so the simulation's
          *             whole-tractogram outputs are not touched. ``selections`` is then ignored.

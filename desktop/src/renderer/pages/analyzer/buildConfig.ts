@@ -4,6 +4,7 @@
  * mounting the page component.
  */
 import type { RoiValue } from "../_shared/roi";
+import type { NetworkDefinition } from "../_shared/roi/networkChoice";
 import type { Sphere } from "./SphereRows";
 import type { AnalyzerConfig } from "./api";
 
@@ -77,9 +78,15 @@ export function buildConfig(opts: {
     mask_path: roiValue.mode === "mask" ? roiValue.path.trim() : null,
     atlas,
     region,
+    network: null,
     output_dir: null,
     visualize: true,
   };
+}
+
+/** One network measured in every subject of the cohort, each on its own fibers. */
+export function buildNetworkGroupConfig(subjectIds: string[], simulation: string, network: NetworkDefinition): AnalyzerConfig {
+  return { mode: "group", subject_ids: subjectIds, simulation, analysis_type: "network", network } as unknown as AnalyzerConfig;
 }
 
 export function rowTargets(row: {roi: RoiValue; combine: boolean}): RoiValue[] {

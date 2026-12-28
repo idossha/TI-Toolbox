@@ -106,7 +106,13 @@ from pydantic import BaseModel
 
 from tit.jobs.spec import JobKind
 from tit.server.schemas import SubjectId
-from tit.paths import PathManager, get_path_manager, has_real_entries, is_within
+from tit.paths import (
+    PathManager,
+    get_path_manager,
+    has_real_entries,
+    is_junk,
+    is_within,
+)
 from tit.server.app_defaults import with_app_defaults
 from tit.server.routes.validate import ALL_KINDS, KindNotConfigurable, cls_for
 
@@ -646,8 +652,10 @@ def _plan_leadfield(
 def _plan_analyzer(
     kind: str, pm: PathManager, config: Any, subject_ids: list[str], warnings: list[str]
 ) -> tuple[list[PlanJob], None]:
-    from tit.analyzer.config import AnalysisMode
+    from tit.analyzer.config import AnalysisMode, AnalysisType
 
+    if config.analysis_type == AnalysisType.NETWORK:
+        return _plan_group_network(kind, pm, config), None
     group = config.mode == AnalysisMode.GROUP
     if subject_ids:
         subjects = subject_ids
@@ -712,6 +720,45 @@ def _plan_analyzer(
         )
 
     return jobs, None
+
+
+def _plan_group_network(kind: str, pm: PathManager, config: Any) -> list[PlanJob]:
+    """Each subject's ``tract/`` folder, then the group's own (``subject=""``).
+
+    A subject's folder counts as existing only when this run replaces its network of that name:
+    an up-to-date one is read as it is, and the folder is shared with the other networks. Raises
+    ``ValueError`` (``sub-<id>: ...``) when a subject has no such network.
+    """
+    from tit.analyzer.group import group_output_dir
+    from tit.tract.group import group_run_name, needs_replacing, resolve_cohort
+
+    cohort = resolve_cohort(config.subject_ids, config.simulation, config.network)
+    jobs = []
+    for sid, selection in cohort.items():
+        replaces = needs_replacing(sid, config.simulation, selection)
+        jobs.append(
+            PlanJob(
+                kind=kind,
+                subject=sid,
+                output_dir=pm.sim_tract(sid, config.simulation),
+                exists=replaces,
+                will_overwrite=replaces,
+            )
+        )
+    output_dir = group_output_dir(
+        config.output_dir, group_run_name(config.simulation, config.network)
+    )
+    exists = _dir_exists(output_dir)
+    jobs.append(
+        PlanJob(
+            kind=kind,
+            subject="",
+            output_dir=output_dir,
+            exists=exists,
+            will_overwrite=exists,
+        )
+    )
+    return jobs
 
 
 def _analysis_dir(pm: PathManager, sid: str, config: Any) -> str:
@@ -1031,22 +1078,29 @@ def _plan_tract(kind: str, pm: PathManager, config: Any) -> tuple[list[PlanJob],
                     )
                 )
                 continue
-            # A bundle is replaced, and adding one to the folder replaces nothing: the rest of
-            # the folder covers every streamline whichever selections asked. With no selection
-            # that rest is the job's whole output.
-            written = [f"{s.name}.trx" for s in config.assess.selections] or [
-                "edges.json"
+            # A network's run writes that network's files alone, so adding one to the folder
+            # replaces nothing. With no selection, or one of kind "all", the job measures the
+            # whole tractogram and writes its files too.
+            selections = config.assess.selections
+            written = [
+                Path(output_dir, f"{s.name}.{ext}")
+                for s in selections
+                for ext in ("trx", "csv")
             ]
+            if not selections or any(s.kind == "all" for s in selections):
+                written += [Path(output_dir, "edges.json")]
+                written += [
+                    p for p in Path(output_dir).glob("*.npz") if not is_junk(p.name)
+                ]
+            # Not the folder: every network of this simulation shares it.
+            exists = any(p.is_file() for p in written)
             jobs.append(
                 PlanJob(
                     kind=kind,
                     subject=sid,
                     output_dir=output_dir,
-                    exists=_dir_exists(output_dir),
-                    will_overwrite=any(
-                        os.path.isfile(os.path.join(output_dir, name))
-                        for name in written
-                    ),
+                    exists=exists,
+                    will_overwrite=exists,
                 )
             )
     return jobs, None
@@ -1207,21 +1261,26 @@ def _bundle_selection(pm: PathManager, config: Any) -> Any:
     if not name or config.network_top_edges:
         return None
     from tit.blender import tract_data as td
-    from tit.tract.config import Selection
+    from tit.blender.tract_publication import bundle_selection
+    from tit.tract.group import bundle_problem
 
-    tract_dir = os.path.join(
-        pm.simulation(config.subject_id, config.simulation_name.strip()), "tract"
+    if bundle_problem(pm, config.subject_id, config.simulation_name.strip(), name):
+        return None  # the render refuses it
+    trx = os.path.join(
+        pm.simulation(config.subject_id, config.simulation_name.strip()),
+        "tract",
+        f"{name}.trx",
     )
     try:
-        ids = td.read_dps(os.path.join(tract_dir, f"{name}.trx"), "edge_id")
-        edges = td.read_edges(os.path.join(tract_dir, "edges.json"))
+        ids = td.read_dps(trx, "edge_id")
+        edges = td.bundle_edges(trx)
     except (OSError, ValueError):
         return None
     if ids is None:
         return None
     held = sorted({int(e) for e in ids.tolist()} & set(edges))
     pairs = [[edges[e]["region_a"], edges[e]["region_b"]] for e in held]
-    return Selection(name=name, kind="edges", pairs=pairs) if pairs else None
+    return bundle_selection(name, pairs) if pairs else None
 
 
 def _network_setup(pm: PathManager, config: Any) -> dict[str, Any] | None:

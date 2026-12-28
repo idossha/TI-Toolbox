@@ -12,7 +12,7 @@
  * | `target`  | Optimizer | add/remove that atlas region from the ROI         | the ROI picker's region list IS the pane's selection |
  * | `target`  | Optimizer (Ex/mEx, **Electrodes** gesture) | toggle that electrode into the active bucket | editing a bucket re-colours its dots |
  * | `inspect` | Analyzer  | add/remove that atlas region from the analysis ROI | the analysis ROI is drawn where it will be measured |
- * | `target`  | Optimizer (Network) | add/remove that region from the seeds; a line toggles its edge | the seed and edge lists ARE the pane's selection |
+ * | `target`  | Network targets (`NetworkPane`) | a line toggles its connection; regions are chosen in the form only | the connected regions are tinted on a see-through brain |
  *
  * An Ex/mEx row names a leadfield, and a leadfield is an EEG net: the pane draws that net's cap on
  * the head exactly as the Simulator does, and a **Target | Electrodes** segmented control in the
@@ -39,7 +39,8 @@
  *  - **Every failure is a sentence, not an error box** — the server's own `detail` verbatim, and a
  *    page that still works without the pane.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   SCENE_DEBUG,
   SceneCanvas,
@@ -63,9 +64,11 @@ import { ExplodeButton } from "./ExplodeButton";
 import { Select } from "../../../ui/Select";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { ChannelLegend } from "../../../ui/ChannelLegend";
+import { useModalOpen } from "../../../ui/Overlay";
 import { SceneError, type GuideId, type GuideManifest, type SceneLegendRow, type SceneManifest } from "./api";
 import {
   DEFAULT_OPACITY,
+  SEE_THROUGH_OPACITY,
   SCENE_PALETTE,
   applyElectrodePick,
   atlasLabelsStatus,
@@ -73,6 +76,7 @@ import {
   channelByElectrode,
   explodeOffered,
   firstEmptySlot,
+  hintUnderDialog,
   labelsAlignment,
   markerIndicesFor,
   markersFromElectrodes,
@@ -99,6 +103,7 @@ import {
   useSceneSurfaceRequests,
   useSceneSurfaces,
 } from "./queries";
+import { PaneToolsContext } from "../run/paneTools";
 import "./scene-pane.css";
 import { capDisplacements } from "./displacements";
 
@@ -110,7 +115,7 @@ export type SceneGesture = "electrode" | "region" | "place" | "none";
 
 export interface ScenePaneProps {
   mode: ScenePaneMode;
-  /** Rendered first in the atlas toolbar, on the same line as the atlas picker and Clear selection. */
+  /** Rendered first among the pane's controls, on the same line as the atlas picker and Clear selection. */
   toolbarLead?: ReactNode;
   /**
    * Draw **this subject's own head** instead of the packaged guide.
@@ -212,19 +217,21 @@ export interface ScenePaneProps {
   /** `target`/`inspect`: the form's region list. The same array `<RoiPicker>` holds. */
   regions?: SceneRegionRef[];
   onRegionsChange?: (regions: SceneRegionRef[], atlas?: string) => void;
-  /** Streamlines over the head, coloured by the page's own rows (a network target's edge table). */
+  /** Streamlines over the head, grouped by the page's own rows (a network target's edge table). They
+   *  are in the subject's own millimetres, so they are drawn on the subject's own head only. */
   lines?: SceneLines | null;
   /** A click on a line, by its group: the page's row, which the page toggles. */
   onLinePick?: (group: number) => void;
+  /** Draw the cortex see-through and colourless but for these regions, faint in their atlas colours:
+   *  what a network connects, shown and never picked. */
+  tinted?: SceneRegionRef[];
   /** What the cursor is over when it is over a line, by group. */
   lineLabel?: (group: number) => string | null;
-  /** The page has fixed the atlas (a network's own), so the pane offers no atlas selector. */
+  /** The page fixes the atlas (a network's own, or none yet), so the pane offers no atlas selector. */
   atlasLocked?: boolean;
   /** Layers offers a **Cortex** switch, on by default: the Visual exporter's Networks tab, where the
    *  fibres inside the cortex are what is being looked at. */
   cortexSwitch?: boolean;
-  /** Told whether that switch has the cortex hidden, for a page whose `note` offers cortex clicks. */
-  onCortexHiddenChange?: (hidden: boolean) => void;
   /** `false` neither fetches nor draws the cortex: the Simulator, where the scalp is what is aimed at. */
   cortex?: boolean;
   /** A page-supplied sentence for a target the pane cannot draw (subcortical, a saved ROI CSV). */
@@ -258,7 +265,7 @@ export interface ScenePaneDebug {
   markers: number;
   regions: number;
   selection: SceneSelection;
-  /** The form-shaped regions currently selected — what a spec compares against `RoiPicker`'s chips. */
+  /** The form-shaped regions currently selected, or a network's tinted ones — what a spec compares against `RoiPicker`'s chips. */
   selectedRegions: SceneRegionRef[];
   /** The region under the cursor, by name, or `null`. */
   hovered: string | null;
@@ -289,6 +296,7 @@ const bareNet = (name: string): string => name.replace(/\.csv$/i, "");
 
 const NO_PARTS: ScenePart[] = [];
 const NO_MARKERS: SceneMarker[] = [];
+const NONE_TINTED: SceneRegionRef[] = [];
 
 /**
  * The renderer's rule set for a gesture (`scene/selection.ts::MODE_RULES`).
@@ -334,12 +342,12 @@ export function ScenePane({
   onRequestPairs,
   regions,
   onRegionsChange,
-  lines = null,
+  lines: givenLines = null,
   onLinePick,
+  tinted: givenTinted,
   lineLabel,
   atlasLocked = false,
   cortexSwitch = false,
-  onCortexHiddenChange,
   cortex = true,
   note,
   showing = null,
@@ -383,6 +391,9 @@ export function ScenePane({
     mode !== "montage" && !!atlas && !!guideManifest.data && !guideManifest.data.atlases.some((entry) => String(entry.id) === atlas);
   const subjectSkinOnly = subjectReady && !subjectHasAtlas && volumeOnly;
   const drawnSubject = subjectReady && (subjectHasAtlas || subjectSkinOnly) ? wantedSubject : null;
+  // A network is one brain's: on a stand-in head its fibres and the regions they join would be wrong.
+  const lines = drawnSubject ? givenLines : null;
+  const tinted = givenTinted && !drawnSubject ? NONE_TINTED : givenTinted;
   // Until the subject's manifest answers, nothing says the guide is needed: a head fetched and
   // uploaded for those milliseconds, then replaced, is whole central surfaces for nothing.
   const guideWanted = !drawnSubject && !(wantedSubject && subjectManifest.isPending);
@@ -525,6 +536,7 @@ export function ScenePane({
     setExploded(false);
   }
 
+  const seeThrough = !!tinted;
   const parts = useMemo<ScenePart[]>(() => {
     const out: ScenePart[] = [];
     // Grey matter first: it is inside the skin, so it is drawn first with depth writes off — the
@@ -539,9 +551,9 @@ export function ScenePane({
         labels: alignment.aligned ? (labelData?.labels ?? null) : null,
         offsets,
         color: SCENE_PALETTE.gm,
-        // Always fully opaque, with no slider: the cortex is the anatomy being aimed at, not a
-        // veil over something behind it.
-        opacity: 1,
+        // Fully opaque, with no slider: the cortex is the anatomy being aimed at, not a veil over
+        // something behind it. Under a network it is that veil: the fibres are what is looked at.
+        opacity: seeThrough ? SEE_THROUGH_OPACITY : 1,
         opacityLocked: true,
         switchable: cortexSwitch && atlasPart === "gm",
         order: 0,
@@ -564,7 +576,7 @@ export function ScenePane({
       });
     }
     return out.length > 0 ? out : NO_PARTS;
-  }, [gmData, skinData, labelData, alignment.aligned, gesture, showingPlacements, atlasPart, offsets, cortexSwitch]);
+  }, [gmData, skinData, labelData, alignment.aligned, gesture, showingPlacements, atlasPart, offsets, cortexSwitch, seeThrough]);
 
   const box6 = (box: number[] | null | undefined): Bounds | undefined =>
     box && box.length === 6 ? (box as Bounds) : undefined;
@@ -706,6 +718,7 @@ export function ScenePane({
   );
 
   const [hovered, setHovered] = useState<string | null>(null);
+  const tools = useContext(PaneToolsContext);
   const onHoverChange = useCallback(
     (target: PickTarget | null) => {
       if (gesture === "place") {
@@ -794,8 +807,8 @@ export function ScenePane({
 
   // ---- legend --------------------------------------------------------------------------------
   const selectedRegionRows = useMemo(
-    () => formRegions.filter((region) => legend.some((row) => row.id === region.id && (row.hemi || undefined) === region.hemi)),
-    [formRegions, legend],
+    () => (tinted ?? formRegions).filter((region) => legend.some((row) => row.id === region.id && (row.hemi || undefined) === region.hemi)),
+    [tinted, formRegions, legend],
   );
 
   /**
@@ -804,7 +817,10 @@ export function ScenePane({
    * already arrive on `legend[].color` — the server has emitted them since the legend existed —
    * so this is only the packing, and it is memoised on the legend because it is an upload.
    */
-  const labelColors = useMemo(() => buildLabelColors(legend), [legend]);
+  const labelColors = useMemo(
+    () => buildLabelColors(tinted ? legend.filter((row) => tinted.some((region) => region.id === row.id && region.hemi === (row.hemi || undefined))) : legend),
+    [legend, tinted],
+  );
 
   const paneLegend = useMemo<LegendEntry[]>(() => {
     const rows: LegendEntry[] = [];
@@ -845,15 +861,24 @@ export function ScenePane({
             ? `Building ${wantedSubject}'s head model for the preview — showing the reference head meanwhile.`
             : null
         : null;
+  const missingAtlas =
+    subjectReady && !drawnSubject ? `${wantedSubject} has no ${atlas} of its own — showing the reference head, where that atlas is packaged.` : null;
+  const noBrain = atlasUndrawable ? `${drawnSubject ? `${drawnSubject}'s head` : "The reference head"} is shown without a brain: ${atlas} has no surface to draw.` : null;
   /** One phrase saying what a click does — the pane's own instruction, never a tooltip. */
   const hintText = ((): string => {
     if (netMissing)
       return mode === "montage"
         ? `${drawnSubject ?? "The reference head"} has no ${net} electrode positions.`
         : `This head model has no ${electrodeNet} electrode positions — the buckets still work from the form.`;
+    // A network pane's note is about lines the stand-in head does not have.
+    if (tinted && standIn) return standIn;
+    if (tinted && missingAtlas) return missingAtlas;
+    if (tinted && drawnSubject && noBrain) return note ? `${noBrain} ${note}` : noBrain;
     if (note) return note;
-    if (atlasUndrawable) return `${drawnSubject ? `${drawnSubject}'s head` : "The reference head"} is shown without a brain: ${atlas} has no surface to draw.`;
+    if (noBrain) return noBrain;
     if (sideError) return sideError instanceof SceneError ? sideError.message : "Some of this scene could not be loaded.";
+    // A network pane with an empty note has nothing to say.
+    if (tinted) return "";
     if (gesture === "electrode" && mode !== "montage") return "Click an electrode to add or remove it from the active bucket.";
     if (gesture === "electrode") {
       return activePairs.length === 0
@@ -867,8 +892,7 @@ export function ScenePane({
     // past for ever.
     if (gesture === "place") return "";
     if (showingPlacements) return `${placedMarkers.length} placed positions${drawnSubject ? ` on ${drawnSubject}` : ""}.`;
-    if (subjectReady && !subjectHasAtlas)
-      return `${wantedSubject} has no ${atlas} of its own — showing the reference head, where that atlas is packaged.`;
+    if (missingAtlas) return missingAtlas;
     if (guide === "mni") return "MNI152 template — the ROI is chosen here and transformed into each subject before the job runs.";
     if (standIn) return standIn;
     if (drawnSubject) return `${drawnSubject}'s own head model.`;
@@ -876,7 +900,8 @@ export function ScenePane({
   })();
   // The Simulator draws the job's own head: a stand-in is named whatever else the hint says, so it
   // is never mistaken for the subject's.
-  const hint = mode === "montage" && standIn && hintText !== standIn ? `${standIn} ${hintText}` : hintText;
+  const openHint = mode === "montage" && standIn && hintText !== standIn ? `${standIn} ${hintText}` : hintText;
+  const hint = useModalOpen() ? hintUnderDialog(openHint) : openHint;
 
   // ---- the debug handle ----------------------------------------------------------------------
   useEffect(() => {
@@ -922,33 +947,9 @@ export function ScenePane({
     [manifestData],
   );
 
-  return (
-    <div
-      className={`scene-pane-host ${className ?? ""}`.trim()}
-      data-testid="scene-pane-host"
-      data-mode={mode}
-      data-gesture={gesture}
-      data-state={state}
-      data-renderer="native"
-      data-active-channel={activeChannel ?? ""}
-      data-pick={capOffered ? pickKind : ""}
-    >
-      {showing || gesture === "electrode" ? (
-        <div className="scene-pane-head">
-          {showing ? (
-            <p className="scene-pane-showing" data-testid="scene-pane-showing">
-              Showing: <strong>{showing.montage}</strong> · {showing.net}
-            </p>
-          ) : null}
-          {gesture === "electrode" ? (
-            mode === "montage" ? (
-              <ChannelLegend pairs={activePairs} activeChannel={activeChannel} onActivate={activateChannel} />
-            ) : (
-              electrodeLegend
-            )
-          ) : null}
-        </div>
-      ) : null}
+  // One node, so the legend that a click on Electrodes adds goes under the toggle just clicked.
+  const toolbar = (
+    <>
       {wantsRegions && atlasOptions.length > 0 ? (
         <div className="scene-pane-atlas" data-testid="scene-pane-atlas">
           {toolbarLead}
@@ -966,7 +967,7 @@ export function ScenePane({
             />
           ) : null}
           {atlasLocked ? (
-            <span className="field-help" data-testid="scene-pane-atlas-locked">Atlas: {effectiveAtlas}</span>
+            atlas ? <span className="field-help" data-testid="scene-pane-atlas-locked">Atlas: {effectiveAtlas}</span> : null
           ) : (
             <Select
               aria-label="Atlas"
@@ -984,11 +985,39 @@ export function ScenePane({
             </Button>
           ) : null}
           {canExplode && !lines ? <ExplodeButton exploded={exploded} onToggle={() => setExploded((value) => !value)} /> : null}
-          <span className="scene-pane-hovered" data-testid="scene-pane-hovered">
-            {hovered ?? ""}
-          </span>
         </div>
       ) : null}
+      {showing || gesture === "electrode" ? (
+        <div className="scene-pane-head">
+          {showing ? (
+            <p className="scene-pane-showing" data-testid="scene-pane-showing">
+              Showing: <strong>{showing.montage}</strong> · {showing.net}
+            </p>
+          ) : null}
+          {gesture === "electrode" ? (
+            mode === "montage" ? (
+              <ChannelLegend pairs={activePairs} activeChannel={activeChannel} onActivate={activateChannel} />
+            ) : (
+              electrodeLegend
+            )
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+
+  return (
+    <div
+      className={`scene-pane-host ${className ?? ""}`.trim()}
+      data-testid="scene-pane-host"
+      data-mode={mode}
+      data-gesture={gesture}
+      data-state={state}
+      data-renderer="native"
+      data-active-channel={activeChannel ?? ""}
+      data-pick={capOffered ? pickKind : ""}
+    >
+      {tools === undefined ? toolbar : tools && createPortal(toolbar, tools)}
       <div className="scene-pane-stage">
         {state === "ready" ? (
           <SceneCanvas
@@ -1010,7 +1039,6 @@ export function ScenePane({
             markersOccluded={!placedMarkers || placedOccluded}
             actualSize={actualSizeOn}
             onActualSizeChange={actualSizeOffered ? setActualSize : undefined}
-            onPartSwitchedOffChange={onCortexHiddenChange}
             /* A placement dot is one of four to eight, carries a name and has to be aimed at; an
                EEG net's is one of 185. */
             markerScale={placedMarkers && !placedOccluded ? 1.5 : undefined}
@@ -1054,11 +1082,18 @@ export function ScenePane({
             ) : null}
           </div>
         )}
-        {labelsSentence ? (
-          <p className="scene-pane-status" role="status" data-testid="scene-pane-status" title={labelsSentence}>
-            {labelsSentence}
-          </p>
-        ) : null}
+        <div className="scene-pane-over">
+          {labelsSentence ? (
+            <p className="scene-pane-status" role="status" data-testid="scene-pane-status" title={labelsSentence}>
+              {labelsSentence}
+            </p>
+          ) : null}
+          {wantsRegions && atlasOptions.length > 0 ? (
+            <span className="scene-pane-hovered" data-testid="scene-pane-hovered">
+              {hovered ?? ""}
+            </span>
+          ) : null}
+        </div>
       </div>
       <p className="scene-pane-hint" data-testid="scene-pane-hint">
         {state === "ready" ? hint : ""}

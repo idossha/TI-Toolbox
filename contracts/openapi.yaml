@@ -2767,11 +2767,20 @@ paths:
   /api/tract/connections:
     get:
       tags: [tract]
-      summary: Every edge of an assessed simulation with its medians along the fibres
+      summary: A simulation's edges with their medians along the fibres, all of them or one network's
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: query, name: subject, required: true, schema: { type: string } }
         - { in: query, name: simulation, required: true, schema: { type: string, minLength: 1 } }
+        - in: query
+          name: network
+          required: false
+          schema: { type: string }
+          description: >-
+            A network measured in this simulation: its connections, from its own table. Without it,
+            every edge of the brain, from a whole-tractogram run made after the simulation and the
+            tractography last changed. A network measured before it had a table answers with its own
+            pairs from such a run.
       responses:
         "200":
           description: One row per edge. No metric is designated over another.
@@ -2781,7 +2790,9 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: No such subject or simulation, or it is not assessed yet.
+          description: >-
+            No such subject or simulation, the network is not measured, or without `network` the whole
+            tractogram was never measured or was measured before its inputs changed; `detail` says which.
   /api/scene/target-preview:
     post:
       tags:
@@ -4848,24 +4859,36 @@ components:
           items: { type: string }
           description: >-
             Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess
-            stage has run.
+            stage has run. Every one that is there is listed, whether it can be used or not, but for
+            an `all` that cannot be used, which would stand in for any network. A run
+            that would replace one is asked about first. `assessed` says which of those made from
+            region pairs are `current`. A listed `all` can be used; any other name that is absent
+            from `assessed` is not confirmed.
         assessed:
           type: array
           description: >-
-            The networks recorded as made from region pairs, for telling a network already
-            assessed from one that only shares its name.
+            The networks recorded as made from region pairs, for telling a network from one that
+            only shares its name.
           items:
             type: object
-            required: [name, pairs, n_streamlines]
+            required: [name, pairs, n_streamlines, current]
             properties:
               name: { type: string }
               pairs:
                 type: array
                 items: { type: array, items: { type: string }, minItems: 2, maxItems: 2 }
               n_streamlines: { type: integer }
+              current:
+                type: boolean
+                description: >-
+                  Its file is the one that was recorded, and neither the simulation nor the
+                  tractography has changed since. Any other is measured again, under its own name,
+                  before it is drawn.
         has_edges:
           type: boolean
-          description: Whether the assess stage has written this simulation's edges.json.
+          description: >-
+            Whether this simulation's whole tractogram was measured, which writes edges.json (a
+            network's own run does not), and neither the simulation nor the tractography changed since.
         own_assessed:
           type: array
           items: { type: string }
@@ -5174,6 +5197,31 @@ components:
         scene:
           type: [string, "null"]
           description: the analysis's own `scene.tetravox.json` (the viewer opens it as is); null when absent
+        network:
+          type: object
+          description: >-
+            present only for a white-matter network measured by the tract job's assess stage
+            (`name` is then `tract__<network>`). It has no `/summary`: its connections are
+            `GET /api/tract/connections` with `network`, narrowed to `pairs`
+          required: [name, pairs, n_streamlines, metrics]
+          properties:
+            name: { type: string }
+            pairs:
+              type: array
+              items: { type: array, items: { type: string }, minItems: 2, maxItems: 2 }
+            n_streamlines: { type: integer }
+            metrics:
+              type: object
+              description: >-
+                `ti_along_mean`, `ti_max_mean`, `ti_avg_mean` (V/m) and `align_index`, over the
+                network's streamlines
+              additionalProperties:
+                type: object
+                required: [median, p25, p75]
+                properties:
+                  median: { type: number }
+                  p25: { type: number }
+                  p75: { type: number }
     Report:
       type: object
       required: [id, kind, title, path, created]

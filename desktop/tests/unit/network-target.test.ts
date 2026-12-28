@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
-import { drawnEdges, edgeSwatch, samePair, type TractEdge } from "../../src/renderer/pages/_shared/roi/tract";
-import { autoNetworkName, networkSelection, pairsFromTo, presetPairs, presetTotals, removedSentence, samePairSet, strongestPairs, withChoice, type TractConnection, type TractPreset } from "../../src/renderer/pages/_shared/roi/networkChoice";
-import { emptyRoi, isRoiComplete, roiToConfig, withNetworkEdit, withRoiSpace, type NetworkRoiValue } from "../../src/renderer/pages/_shared/roi/types";
+import { drawnEdges, regroupLines, thinLines, type TractEdge } from "../../src/renderer/pages/_shared/roi/tract";
+import { autoNetworkName, networkSelection, pairsFromTo, presetPairs, presetTotals, removedSentence, samePair, samePairSet, strongestPairs, withChoice, type TractConnection, type TractPreset } from "../../src/renderer/pages/_shared/roi/networkChoice";
+import { emptyRoi, isRoiComplete, networkNameProblem, roiToConfig, withNetworkEdit, withRoiSpace, type NetworkRoiValue } from "../../src/renderer/pages/_shared/roi/types";
 import { roiForSubject } from "../../src/renderer/pages/_shared/roi/subjectChange";
 import { targetPreviewRoi } from "../../src/renderer/pages/_shared/scene/targetPreviewModel";
 import { exTargets, buildExConfig, defaultExFormState } from "../../src/renderer/pages/optimizer/exConfig";
@@ -21,7 +21,6 @@ import { rankingConfig, rankingEstimate } from "../../src/renderer/pages/results
 import { optimizerTargetLabel, roiModesFor } from "../../src/renderer/pages/optimizer/rows";
 import { decodePickId, decodePickPixel, encodePickId, pickIdToRgb, PICK_KIND_EDGE } from "../../src/renderer/scene/pickId";
 import { EMPTY_SELECTION, MODE_RULES, selectionReducer } from "../../src/renderer/scene/selection";
-import { categoricalColor } from "../../src/renderer/scene/palette";
 
 const PATH = "/p/derivatives/SimNIBS/sub-S1/m2m_S1/masks/tract-net.nii.gz";
 const noAtlas = () => undefined;
@@ -53,7 +52,7 @@ const preset = (over: Partial<TractPreset> = {}): TractPreset => ({
 });
 
 describe("choosing a network", () => {
-  const base = { how: "preset" as const, seeds: [] as string[], pairs: [] as [string, string][] };
+  const base = { how: "preset" as const, seeds: [] as string[], pairs: [] as [string, string][], minN: 5 };
 
   it("a preset keeps same-side edges until the opposite ones are asked for, and says what left", () => {
     expect(presetPairs(preset(), false)).toEqual(preset().pairs);
@@ -77,6 +76,24 @@ describe("choosing a network", () => {
     expect(autoNetworkName({ ...base, how: "connection", seeds: ["a.b"], pairs: [["a.b", "c"], ["a.b", "d"]] })).toBe("a_b_2_edges");
     expect(autoNetworkName({ ...base, how: "strongest" })).toBe("");
     expect(autoNetworkName({ ...base, how: "strongest", metric: "ti_max_mean", topN: 5 })).toBe("top_5_by_ti_max_mean");
+  });
+
+  it("a fewest-streamlines value of the user's is in the name, however long the rest is", () => {
+    expect(autoNetworkName({ ...base, how: "region", seeds: ["lh.insula"], minN: 50 })).toBe("lh_insula_min_50");
+    expect(autoNetworkName({ ...base, how: "strongest", metric: "ti_max_mean", topN: 5, minN: 1 })).toBe("top_5_by_ti_max_mean_min_1");
+    const long = autoNetworkName({ ...base, how: "region", seeds: ["a".repeat(200)], minN: 50 });
+    expect(long).toMatch(/_min_50$/);
+    expect(long).toHaveLength(96);
+    // A preset takes every connection of its set, so it has no such value; nothing chosen has no name.
+    expect(autoNetworkName({ ...base, preset: "posterior_thalamocortical", minN: 1 })).toBe("posterior_thalamocortical");
+    expect(autoNetworkName({ ...base, how: "connection", minN: 50 })).toBe("");
+  });
+
+  it("a name that cannot be used says why: none, a wrong character, the whole tractogram's", () => {
+    expect(networkNameProblem("")).toBe("Give this network a name.");
+    expect(networkNameProblem("my net!")).toBe("Use letters, digits, _ and - only.");
+    for (const name of ["all", "ALL"]) expect(networkNameProblem(name)).toContain("the name of the whole tractogram");
+    expect(networkNameProblem("all_of_it")).toBeNull();
   });
 
   it("from and to take every edge joining them, either way round, above the minimum", () => {
@@ -219,7 +236,7 @@ describe("network value", () => {
   });
 
   it("names its mask in the target chip and the preview", () => {
-    expect(optimizerTargetLabel(complete())).toBe("net · 1 edge · network");
+    expect(optimizerTargetLabel(complete())).toBe("net · 1 connection · network");
     expect(optimizerTargetLabel(emptyRoi("network"))).toBe("Choose a target…");
     expect(targetPreviewRoi(complete())).toEqual({ kind: "mask", path: PATH, space: "subject" });
     expect(targetPreviewRoi(emptyRoi("network"))).toBeNull();
@@ -234,18 +251,43 @@ describe("drawn edges", () => {
     expect(samePair(["a", "b"], ["a", "c"])).toBe(false);
   });
 
-  it("keeps a selected edge past the budget and the rest by count", () => {
+  it("draws the selected edge and only the largest dozen of the rest", () => {
     const many = Array.from({ length: 70 }, (_, i) => edge("a", `r${i}`, 1000 - i));
     const drawn = drawnEdges(many, [["r69", "a"]]);
-    expect(drawn).toHaveLength(64);
+    expect(drawn).toHaveLength(13);
     expect(drawn[0]!.region_b).toBe("r69");
-    expect(drawn[1]!.region_b).toBe("r0");
+    expect(drawn.slice(1).map((e) => e.region_b)).toEqual(many.slice(0, 12).map((e) => e.region_b));
   });
 
-  it("colours a row by its table position, whatever is selected", () => {
-    const drawn = drawnEdges(edges, [["a", "d"]]);
-    expect(drawn[0]!.region_b).toBe("d");
-    expect(edgeSwatch(edges, drawn[0]!)).toEqual(categoricalColor(2));
+  it("stops at the server's budget when everything is selected", () => {
+    const many = Array.from({ length: 70 }, (_, i) => edge("a", `r${i}`, 1000 - i));
+    expect(drawnEdges(many, many.map((e): [string, string] => [e.region_a, e.region_b]))).toHaveLength(64);
+  });
+
+  it("draws nothing but the choice when it was made in the form", () => {
+    expect(drawnEdges(edges, [["a", "d"]], true).map((e) => e.region_b)).toEqual(["d"]);
+  });
+});
+
+describe("thinned lines", () => {
+  it("keeps every connection and each kept streamline whole", () => {
+    // Four streamlines of two points; group 1 has a single one.
+    const positions = Float32Array.from({ length: 24 }, (_, i) => i);
+    const lines = { positions, offsets: Uint32Array.of(0, 2, 4, 6, 8), groups: Uint32Array.of(0, 0, 0, 1) };
+    const thin = thinLines(lines, 2);
+    expect([...thin.groups]).toEqual([0, 0, 1]);
+    expect([...thin.offsets]).toEqual([0, 2, 4, 6]);
+    expect([...thin.positions]).toEqual([...positions.slice(0, 6), ...positions.slice(12, 24)]);
+    expect(thinLines(lines, 4)).toBe(lines);
+  });
+
+  it("lines asked for in one order keep their own connection in another, and a dropped one goes", () => {
+    // Three lines of one point each; the point's x says which connection it is: 1 = a-b, 2 = c-d, 3 = e-f.
+    const lines = { positions: new Float32Array([1, 0, 0, 2, 0, 0, 3, 0, 0]), offsets: new Uint32Array([0, 1, 2, 3]), groups: new Uint32Array([0, 1, 2]) };
+    const moved = regroupLines(lines, [["a", "b"], ["c", "d"], ["e", "f"]], [["f", "e"], ["a", "b"], ["new", "one"]]);
+    expect([...moved.groups]).toEqual([1, 0]);
+    expect([...moved.positions]).toEqual([1, 0, 0, 3, 0, 0]);
+    expect([...moved.offsets]).toEqual([0, 1, 2]);
   });
 });
 

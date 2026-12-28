@@ -379,11 +379,12 @@ test("bundled subcortical atlas and target settings synchronize without subject 
   await expect.poll(() => page.evaluate(() => window.__scenePane?.selectedRegions.length)).toBe(1);
   const selectedName = await page.evaluate(() => window.__scenePane!.selectedRegions[0]!.name);
   await expect(row).toContainText(selectedName);
-  await host.getByRole("button", { name: "Clear selection", exact: true }).click();
+  const tools = page.locator('[data-page-active="true"]').getByTestId("run-pane-tools");
+  await tools.getByRole("button", { name: "Clear selection", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__scenePane?.selectedRegions.length)).toBe(0);
   await expect(row).not.toContainText(selectedName);
-  await expect(host.getByRole("button", { name: "Clear selection", exact: true })).toBeDisabled();
-  await host.getByRole("combobox", { name: "Atlas", exact: true }).click();
+  await expect(tools.getByRole("button", { name: "Clear selection", exact: true })).toBeDisabled();
+  await tools.getByRole("combobox", { name: "Atlas", exact: true }).click();
   await page.getByRole("option", { name: "DK40", exact: true }).click();
   const updated = await openOptEditor(page, row, "settings");
   await expect(updated.getByRole("radio", { name: "Cortical", exact: true })).toBeChecked();
@@ -455,7 +456,7 @@ test("an Ex row's leadfield net is drawn on the head, coloured by bucket", async
   await expect(host).toHaveAttribute("data-state", "ready", { timeout: 20_000 });
   // The target is still what the pane opens on: the cap is the other gesture, never the default.
   await expect(host).toHaveAttribute("data-gesture", "region");
-  await host.getByRole("radio", { name: "Electrodes", exact: true }).click();
+  await page.locator('[data-page-active="true"]').getByTestId("run-pane-tools").getByRole("radio", { name: "Electrodes", exact: true }).click();
   await expect(host).toHaveAttribute("data-gesture", "electrode");
   await expect.poll(() => page.evaluate(() => window.__scenePane?.markers ?? 0), { timeout: 20_000 }).toBe(185);
   // Nothing is bucketed yet, so every dot is neutral grey — no channel at all.

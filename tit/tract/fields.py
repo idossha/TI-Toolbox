@@ -17,19 +17,27 @@ Output, per simulation, in ``Simulations/<sim>/tract/`` (the data contract):
   data_per_vertex ``ti_along``, ``ti_max``, ``ti_avg``, ``e1_par``, ``e2_par`` (...
   ``e<2K>_par`` for mTI; float32, V/m) and data_per_streamline ``length_mm``,
   ``ti_along_max``, ``ti_along_mean``, ``edge_id`` (int, -1 = unassigned);
-* ``edges.json`` -- edge_id -> region_a, region_b, n_streamlines, summary statistics;
-* ``connectome_<metric>.npz`` -- ``matrix``, ``labels``, ``definition``;
-* ``summary.json``; plus ``streamline_metrics.npz`` (every per-streamline metric, keyed by
-  tractogram index) and ``profiles.npz`` (per-edge along-tract node medians).
+* ``<selection>.csv``, ``<selection>.tetravox.json`` and ``<selection>_histogram.png`` for a
+  selection made from region pairs (:mod:`tit.tract.visuals`);
+* ``summary.json`` -- ``bundles``, one record per selection measured here by any run; its
+  top-level counts, parameters, ``seconds`` and ``top_edges`` are the last whole-tractogram
+  run's, absent when there was none;
+* only from a run that measured the whole tractogram: ``edges.json`` (edge_id -> region_a,
+  region_b, n_streamlines, summary statistics), ``connectome_<metric>.npz`` (``matrix``,
+  ``labels``, ``definition``), ``streamline_metrics.npz`` (every per-streamline metric, keyed
+  by tractogram index) and ``profiles.npz`` (per-edge along-tract node medians).
 
-Every streamline is assessed (edges, connectomes and per-streamline metrics never depend on
-the selections) and oriented first (:func:`tit.tract.network.orient`): ``region_a`` ->
+A run measures what it was asked for: the streamlines its selections pick, or the whole
+tractogram when it has no selection or one of kind ``all``. They are oriented first
+(:func:`tit.tract.network.orient`): ``region_a`` ->
 ``region_b`` when its ends have different regions, so ``e<c>_par``, the activating function
 and the profiles have one sign convention per edge.
 """
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import logging
 import os
@@ -40,12 +48,13 @@ from pathlib import Path
 import numpy as np
 
 from tit import constants as const
+from tit.blender.tract_data import read_summary
 from tit.telemetry import track_operation
 from tit.paths import is_junk
 
-from . import geometry
-from .config import Selection, own_selection_name
-from .io import load_streamlines, save_tractogram
+from . import geometry, visuals
+from .config import NETWORK, TRACTOGRAM, Selection, own_selection_name
+from .io import fingerprint, load_streamlines, save_tractogram, write_text
 from .network import orient, select
 
 logger = logging.getLogger(__name__)
@@ -78,6 +87,17 @@ EDGE_KEYS = (
 )
 
 
+def tract_inputs(pm, subject_id: str) -> list[Path]:
+    """The files of a subject's tractography that a measurement is made from."""
+    return [Path(pm.tractography(subject_id), name) for name in (TRACTOGRAM, NETWORK)]
+
+
+def channel_meshes(pm, subject_id: str, simulation: str) -> list[Path]:
+    """The channel meshes a simulation has on disk, in pairing order."""
+    folder = Path(pm.simulation(subject_id, simulation), "high_Frequency", "mesh")
+    return sorted(p for p in folder.glob("*_TDCS_*.msh") if not is_junk(p.name))
+
+
 def carrier_meshes(pm, subject_id: str, simulation: str) -> list[Path]:
     """The channel meshes of a simulation, in pairing order (2 for TI, 2K for mTI).
 
@@ -86,19 +106,15 @@ def carrier_meshes(pm, subject_id: str, simulation: str) -> list[Path]:
         ValueError: the run recorded itself as carrier-only (no envelope to assess).
     """
     sim_dir = Path(pm.simulation(subject_id, simulation))
-    paths = sorted(
-        p
-        for p in (sim_dir / "high_Frequency" / "mesh").glob("*_TDCS_*.msh")
-        if not is_junk(p.name)
-    )
-    if len(paths) < 2 or len(paths) % 2:
-        raise FileNotFoundError(
-            f"{simulation}: expected an even number (>= 2) of carrier meshes in "
-            f"{sim_dir}/high_Frequency/mesh, found {len(paths)}"
-        )
     config = sim_dir / "documentation" / "config.json"
     if config.is_file() and json.loads(config.read_text()).get("carrier_only") is True:
         raise ValueError(f"{simulation} is a carrier-only run; it has no TI envelope")
+    paths = channel_meshes(pm, subject_id, simulation)
+    if len(paths) < 2 or len(paths) % 2:
+        raise FileNotFoundError(
+            f"{simulation}: expected an even number (>= 2) of carrier meshes in "
+            f"{sim_dir}/high_Frequency/mesh, found {len(paths)}; run the simulation again"
+        )
     return paths
 
 
@@ -125,9 +141,13 @@ def sample_carriers(paths, points: np.ndarray, cache=None):
             if th is not None:
                 raise ValueError(f"{path.name} is not on the first carrier's mesh")
             cache["key"] = key
+            # minutes for a whole tractogram, and SimNIBS prints nothing meanwhile
+            logger.info(f"assess: locating {len(points):,} points in the head mesh")
+            t0 = time.time()
             cache["th"] = mesh.find_tetrahedron_with_points(
                 points, compute_baricentric=False
             )
+            logger.info(f"assess: located in {time.time() - t0:.0f} s")
         th = cache["th"]
         outside = th < 1
         values = np.zeros((len(points), 3))
@@ -236,6 +256,74 @@ def top_edges(edges: dict, min_streamlines: int, n: int = 10) -> list[dict]:
     ]
 
 
+#: What a network analysis reports: the table's columns, in this order.
+CONNECTION_METRICS = ("ti_along_mean", "ti_max_mean", "ti_avg_mean", "align_index")
+
+#: The :func:`~tit.tract.io.fingerprint` a record has of its own ``.trx`` and, by file name, of what
+#: it was measured from: :mod:`tit.tract.group` tells a complete, current measurement by them.
+TRX_FINGERPRINT = "trx_fingerprint"
+INPUT_FINGERPRINTS = "input_fingerprints"
+
+#: ``summary.json``'s top level that only a whole-tractogram run writes, and a network's run keeps.
+WHOLE_RUN = (
+    "step_mm",
+    "af_scale_mm",
+    "thresholds_v_per_m",
+    "n_streamlines",
+    "n_points",
+    "points_outside_brain_mesh",
+    "seconds",
+    "min_streamlines",
+    "top_edges",
+    INPUT_FINGERPRINTS,
+)
+
+
+def write_connections_csv(path: str, bundle: dict, edges: dict, pairs) -> None:
+    """One network as a table: its whole, then each of its connections, most streamlines first.
+
+    Every value is over streamlines: the median and quartiles of each streamline's own mean.
+    """
+    chosen = {frozenset(pair) for pair in pairs}
+    rows = [
+        r for r in edges.values() if frozenset((r["region_a"], r["region_b"])) in chosen
+    ]
+    rows.sort(key=lambda r: (-r["n_streamlines"], r["region_a"], r["region_b"]))
+    header = ["region_a", "region_b", "n_streamlines"]
+    for metric in CONNECTION_METRICS:
+        header += [f"{metric}_median", f"{metric}_p25", f"{metric}_p75"]
+    text = io.StringIO()
+    writer = csv.writer(text)
+    writer.writerow(header)
+    for record in ({**bundle, "region_a": "whole network", "region_b": ""}, *rows):
+        values = [record["region_a"], record["region_b"], record["n_streamlines"]]
+        for metric in CONNECTION_METRICS:
+            stats = record.get(metric) or {}
+            values += [stats.get(k, "") for k in ("median", "p25", "p75")]
+        writer.writerow(values)
+    write_text(path, text.getvalue())
+
+
+def read_connections_csv(path: str | os.PathLike) -> list[dict[str, str]]:
+    """The rows of :func:`write_connections_csv`, the whole network first."""
+    with open(path, newline="", encoding="utf-8") as stream:
+        return list(csv.DictReader(stream))
+
+
+def _held(summary: Path) -> dict:
+    """What *summary* holds, to be kept: ``{}`` when it is absent or was cut off."""
+    try:
+        summary.read_bytes()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise OSError(
+            f"{summary} cannot be read ({exc.strerror}), and this run would lose what it says of "
+            "the other networks measured here; make it readable, then run again"
+        ) from exc
+    return read_summary(summary.parent)
+
+
 def assess_simulation(
     subject_id: str,
     simulation: str,
@@ -245,12 +333,15 @@ def assess_simulation(
     resampled,
     cache: dict | None = None,
 ) -> dict:
-    """Assess one simulation on every (oriented) streamline; write its outputs.
+    """Assess one simulation on the (oriented) streamlines to measure; write its outputs.
 
-    *network* holds the oriented ``labels`` (:func:`run_assess`); *resampled* is
-    ``(points, offsets, h, tangents, curvature)``; *cache* goes to :func:`sample_carriers`.
+    *network* holds their oriented ``labels`` and whether they are the ``whole`` tractogram
+    and the fingerprints of its ``inputs`` (:func:`run_assess`); *resampled* is ``(points,
+    offsets, h, tangents, curvature)``; *cache* goes to :func:`sample_carriers`.
     """
     from tit.paths import get_path_manager
+
+    from .group import with_inputs
 
     pm = get_path_manager()
     pts, off, h, t, kappa = resampled
@@ -258,8 +349,12 @@ def assess_simulation(
     if cfg.own_network:
         out_dir = os.path.join(out_dir, own_selection_name(cfg.own_network))
     out_dir = pm.ensure(out_dir)
+    summary_path = Path(out_dir, "summary.json")
+    _held(summary_path)  # refused before the work, not after it
     t0 = time.time()
     paths = carrier_meshes(pm, subject_id, simulation)
+    # Before they are read, as in load_fibers.
+    inputs = {**network["inputs"], **{p.name: fingerprint(p) for p in paths}}
     fields, outside = sample_carriers(paths, pts, cache)
     sample_s = time.time() - t0
     m = geometry.point_metrics(fields, t, off, h, cfg.af_scale_mm)
@@ -271,7 +366,7 @@ def assess_simulation(
     table["edge_id"] = edge_id
     table["label_a"], table["label_b"] = network["labels"].T
     table["reversed"] = network["reversed"]
-    table["tractogram_index"] = np.arange(len(edge_id))
+    table["tractogram_index"] = np.arange(len(edge_id))  # only a whole run writes it
 
     ref = pm.t1(subject_id)
     bundles = {}
@@ -282,8 +377,9 @@ def assess_simulation(
         for c, e_par in enumerate(m["e_par"], start=1):
             dpv[f"e{c}_par"] = e_par[idx]
         sub_pts = pts[idx]
+        trx = os.path.join(out_dir, f"{sel.name}.trx")
         save_tractogram(
-            os.path.join(out_dir, f"{sel.name}.trx"),
+            trx,
             [sub_pts[a:b] for a, b in zip(sub_off[:-1], sub_off[1:])],
             ref,
             data_per_vertex=dpv,
@@ -294,61 +390,100 @@ def assess_simulation(
                 "edge_id": edge_id[pick],
             },
         )
+        written = fingerprint(trx)
         summary = geometry.bundle_summary({k: table[k][pick] for k in EDGE_KEYS}, ())
         for tau in cfg.thresholds:
             summary[f"frac_streamlines_ti_along_max_ge_{tau:g}"] = float(
                 np.mean(table["ti_along_max"][pick] >= tau)
             )
-        if len(pick):
-            prof = _profiles(m, idx, sub_off, cfg.profile_points)
-            summary["profile_median"] = {
-                k: np.median(v, axis=0).round(5).tolist() for k, v in prof.items()
-            }
+        prof = _profiles(m, idx, sub_off, cfg.profile_points)
+        summary["profile_median"] = {
+            k: np.median(v, axis=0).round(5).tolist() for k, v in prof.items()
+        }
+        if sel.pairs:
+            visuals.write_all(
+                out_dir,
+                sel.name,
+                ref,
+                sub_pts,
+                {k: dpv[k] for k in visuals.SCENE_FIELDS},
+                {k: table[k][pick] for k in ("ti_max_mean", "ti_along_mean")},
+            )
         bundles[sel.name] = {
             "selection": sel.kind,
             "regions": sel.regions,
             "pairs": sel.pairs,
             "n_selected": int(len(pick)),
+            TRX_FINGERPRINT: written,
+            INPUT_FINGERPRINTS: inputs,
+            "step_mm": cfg.step_mm,
+            "af_scale_mm": cfg.af_scale_mm,
+            "thresholds_v_per_m": list(cfg.thresholds),
+            "n_points": int(len(idx)),
+            "points_outside_brain_mesh": int(outside[idx].sum()),
             **summary,
+            # What its .trx's edge ids mean: a rebuilt network renumbers them.
+            "edges": {
+                str(e): [names[a] for a in pairs[e]]
+                for e in np.unique(edge_id[pick]).tolist()
+                if e >= 0
+            },
         }
 
     edges = _edge_records(table, edge_id, pairs, names, cfg.thresholds)
-    Path(out_dir, "edges.json").write_text(json.dumps(edges, indent=1) + "\n")
-    _write_connectomes(out_dir, table, edge_id, pairs, names)
-    _write_edge_profiles(out_dir, off, m, edge_id, cfg.profile_points)
-    np.savez_compressed(os.path.join(out_dir, "streamline_metrics.npz"), **table)
+    for sel in cfg.selections:
+        if sel.pairs:
+            write_connections_csv(
+                os.path.join(out_dir, f"{sel.name}.csv"),
+                bundles[sel.name],
+                edges,
+                sel.pairs,
+            )
 
-    # Assessing one network must not forget another's: its .trx stays, and this is its record.
-    summary_path = Path(out_dir, "summary.json")
-    if summary_path.is_file():
-        earlier = json.loads(summary_path.read_text()).get("bundles") or {}
-        bundles = {
-            **{
-                name: record
-                for name, record in earlier.items()
-                if Path(out_dir, f"{name}.trx").is_file()
+    held = _held(summary_path)
+    here = (inputs, pm, subject_id, simulation)
+    # Assessing one network must not forget another's.
+    earlier = {
+        name: with_inputs(record, trx, *here)
+        for name, record in (held.get("bundles") or {}).items()
+        if (trx := Path(out_dir, f"{name}.trx")).is_file()
+    }
+    bundles = {**earlier, **bundles}
+    if (whole := Path(out_dir, "edges.json")).is_file():
+        held = with_inputs(held, whole, *here)
+    summary = {k: held[k] for k in WHOLE_RUN if k in held}
+    if network["whole"]:
+        # Its date vouches for every whole-tractogram file and for top_edges
+        # (group.whole_tractogram_problem): gone before the first is touched, written last.
+        Path(out_dir, "edges.json").unlink(missing_ok=True)
+        _write_connectomes(out_dir, table, edge_id, pairs, names)
+        _write_edge_profiles(out_dir, off, m, edge_id, cfg.profile_points)
+        np.savez_compressed(os.path.join(out_dir, "streamline_metrics.npz"), **table)
+        summary = {
+            "step_mm": cfg.step_mm,
+            "af_scale_mm": cfg.af_scale_mm,
+            "thresholds_v_per_m": list(cfg.thresholds),
+            "n_streamlines": int(len(edge_id)),
+            "n_points": int(len(pts)),
+            "points_outside_brain_mesh": int(outside.sum()),
+            "seconds": {
+                "sampling": round(sample_s, 1),
+                "total": round(time.time() - t0, 1),
             },
-            **bundles,
+            "min_streamlines": cfg.min_streamlines,
+            "top_edges": top_edges(edges, cfg.min_streamlines),
+            INPUT_FINGERPRINTS: inputs,
         }
     summary = {
+        **summary,
         "subject_id": subject_id,
         "simulation": simulation,
         "space": "m2m T1 world, RAS mm",
         "carriers": [p.name for p in paths],
         "n_pairs": len(paths) // 2,
         "method": "tet",
-        "step_mm": cfg.step_mm,
-        "af_scale_mm": cfg.af_scale_mm,
         "orientation": "region_a -> region_b (lower region index first) when the ends "
         "differ, else from the end with the lower x, y, z",
-        "thresholds_v_per_m": list(cfg.thresholds),
-        "n_streamlines": int(len(edge_id)),
-        "n_points": int(len(pts)),
-        "points_outside_brain_mesh": int(outside.sum()),
-        "seconds": {
-            "sampling": round(sample_s, 1),
-            "total": round(time.time() - t0, 1),
-        },
         "units": {
             "ti_along, ti_max, ti_avg, e_par, e_par_pk": "V/m",
             "p_par": "V^2/m^2",
@@ -360,11 +495,12 @@ def assess_simulation(
             "length_mm": "mm",
             "kappa_max": "1/mm",
         },
-        "min_streamlines": cfg.min_streamlines,
-        "top_edges": top_edges(edges, cfg.min_streamlines),
         "bundles": bundles,
     }
-    summary_path.write_text(json.dumps(summary, indent=1) + "\n")
+    write_text(summary_path, json.dumps(summary, indent=1) + "\n")
+    if network["whole"]:
+        write_text(Path(out_dir, "edges.json"), json.dumps(edges, indent=1) + "\n")
+    logger.info(f"assess: {simulation} measured in {time.time() - t0:.0f} s")
     return summary
 
 
@@ -429,15 +565,28 @@ def _write_edge_profiles(out_dir, off, m, edge_id, n_nodes) -> None:
     )
 
 
-def load_network(subject_id: str) -> dict:
+def load_network(path: Path) -> dict:
     """The network stage's ``network.npz`` (labels, edge_id, pairs, names)."""
-    from tit.paths import get_path_manager
-
-    path = os.path.join(get_path_manager().tractography(subject_id), "network.npz")
-    if not os.path.isfile(path):
-        raise FileNotFoundError(f"{path} not found; run the network stage first")
     with np.load(path) as data:
         return {k: data[k] for k in data.files}
+
+
+def load_fibers(pm, subject_id: str) -> tuple[list[np.ndarray], dict]:
+    """The subject's streamlines, and the network stage's labels of those very streamlines, with the
+    fingerprints of both files as ``inputs``."""
+    files = tract_inputs(pm, subject_id)
+    for path, stage in zip(files, ("track", "network")):
+        if not path.is_file():
+            raise FileNotFoundError(f"{path} not found; run the {stage} stage first")
+    # Taken before they are read: a file replaced meanwhile must not pass for the one measured.
+    inputs = {p.name: fingerprint(p) for p in files}
+    streamlines = load_streamlines(str(files[0]))
+    network = {**load_network(files[1]), "inputs": inputs}
+    if len(network["labels"]) != len(streamlines):
+        raise ValueError(
+            "network.npz does not match tractogram.trx; rerun the network stage"
+        )
+    return streamlines, network
 
 
 @track_operation(const.TELEMETRY_OP_TRACT_ASSESS)
@@ -447,30 +596,40 @@ def run_assess(subject_id: str, cfg) -> list[dict]:
 
     pm = get_path_manager()
     if cfg.own_network:
-        from .own import load_own
+        from .own import load_own, own_dir
 
+        files = own_dir(pm, subject_id).glob(f"{cfg.own_network}.*")
+        inputs = {p.name: fingerprint(p) for p in files if not is_junk(p.name)}
         streamlines, network = load_own(pm, subject_id, cfg.own_network)
+        network["inputs"] = inputs
         name = own_selection_name(cfg.own_network)
         cfg = replace(cfg, selections=[Selection(name=name, kind="all")])
     else:
-        tract_dir = pm.tractography(subject_id)
-        streamlines = load_streamlines(os.path.join(tract_dir, "tractogram.trx"))
-        network = load_network(subject_id)
-    if len(network["labels"]) != len(streamlines):
-        raise ValueError(
-            "network.npz does not match tractogram.trx; rerun the network stage"
-        )
+        streamlines, network = load_fibers(pm, subject_id)
     names = [str(n) for n in network["names"]]
     masks = {
         s.name: select(s, network["labels"], names, network["edge_id"], streamlines)
         for s in cfg.selections
     }
+    empty = [name for name, mask in masks.items() if not mask.any()]
+    if empty:
+        raise ValueError(
+            f"no streamline of sub-{subject_id} belongs to {', '.join(empty)}"
+        )
+    n_total = len(streamlines)
+    network["whole"] = not masks or any(s.kind == "all" for s in cfg.selections)
+    if not network["whole"]:
+        measured = np.flatnonzero(np.logical_or.reduce(list(masks.values())))
+        streamlines = [streamlines[i] for i in measured]
+        for key in ("labels", "edge_id"):
+            network[key] = network[key][measured]
+        masks = {name: mask[measured] for name, mask in masks.items()}
     streamlines, network["labels"], network["reversed"] = orient(
         streamlines, network["labels"]
     )
     logger.info(
-        f"assess: {len(streamlines)} streamlines; selections "
-        + ", ".join(f"{k} {int(v.sum())}" for k, v in masks.items())
+        f"assess: measuring {len(streamlines):,} of {n_total:,} streamlines; selections "
+        + (", ".join(f"{k} {int(v.sum())}" for k, v in masks.items()) or "none")
     )
     pts, off, h = geometry.resample(streamlines, cfg.step_mm)
     del streamlines

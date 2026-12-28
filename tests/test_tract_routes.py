@@ -20,6 +20,7 @@ Reproduce: ``.venv/bin/python -m pytest tests/test_tract_routes.py -q``.
 from __future__ import annotations
 
 import json
+import os
 import re
 import struct
 import zipfile
@@ -34,6 +35,7 @@ pytest.importorskip("psutil")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from tit.tract.io import fingerprint  # noqa: E402
 from tit.jobs.locks import keys_for  # noqa: E402
 from tit.jobs.preflight import preflight  # noqa: E402
 from tit.paths import get_path_manager  # noqa: E402
@@ -43,6 +45,7 @@ from tit.server.settings import ServerSettings  # noqa: E402
 from tit.tract import target as tract_target  # noqa: E402
 from tit.tract.config import Selection, TractConfig  # noqa: E402
 from tit.tract.network import select  # noqa: E402
+from tests.tract_files import older_record, write_measured
 
 TOKEN = "test-token-tract"
 BASE = "http://127.0.0.1:8765"
@@ -856,9 +859,26 @@ def test_presets_of_a_subject_with_no_network_say_what_to_run(
     assert "Run Tractography" in response.json()["detail"]
 
 
+def _date(folder: Path, *names: str) -> None:
+    """*names*, created if absent, written in this order, after every input."""
+    for when, name in enumerate(names, start=2_000):
+        (folder / name).touch()
+        os.utime(folder / name, (when, when))
+
+
 def _assessed_edges(project: Path) -> Path:
+    """sim1 after a whole-tractogram run, which is newer than all it was measured from."""
     out = project / "derivatives/SimNIBS/sub-S1/Simulations/sim1/tract"
     out.mkdir(parents=True)
+    mesh = out.parent / "high_Frequency/mesh"
+    mesh.mkdir(parents=True, exist_ok=True)
+    tracts = project / "derivatives/SimNIBS/sub-S1/tractography"
+    tracts.mkdir(exist_ok=True)
+    inputs = [mesh / f"S1_TDCS_{k}_scalar.msh" for k in (1, 2)]
+    for path in (*inputs, tracts / "tractogram.trx", tracts / "network.npz"):
+        if not path.exists():
+            path.write_bytes(b"")
+        os.utime(path, (1_000, 1_000))
     median = lambda value: {"median": value}  # noqa: E731
     (out / "edges.json").write_text(
         json.dumps(
@@ -898,6 +918,170 @@ def test_connections_give_the_medians_of_an_assessed_simulation(
     ]
 
 
+NETWORK_TABLE = """region_a,region_b,n_streamlines,ti_along_mean_median,ti_along_mean_p25,\
+ti_along_mean_p75,ti_max_mean_median,ti_max_mean_p25,ti_max_mean_p75,ti_avg_mean_median,\
+ti_avg_mean_p25,ti_avg_mean_p75,align_index_median,align_index_p25,align_index_p75
+whole network,,7,9,9,9,9,9,9,9,9,9,9,9,9
+lh.precentral,Brain-Stem,7,0.31,0,1,0.32,0,1,0.33,0,1,0.34,0,1
+"""
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        "Simulations/sim1/high_Frequency/mesh/S1_TDCS_2_scalar.msh",
+        "tractography/tractogram.trx",
+        "tractography/network.npz",
+    ],
+)
+def test_connections_measured_before_an_input_changed_are_not_ranked(
+    client: TestClient, project: Path, changed: str
+) -> None:
+    query = {"subject": "S1", "simulation": "sim1"}
+    subject = project / "derivatives/SimNIBS/sub-S1"
+    (subject / "Simulations/sim1").mkdir(parents=True, exist_ok=True)
+    never = client.get("/api/tract/connections", params=query)
+    assert never.status_code == 404
+    assert "has not been measured" in never.json()["detail"]
+
+    edges = _assessed_edges(project) / "edges.json"
+    os.utime(edges, (2_000, 2_000))
+    assert client.get("/api/tract/connections", params=query).status_code == 200
+    (edges.parent / "a.csv").write_text(NETWORK_TABLE)
+    os.utime(subject / changed, (3_000, 3_000))
+    stale = client.get("/api/tract/connections", params=query)
+    assert stale.status_code == 404
+    assert "changed since the whole tractogram was measured" in stale.json()["detail"]
+    # A network's own table is what was measured then, and Results still shows it.
+    own = client.get("/api/tract/connections", params={**query, "network": "a"})
+    assert own.status_code == 200
+
+    # The button's job replaces it, so its plan must say so.
+    assert _plan_replaces(client, _assess([])) == [True]
+
+
+@pytest.mark.parametrize(
+    "table",
+    ["", "region_a,region_b\n", "@whole", "@cut"],
+    ids=["empty", "header", "whole-row-only", "cut-off"],
+)
+def test_a_network_table_cut_off_while_writing_is_not_measured(
+    client: TestClient, project: Path, table: str
+) -> None:
+    out = project / "derivatives/SimNIBS/sub-S1/Simulations/sim1/tract"
+    out.mkdir(parents=True)
+    (out / "a.csv").write_text(
+        {
+            "@whole": NETWORK_TABLE[: NETWORK_TABLE.rindex("lh.precentral")],
+            "@cut": NETWORK_TABLE[: NETWORK_TABLE.rindex("0.33")],
+        }.get(table, table)
+    )
+    query = {"subject": "S1", "simulation": "sim1", "network": "a"}
+    answer = client.get("/api/tract/connections", params=query)
+    assert answer.status_code == 404
+    assert answer.json()["detail"] == "The network 'a' is not measured in sim1."
+
+
+@pytest.mark.parametrize("whole_run_too", [False, True])
+def test_a_measured_networks_connections_come_from_its_own_table(
+    client: TestClient, project: Path, whole_run_too: bool
+) -> None:
+    out = project / "derivatives/SimNIBS/sub-S1/Simulations/sim1/tract"
+    if whole_run_too:  # its edges.json says 6 streamlines and other medians
+        assert _assessed_edges(project) == out
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "a.csv").write_text(NETWORK_TABLE)
+
+    def ask(**query):
+        query = {"subject": "S1", "simulation": "sim1", **query}
+        return client.get("/api/tract/connections", params=query)
+
+    assert ask(network="a").json()["connections"] == [
+        {
+            "region_a": "lh.precentral",
+            "region_b": "Brain-Stem",
+            "n": 7,
+            "ti_along_mean": 0.31,
+            "ti_max_mean": 0.32,
+            "ti_avg_mean": 0.33,
+            "align_index": 0.34,
+        }
+    ]
+    for never in ("older", "../a"):
+        assert ask(network=never).status_code == 404
+    # Every connection of the brain is another question, which only a whole run answers.
+    assert ask().status_code == (200 if whole_run_too else 404)
+
+
+def test_a_network_measured_before_it_had_a_table_is_read_from_a_current_edges_json(
+    client: TestClient, project: Path
+) -> None:
+    out = _assessed_edges(project)
+    os.utime(out / "edges.json", (2_000, 2_000))
+    edges = json.loads((out / "edges.json").read_text())
+    other = {**edges["0"], "region_a": "lh.insula", "n_streamlines": 9}
+    (out / "edges.json").write_text(json.dumps({**edges, "1": other}))
+    os.utime(out / "edges.json", (2_000, 2_000))
+    held = {
+        "older": {"pairs": [["Brain-Stem", "lh.precentral"]]},
+        "elsewhere": {"pairs": [["x", "y"]]},
+        "whole": {"pairs": []},
+    }
+    (out / "summary.json").write_text(json.dumps({"bundles": held}))
+
+    def ask(name: str):
+        query = {"subject": "S1", "simulation": "sim1", "network": name}
+        return client.get("/api/tract/connections", params=query)
+
+    # Its own connection, not the brain's.
+    assert [r["n"] for r in ask("older").json()["connections"]] == [6]
+    for name in ("elsewhere", "whole", "never"):
+        answer = ask(name)
+        assert answer.status_code == 404
+        assert answer.json()["detail"] == (
+            f"The network {name!r} is not measured in sim1."
+        )
+    trx = project / "derivatives/SimNIBS/sub-S1/tractography/tractogram.trx"
+    os.utime(trx, (3_000, 3_000))
+    assert ask("older").status_code == 404
+
+
+def test_a_ranking_an_older_version_left_cut_off_is_not_an_empty_one(
+    client: TestClient, project: Path
+) -> None:
+    edges = _assessed_edges(project) / "edges.json"
+    edges.write_text(edges.read_text()[:-20])
+    query = {"subject": "S1", "simulation": "sim1"}
+    answer = client.get("/api/tract/connections", params=query)
+    assert answer.status_code == 404
+    assert "cannot be read" in answer.json()["detail"]
+
+
+def test_only_a_missing_whole_tractogram_measurement_cannot_be_ordered(
+    client: TestClient, project: Path
+) -> None:
+    """The app offers "Measure every connection" on these words (NetworkChooser's
+    ``canBeMeasured``): on each 404 which that job would mend, and on no other."""
+
+    def refused(**query: str) -> str:
+        params = {"subject": "S1", "simulation": "sim1"} | query
+        answer = client.get("/api/tract/connections", params=params)
+        assert answer.status_code == 404
+        return answer.json()["detail"]
+
+    words = "cannot be ordered"
+    subject = project / "derivatives/SimNIBS/sub-S1"
+    (subject / "Simulations/sim1").mkdir(parents=True, exist_ok=True)
+    assert words in refused()  # never measured
+    edges = _assessed_edges(project) / "edges.json"
+    os.utime(edges, (2_000, 2_000))
+    others = [{"simulation": "nothing"}, {"network": "never"}, {"subject": "nobody"}]
+    assert not any(words in refused(**other) for other in others)
+    os.utime(subject / "tractography/tractogram.trx", (3_000, 3_000))
+    assert words in refused()  # measured, then outdated
+    assert words not in refused(network="never")
+
+
 @pytest.mark.parametrize("simulation", ["../sim1", "nothing"])
 def test_connections_refuse_a_simulation_this_subject_does_not_have(
     client: TestClient, simulation: str
@@ -917,11 +1101,12 @@ def _assess(selections) -> dict:
     }
 
 
-def _plan_replaces(client: TestClient, kind: str, config: dict) -> list[bool]:
-    body = client.post(
-        f"/api/plan/{kind}", json={"config": config, "subject_ids": ["S1"]}
-    ).json()
-    return [job["will_overwrite"] for job in body["jobs"]]
+def _plan_replaces(client: TestClient, config: dict) -> list[bool]:
+    body = {"config": config, "subject_ids": ["S1"]}
+    jobs = client.post("/api/plan/tract", json=body).json()["jobs"]
+    # The folder is there for every network measured in it, so it says nothing of this one.
+    assert [j["exists"] for j in jobs] == [j["will_overwrite"] for j in jobs]
+    return [j["will_overwrite"] for j in jobs]
 
 
 def test_assessing_another_network_replaces_nothing_and_the_same_name_does(
@@ -929,13 +1114,30 @@ def test_assessing_another_network_replaces_nothing_and_the_same_name_does(
 ) -> None:
     out = _assessed_edges(project)
     pair = {"name": "a", "kind": "edges", "pairs": [["lh.precentral", "Brain-Stem"]]}
-    assert _plan_replaces(client, "tract", _assess([pair])) == [False]
-    (out / "a.trx").write_bytes(b"trx")
-    assert _plan_replaces(client, "tract", _assess([pair])) == [True]
+    assert _plan_replaces(client, _assess([pair])) == [False]
+    trx, summary = out / "a.trx", out / "summary.json"
+    trx.write_bytes(b"trx")
+    # It is there, and so the job replaces it, whatever is known of it.
+    assert _plan_replaces(client, _assess([pair])) == [True]
+    for of in ("another", fingerprint(trx)):
+        record = {"pairs": pair["pairs"], "trx_fingerprint": of}
+        summary.write_text(json.dumps({"bundles": {"a": record}}))
+        assert _plan_replaces(client, _assess([pair])) == [True]
+    summary.write_text(json.dumps({"bundles": {"b": {"trx_fingerprint": "b"}}}))
+    assert _plan_replaces(client, _assess([pair])) == [True]
+    trx.rename(out / "a.csv")  # so is its table
+    assert _plan_replaces(client, _assess([pair])) == [True]
     other = {**pair, "name": "b"}
-    assert _plan_replaces(client, "tract", _assess([other])) == [False]
-    # With no selection the edge table is the job's whole output.
-    assert _plan_replaces(client, "tract", _assess([])) == [True]
+    assert _plan_replaces(client, _assess([other])) == [False]
+    # With no selection, or one of kind "all", the whole tractogram's files are written too.
+    whole = {"name": "all", "kind": "all"}
+    assert _plan_replaces(client, _assess([])) == [True]
+    assert _plan_replaces(client, _assess([whole])) == [True]
+    (out / "edges.json").rename(out / "profiles.npz")
+    assert _plan_replaces(client, _assess([])) == [True]
+    (out / "profiles.npz").unlink()
+    assert _plan_replaces(client, _assess([])) == [False]
+    assert _plan_replaces(client, _assess([whole])) == [False]
 
 
 def _render(name: str, metric: str = "ti_max") -> dict:
@@ -1005,14 +1207,20 @@ def test_the_plan_of_a_render_states_its_automatic_setup_from_the_network(
     assert setup["opposite_removed"] is None
 
 
+@pytest.mark.parametrize("recorded", [False, True])
 def test_the_plan_of_an_existing_bundle_states_the_setup_of_the_edges_it_holds(
-    client: TestClient, project: Path
+    client: TestClient, project: Path, recorded: bool
 ) -> None:
     out = _assessed_edges(project)
-    # One streamline, edge 0 in edges.json above: lh.precentral to Brain-Stem.
-    with zipfile.ZipFile(out / "a.trx", "w") as archive:
-        archive.writestr("dps/edge_id.int64", np.array([0, 99], dtype="<i8").tobytes())
-    body = client.post(
+    # A network's own run: its record says what its ids mean, and there is no edges.json.
+    # One streamline of edge 0, lh.precentral to Brain-Stem, and one of no edge.
+    held = write_measured(out / "a.trx", [0, -1])
+    if recorded:
+        (out / "edges.json").unlink()
+        held["edges"] = {"0": ["lh.precentral", "Brain-Stem"]}
+    (out / "summary.json").write_text(json.dumps({"bundles": {"a": held}}))
+    _date(out, "a.trx", "summary.json", *([] if recorded else ["edges.json"]))
+    ask = lambda: client.post(  # noqa: E731
         "/api/plan/blender",
         json={
             "config": {
@@ -1025,45 +1233,82 @@ def test_the_plan_of_an_existing_bundle_states_the_setup_of_the_edges_it_holds(
             "subject_ids": ["S1"],
         },
     ).json()
+    body = ask()
     values = body["resolved"]["network_setup"]["values"]
     assert values["highlight_regions"] == ["Brain-Stem", "lh.precentral"]
     assert body["resolved"]["network_setup"]["n_streamlines"] == 6  # COUNTS above
 
+    # The render refuses it once the network is rebuilt, so the plan says nothing about it.
+    network = project / "derivatives/SimNIBS/sub-S1/tractography/network.npz"
+    os.utime(network, (3_000, 3_000))
+    assert "network_setup" not in (ask().get("resolved") or {})
 
-def test_catalog_records_what_a_bundle_holds_and_that_edges_exist(
+
+def test_catalog_records_what_a_bundle_holds_and_that_the_whole_was_measured(
     client: TestClient, project: Path
 ) -> None:
     out = _assessed_edges(project)
-    (out / "a.trx").write_bytes(b"trx")
+    pairs = [["x", "y"]]
+    held = {
+        "a": write_measured(out / "a.trx", [0, 0, 0], pairs=pairs),
+        "all": write_measured(out / "all.trx", [0, 0, 0, 0]),
+        "old": {"selection": "edges", "regions": []},
+        "gone": older_record(3, pairs=pairs),
+    }
     (out / "old.trx").write_bytes(b"trx")
-    (out / "summary.json").write_text(
-        json.dumps(
-            {
-                "bundles": {
-                    "a": {"pairs": [["x", "y"]], "n_selected": 3},
-                    "old": {"selection": "edges", "regions": []},
-                    "gone": {"pairs": [["x", "y"]], "n_selected": 3},
-                }
-            }
-        )
-    )
+    (out / "summary.json").write_text(json.dumps({"bundles": held}))
+    _date(out, "all.trx", "a.trx", "old.trx", "summary.json", "edges.json")
     # The route needs its simulation listed, which takes more than this synthetic folder.
     import unittest.mock as mock
 
     from tit import catalog
+    from tit.server.schemas import SimulationNetworks
 
     pm = get_path_manager()
 
-    with (
-        mock.patch.object(catalog, "_simulation_names", return_value=["sim1"]),
-        mock.patch.object(catalog, "subject_ids", return_value=["S1"]),
-    ):
-        answer = catalog.simulation_networks(pm, "S1", "sim1")
-    assert answer["networks"] == ["a", "old"]
+    def listed() -> dict:
+        with (
+            mock.patch.object(catalog, "_simulation_names", return_value=["sim1"]),
+            mock.patch.object(catalog, "subject_ids", return_value=["S1"]),
+        ):
+            return catalog.simulation_networks(pm, "S1", "sim1")
+
+    answer = listed()
+    assert answer["networks"] == ["a", "all", "old"]
     assert answer["assessed"] == [
-        {"name": "a", "pairs": [["x", "y"]], "n_streamlines": 3}
+        {"name": "a", "pairs": [["x", "y"]], "n_streamlines": 3, "current": True}
     ]
     assert answer["has_edges"] is True
+
+    # The simulation is run again with Replace, which leaves tract/ as it is.
+    os.utime(out.parent / "high_Frequency/mesh/S1_TDCS_1_scalar.msh", (3_000, 3_000))
+    answer = listed()
+    # "a" is still known by its connections, so it is measured again under its own name.
+    assert answer["networks"] == ["a", "old"]
+    assert answer["assessed"] == [
+        {"name": "a", "pairs": [["x", "y"]], "n_streamlines": 3, "current": False}
+    ]
+    SimulationNetworks(**answer)  # what the route's response model must accept
+    assert answer["has_edges"] is False
+
+    # Every input deleted, to free space: what was measured from them stands.
+    for path in out.parent.glob("high_Frequency/mesh/*.msh"):
+        path.unlink()
+    tracts = project / "derivatives/SimNIBS/sub-S1/tractography"
+    for name in ("tractogram.trx", "network.npz"):
+        (tracts / name).unlink()
+    answer = listed()
+    assert answer["networks"] == ["a", "all", "old"]
+    assert [a["current"] for a in answer["assessed"]] == [True]
+    assert answer["has_edges"] is True
+    query = {"subject": "S1", "simulation": "sim1"}
+    assert client.get("/api/tract/connections", params=query).status_code == 200
+
+    # A second whole run died after all.trx, and then "a" was measured again.
+    write_measured(out / "all.trx", [0])
+    _date(out, "edges.json", "old.trx", "all.trx", "a.trx", "summary.json")
+    answer = listed()
+    assert answer["networks"] == ["a", "old"]
 
 
 def test_the_gallery_reads_a_figure_a_video_a_scene_and_an_older_folder(

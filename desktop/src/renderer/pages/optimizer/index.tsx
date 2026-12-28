@@ -93,6 +93,7 @@ import {
   rowPlanKind,
   type OptimizerRow,
   isFlexMethod,
+  withRoi,
 } from "./rows";
 import "./optimizer.css";
 
@@ -416,7 +417,7 @@ function OptimizerPage() {
     // about subjects — an empty table is not a subject problem.
     if (rows.length === 0) return "Add a search job.";
     const staleNetwork = rows.findIndex((row) => row.roi.mode === "network" && row.roi.stale);
-    if (staleNetwork >= 0) return `Job ${staleNetwork + 1}: the network selection changed. Create the mask again.`;
+    if (staleNetwork >= 0) return `Job ${staleNetwork + 1}: the network changed. Open it and press Use this network.`;
     if (runnableRows.length === 0) return "Complete a job: choose a subject, a target, and (for Ex/mEx) a leadfield.";
     if (subjectsBlocked) return subjectsBlocked;
     for (const [i, row] of runnableRows.entries()) {
@@ -665,7 +666,7 @@ function OptimizerPage() {
 
   function patchActiveRoi(next: RoiValue): void {
     if (!activeRow) return;
-    setRows(rows.map((r) => (r.id === activeRow.id ? { ...r, roi: next } : r)));
+    setRows(rows.map((r) => (r.id === activeRow.id ? withRoi(r, next) : r)));
   }
 
   function openViewer(): void {

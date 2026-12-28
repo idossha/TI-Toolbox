@@ -69,7 +69,9 @@ def stubbed(monkeypatch):
     monkeypatch.setattr(nibabel, "load", lambda path: t1, raising=False)
     fit = {"ncc_chain": 0.98, "chain_vs_ncc_mm": 0.04}
     monkeypatch.setattr(
-        dti_extractor, "resolve_chain", lambda sub, inputs, t1: (np.eye(4), *fit.values())
+        dti_extractor,
+        "resolve_chain",
+        lambda sub, inputs, t1: (np.eye(4), *fit.values()),
     )
     return fit
 
@@ -127,5 +129,7 @@ def test_a_misplaced_acpc_space_is_refused_before_tracking(tmp_path, stubbed, ba
     hold here too, with the same advice."""
     _qsiprep_tree(tmp_path, "001")
     stubbed.update(bad)
-    with pytest.raises(TrackingError, match="does not line up.*QSIPrep version: not recorded"):
+    with pytest.raises(
+        TrackingError, match="does not line up.*QSIPrep version: not recorded"
+    ):
         csd_inputs(PathManager(str(tmp_path)), "001")

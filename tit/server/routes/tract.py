@@ -341,13 +341,35 @@ def presets(subject: Annotated[SubjectId, Query()]) -> TractPresets:
 @router.get(
     "/api/tract/connections",
     response_model=TractConnections,
-    summary="Every edge of an assessed simulation with its medians along the fibres",
-    responses={404: {"description": "No such simulation, or it is not assessed yet"}},
+    summary="A simulation's edges with their medians along the fibres, all of them or one network's",
+    responses={404: {"description": "No such simulation, or it is not measured yet"}},
 )
 def connections(
     subject: Annotated[SubjectId, Query()],
     simulation: Annotated[str, Query(min_length=1)],
+    network: Annotated[str | None, Query()] = None,
 ) -> TractConnections:
+    """Every edge from ``edges.json``, while the whole-tractogram run that wrote it is current;
+    with *network*, that network's own table. One measured before it had a table has its recorded
+    pairs in a current ``edges.json``.
+    """
+    from tit.blender.tract_data import read_summary
+    from tit.tract.fields import CONNECTION_METRICS, read_connections_csv
+    from tit.tract.group import whole_tractogram_problem
+
+    def answer(rows, median) -> TractConnections:
+        return TractConnections(
+            connections=[
+                TractConnection(
+                    region_a=row["region_a"],
+                    region_b=row["region_b"],
+                    n=int(row["n_streamlines"]),
+                    **{key: float(median(row, key)) for key in CONNECTION_METRICS},
+                )
+                for row in rows
+            ]
+        )
+
     pm = _pm()
     _subject(pm, subject)
     if (
@@ -355,39 +377,41 @@ def connections(
         or not Path(pm.simulation(subject, simulation)).is_dir()
     ):
         raise HTTPException(404, f"sub-{subject} has no simulation {simulation!r}.")
-    path = _source(
-        pm, Path(pm.simulation(subject, simulation)) / "tract" / "edges.json"
-    )
-    if not path.is_file():
-        raise HTTPException(
-            404,
-            f"{simulation} is not assessed yet: it has no {path.name}. "
-            "Run the tract job's assess stage on it.",
+    folder = Path(pm.simulation(subject, simulation)) / "tract"
+    path = _source(pm, folder / "edges.json")
+    problem = whole_tractogram_problem(pm, subject, simulation)
+    edges = [] if problem else list(_read_json(path).values())
+    if network is None:
+        if not edges:
+            problem = problem or "edges.json cannot be read"
+            raise HTTPException(
+                404, f"The connections of {simulation} cannot be ordered: {problem}."
+            )
+    else:
+        unmeasured = HTTPException(
+            404, f"The network {network!r} is not measured in {simulation}."
         )
+        if not catalog.is_safe_name(network):
+            raise unmeasured
+        table = _source(pm, folder / f"{network}.csv")
+        if table.is_file():
+            try:
+                _whole, first, *rows = read_connections_csv(table)
+                return answer((first, *rows), lambda row, key: row[f"{key}_median"])
+            except (KeyError, TypeError, ValueError):
+                raise unmeasured from None  # an older version's job was killed writing it
+        _source(pm, folder / "summary.json")
+        held = read_summary(folder).get("bundles") or {}
+        pairs = {frozenset(p) for p in (held.get(network) or {}).get("pairs") or []}
+        edges = [e for e in edges if frozenset((e["region_a"], e["region_b"])) in pairs]
+        if not edges:
+            raise unmeasured
 
     def median(record: dict[str, Any], key: str) -> float:
         value = record[key]
-        return float(value["median"] if isinstance(value, dict) else value)
+        return value["median"] if isinstance(value, dict) else value
 
-    return TractConnections(
-        connections=[
-            TractConnection(
-                region_a=record["region_a"],
-                region_b=record["region_b"],
-                n=int(record["n_streamlines"]),
-                **{
-                    key: median(record, key)
-                    for key in (
-                        "ti_along_mean",
-                        "ti_max_mean",
-                        "ti_avg_mean",
-                        "align_index",
-                    )
-                },
-            )
-            for record in _read_json(path).values()
-        ]
-    )
+    return answer(edges, median)
 
 
 def _preview_path(pm, subject: str, per_edge: int, step_mm: float) -> tuple[Path, Path]:

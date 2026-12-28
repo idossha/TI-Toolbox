@@ -1,7 +1,7 @@
 {
-  "id": "tract/assess-connections",
+  "id": "tract/assess-whole",
   "page": "tract",
-  "title": "Assess a simulation's edge table for a top-N list",
+  "title": "Measure every connection, from an empty Strongest here",
   "jobs": [
     {
       "config": {

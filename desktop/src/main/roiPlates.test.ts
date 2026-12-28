@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { buildJob, PLATE_LIMIT, pngFor, renderPlatesForJob, roiScenes, sceneHasMesh, summariseResult } from "./roiPlates";
+import { buildJob, PLATE_LIMIT, pngFor, renderPlatesForJob, readScene, roiScenes, summariseResult } from "./roiPlates";
 
 const SCENE = "/mnt/project/derivatives/SimNIBS/sub-101/flex-search/run/roi.tetravox.json";
 const HOST_SCENE = "/Users/x/project/derivatives/SimNIBS/sub-101/flex-search/run/roi.tetravox.json";
@@ -96,8 +96,45 @@ describe("buildJob", () => {
       columns: 2,
     });
     expect(panelsOf(undefined).panels).toHaveLength(3);
-    expect(sceneHasMesh("not json")).toBe(false);
-    expect(sceneHasMesh(JSON.stringify({ datasets: [{ kind: "surface" }] }))).toBe(true);
+    expect(readScene("not json").has3d).toBe(false);
+    expect(readScene(JSON.stringify({ datasets: [{ kind: "surface" }] })).has3d).toBe(true);
+    expect(readScene(JSON.stringify({ datasets: [{ kind: "volume" }, { kind: "tractogram" }] })).has3d).toBe(true);
+  });
+});
+
+describe("buildJob for a network", () => {
+  const slices = [{ id: "axial", camera: { mmPerPx: 0.4 } }];
+  const actions = (kind: string) =>
+    buildJob(HOST_SCENE, JSON.stringify({ datasets: [{ kind }], slices })) as {
+      window: unknown;
+      actions: Record<string, unknown>[];
+    };
+
+  it("photographs fibers on black, without a crosshair, at twice the px and the same field of view", () => {
+    const job = actions("tractogram");
+    expect(job.window).toEqual({ width: 700, height: 700 });
+    expect(job.actions.slice(0, 2)).toEqual([
+      { type: "set", layout: "2x2" },
+      { type: "set", view: "axial", mmPerPx: 0.2 },
+    ]);
+    expect(job.actions[2]).toMatchObject({
+      width: 1066,
+      background: "black",
+      include: { crosshair: false, colorbar: true },
+      figure: { labels: "none" },
+    });
+  });
+
+  it("leaves every other scene's page as it was", () => {
+    const job = actions("surface");
+    expect(job.window).toEqual({ width: 1600, height: 1200 });
+    expect(job.actions).toHaveLength(1);
+    expect(job.actions[0]).toMatchObject({
+      width: 533,
+      background: "white",
+      include: { crosshair: true },
+      figure: { labels: "upper" },
+    });
   });
 });
 

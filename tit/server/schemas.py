@@ -339,6 +339,7 @@ class AssessedNetwork(BaseModel):
     name: str
     pairs: list[list[str]]
     n_streamlines: int
+    current: bool
 
 
 class SimulationNetworks(BaseModel):

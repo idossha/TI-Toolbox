@@ -134,6 +134,7 @@ def generate_label(config) -> str:
         "max_TI": "maxTI",
         "dir_TI_normal": "normalTI",
         "dir_TI_tangential": "tangentialTI",
+        "ti_along": "alongTI",
     }
     pp = postproc_short.get(
         (

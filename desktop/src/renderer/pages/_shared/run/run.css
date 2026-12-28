@@ -243,19 +243,66 @@
 /* The tab host takes the pane's remaining height and gives it to whichever panel is shown; both
    panels stay mounted (see `RunPaneTabs.tsx`), so the hidden one must contribute no height. */
 .run-tabs {
+  container: run-tabs / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   flex: 1 1 auto;
   min-height: 180px;
 }
+/*
+ * The tabs, then the scene's own controls, and the pane's two icons at the far right. The controls
+ * share the tabs' line while they fit and take the next one whole when they do not; the icons are
+ * outside what wraps, so they never leave the first line. That line is one control high on every
+ * tab, with or without the controls.
+ */
 .run-tabs-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: var(--space-2);
-  height: 24px;
   flex: none;
+}
+.run-tabs-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.run-tabs-line > .segmented {
+  flex: none;
+  margin-block: calc((var(--control-h) - var(--control-h-sm)) / 2);
+}
+.run-tabs-head > .pane-controls {
+  height: var(--control-h);
+}
+.run-tabs-tools {
+  display: contents;
+}
+.run-tabs-tools[hidden] {
+  display: none;
+}
+.run-tabs-tools > .scene-pane-atlas {
+  flex: 1 1 auto;
+}
+/* Beside the tabs only where the Showing chip and two channels fit together. The width is not the
+   content's: the chips grow as electrodes are picked, and the scene must not move under the pointer. */
+.run-tabs-tools > .scene-pane-head {
+  flex: 1 1 560px;
+  min-width: 0;
+}
+/* Where that does not fit beside the tabs, the row has its line to itself, the 58 px under the two
+   icons included: 740 px is the tabs, the 560 px, the icons and the gaps. */
+@container run-tabs (max-width: 740px) {
+  .run-tabs-tools > .scene-pane-head {
+    flex-basis: 100%;
+    margin-right: calc(-1 * (2 * var(--control-h-sm) + 2px + var(--space-2)));
+  }
+}
+/* No montage chosen, no chip: an empty line would only push the scene down. */
+.run-tabs-tools > .scene-pane-head:empty {
+  display: none;
 }
 .run-tabs-body {
   position: relative;

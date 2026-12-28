@@ -118,8 +118,10 @@ def test_simulation_networks_lists_trx_stems_and_finished_renders(tree):
 
     tract = Path(pm.simulation("001", "simA"), "tract")
     tract.mkdir(parents=True)
-    for name in ("cst_lh.trx", "all.trx", "edges.json"):
+    for name in ("cst_lh.trx", "af_lh.trx", "edges.json"):
         (tract / name).touch()
+    records = {"cst_lh": {}, "af_lh": {}}
+    (tract / "summary.json").write_text(json.dumps({"bundles": records}))
     out = Path(pm.ti_toolbox(), "visual_exports", "sub-001", "simA", "networks", "net")
     (out / "bundle_ti_max").mkdir(parents=True)
     for name in (
@@ -132,7 +134,7 @@ def test_simulation_networks_lists_trx_stems_and_finished_renders(tree):
     (out / "bundle_ti_max" / "not_a_render.png").touch()
 
     found = catalog.simulation_networks(pm, "001", "simA")
-    assert found["networks"] == ["all", "cst_lh"]
+    assert found["networks"] == ["af_lh", "cst_lh"]
     # Each with what it shows; neither a kept bundle nor the viewer page is a render.
     assert {
         r["name"]: (r["kind"], r["network"], r["colour"], r["view"])
@@ -141,6 +143,31 @@ def test_simulation_networks_lists_trx_stems_and_finished_renders(tree):
         "ti_max_lateral.png": ("image", "net", "ti_max", "lateral"),
         "ti_max_turntable.mp4": ("video", "net", "ti_max", "turntable"),
     }
+
+
+def test_a_measured_network_is_listed_as_an_analysis(tree):
+    pm, _root, _outside = tree
+    _simulation(pm, "simA")
+    assert catalog.analyses(pm, "001", "simA") == []
+    tract = Path(pm.simulation("001", "simA"), "tract")
+    tract.mkdir(parents=True)
+    stats = {"median": 0.2, "p25": 0.1, "p75": 0.3, "p5": 0.0, "p95": 0.4}
+    bundle = {"n_selected": 7, "pairs": [["a", "b"]], "ti_max_mean": stats}
+    (tract / "summary.json").write_text(
+        json.dumps({"bundles": {"net": bundle, "all": {"n_selected": 50}}})
+    )
+    [entry] = catalog.analyses(pm, "001", "simA")
+    assert entry["name"] == "tract__net"
+    assert entry["csv"] == ""  # assessed before the table existed
+    assert entry["network"] == {
+        "name": "net",
+        "pairs": [["a", "b"]],
+        "n_streamlines": 7,
+        "metrics": {"ti_max_mean": {"median": 0.2, "p25": 0.1, "p75": 0.3}},
+    }
+    (tract / "net.csv").touch()
+    [entry] = catalog.analyses(pm, "001", "simA")
+    assert entry["csv"] == str(tract / "net.csv")
 
 
 @pytest.mark.parametrize("internal", [False, True])

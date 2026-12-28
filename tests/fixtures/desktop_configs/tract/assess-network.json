@@ -1,7 +1,7 @@
 {
   "id": "tract/assess-network",
   "page": "tract",
-  "title": "Assess one chosen network before its render",
+  "title": "Measure one chosen network: an Analyzer job, or before its render",
   "jobs": [
     {
       "config": {

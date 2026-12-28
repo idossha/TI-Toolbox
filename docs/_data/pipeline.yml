@@ -193,9 +193,9 @@ steps:
     at: [6, 38, 406, 48]
     pictures: [field-nifti, overlay]
     text: The mean, the peak and the focality of the field in a region, for one person or a group. Here, both thalami receive 0.10 V/m on average, 1.5 times the mean of the grey matter.
-    in: { field: [surface, nifti], head: [regions] }
+    in: { field: [surface, nifti], head: [regions, "tracts?"] }
     out: { results: [table, overlay, figures] }
-    notes: { surface: for the cortex, nifti: for deep regions, regions: for the target }
+    notes: { surface: for the cortex, nifti: for deep regions, regions: for the target, tracts: for a network }
     links:
       - { title: Analyze a field, url: /wiki/analyzer/ }
       - { title: Compare groups, url: /wiki/cluster-permutation-testing/ }
@@ -226,6 +226,7 @@ lines:
   head.tensors>simulate: [[head.tensors.cx, head.tensors.b], [head.tensors.cx, 113], [98, 113], [98, 306], [simulate.r, 306]]
   head.tracts>look: [[head.tracts.cx, head.tracts.b], [head.tracts.cx, 113], [98, 113], [98, 430], [look.r, 430]]
   head.tracts>flex: [[head.tracts.cx, head.tracts.b], [head.tracts.cx, 118], [24, 118], [24, flex.t]]
+  head.tracts>measure: [[head.tracts.cx, head.tracts.b], [head.tracts.cx, 118], [2, 118], [2, 440], [measure.l, 440]]
   head.tracts>ex: [[head.tracts.cx, head.tracts.b], [head.tracts.cx, 118], [54, 118], [54, ex.t]]
   flex>montage: [[20, flex.b], [20, 200], [50, 200], [50, montage.t]]
   ex>montage: [[50, ex.b], [50, montage.t]]

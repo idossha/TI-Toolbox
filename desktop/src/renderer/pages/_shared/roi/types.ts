@@ -133,7 +133,19 @@ export interface NetworkRoiValue {
 export type RoiValue = MaskRoiValue | SphericalRoiValue | CorticalRoiValue | SubcorticalRoiValue | SavedRoiValue | NetworkRoiValue;
 
 /** `tit.tract.config.Selection`'s name rule. */
-export const NETWORK_NAME_RE = /^[A-Za-z0-9_-]+$/;
+const NETWORK_NAME_RE = /^[A-Za-z0-9_-]+$/;
+
+/** Why a chosen network cannot be called this, or `null`: Run refuses it, so every form says it first. */
+export function networkNameProblem(name: string): string | null {
+  if (name === "") return "Give this network a name.";
+  if (!NETWORK_NAME_RE.test(name)) return "Use letters, digits, _ and - only.";
+  // Its files would be the whole tractogram's, which a disk that ignores case also calls ALL.
+  if (name.toLowerCase() === "all") return `"${name}" is the name of the whole tractogram. Choose another.`;
+  return null;
+}
+
+/** `tit.server.routes.tract.DEFAULT_MIN_N`: the fewest streamlines a connection on offer has. */
+export const DEFAULT_MIN_N = 5;
 
 /** The same target with its selection changed: whatever mask it had no longer describes it. */
 export function withNetworkEdit(value: NetworkRoiValue, patch: Partial<NetworkRoiValue>): NetworkRoiValue {
@@ -156,7 +168,7 @@ export function emptyRoi(mode: RoiMode, space: RoiSpace = "subject"): RoiValue {
     case "saved":
       return { mode, selected: [], combine: false, radius: 3.0, space };
     case "network":
-      return { mode, space: "subject", seeds: [], pairs: [], minN: 5, minCount: 1, name: "" };
+      return { mode, space: "subject", seeds: [], pairs: [], minN: DEFAULT_MIN_N, minCount: 1, name: "" };
   }
 }
 

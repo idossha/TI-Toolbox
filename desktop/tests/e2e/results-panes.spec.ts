@@ -190,6 +190,12 @@ test("a figure opens in a lightbox over the pane and Escape closes it", async ()
   await expect(page.getByTestId("results-lightbox")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("results-lightbox")).toHaveCount(0);
+
+  // It is this run's figure: choosing another output closes it.
+  await page.getByTestId("results-figures").locator("button").first().click();
+  await expect(page.getByTestId("results-lightbox")).toBeVisible();
+  await page.getByTestId("results-node-simulation:ernie:Thalamus").click();
+  await expect(page.getByTestId("results-lightbox")).toHaveCount(0);
 });
 
 // ── the other kinds keep the same order ──────────────────────────────────────

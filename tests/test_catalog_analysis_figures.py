@@ -13,7 +13,9 @@ Where the expectations come from
     own ``visualize=True`` path (``Analyzer.analyze_sphere`` -> ``save_histogram`` names
     ``histogram.png``; ``tit.analyzer.scene._write`` names the scene from ``SCENE_NAME``), with
     only the drawing replaced -- matplotlib is mocked on the host, so ``savefig_close`` writes
-    placeholder bytes at the path the visualizer chose. The real-data case reads Dataset 000.
+    placeholder bytes at the path the visualizer chose. The real-data case reads Dataset 000,
+    where the networks measured in a simulation share its ``tract`` folder: each lists its own
+    ``<name>.png``, ``<name>_histogram.png`` and ``<name>.tetravox.json``, and no picture is left.
 
 Run: .venv/bin/python -m pytest tests/test_catalog_analysis_figures.py -q -p no:cacheprovider
 Real data: TIT_DATASET_000=/Users/idohaber/datasets/000 (read-only; mtimes compared).
@@ -40,6 +42,7 @@ def _saved_fields_only(monkeypatch):
     from tit.analyzer.analyzer import Analyzer
 
     monkeypatch.setattr(Analyzer, "_produce_missing_fields", lambda self, field: ())
+
 
 SID = "101"
 SIM = "M1"
@@ -187,10 +190,41 @@ def test_dataset_000_every_analysis_lists_the_pictures_its_folder_holds() -> Non
     simnibs = root / "derivatives" / "SimNIBS"
     before = _mtimes(simnibs)
 
-    checked = png_only = 0
+    checked = png_only = networks = photographed = 0
     for sid in catalog.subject_ids(pm):
         for sim in catalog.list_simulations(pm, sid) or []:
-            for entry in catalog.analyses(pm, sid, sim["name"]) or []:
+            listed = catalog.analyses(pm, sid, sim["name"]) or []
+            of_networks = [e for e in listed if "network" in e]
+            for entry in of_networks:
+                name, tract = entry["network"]["name"], Path(entry["json"]).parent
+                assert tract == Path(pm.simulation(sid, sim["name"])) / "tract"
+                assert entry["figures"] == [
+                    {"path": str(tract / file), "kind": "image", "label": label}
+                    for label, file in (
+                        ("fibers", f"{name}.png"),
+                        ("histogram", f"{name}_histogram.png"),
+                    )
+                    if (tract / file).is_file()
+                ], (tract, name)
+                scene = tract / f"{name}{DESKTOP_SCENE_SUFFIX}"
+                assert entry["scene"] == (str(scene) if scene.is_file() else None)
+                networks += 1
+                photographed += len(entry["figures"]) == 2 and scene.is_file()
+            # Nothing a network's folder holds goes unlisted, or is listed twice.
+            tract = Path(pm.simulation(sid, sim["name"])) / "tract"
+            held = os.listdir(tract) if tract.is_dir() else []
+            assert sorted(
+                f["path"] for e in of_networks for f in e["figures"]
+            ) == sorted(
+                str(tract / n) for n in held if n.lower().endswith(FIGURE_EXTS)
+            ), tract
+            assert sorted(e["scene"] for e in of_networks if e["scene"]) == sorted(
+                str(tract / n) for n in held if n.endswith(DESKTOP_SCENE_SUFFIX)
+            ), tract
+
+            for entry in listed:
+                if "network" in entry:
+                    continue  # checked above
                 folder = Path(entry["csv"]).parent
                 expected = sorted(
                     str(folder / n)
@@ -208,4 +242,6 @@ def test_dataset_000_every_analysis_lists_the_pictures_its_folder_holds() -> Non
     assert checked > 0, "no analysis found in Dataset 000"
     # The audit's case: analyses whose only pictures are PNGs (they showed no figure before).
     assert png_only > 0
+    assert networks > 0, "no network measurement found in Dataset 000"
+    assert photographed > 0  # one with every picture and its scene
     assert _mtimes(simnibs) == before

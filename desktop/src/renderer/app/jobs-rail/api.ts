@@ -87,6 +87,11 @@ export async function getJobOutputDir(id: string): Promise<string | null> {
   return detail.output_dir ?? null;
 }
 
+/** What the job was submitted with; its status names only its kind and subjects. */
+export async function getJobSpec(id: string): Promise<{ config: unknown }> {
+  return unwrap(await api.GET("/api/jobs/{id}", { params: { path: { id } } }), `/api/jobs/${id}`).spec;
+}
+
 export async function getJobLog(id: string, tail?: number): Promise<string> {
   return unwrap(
     await api.GET("/api/jobs/{id}/log", { params: { path: { id }, query: tail ? { tail } : {} }, parseAs: "text" }),

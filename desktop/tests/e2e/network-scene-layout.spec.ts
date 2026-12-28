@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { connectLauncher, gotoPage, launchElectronApp } from "./_helpers";
+import { SEE_THROUGH_OPACITY } from "../../src/renderer/scene/palette";
 import { addOptRow, clearOptRows, closeOptEditor, openOptEditor, setOptSubject } from "./_jobs";
 
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL ?? "http://127.0.0.1:8790";
@@ -139,14 +140,16 @@ for (const [width, height] of [[1440, 900], [1100, 760]] as const) {
     await launch(width, height);
     await openNetworks();
     const plan = page.getByTestId("extension-plan-line");
-    await expect(plan).toContainText("job");
+    // With no network there is no job to count.
+    await expect(plan).toHaveText("Choose a network.");
     await expectAUsablePane(height, `networks_${width}x${height}`);
 
     // A click on an edge selects it, in the same list the form edits.
     const count = page.getByTestId("network-count");
-    await expect(count).toContainText("Nothing chosen yet");
+    await expect(count).toContainText("No connection chosen yet");
     await clickALine();
-    await expect(count).toContainText(/\d+ streamlines · 1 edge/);
+    await expect(count).toContainText(/1 connection · \d+ streamlines/);
+    await expect(plan).toContainText("job", { timeout: 15_000 });
 
     // The plan is one line until asked for; the renders are a tab, not under the canvas.
     const planHeight = (await plan.boundingBox())!.height;
@@ -183,32 +186,30 @@ test("Networks tab: Layers switches the cortex off and on, and the view does not
   const cortex = pane.getByRole("switch", { name: "Cortex" });
   await expect(cortex).toBeChecked();
 
-  // Read off the id pass, which draws what a click can hit: a hidden cortex must not catch clicks.
+  // Read off the id pass: what is drawn of the cortex, which no click picks here.
   const state = () =>
     page.evaluate(() => {
       const scene = window.__scene!;
-      const grid: [number, number][] = [];
-      for (let y = 8; y < scene.canvas.heightCss; y += 12) for (let x = 8; x < scene.canvas.widthCss; x += 12) grid.push([x, y]);
       return {
         opacity: scene.parts.find((part) => part.id === "gm")?.opacity,
-        cortex: scene.sampleRegions(grid).filter((label) => label !== null).length,
+        cortex: scene.regionFrame()!.regions.filter((label) => label !== null).length,
         lines: scene.lines?.streamlines,
         camera: JSON.stringify(scene.camera),
       };
     });
   const on = await state();
-  expect(on.opacity).toBe(1);
+  expect(on.opacity, "see-through").toBe(SEE_THROUGH_OPACITY);
+  expect(SEE_THROUGH_OPACITY).toBeLessThan(1);
   expect(on.cortex, "the cortex is drawn by default").toBeGreaterThan(0);
   const hint = pane.getByTestId("scene-pane-hint");
-  await expect(hint).toContainText("Click a region");
+  await expect(hint).toContainText("Click a line");
   const pixels = await canvas().screenshot();
 
   await cortex.click();
   await expect(cortex).not.toBeChecked();
   await expect.poll(async () => (await state()).opacity).toBe(0);
   const off = await state();
-  expect(off.cortex, "nothing of it is left to click").toBe(0);
-  await expect(hint).not.toContainText("region");
+  expect(off.cortex, "nothing of it is left").toBe(0);
   expect(off.lines, "the fibres stay").toBe(on.lines);
   expect(off.camera, "the view stays").toBe(on.camera);
   expect(Buffer.compare(await canvas().screenshot(), pixels), "the picture changes").not.toBe(0);
@@ -216,7 +217,61 @@ test("Networks tab: Layers switches the cortex off and on, and the view does not
   await cortex.click();
   await expect(cortex).toBeChecked();
   await expect.poll(state).toEqual(on);
-  await expect(hint).toContainText("Click a region");
+  await expect(hint).toContainText("Click a line");
+  // The note lies over the scene: with it gone, the canvas neither moves nor grows.
+  const box = (await canvas().boundingBox())!;
+  await page.getByRole("radio", { name: "By region" }).click();
+  // This choice starts empty.
+  await page.getByTestId("network-seeds").click();
+  await page.getByRole("dialog").getByRole("option", { name: /^Left-Thalamus-Proper/ }).click();
+  await page.keyboard.press("Escape");
+  await ready();
+  await expect(hint).toBeHidden();
+  expect(await canvas().boundingBox()).toEqual(box);
+});
+
+test("the scene's controls share the tabs' line where they fit, and take the next one whole where they do not", async () => {
+  test.setTimeout(120_000);
+  await launch(1440, 900);
+  await openNetworks();
+  await ready();
+  // The atlas picker and Clear selection: the widest row of controls this page has.
+  await page.getByRole("radio", { name: "Cortical regions" }).click();
+  const tabs = page.locator('[data-page-active="true"]').getByTestId("run-pane-tabs");
+  await expect(tabs.getByRole("button", { name: "Clear selection" })).toBeVisible();
+  const measure = (width: number) =>
+    tabs.evaluate((host, w) => {
+      host.style.width = `${w}px`;
+      const box = (el: Element) => el.getBoundingClientRect();
+      const head = host.querySelector(".run-tabs-head")!;
+      const tabRow = box(head.querySelector('[aria-label="Run pane"]')!);
+      const icons = box(head.querySelector(".pane-controls")!);
+      const controls = [...head.querySelectorAll('[data-testid="scene-pane-atlas"] > *')].map(box);
+      const middle = (r: DOMRect) => r.top + r.height / 2;
+      return {
+        height: box(head).height,
+        bodyTop: box(host.querySelector(".run-tabs-body")!).top,
+        overflow: head.scrollWidth - head.clientWidth,
+        iconsAtTheRight: Math.abs(icons.right - box(head).right) <= 1,
+        iconsOnTheTabsLine: Math.abs(middle(icons) - middle(tabRow)) <= 1,
+        controlsOnTheTabsLine: controls.map((r) => Math.abs(middle(r) - middle(tabRow)) <= 1),
+        inOrder: controls.every((r, i) => r.left >= (i ? controls[i - 1]!.right : tabRow.right) && r.right <= icons.left),
+        controlsUnderTheTabs: controls.every((r) => r.top >= tabRow.bottom),
+        controlsInside: controls.every((r) => r.left >= box(head).left && r.right <= box(head).right),
+      };
+    }, width);
+
+  const wide = await measure(900);
+  expect(wide).toMatchObject({ overflow: 0, iconsAtTheRight: true, iconsOnTheTabsLine: true, controlsOnTheTabsLine: [true, true], inOrder: true });
+  // Terminal shows no controls, and what is under the line stays where it was.
+  await tabs.getByRole("radio", { name: "Terminal", exact: true }).click();
+  await expect(tabs.getByTestId("run-pane-tools")).toBeHidden();
+  expect((await measure(900)).bodyTop).toBe(wide.bodyTop);
+  await tabs.getByRole("radio", { name: "Scene", exact: true }).click();
+
+  const narrow = await measure(340);
+  expect(narrow).toMatchObject({ overflow: 0, iconsAtTheRight: true, iconsOnTheTabsLine: true, controlsUnderTheTabs: true, controlsInside: true });
+  expect(narrow.height).toBeGreaterThan(wide.height);
 });
 
 test("the Optimizer's Network target has the same pane, and it is as usable", async () => {
@@ -228,8 +283,9 @@ test("the Optimizer's Network target has the same pane, and it is as usable", as
   await setOptSubject(page, row, "ernie");
   const dialog = await openOptEditor(page, row);
   await dialog.getByRole("radio", { name: "Network", exact: true }).click();
+  await dialog.getByRole("radio", { name: "By connection" }).click();
   await dialog.getByTestId("network-seeds").click();
-  const seeds = page.getByRole("dialog", { name: "Choose seed regions" });
+  const seeds = page.getByRole("dialog", { name: "Choose the regions" });
   await seeds.getByRole("option", { name: /Left-Thalamus-Proper/ }).click();
   await seeds.getByRole("button", { name: "Done" }).click();
   await closeOptEditor(page);

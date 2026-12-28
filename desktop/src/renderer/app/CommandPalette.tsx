@@ -8,6 +8,7 @@ import { useJobsStream } from "./jobs/useJobsStream";
 import { RUNNING_STATES } from "./jobs-rail/JobsRail";
 import { useThemeStore } from "./theme/store";
 import { modKey, modShiftKey } from "./keyboard";
+import { useCountedModal } from "../ui/Overlay";
 import type { JobState } from "../ui/Status";
 
 /**
@@ -30,6 +31,8 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
   actions: PaletteActions;
 }) {
+  // cmdk's own dialog, not one of `ui/Overlay.tsx`'s, which count themselves.
+  useCountedModal(open);
   const navigate = useNavigate();
   const pages = useEnabledPages();
   const pageCommands = usePageCommandList();

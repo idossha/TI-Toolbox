@@ -2,7 +2,8 @@
  * The optional host-side picture of a finished job's scenes.
  *
  * The job itself writes one small `*.tetravox.json` scene: an optimizer's `roi.tetravox.json`
- * (`tit/roi_confirmation.py`: the subject's T1, the ROI layer, the cursor and the zoom) or an
+ * (`tit/roi_confirmation.py`: the subject's T1, the ROI layer, the cursor and the zoom), a network's
+ * `<name>.tetravox.json` (`tit/tract/visuals.py`) or an
  * analysis's `scene.tetravox.json` (`tit/analyzer/scene.py`: the field masked to the ROI over the
  * anatomy), all pointing at files that already exist. That scene is the artefact. This module is
  * the *extra*: when Tetravox is installed on this machine, each scene is photographed once into a
@@ -33,6 +34,9 @@ const PLATE_TIMEOUT_MS = 120_000;
 export const PLATE_LIMIT = 8;
 
 const SCENE_SUFFIX = ".tetravox.json";
+
+/** A panel's width in px. A scene's slice zoom is chosen for it (`PANEL_PX` in `tit/figures/roi_plate.py`). */
+const PANEL_PX = 533;
 
 export interface PlateRunnerDeps {
   /** Absolute container paths of everything the job produced. */
@@ -69,28 +73,39 @@ export function pngFor(scenePath: string): string {
  * `scene.path` restores everything the scene carries — layers, colours, thresholds, the cursor and
  * the camera (Tetravox `docs/AUTOMATION.md` §2.1) — so this document decides nothing about how the
  * scene looks. It only says which panels to lay out and how big. The 3D pane is in the figure only
- * when the scene has a mesh or surface to draw in it (an analysis's cortex, a cortical target);
+ * when the scene has a mesh, surface or fibers to draw in it (an analysis's cortex, a network);
  * a scene of volumes alone would put an empty pane on the page. `out` is a bare name under
  * `--out`, which is the scene's own directory.
+ *
+ * A network is the one exception to the page: four square panels at twice the resolution on black,
+ * without the crosshair, which would cross the fibers. TetraVox scales its text by panel px over
+ * window px, so the small window is what makes the color bar readable.
  */
 export function buildJob(scenePath: string, sceneText?: string): unknown {
-  const has3d = sceneHasMesh(sceneText);
+  const { has3d, network } = readScene(sceneText);
   return {
     version: 1,
     scene: { path: scenePath },
-    window: { width: 1600, height: 1200 },
+    window: network ? { width: 700, height: 700 } : { width: 1600, height: 1200 },
     actions: [
+      ...(network
+        ? [
+            { type: "set", layout: "2x2" },
+            // Millimetres per px, so twice the px shows the same field of view at half the value.
+            ...network.map((s) => ({ type: "set", view: s.id, mmPerPx: s.camera.mmPerPx / 2 })),
+          ]
+        : []),
       {
         type: "screenshot",
         out: pngFor(scenePath),
         view: "figure",
-        width: 533,
+        width: network ? 2 * PANEL_PX : PANEL_PX,
         dpi: 300,
-        background: "white",
+        background: network ? "black" : "white",
         include: {
           colorbar: true,
           orientationLabels: true,
-          crosshair: true,
+          crosshair: !network,
           scaleBar: true,
           cornerInfo: true,
         },
@@ -98,7 +113,7 @@ export function buildJob(scenePath: string, sceneText?: string): unknown {
           panels: has3d ? ["view3d", "axial", "coronal", "sagittal"] : ["axial", "coronal", "sagittal"],
           columns: has3d ? 2 : 3,
           gutterMm: 3,
-          labels: "upper",
+          labels: network ? "none" : "upper", // drawn in black
           background: "white",
         },
       },
@@ -106,14 +121,27 @@ export function buildJob(scenePath: string, sceneText?: string): unknown {
   };
 }
 
-/** Whether a scene file (its JSON text) lists a mesh or surface dataset. */
-export function sceneHasMesh(sceneText: string | undefined): boolean {
-  if (!sceneText) return false;
+interface SceneSlice {
+  id: string;
+  camera: { mmPerPx: number };
+}
+
+/**
+ * What the job needs to know of a scene file (its JSON text): whether it lists a dataset the 3D pane
+ * draws (a mesh, a surface or fibers), and the slice panes of a scene that holds fibers, else `null`.
+ */
+export function readScene(sceneText: string | undefined): { has3d: boolean; network: SceneSlice[] | null } {
+  const nothing = { has3d: false, network: null };
+  if (!sceneText) return nothing;
   try {
-    const parsed = JSON.parse(sceneText) as { datasets?: { kind?: string }[] };
-    return (parsed.datasets ?? []).some((d) => d.kind === "mesh" || d.kind === "surface");
+    const scene = JSON.parse(sceneText) as { datasets?: { kind?: string }[]; slices?: SceneSlice[] };
+    const kinds = (scene.datasets ?? []).map((d) => d.kind ?? "");
+    return {
+      has3d: kinds.some((kind) => ["mesh", "surface", "tractogram"].includes(kind)),
+      network: kinds.includes("tractogram") ? (scene.slices ?? []) : null,
+    };
   } catch {
-    return false;
+    return nothing;
   }
 }
 

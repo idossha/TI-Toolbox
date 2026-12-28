@@ -29,10 +29,12 @@ Run: .venv/bin/python -m pytest tests/test_tract_viz.py -q
 from __future__ import annotations
 
 import os
+import zipfile
 from pathlib import Path
 
 import base64
 import json
+import logging
 import re
 import os
 
@@ -40,6 +42,7 @@ import numpy as np
 import pytest
 
 from tit.blender import tract_data as td
+from tests.tract_files import MEDIANS, older_record, synthetic, write_measured
 
 
 def _helix(
@@ -563,21 +566,15 @@ def test_top_edges_are_the_largest_upper_triangle_entries():
 def test_load_trx_reads_zip_and_directory_and_drops_one_point_streamlines(
     tmp_path, three
 ):
-    import importlib.util
     import zipfile
-    from pathlib import Path
 
-    spec = importlib.util.spec_from_file_location(
-        "tract_synthetic", Path(__file__).parents[1] / "dev" / "tract_synthetic.py"
-    )
-    synthetic = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(synthetic)
+    writer = synthetic()
     lone = np.array([[1.0, 2.0, 3.0]], np.float32)
     points = np.concatenate([three.points, lone])
     offsets = np.r_[three.offsets, len(points)]
     dpv = {k: np.r_[v, 0.5] for k, v in three.dpv.items()}
     dps = {"edge_id": np.r_[three.dps["edge_id"], 7].astype(np.int32)}
-    synthetic.write_trx(str(tmp_path / "a.trx"), points, offsets, dpv, dps)
+    writer.write_trx(str(tmp_path / "a.trx"), points, offsets, dpv, dps)
     with zipfile.ZipFile(tmp_path / "a.trx") as archive:
         archive.extractall(tmp_path / "d.trx")
     for path in (tmp_path / "a.trx", tmp_path / "d.trx"):
@@ -773,6 +770,23 @@ def test_the_bundle_route_becomes_a_selection_of_the_edges_it_holds(three):
     assert tp.network_slug(picked) == "cst"
 
 
+def _at(path: Path, when: int, text: str | None = None) -> None:
+    """*path*, holding *text* if given, last written at second *when*."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch() if text is None else path.write_text(text)
+    os.utime(path, (when, when))
+
+
+def _simulation_inputs(pm) -> list[Path]:
+    mesh = Path(pm.simulation("x", "s"), "high_Frequency", "mesh")
+    tracts = Path(pm.tractography("x"))
+    return [
+        *(mesh / f"x_TDCS_{k}_scalar.msh" for k in (1, 2)),
+        tracts / "tractogram.trx",
+        tracts / "network.npz",
+    ]
+
+
 def _run_tract_project(tmp_path, monkeypatch, three, render):
     """A sub-x simulation with an assessed bundle, and run_tract's anatomy and Blender stubbed."""
     from tit.blender import tract_publication as tp
@@ -787,7 +801,13 @@ def _run_tract_project(tmp_path, monkeypatch, three, render):
         json.dumps({"0": {"region_a": "lh.a", "region_b": "rh.b", "n_streamlines": 3}})
     )
     monkeypatch.setattr(tp.td, "load_trx", lambda path: three)
-    (tract / "net.trx").touch()
+    # Measured after its inputs, by a version that left edges.json to say what the ids mean.
+    for path in _simulation_inputs(pm):
+        _at(path, 1_000)
+    record = {"net": write_measured(tract / "net.trx", [0, 0, 0])}
+    _at(tract / "net.trx", 2_000)
+    _at(tract / "summary.json", 2_001, json.dumps({"bundles": record}))
+    _at(tract / "edges.json", 2_002)
     sphere = _sphere()
     monkeypatch.setattr(tp, "glass_surface", lambda m2m: (*sphere, 72))
     monkeypatch.setattr(tp, "label_volume", lambda pm, sid: None)
@@ -798,6 +818,422 @@ def _run_tract_project(tmp_path, monkeypatch, three, render):
     )
     monkeypatch.setattr(tp, "render", render)
     return pm
+
+
+def _measured_alone(pm) -> Path:
+    """The folder as the network's own run leaves it: its record, and no whole-tractogram file."""
+    tract = Path(pm.simulation("x", "s"), "tract")
+    (tract / "edges.json").unlink()
+    record = {"net": older_record(3, edges={"0": ["lh.a", "rh.b"]})}
+    _at(tract / "summary.json", 2_001, json.dumps({"bundles": record}))
+    return tract
+
+
+def test_a_network_measured_alone_is_rendered_with_its_own_regions(
+    tmp_path, monkeypatch, three
+):
+    from tit.blender import tract_publication as tp
+
+    _measured_alone(_run_tract_project(tmp_path, monkeypatch, three, _still_writer))
+    out = Path(tp.run_tract(_selection_config()))
+    assert sorted(p.name for p in out.iterdir()) == ["network.json", "ti_max.png"]
+    metrics = json.loads((out / "network.json").read_text())["metrics"]
+    assert metrics["streamlines_per_region"] == {"lh.a": 3, "rh.b": 3}
+
+
+#: A foreground of a bundle, or top edges, as the defaults ask for it but for its size limit.
+FOREGROUND = dict(metric="ti_max", web=False, network_min_streamlines=1)
+
+
+def _render(pm, **fields) -> dict[str, int]:
+    """run_tract's streamlines per end region, for sub-x's simulation s."""
+    from tit.blender import tract_publication as tp
+    from tit.blender.config import TractVisualConfig
+
+    cfg = TractVisualConfig("x", "s", **{**FOREGROUND, **fields})
+    out = Path(tp.run_tract(cfg, logger_override=logging.getLogger("job")))
+    record = json.loads((out / "network.json").read_text())
+    return record["metrics"]["streamlines_per_region"]
+
+
+def _files(pm, monkeypatch, files: dict[str, list[int]], when: dict[str, int]) -> Path:
+    """The tract folder with real TRX *files*, each its streamlines' edge ids, and their dates.
+
+    Every streamline is a straight line of its own length, so the network's size in points tells
+    which were drawn. The summary is written last, at 2_500.
+    """
+    monkeypatch.setattr("tit.blender.tract_publication.td.load_trx", REAL_LOAD_TRX)
+    tract = Path(pm.simulation("x", "s"), "tract")
+    (tract / "net.trx").unlink()
+    for name, edge_id in files.items():
+        lines = [np.arange(3.0 * (i + 2)).reshape(-1, 3) for i in range(len(edge_id))]
+        points = np.concatenate(lines)
+        dpv = {k: 0.1 + 0 * points[:, 0] for k in ("ti_along", "ti_max", "ti_avg")}
+        dps = {"edge_id": np.array(edge_id, np.int32)}
+        dps |= {k: np.full(len(lines), v) for k, v in MEDIANS.items()}
+        offsets = np.r_[0, np.cumsum([len(l) for l in lines])]
+        synthetic().write_trx(str(tract / f"{name}.trx"), points, offsets, dpv, dps)
+        _at(tract / f"{name}.trx", when[name])
+    return tract
+
+
+REAL_LOAD_TRX = td.load_trx
+
+
+def _record(tract: Path, bundles: dict, top=()) -> None:
+    top = [
+        {"edge_id": e, "region_a": a, "region_b": b, "n_streamlines": 3}
+        for e, a, b in top
+    ]
+    held = {"bundles": {}}
+    for name, edges in bundles.items():
+        n = 0  # of a file that is not there
+        if (trx := tract / f"{name}.trx").is_file():
+            with zipfile.ZipFile(trx) as archive:
+                n = archive.getinfo("dps/edge_id.int32").file_size // 4
+        held["bundles"][name] = older_record(n, edges=edges)
+    _at(
+        tract / "summary.json",
+        2_500,
+        json.dumps(held | ({"top_edges": top} if top else {})),
+    )
+
+
+def _edges_json(tract: Path, edges: dict[str, list[str]], when: int) -> None:
+    text = {
+        e: {"region_a": a, "region_b": b, "n_streamlines": 3}
+        for e, (a, b) in edges.items()
+    }
+    _at(tract / "edges.json", when, json.dumps(text))
+
+
+def _said(caplog) -> str:
+    return "\n".join(r.getMessage() for r in caplog.records if r.name == "job")
+
+
+def test_a_bundle_is_labelled_by_its_own_record_when_edges_json_is_out_of_date(
+    tmp_path, monkeypatch, three, caplog
+):
+    """A whole run, the network rebuilt with another atlas, then only ``net`` measured again."""
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    tract = _files(
+        pm,
+        monkeypatch,
+        {"all": [0, 0, 0, 1], "net": [0, 0, 0]},
+        {"all": 500, "net": 2_000},
+    )
+    _edges_json(tract, {"0": ["OLD.a", "OLD.b"], "1": ["OLD.a", "OLD.c"]}, 501)
+    _record(tract, {"net": {"0": ["lh.a", "rh.b"]}}, top=[(0, "OLD.a", "OLD.b")])
+    (tract / "connectome_count.npz").touch()
+    with caplog.at_level(logging.INFO, logger="job"):
+        assert _render(pm, network_bundle="net") == {"lh.a": 3, "rh.b": 3}
+    changed = "changed since the whole tractogram was measured"
+    assert [
+        line.split(":")[0] for line in _said(caplog).splitlines() if changed in line
+    ] == [
+        "no connectome figure",
+        "no top edges beside the bundle",
+    ]
+
+
+def test_a_bundle_and_top_edges_numbered_apart_are_joined_by_their_regions(
+    tmp_path, monkeypatch, three
+):
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    # all: a-b twice, a-c three times, and one b-c. net holds a-b and a pair all lacks, and its
+    # numbers are all's numbers of other pairs.
+    files = {"all": [0, 0, 1, 1, 1, 2], "net": [1, 1, 0]}
+    tract = _files(pm, monkeypatch, files, {"all": 2_000, "net": 2_000})
+    everything = {"0": ["a", "b"], "1": ["a", "c"], "2": ["b", "c"]}
+    _record(
+        tract,
+        {"all": everything, "net": {"1": ["a", "b"], "0": ["d", "e"]}},
+        # Ranked by a run that numbered them otherwise again: only the regions count.
+        top=[(9, "a", "b"), (8, "a", "c")],
+    )
+    _edges_json(tract, everything, 2_501)
+    # By hand: net's two a-b and one d-e, and all's three a-c. a-b, which both hold, is drawn once.
+    assert _render(pm, network_bundle="net") == {"a": 5, "b": 2, "c": 3, "d": 1, "e": 1}
+    assert _render(pm) == {"a": 5, "b": 2, "c": 3}  # the top edges alone
+
+
+def test_top_edges_with_no_all_trx_are_named_as_missing_and_the_bundle_is_drawn(
+    tmp_path, monkeypatch, three, caplog
+):
+    """After "Measure every connection": a current ranking, and no file with every fibre."""
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    files = {"net": [0, 0, 0], "other": [1]}
+    tract = _files(pm, monkeypatch, files, {"net": 2_000, "other": 2_000})
+    ids = {"net": {"0": ["lh.a", "rh.b"]}, "other": {"1": ["lh.a", "lh.c"]}}
+    _record(tract, ids, top=[(0, "lh.a", "rh.b"), (1, "lh.a", "lh.c")])
+    _edges_json(tract, {"0": ["lh.a", "rh.b"], "1": ["lh.a", "lh.c"]}, 2_501)
+    with caplog.at_level(logging.INFO, logger="job"):
+        assert _render(pm, network_bundle="net") == {"lh.a": 3, "rh.b": 3}  # not twice
+    said = _said(caplog)
+    assert "network: 3 of 3 drawn" in said
+    assert "top edges not in the file read: lh.a – lh.c;" in said
+    assert "selection of kind 'all'" in said
+    # Alone, they can be drawn from the one bundle there is, or not at all.
+    (tract / "other.trx").unlink()
+    assert _render(pm) == {"lh.a": 3, "rh.b": 3}
+    _record(tract, ids, top=[(1, "lh.a", "lh.c")])
+    with pytest.raises(ValueError, match="kind 'all'.*not in the file read"):
+        _render(pm)
+
+
+@pytest.mark.parametrize(
+    "when, fields, refused",
+    [
+        ({"all": 500, "net": 2_000}, {}, "all.trx .*tractography changed.*kind 'all'"),
+        ({"all": 2_000, "net": 500}, {"network_bundle": "net"}, "net.trx .*changed"),
+        (
+            {"all": 2_000, "net": 500},
+            {"network_bundle": "net", "network_top_edges": 0},
+            "net.trx",
+        ),
+        ({"all": 2_000, "net": 500}, {"tractogram": "net.trx"}, "net.trx .*changed"),
+        (
+            {"all": 500, "net": 2_000},
+            {"focus": False, "network_bundle": "net"},
+            "all.trx",
+        ),
+    ],
+)
+def test_a_file_the_simulation_or_the_tractography_outdated_is_refused(
+    tmp_path, monkeypatch, three, when, fields, refused
+):
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    tract = _files(pm, monkeypatch, {"all": [0, 0, 0], "net": [0, 0, 0]}, when)
+    ids = {"0": ["lh.a", "rh.b"]}
+    _record(tract, {"all": ids, "net": ids}, top=[(0, "lh.a", "rh.b")])
+    _edges_json(tract, ids, 2_501)
+    with pytest.raises(ValueError, match=refused):
+        _render(pm, **fields)
+    assert not Path(pm.ti_toolbox(), "visual_exports").exists()  # before any output
+    # The same file by a path of its own, in another folder, has nothing to be older than.
+    if "tractogram" in fields:
+        for name in ("net.trx", "summary.json"):
+            (tmp_path / name).write_bytes((tract / name).read_bytes())
+            os.utime(tmp_path / name, (500, 500))
+        assert _render(pm, tractogram=str(tmp_path / "net.trx")) == {
+            "lh.a": 3,
+            "rh.b": 3,
+        }
+
+
+INTERRUPTED = "its measurement was interrupted"
+
+
+def test_an_interrupted_all_trx_is_forgotten_by_no_later_run(
+    tmp_path, monkeypatch, three
+):
+    """all.trx completed once; a second run died after it; then ``net`` was measured."""
+    from tit.tract.group import bundle_problem
+
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    files = {"all": [0, 1, 1, 1], "net": [1, 1, 1]}
+    tract = _files(pm, monkeypatch, files, {"all": 2_100, "net": 2_400})
+    everything = {"0": ["b", "c"], "1": ["a", "c"]}
+    _edges_json(tract, everything, 2_000)
+    _record(tract, {"net": {"1": ["a", "c"]}}, top=[(1, "a", "c"), (0, "b", "c")])
+    assert bundle_problem(pm, "x", "s", "all") == INTERRUPTED
+    # net's own three fibres, and not the b-c one that all.trx numbers 0.
+    assert _render(pm, network_bundle="net") == {"a": 3, "c": 3}
+    with pytest.raises(ValueError, match=f"all.trx cannot be drawn: {INTERRUPTED}"):
+        _render(pm)
+    # Nor is it cut for a network that has no file.
+    from tit.tract.config import Selection
+
+    new = Selection(name="new", kind="edges", pairs=[["b", "c"]])
+    with pytest.raises(FileNotFoundError, match="no new.trx and no usable all.trx"):
+        _render(pm, selection=new, network_min_streamlines=5)
+
+
+def test_an_interrupted_network_is_refused_beside_top_edges(
+    tmp_path, monkeypatch, three
+):
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    files = {"net": [0, 0, 0], "other": [1]}
+    tract = _files(pm, monkeypatch, files, {"net": 2_400, "other": 2_400})
+    _record(tract, {"other": {"1": ["a", "c"]}})
+    (tract / "edges.json").unlink()
+    with pytest.raises(ValueError, match=f"net.trx cannot be drawn: {INTERRUPTED}"):
+        _render(pm, network_bundle="net")
+    assert _render(pm, network_bundle="other") == {"a": 1, "c": 1}
+
+
+def test_a_bundles_new_edges_never_take_a_number_of_the_file_read(
+    tmp_path, monkeypatch, three
+):
+    """In a folder of the user's own nothing is refused, and its all.trx may be unexplained."""
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    files = {"all": [0, 1, 1, 1], "net": [1, 1, 1]}
+    tract = _files(pm, monkeypatch, files, {"all": 2_100, "net": 2_100})
+    (tract / "edges.json").unlink()
+    _record(tract, {"net": {"1": ["a", "c"]}}, top=[(1, "a", "c")])
+    mine = tmp_path / "mine"
+    tract.rename(mine)
+    path = str(mine / "all.trx")
+    assert _render(pm, tractogram=path, network_bundle="net") == {"a": 3, "c": 3}
+
+
+@pytest.mark.parametrize("gone", ["tractogram.trx", "network.npz", "_TDCS_"])
+def test_what_was_measured_from_a_deleted_input_is_still_drawn(
+    tmp_path, monkeypatch, three, caplog, gone
+):
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    files = {"all": [0, 0, 1], "net": [0, 0]}
+    tract = _files(pm, monkeypatch, files, {"all": 2_000, "net": 2_000})
+    ids = {"0": ["a", "b"], "1": ["a", "c"]}
+    _record(tract, {"all": ids, "net": {"0": ["a", "b"]}}, top=[(1, "a", "c")])
+    _edges_json(tract, ids, 2_501)
+    for path in _simulation_inputs(pm):
+        if gone in path.name:
+            path.unlink()
+    with caplog.at_level(logging.INFO, logger="job"):
+        assert _render(pm, network_bundle="net") == {"a": 3, "b": 2, "c": 1}
+    (line,) = [x for x in _said(caplog).splitlines() if "no longer there" in x]
+    assert ("carrier meshes" if gone == "_TDCS_" else gone) in line
+
+
+def test_a_dateless_copy_is_drawn_as_the_original_is(tmp_path, monkeypatch, three):
+    from tit.tract.io import fingerprint
+
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    files = {"all": [0, 0, 1], "net": [0, 0]}
+    tract = _files(pm, monkeypatch, files, {"all": 2_000, "net": 2_000})
+    ids = {"0": ["a", "b"], "1": ["a", "c"]}
+    _record(tract, {"all": ids, "net": {"0": ["a", "b"]}}, top=[(1, "a", "c")])
+    _edges_json(tract, ids, 2_501)
+    inputs = {p.name: fingerprint(p) for p in _simulation_inputs(pm)}
+    held = json.loads((tract / "summary.json").read_text())
+    for name, record in held["bundles"].items():
+        record["trx_fingerprint"] = fingerprint(tract / f"{name}.trx")
+        record["input_fingerprints"] = inputs
+    # Every file dated after what was written after it, and the inputs last.
+    _at(tract / "edges.json", 1)
+    _at(tract / "summary.json", 2, json.dumps(held | {"input_fingerprints": inputs}))
+    assert _render(pm, network_bundle="net") == {"a": 3, "b": 2, "c": 1}
+    # The same file under a record of another.
+    (tract / "net.trx").write_bytes((tract / "all.trx").read_bytes())
+    with pytest.raises(ValueError, match=f"net.trx cannot be drawn: {INTERRUPTED}"):
+        _render(pm, network_bundle="net")
+
+
+def test_a_network_that_was_never_measured_is_said_to_have_no_file(
+    tmp_path, monkeypatch, three
+):
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    tract = _files(pm, monkeypatch, {"all": [0]}, {"all": 500})
+    _record(tract, {"all": {"0": ["a", "b"]}})
+    with pytest.raises(FileNotFoundError) as refused:
+        _render(pm, network_bundle="nope", network_top_edges=0)
+    assert "has no nope.trx" in str(refused.value)
+    assert "all.trx" not in str(refused.value)  # it is there, and is no use to a bundle
+
+
+def test_the_whole_tractogram_is_rendered_as_one_network(tmp_path, monkeypatch, three):
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    tract = _files(pm, monkeypatch, {"all": [0, 0, 1]}, {"all": 2_000})
+    _record(tract, {"all": {"0": ["lh.a", "rh.b"], "1": ["lh.a", "lh.c"]}})
+    drawn = _render(pm, network_bundle="all", network_top_edges=0)
+    assert drawn == {"lh.a": 3, "rh.b": 2, "lh.c": 1}
+
+
+def test_the_viewer_lists_a_networks_edges_with_the_counts_of_its_file(
+    tmp_path, monkeypatch, three
+):
+    from tit.blender import tract_publication as tp
+    from tit.blender.config import TractVisualConfig
+    from tit.plotting import tract_web
+
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    tract = _measured_alone(pm)
+    three.dps["edge_id"] = np.array([0, 7, 7])
+    write_measured(tract / "net.trx", [0, 7, 7])
+    _at(tract / "net.trx", 2_000)
+    three.dps["ti_along_mean"] = np.array([0.1, 0.3, 0.5])
+    ids = {"0": ["lh.a", "rh.b"], "7": ["lh.a", "lh.c"]}
+    _record(tract, {"net": ids})
+    pages = []
+    monkeypatch.setattr(
+        tract_web, "write_viewer", lambda path, *a, **k: pages.append((a, k))
+    )
+    # Two of the three are shown: the counts are the file's all the same.
+    cfg = TractVisualConfig(
+        "x",
+        "s",
+        network_bundle="net",
+        network_top_edges=0,
+        stills=False,
+        max_streamlines=2,
+    )
+    tp.run_tract(cfg)
+    ((args, kwargs),) = pages
+    assert args[0].n == 2
+    listed = tract_web.viewer_payload(*args, **kwargs)["edges"]
+    # Strongest first by the median over the file's streamlines.
+    assert [(e["name"], e["n"]) for e in listed] == [
+        ("lh.a – lh.c", 2),
+        ("lh.a – rh.b", 1),
+    ]
+
+
+@pytest.mark.parametrize(
+    "limits", [{"network_top_edges": 0}, {"network_min_streamlines": 50}]
+)
+def test_a_measured_ranking_with_no_edge_to_draw_names_the_settings(three, limits):
+    from tit.blender import tract_publication as tp
+    from tit.blender.config import TractVisualConfig
+
+    edge = {"edge_id": 0, "n_streamlines": 3, "region_a": "a", "region_b": "b"}
+    cfg = TractVisualConfig("x", "s", **limits)
+    with pytest.raises(ValueError, match="network_top_edges.*network_min_streamlines"):
+        tp.select_network(cfg, "", three, {}, {"top_edges": [edge]})
+
+
+def test_a_simulation_without_a_ranking_says_how_to_get_top_edges(
+    tmp_path, monkeypatch, three
+):
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    _measured_alone(pm)
+    assert _render(pm, network_bundle="net") == {"lh.a": 3, "rh.b": 3}
+    with pytest.raises(ValueError, match="kind 'all'.*has not been measured"):
+        _render(pm)
+
+
+def test_a_bundles_own_edges_have_their_counts_and_medians_from_its_file(
+    tmp_path, three
+):
+    three.dps["edge_id"] = np.array([4, 7, 4])
+    three.dps["ti_along_mean"] = np.array([0.1, 0.5, 0.3])
+    record = {
+        k: write_measured(tmp_path / f"{k}.trx", [4, 7, 4]) for k in ("net", "old")
+    }
+    record["net"]["edges"] = {"4": ["a", "b"], "7": ["a", "c"]}
+    for name in ("net.trx", "all.trx", "old.trx"):
+        _at(tmp_path / name, 1_000)
+    _at(tmp_path / "summary.json", 1_001, json.dumps({"bundles": record}))
+    _at(tmp_path / "edges.json", 1_001, '{"4": {"region_a": "x", "region_b": "y"}}')
+    trx = str(tmp_path / "net.trx")
+    assert td.bundle_edges(trx) == {
+        4: {"region_a": "a", "region_b": "b"},
+        7: {"region_a": "a", "region_b": "c"},
+    }
+    edges = td.bundle_edges(trx, three)
+    assert [edges[e]["n_streamlines"] for e in (4, 7)] == [2, 1]
+    assert edges[4]["ti_along_mean"]["median"] == pytest.approx(0.2)
+    # Files from before a record held its edges: edges.json.
+    for name in ("all.trx", "old.trx"):
+        assert td.bundle_edges(str(tmp_path / name))[4]["region_a"] == "x"
+    # A run killed after it replaced the .trx: neither older file says what the new ids mean.
+    write_measured(tmp_path / "net.trx", [4, 8, 4])
+    os.utime(trx, (1_002, 1_002))
+    assert td.bundle_edges(trx) == {}
+    _at(
+        tmp_path / "summary.json", 1_003, '{"bundles": {"net": '
+    )  # an older version's, cut off
+    assert td.bundle_edges(trx) == {}
 
 
 def _selection_config(**fields):

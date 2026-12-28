@@ -472,7 +472,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(lit, ["field>look", "field>measure", "simulate>field"])
         self.assertEqual((marks, forms), ({"simulate": "out", "measure": "in", "look": "in"}, []))
         lit, marks, forms = check_pages.pipeline_expect(self.data, "scan.dwi")
-        self.assertEqual(lit, ["head.tensors>simulate", "head.tracts>ex", "head.tracts>flex", "head.tracts>look", "prepare>head", "scan.dwi>prepare"])
+        self.assertEqual(lit, ["head.tensors>simulate", "head.tracts>ex", "head.tracts>flex", "head.tracts>look", "head.tracts>measure", "prepare>head", "scan.dwi>prepare"])
         self.assertEqual((marks, forms), ({"prepare": "in"}, ["head.tensors", "head.tracts", "scan.dwi"]))
 
 

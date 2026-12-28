@@ -161,7 +161,7 @@ export interface SceneCanvasProps {
   parts: ScenePart[];
   /** Memoise this too. */
   markers?: SceneMarker[];
-  /** Memoise this too. Lines over the head, one colour per group; a click on one reports its group. */
+  /** Memoise this too. Lines over the head, one colour per group or by direction; a click on one reports its group. */
   lines?: SceneLines | null;
   /** Subject-space displacement annotations, projected with the same orbit camera. */
   connections?: { from: Vec3; to: Vec3; label: string }[];
@@ -209,8 +209,6 @@ export interface SceneCanvasProps {
    */
   actualSize?: boolean;
   onActualSizeChange?: (on: boolean) => void;
-  /** Told whether a part the user can switch off (`ScenePart.switchable`) is off right now. */
-  onPartSwitchedOffChange?: (off: boolean) => void;
   /** Controlled selection. Omit for an uncontrolled pane. */
   selection?: SceneSelection;
   onSelectionChange?: (next: SceneSelection) => void;
@@ -319,7 +317,6 @@ export function SceneCanvas({
   namesOn,
   actualSize,
   onActualSizeChange,
-  onPartSwitchedOffChange,
   selection,
   onSelectionChange,
   onPick,
@@ -1106,8 +1103,6 @@ export function SceneCanvas({
   /** The surfaces that get a slider. The grey matter is locked opaque and has none. */
   const adjustableParts = useMemo(() => parts.filter((part) => !part.opacityLocked), [parts]);
   const switchableParts = useMemo(() => parts.filter((part) => part.switchable), [parts]);
-  const partSwitchedOff = switchableParts.some((part) => opacities[part.id] === 0);
-  useEffect(() => onPartSwitchedOffChange?.(partSwitchedOff), [partSwitchedOff, onPartSwitchedOffChange]);
 
   const setOpacity = useCallback((partId: string, value: number) => {
     setOpacities((previous) => ({ ...previous, [partId]: value }));

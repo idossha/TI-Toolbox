@@ -89,7 +89,7 @@ def viewer_payload(
     }
 
     # Strongest edges first, unassigned last: by the edge's median streamline ti_along_mean
-    # from edges.json (a whole-edge statistic), else by the shown fibres' median peak.
+    # over all its streamlines (`bundle_edges`), not the shown ones, else by the shown fibres' median peak.
     def strength(e: int) -> float:
         median = (edges.get(e, {}).get("ti_along_mean") or {}).get("median")
         return (

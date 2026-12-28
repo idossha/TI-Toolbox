@@ -17,6 +17,8 @@ from typing import Literal
 
 from tit.paths import validate_name
 
+from .presets import PRESETS
+
 #: Stages, in the order the runner executes them.
 STAGES = ("track", "network", "assess", "target")
 SELECTION_KINDS = (
@@ -45,7 +47,8 @@ class Selection:
     """A named subset of the whole-brain tractogram.
 
     Attributes:
-        name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``.
+        name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``. ``all``, in any
+            case, is only for kind ``"all"``.
         kind: ``"all"``; ``"between"`` (one end in ``regions[0]``, the other in
             ``regions[1]``); ``"edges"`` (the union of the region pairs in ``pairs``);
             ``"from"`` (either end in any of ``regions``); ``"through"``
@@ -78,6 +81,11 @@ class Selection:
             raise ValueError(f"Selection kind must be one of {SELECTION_KINDS}")
         if not self.name or not all(c.isalnum() or c in "_-" for c in self.name):
             raise ValueError(f"Selection name {self.name!r}: use letters, digits, _ -")
+        # Any case: on the usual macOS disk All.trx is all.trx.
+        if self.name.lower() == "all" and self.kind != "all":
+            raise ValueError(
+                f"Selection name {self.name!r} is the whole tractogram's: choose another"
+            )
         need = {"between": 2, "from": 1, "to_cortex": 1, "top_edges": 1}.get(
             self.kind, 0
         )
@@ -89,6 +97,47 @@ class Selection:
             not self.pairs or any(len(p) != 2 for p in self.pairs)
         ):
             raise ValueError("'edges' needs pairs: [[region_a, region_b], ...]")
+
+
+@dataclass
+class NetworkDefinition:
+    """A network by its definition, which each subject of a group resolves on its own fibers.
+
+    Exactly one of ``preset``, ``regions_from`` and ``pairs`` says what it is. A single
+    subject's network is a :class:`Selection` instead: the connections already resolved.
+
+    Attributes:
+        name: Output stem in each subject's simulation; letters, digits, ``_`` and ``-``.
+        preset: A preset id (:data:`tit.tract.presets.PRESETS`).
+        include_opposite: Keep the opposite-hemisphere connections a preset leaves out.
+        regions_from: Every connection of these regions ...
+        regions_to: ... that ends in one of these; empty means wherever they end.
+        pairs: Region-name pairs ``[[a, b], ...]``, the same in every subject.
+        min_streamlines: A connection with fewer streamlines in a subject is not part of that
+            subject's network.
+    """
+
+    name: str = ""
+    preset: str | None = None
+    include_opposite: bool = False
+    regions_from: list[str] = field(default_factory=list)
+    regions_to: list[str] = field(default_factory=list)
+    pairs: list[list[str]] = field(default_factory=list)
+    min_streamlines: int = 1
+
+    def __post_init__(self) -> None:
+        # The rule for the name of what it resolves to.
+        Selection(name=self.name, kind="edges", pairs=[["", ""]])
+        if sum(map(bool, (self.preset, self.regions_from, self.pairs))) != 1:
+            raise ValueError(
+                "a network is defined by one of preset, regions_from or pairs"
+            )
+        if self.preset and self.preset not in {p.id for p in PRESETS}:
+            raise ValueError(f"unknown network preset {self.preset!r}")
+        if any(len(p) != 2 for p in self.pairs):
+            raise ValueError("pairs must be [[region_a, region_b], ...]")
+        if self.min_streamlines < 1:
+            raise ValueError("min_streamlines must be >= 1")
 
 
 #: What the ``track`` and ``network`` stages write into ``pm.tractography(sid)``, each
@@ -187,8 +236,10 @@ class AssessConfig:
 
     Attributes:
         simulations: Simulation folder names under ``Simulations/``.
-        selections: Bundles to write; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.
-            Edges, connectomes and per-streamline metrics always cover every streamline.
+        selections: Bundles to measure; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.
+            Only their streamlines are measured. None, or one of kind ``"all"``, measures the
+            whole tractogram, which also writes ``edges.json``, ``connectome_<metric>.npz``,
+            ``profiles.npz`` and ``streamline_metrics.npz``.
         step_mm: Uniform arc-length step the streamlines are resampled to before sampling.
             The activating function converges once the step is at most a quarter of
             ``af_scale_mm`` (on ernie, 0.5 vs 0.25 mm moves its median maximum by 1 %).
@@ -197,8 +248,8 @@ class AssessConfig:
             pointwise derivative at a finite scale otherwise).
         thresholds: User thresholds (V/m) for the fraction-above summaries; none by default.
         profile_points: Nodes of the along-tract profiles.
-        min_streamlines: Edges with fewer streamlines are left out of the ``top_edges``
-            ranking in ``summary.json`` (they stay in every raw output).
+        min_streamlines: Edges with fewer streamlines are left out of a whole-tractogram run's
+            ``top_edges`` ranking in ``summary.json`` (they stay in every raw output).
         own_network: A file the user loaded for this head model (:mod:`tit.tract.own`), assessed in
             place of the tractogram: every output goes to ``tract/own_<name>/``, so the simulation's
             whole-tractogram outputs are not touched. ``selections`` is then ignored.

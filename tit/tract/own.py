@@ -21,7 +21,7 @@ import numpy as np
 from tit.paths import is_junk
 
 from .config import NetworkConfig
-from .io import load_streamlines
+from .io import load_streamlines, write_text
 from .network import (
     assign_endpoints,
     default_label_volume,
@@ -202,15 +202,16 @@ def store(pm, sid: str, uploaded: Path, filename: str) -> dict:
             "these streamlines are drawn and assessed, and belong to no edge"
         ),
     }
-    tmp = sidecar.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(record, indent=1) + "\n")
-    os.replace(tmp, sidecar)
+    write_text(sidecar, json.dumps(record, indent=1) + "\n")
     return record
 
 
 def own_record(pm, sid: str, name: str) -> dict:
     """``own/<name>.json``. :class:`FileNotFoundError` when no such file was loaded."""
-    return json.loads((own_dir(pm, sid) / f"{name}.json").read_text())
+    path = own_dir(pm, sid) / f"{name}.json"
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} not found; load the file {name} first")
+    return json.loads(path.read_text())
 
 
 def list_own(pm, sid: str) -> list[dict]:
@@ -245,4 +246,7 @@ def load_own(pm, sid: str, name: str) -> tuple[list[np.ndarray], dict[str, np.nd
     record = own_record(pm, sid, name)
     streamlines = load_streamlines(str(own_dir(pm, sid) / record["file"]))
     with np.load(own_dir(pm, sid) / f"{name}.npz", allow_pickle=False) as data:
-        return streamlines, {k: data[k] for k in data.files}
+        network = {k: data[k] for k in data.files}
+    if len(network["labels"]) != len(streamlines):
+        raise ValueError(f"{name}.npz does not match {record['file']}; load it again")
+    return streamlines, network

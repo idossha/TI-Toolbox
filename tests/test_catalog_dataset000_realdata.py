@@ -14,6 +14,10 @@ What this pins (package p24, audit_server-contracts.md "Dataset 000 catalog inva
 - a NIfTI's field is the one its filename ends with (a registered output field, or SimNIBS's
   ``magnE`` for a carrier under ``high_Frequency``), and its space is the filename's
   ``_subject_`` / ``_MNI_MNI_`` token;
+- every network measured in a simulation (``tract/summary.json``, ``<name>.trx``, ``<name>.csv``)
+  is in ``analyses`` too, unless its ``.trx`` is not the file the record was made of; its numbers
+  and connections are served as its table has them, in the table's order, and the table's counts
+  and ``ti_along`` medians are those of the streamlines in the ``.trx``, read here from the zip;
 - every ``results.csv`` served equals the file and obeys roi_min <= roi_mean <= roi_max,
   roi_focality = roi_mean / gm_mean, p95 <= p99 <= p99.9 <= gm_max, focality areas
   50 >= 75 >= 90 >= 95, n_elements > 0, all finite, field values in [0, 10] V/m;
@@ -30,9 +34,9 @@ empty sets (only the ``stats`` leg has runs). The synthetic
 ``test_group_output_folders_are_listed_one_for_one`` runs on every host and covers them. Since
 2026-11-03 it holds no MNI-space NIfTI, so the NIfTI field/space and viewer-layer checks see the
 subject space only: CHN ``left_insula_mean`` and ernie ``AF3_PO10_and_AF4_Oz``, three envelopes
-and two carriers each. Since 2026-11-06 (sub-101's simulations were removed on purpose) one
-analysis remains, ernie's voxel ROI, so the results checks read that one; every ``results.csv`` on
-disk must be among them, by a count taken from the folders and not from the catalog.
+and two carriers each. On 2026-12-28 the analyses are ernie's six regions (``TImix_validation``)
+and sub-001's four networks in three simulations; every ``results.csv`` and every network table on
+disk must be among those checked, by counts taken from the folders and not from the catalog.
 
 Run: ``TIT_DATASET_000=/Users/idohaber/datasets/000 .venv/bin/python -m pytest
 tests/test_catalog_dataset000_realdata.py -q``. Skips with a reason when the variable is unset.
@@ -43,11 +47,15 @@ Deliberately elsewhere: field values inside the NIfTIs (tests/numerical), report
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
 import math
 import os
 import re
+import zipfile
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 DATASET = os.environ.get("TIT_DATASET_000", "")
@@ -75,6 +83,7 @@ def view():
         pytest.skip("skipping: TIT_DATASET_000 is unset or not a Dataset 000 copy")
     from tit import catalog, viewspec
     from tit.paths import get_path_manager
+    from tit.server.routes.tract import connections
 
     root = os.path.realpath(DATASET)
     before = _mtimes(root)
@@ -89,6 +98,7 @@ def view():
         "sims": {},
         "analyses": {},
         "summaries": {},
+        "connections": {},
         "flex": {sid: catalog.flex_runs(pm, sid) for sid in sids},
         "ex": {sid: catalog.ex_runs(pm, sid, "ex") for sid in sids},
         "mex": {sid: catalog.ex_runs(pm, sid, "mex") for sid in sids},
@@ -114,6 +124,11 @@ def view():
                 data["summaries"][(sid, sim, analysis["name"])] = (
                     catalog.analysis_summary(pm, sid, sim, analysis["name"])
                 )
+                if network := analysis.get("network"):
+                    served = connections(sid, sim, network["name"]).connections
+                    data["connections"][(sid, sim, network["name"])] = [
+                        row.model_dump() for row in served
+                    ]
     data["after"] = _mtimes(root)
     data["before"] = before
     return data
@@ -237,7 +252,53 @@ def test_viewer_layers_are_the_envelope_and_carrier_niftis_of_their_space(view):
 # ── analyses ────────────────────────────────────────────────────────────────
 
 
+def _trx_dps(trx: Path, key: str) -> np.ndarray:
+    """One value per streamline of a ``.trx``: a zip member ``dps/<key>.<dtype>``."""
+    with zipfile.ZipFile(trx) as archive:
+        (member,) = [n for n in archive.namelist() if n.startswith(f"dps/{key}.")]
+        return np.frombuffer(archive.read(member), dtype=member.rpartition(".")[2])
+
+
+def _is_the_file_recorded(record: dict, trx: Path) -> bool:
+    """*record* describes *trx*: by the fingerprint it holds (the size, then a SHA-256 of 16 blocks
+    of 64 KiB spread evenly, or of all of a file under 1 MiB), and by the values in the file.
+    """
+    if "trx_fingerprint" in record:
+        data, block = trx.read_bytes(), 1 << 16
+        if len(data) > 16 * block:
+            starts = [k * (len(data) - block) // 15 for k in range(16)]
+            data = b"".join(data[at : at + block] for at in starts)
+        digest = hashlib.sha256(data).hexdigest()[:32]
+        if record["trx_fingerprint"] != f"{trx.stat().st_size}-{digest}":
+            return False
+    edges = {str(e) for e in _trx_dps(trx, "edge_id").tolist() if e >= 0}
+    return (
+        record["n_selected"] == len(_trx_dps(trx, "edge_id"))
+        and set(record.get("edges", edges)) == edges
+        and all(
+            math.isclose(
+                record[key]["median"], np.median(_trx_dps(trx, key)), rel_tol=1e-5
+            )
+            for key in ("length_mm", "ti_along_mean", "ti_along_max")
+        )
+    )
+
+
+def _networks_on_disk(sim_dir: Path) -> dict[str, dict]:
+    """The record of every network measured in a simulation. A measurement of the whole tractogram,
+    or of a file the user loaded, has no region pairs and is no analysis."""
+    summary = sim_dir / "tract" / "summary.json"
+    bundles = json.loads(summary.read_text())["bundles"] if summary.is_file() else {}
+    return {
+        name: record
+        for name, record in bundles.items()
+        if record.get("pairs")
+        and _is_the_file_recorded(record, summary.with_name(f"{name}.trx"))
+    }
+
+
 def test_every_analysis_on_disk_is_listed(view):
+    networks = 0
     for (sid, sim), listed in view["analyses"].items():
         sim_dir = _sim_root(view) / f"sub-{sid}" / "Simulations" / sim
         on_disk = {
@@ -247,10 +308,36 @@ def test_every_analysis_on_disk_is_listed(view):
         }
         names = [a["name"] for a in listed]
         assert len(names) == len(set(names)), f"{sid}/{sim}: duplicate analysis name"
-        assert {os.path.dirname(a["csv"]) for a in listed} == on_disk, f"{sid}/{sim}"
+        regions = [a for a in listed if "network" not in a]
+        assert {os.path.dirname(a["csv"]) for a in regions} == on_disk, f"{sid}/{sim}"
         for analysis in listed:
             assert os.path.isfile(analysis["csv"]), analysis
             assert os.path.isfile(analysis["json"]), analysis
+
+        tract = sim_dir / "tract"
+        measured = _networks_on_disk(sim_dir)
+        assert {
+            a["name"]: (a["roi"], a["csv"], a["json"]) for a in listed if "network" in a
+        } == {
+            f"tract__{name}": (
+                name,
+                str(tract / f"{name}.csv"),
+                str(tract / "summary.json"),
+            )
+            for name in measured
+        }, f"{sid}/{sim}"
+        # The folder says the same without its summary.json: one table and one .trx per network.
+        for suffix in (".csv", ".trx"):
+            files = {p.stem for p in tract.glob(f"[!.]*{suffix}")}
+            assert files == set(measured), f"{sid}/{sim}: {suffix}"
+        for network in (a["network"] for a in listed if "network" in a):
+            record = measured[network["name"]]
+            assert network["pairs"] == record["pairs"], (sid, sim, network["name"])
+            assert network["n_streamlines"] == len(
+                _trx_dps(tract / f"{network['name']}.trx", "edge_id")
+            ), (sid, sim, network["name"])
+            networks += 1
+    assert networks >= 1, "no network measurement found in Dataset 000"
 
 
 def _raw_results(csv_path: str) -> dict[str, str]:
@@ -272,10 +359,93 @@ _TEXT_ROWS = (
 )
 
 
+#: A network's table: its whole, then its connections; over the streamlines of each, the median
+#: and quartiles of the mean along a streamline.
+_NETWORK_METRICS = ("ti_along_mean", "ti_max_mean", "ti_avg_mean", "align_index")
+_NETWORK_HEADER = ["region_a", "region_b", "n_streamlines"] + [
+    f"{metric}_{stat}"
+    for metric in _NETWORK_METRICS
+    for stat in ("median", "p25", "p75")
+]
+
+
+def _check_network_table(view, sid: str, sim: str, analysis: dict) -> None:
+    """One network's table, against what is served of it and the streamlines it was made from."""
+    where, network = analysis["csv"], analysis["network"]
+    # Its numbers come with the entry; the region summary route does not know it.
+    assert view["summaries"][(sid, sim, analysis["name"])] is None, where
+    with open(where, newline="") as handle:
+        header, *lines = list(csv.reader(handle))
+    assert header == _NETWORK_HEADER, where
+    whole, *rows = [
+        {
+            key: value if key.startswith("region_") else float(value)
+            for key, value in zip(header, line, strict=True)
+        }
+        for line in lines
+    ]
+
+    # Served as written: the whole network's numbers, then each connection in file order.
+    assert (whole["region_a"], whole["region_b"]) == (
+        "whole network",
+        "",
+    ), where
+    assert network["metrics"] == {
+        metric: {k: whole[f"{metric}_{k}"] for k in ("median", "p25", "p75")}
+        for metric in _NETWORK_METRICS
+    }, where
+    assert view["connections"][(sid, sim, network["name"])] == [
+        {
+            "region_a": row["region_a"],
+            "region_b": row["region_b"],
+            "n": row["n_streamlines"],
+            **{m: row[f"{m}_median"] for m in _NETWORK_METRICS},
+        }
+        for row in rows
+    ], where
+
+    # The connections are the network's pairs, each once, most streamlines first.
+    pairs = [frozenset((row["region_a"], row["region_b"])) for row in rows]
+    assert len(pairs) == len(set(pairs)), where
+    assert set(pairs) == {frozenset(p) for p in network["pairs"]}, where
+    assert rows == sorted(
+        rows, key=lambda r: (-r["n_streamlines"], r["region_a"], r["region_b"])
+    ), where
+
+    # The table is of the streamlines in the .trx, as a whole and connection by connection.
+    trx = Path(where).with_suffix(".trx")
+    edge, along = _trx_dps(trx, "edge_id"), _trx_dps(trx, "ti_along_mean")
+    groups = [along] + [along[edge == e] for e in np.unique(edge)]
+    of_file = [(len(v), float(np.median(v))) for v in groups]
+    of_table = [(r["n_streamlines"], r["ti_along_mean_median"]) for r in (whole, *rows)]
+    np.testing.assert_allclose(
+        sorted(of_table), sorted(of_file), rtol=1e-5, err_msg=where
+    )
+
+    for row in (whole, *rows):
+        at = (where, row["region_a"], row["region_b"])
+        assert row["n_streamlines"] > 0, at
+        numbers = [v for v in row.values() if isinstance(v, float)]
+        assert all(math.isfinite(v) for v in numbers), at
+        for metric in _NETWORK_METRICS:
+            low, mid, high = (row[f"{metric}_{k}"] for k in ("p25", "median", "p75"))
+            assert 0.0 <= low <= mid <= high, (at, metric)
+            if metric != "align_index":  # a ratio, not a field in V/m
+                assert high <= 10.0, (at, metric)
+        # Along a fiber, and over all directions, at most the largest in any direction.
+        for stat in ("median", "p25", "p75"):
+            for metric in ("ti_along_mean", "ti_avg_mean"):
+                assert row[f"{metric}_{stat}"] <= row[f"ti_max_mean_{stat}"], at
+
+
 def test_every_results_csv_is_served_as_written_and_physically_ordered(view):
-    checked = 0
+    checked = networks = 0
     for (sid, sim), listed in view["analyses"].items():
         for analysis in listed:
+            if "network" in analysis:
+                _check_network_table(view, sid, sim, analysis)
+                networks += 1
+                continue
             raw = _raw_results(analysis["csv"])
             served = view["summaries"][(sid, sim, analysis["name"])]
             assert served is not None, analysis["name"]
@@ -312,6 +482,8 @@ def test_every_results_csv_is_served_as_written_and_physically_ordered(view):
                 assert 0.0 <= num[key] <= 10.0, (where, key, num[key])
             checked += 1
     assert checked == len(list(_sim_root(view).rglob("Analyses/*/*/results.csv"))) >= 1
+    tables = _sim_root(view).glob("sub-*/Simulations/*/tract/[!.]*.csv")
+    assert networks == len(list(tables)) >= 1
 
 
 # ── runs ────────────────────────────────────────────────────────────────────

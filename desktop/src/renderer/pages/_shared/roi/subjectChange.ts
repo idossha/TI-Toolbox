@@ -41,7 +41,7 @@ export function roiForSubject(roi: RoiValue, from: string, to: string): SubjectC
     if (roi.seeds.length === 0 && !roi.mask) return { roi, note: null };
     return {
       roi: emptyRoi("network"),
-      note: `The network target was cleared: it is ${head}'s tractography. Choose sub-${to}'s own seeds and edges.`,
+      note: `The network target was cleared: it is ${head}'s tractography. Choose sub-${to}'s own network.`,
     };
   }
   if (roi.mode === "saved") {

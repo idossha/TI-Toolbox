@@ -299,3 +299,13 @@ export async function clearOptRows(page: Page): Promise<void> {
   for (let i = (await remove.count()) - 1; i >= 0; i--) await remove.first().click();
   await expect(optRows(page)).toHaveCount(0);
 }
+
+/** Turns the editor's chosen network into its mask, and waits for the mask. */
+export async function createNetworkMask(page: Page, panel: Locator): Promise<void> {
+  await panel.getByTestId("network-create-mask").click();
+  // A mask of this name with another network in it asks; the same network is used as it is.
+  const replace = page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" });
+  await expect(replace.or(panel.getByTestId("network-mask-result"))).toBeVisible({ timeout: 300_000 });
+  if (await replace.isVisible()) await replace.click();
+  await expect(panel).toHaveAttribute("data-state", "S4", { timeout: 300_000 });
+}

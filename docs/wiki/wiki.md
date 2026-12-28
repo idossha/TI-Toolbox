@@ -25,7 +25,7 @@ The [Simulator]({{ site.baseurl }}/wiki/simulator/) computes the field of a mont
 
 ## Measure
 
-The [Analyzer]({{ site.baseurl }}/wiki/analyzer/) reports the field in a region or a sphere. [Reading the results]({{ site.baseurl }}/wiki/analyzer-results/) explains its numbers and [Field definitions]({{ site.baseurl }}/wiki/field-definitions/) the quantities behind them. Across subjects, [Permutation testing]({{ site.baseurl }}/wiki/cluster-permutation-testing/) compares two groups or correlates the field with an outcome, and [Group averaging]({{ site.baseurl }}/wiki/nifti-group-averaging/) averages fields and subtracts groups. [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/) reads a field along a network's streamlines and ranks an ex-search run's montages on a network.
+The [Analyzer]({{ site.baseurl }}/wiki/analyzer/) reports the field in a region, a sphere or a white-matter network. [Reading the results]({{ site.baseurl }}/wiki/analyzer-results/) explains its numbers and [Field definitions]({{ site.baseurl }}/wiki/field-definitions/) the quantities behind them. Across subjects, [Permutation testing]({{ site.baseurl }}/wiki/cluster-permutation-testing/) compares two groups or correlates the field with an outcome, and [Group averaging]({{ site.baseurl }}/wiki/nifti-group-averaging/) averages fields and subtracts groups. [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/) reads a field along a network's streamlines and ranks an ex-search run's montages on a network.
 
 ## Look and share
 
