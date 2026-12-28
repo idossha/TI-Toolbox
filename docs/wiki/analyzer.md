@@ -64,7 +64,7 @@ MNI targets are moved into each subject's anatomy automatically.
 
 ## Results
 
-Each run reports the target's mean, maximum and focality, percentiles and hot-spot sizes, and the carrier focality ratios, and writes a `results.csv`, the settings, an overlay and a TetraVox scene to `Analyses/<Mesh|Voxel>/<name>/`. Both are described on [Reading the results]({{ site.baseurl }}/wiki/analyzer-results/).
+Each run reports the target's mean, maximum and focality, percentiles and hot-spot sizes, and the carrier focality ratios, and writes a `results.csv`, the settings, an overlay and a TetraVox scene to `Analyses/<Mesh|Voxel>/<name>/`. Both are described on [Reading the results]({{ site.baseurl }}/wiki/analyzer-results/). A network has its own quantities and files, in `tract/`: see [Network analysis]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation).
 
 ## Several subjects {#group-analysis}
 

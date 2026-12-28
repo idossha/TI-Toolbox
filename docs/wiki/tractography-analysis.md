@@ -10,15 +10,27 @@ Two ways to read a TI field along the streamlines of a subject's [tractography](
 
 ## Measure a network in a simulation {#assess-a-simulation}
 
-It needs a simulation of the subject.
+It needs a simulation of the subject and the subject's [tractography]({{ site.baseurl }}/wiki/tractography/). A subject with no network is offered the tractography step.
 
 1. On the [Analyzer]({{ site.baseurl }}/wiki/analyzer/), choose the subject and the simulation, then open the row's **Job settings** and pick **Network** as the target.
 2. Choose the network as for an optimizer ([Choosing a network]({{ site.baseurl }}/wiki/tractography-targets/#choosing-a-network)). No mask is needed, because the fields are read along the streamlines themselves. The 3D pane shows the network you chose.
-3. Press **Run analysis**.
+3. Press **Run analysis**. If the simulation already holds a network of that name, you are asked before it is replaced.
 
-**Results ▸ Analyses** then lists the network. It shows [four quantities](#the-quantities) over all its streamlines, and a table of its connections that sorts by any column. Under them are a histogram of the streamlines' mean `TI_max` and `ti_along`, whose lines are the medians in the table, and, when TetraVox is installed, a picture of the network. The picture shows the fibres in 3D, from the direction that spreads them out most, and on three slices through the densest part of the network; a slice shows the fibres within 5 mm of it. Color is `ti_along` in V/m, from 0 to the 99.9th percentile along the network. **Open in viewer** opens the network in TetraVox: its fibres colored by `ti_along`, inside a see-through cortex and over the T1. `ti_max` is a second layer, hidden until you turn it on.
+**Results ▸ Analyses** then lists the network. It shows [four quantities](#the-quantities) over all its streamlines, and a table of its connections that sorts by any column. Under them are a histogram of the streamlines' mean `TI_max` and `ti_along`, whose lines are the medians in the table, and, when TetraVox is installed, a picture of the network. The picture shows the fibres in 3D, from the direction that spreads them out most, and on three slices through the densest part of the network; a slice shows the fibres within 5 mm of it. Color is `ti_along` in V/m, from 0 to the 99.9th percentile along the network. **Open in viewer** opens the network in TetraVox: its fibres colored by `ti_along`, inside a see-through cortex and over the T1. `ti_max` is a second layer, hidden until you turn it on. Each layer has its own color bar.
 
-A run reads the fields along the network's own streamlines. **Strongest here** instead takes the top connections of this simulation, among all of the brain's, in a metric you name. For that, the fields have to be read along the whole tractogram: press **Measure every connection**. The job takes several minutes, and the metrics are offered when it is done. It is needed again only after the simulation or the tractography changes. Give the row another simulation and it takes that simulation's top connections, or its target is cleared with the reason.
+A run reads the fields along the network's own streamlines only, which usually takes less than a minute.
+
+**Strongest here** instead takes the top connections of this simulation, 10 unless you change it, among all of the brain's, in a metric you name. For that, the fields have to be read along the whole tractogram: press **Measure every connection**. The job takes several minutes, and the metrics are offered when it is done. It is needed again only when that measurement is [out of date](#up-to-date). Give the row another simulation and it takes that simulation's top connections, or its target is cleared with the reason.
+
+### When a measurement is up to date {#up-to-date}
+
+A measurement is up to date while the files it was made from hold the same content: the simulation's channel meshes, `tractogram.trx` and `network.npz`. File dates do not count, so a copied project keeps its measurements up to date.
+
+- **Out of date**: you ran the simulation again with another result or another number of channels, rebuilt the tractography, or deleted only some of the channel meshes. The network stays listed and in **Results**, but is not drawn or compared until it is measured again. Deleting the tractogram, the network file or all the channel meshes does not put it out of date.
+- **Not confirmed**: a cancelled run left the network's file, or the file cannot be read, such as an online-only one in a synced folder. The network is listed, but not used and not shown in **Results**. A file that can be read again is used again.
+- **Measured by an earlier version**: judged by file dates until something new is measured in that simulation. If you copy the project before that without its dates, a network can read as out of date or, more rarely, a real change can be missed. After it, a copy changes nothing, except that a network can still have to be measured again. If you cancel a measurement of the whole tractogram, the networks an earlier version measured there have to be measured again.
+
+Measuring a network again keeps its name, and nothing is replaced before you confirm. If `summary.json` cannot be read, a new measurement stops and names the file.
 
 <details markdown="1">
 <summary>In a script</summary>
@@ -43,15 +55,15 @@ Without `selections`, it measures the whole tractogram and summarises it as `all
 <details markdown="1">
 <summary>Files it writes</summary>
 
-In `Simulations/<sim>/tract/`:
+In `Simulations/<sim>/tract/`. For the whole tractogram, `all`, only the `.trx` and `summary.json` of these are written:
 
 | File | Contents |
 |---|---|
 | `<name>.csv` | The network, then each of its connections: streamlines, and the median and quartiles of the four quantities. `ti_along`, `ti_max` and `ti_avg` are in V/m; `align_index` is a ratio. |
 | `<name>.trx` | The network's streamlines with the fields along them; the whole tractogram, `all.trx`, is about 0.5 GB at 200,000 seeds |
-| `<name>.tetravox.json` | The TetraVox scene of the network, for a network made of chosen connections. `<name>.png` is its picture, made by the desktop app. |
+| `<name>.tetravox.json` | The TetraVox scene of the network, with `ti_along` and `ti_max` as two layers. `<name>.png` is its picture, made by the desktop app. |
 | `<name>_histogram.png` | The spread of the streamlines' mean `TI_max` and `ti_along` |
-| `summary.json` | One record per network measured in this simulation, with the settings used. After a measurement of the whole tractogram, `top_edges` lists its ten connections with the highest median `ti_along`, among those with at least 5 streamlines. |
+| `summary.json` | One record per network measured in this simulation, with the settings used. `trx_fingerprint` identifies the network's own `.trx`, and `input_fingerprints` each file it was measured from, by file name: the file's size and a SHA-256 of sampled blocks. An empty `input_fingerprints` marks a measurement by an earlier version that was found out of date. After a measurement of the whole tractogram, `input_fingerprints` is also at the top level, and `top_edges` lists the ten connections with the highest median `ti_along`, among those with at least 5 streamlines. |
 
 Only when the whole tractogram is measured:
 
@@ -69,7 +81,7 @@ Every subject needs its own [tractography]({{ site.baseurl }}/wiki/tractography/
 
 1. On the [Analyzer]({{ site.baseurl }}/wiki/analyzer/), choose the network in one row, as above.
 2. Duplicate the row and change its subject. The network's definition carries over, and the row takes the connections that subject has. A subject without the network is named, and its row's target is cleared.
-3. Switch on **Combine into one group analysis** and press **Run analysis**.
+3. Switch on **Combine into one group analysis** and press **Run analysis**. It needs at least two subjects, and a subject and a simulation in every row.
 
 What the subjects share is the definition, not the connections it gives:
 
@@ -82,7 +94,7 @@ What the subjects share is the definition, not the connections it gives:
 
 Each subject counts once. A subject's value is the median over all the network's streamlines in that subject, for each of the [four quantities](#the-quantities), and the average is the plain mean of those medians. Streamlines are never pooled across subjects, because their number depends on the tractography.
 
-If a subject has no network, no simulation of that name, another atlas or no streamline of the network, nothing runs and the message names the subject. A subject whose simulation already holds this network, up to date, is not measured again.
+If a subject has no network, no simulation of that name, another atlas or no streamline of the network, nothing runs and the message names the subject. A subject whose simulation already holds this network, [up to date](#up-to-date), is not measured again. A measurement that is out of date or not confirmed, or another network of the same name, is measured again and replaced, after you confirm.
 
 **Results ▸ Group** then lists the run. In `derivatives/ti-toolbox/group_analysis/<simulation>_network_<name>_<date>_<time>/`:
 
@@ -91,6 +103,7 @@ If a subject has no network, no simulation of that name, another atlas or no str
 | `group_summary.csv` | One row per subject: its connections, its streamlines and the four medians. The last row is the subjects' average. |
 | `group_connections.csv` | One row per connection and subject, with the number of subjects that have the connection. Empty cells mean the subject does not have it; they are not zeros. |
 | `group_comparison.pdf` | One dot per subject for each of the four quantities, with the group mean and one standard deviation |
+| `group_analysis_<date>_<time>.log` | The run's log |
 
 <details markdown="1">
 <summary>In a script</summary>

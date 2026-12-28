@@ -19,7 +19,7 @@ In an Optimizer row, set **Target** to **Network**.
 1. **Choose the network**: a preset, by region or by connection (see [Choosing a network](#choosing-a-network)).
 2. **Press Use this network.** This saves the white matter its fibres pass through as a mask for the search. **Advanced** holds the mask's name and the **Voxel density threshold**, the number of chosen streamlines that must cross a voxel for it to be in the mask.
 
-A network target is in subject space, and flex-search evaluates it on the white matter in the mask, or [along the fibres](#along-the-fibers). Ex-search's scores, `TImean_ROI` and the `Composite_Index` built on it, use the field inside the mask, not the fibres' direction. Changing the selection disables **Run** until you press **Use this network** again, and a mask made before its tractogram or network was rebuilt is refused when you run.
+A network target is in subject space, and flex-search evaluates it on the white matter in the mask, or [along the fibres](#along-the-fibers). Ex-search's scores, `TImean_ROI` and the `Composite_Index` built on it, use the field inside the mask, not the fibres' direction. Changing the selection disables **Run** until you press **Use this network** again, and a mask made before its tractogram or network was rebuilt is refused when you run. The mask is checked by the dates of those files, so a copied project can ask you to create it again.
 
 To score a finished two-channel ex-search run along the fibres instead, use [Rank on a network]({{ site.baseurl }}/wiki/tractography-analysis/#rank-an-ex-search-run).
 
@@ -75,7 +75,7 @@ $$\hat{\mathbf{t}}$$ is the fibre's direction at that point. The points lie 0.5 
 
 - **Not the Analyzer's number.** The Analyzer reports the median over streamlines of each streamline's own mean, so it differs from the search's score on the same montage.
 - **Focality goals are not available**, because the region outside the network has no fibres. If you change the target to something else, Post-processing goes back to `max_TI`.
-- **In a script**, use `postproc="ti_along"` with the mask `run_target` or the app made. The mask's `.json` must be beside it and match the current network; otherwise the run stops with an error.
+- **In a script**, use `postproc="ti_along"` with the mask `run_target` or the app made. The mask's `.json` must be beside it and match the current network, and `network.npz` must label as many streamlines as `tractogram.trx` holds; otherwise the run stops with an error.
 
 ## Choosing a network
 
@@ -85,11 +85,11 @@ You choose part of the network, and the 3D pane draws it inside a see-through br
 - **By region**: **From** regions and, optionally, **To** regions.
 - **By connection**: regions, then connections from a list, largest first. The 3D pane draws the 12 largest you have not chosen in grey, and clicking a line adds or removes it.
 
-By region and by connection leave out connections with fewer streamlines than **Advanced ▸ Fewest streamlines**, 5 unless you change it. Another value is added to the network's automatic name, as in `_min_50`. A name takes letters, digits, `_` and `-`; `all` is kept for the whole tractogram.
+Every way but a preset leaves out connections with fewer streamlines than **Advanced ▸ Fewest streamlines**, 5 unless you change it. Another value is added to the network's automatic name, as in `_min_50`. A name takes letters, digits, `_` and `-`; `all` is kept for the whole tractogram.
 
-**Same-side thalamocortical presets.** Thalamocortical presets keep same-hemisphere connections by default, decided by the subject's atlas labels. This is a specificity convention, not a claim that crossed fibres are false. **Advanced**, the Plan and a render's `network.json` state what was left out, and **Advanced ▸ Include opposite-hemisphere connections** adds it back, with `_with_opposite` on the network's name. No other way of choosing is filtered.
+**Same-side thalamocortical presets.** Thalamocortical presets keep same-hemisphere connections by default, decided by the subject's atlas labels. This is a specificity convention, not a claim that crossed fibres are false. **Advanced** and a render's `network.json` state what was left out, and **Advanced ▸ Include opposite-hemisphere connections** adds it back, with `_with_opposite` on the network's name. No other way of choosing is filtered.
 
-A [network render]({{ site.baseurl }}/wiki/tractography-renders/#more-ways-to-choose) starts from the same choices and has two more.
+The [Analyzer]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation) and a [network render]({{ site.baseurl }}/wiki/tractography-renders/#more-ways-to-choose) start from the same choices. Both add the strongest connections of a simulation, and a render can also draw your own file.
 
 ## What you get
 

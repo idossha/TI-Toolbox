@@ -69,7 +69,7 @@ A Flex job row has a **Target** and four form sections:
 - **After the search**: which simulations run on the winning placement.
 
 <div class="figures">
-{% include figure.html src="/assets/imgs/v3/flex-search-settings-target.png" alt="The Flex search dialog, top half: Target (Subcortical, aparc.DKTatlas+aseg.deep.nii.gz, both thalami, grey matter) and Objective (Threshold-based focality, max_TI, Non-ROI everything else, Adaptive thresholds with 20 % non-ROI and 80 % ROI share)" caption="The row's settings, top: both thalami as the target, and a focality goal." %}
+{% include figure.html src="/assets/imgs/v3/flex-search-settings-target.png" alt="The Flex search dialog, top half: Target (Subcortical, aparc.DKTatlas+aseg.deep.nii.gz, both thalami, grey matter) and Objective (Threshold-based focality, max_TI, Non-ROI everything else, Adaptive thresholds with 30 % non-ROI and 70 % ROI share)" caption="The row's settings, top: both thalami as the target, and a focality goal." %}
 
 {% include figure.html src="/assets/imgs/v3/flex-search-settings-solver.png" alt="The Flex search dialog, bottom half: Electrodes (current, shape, diameter, gel thickness, min distance, current ratio), Solver (differential-evolution and anisotropy settings, skin region) and After the search" caption="The same dialog, continued: Electrodes, Solver and After the search. The line under Solver counts the solves." %}
 </div>
