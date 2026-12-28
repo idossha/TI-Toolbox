@@ -8,6 +8,7 @@ Run: .venv/bin/python -m pytest tests/test_tract_visuals.py -q
 """
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,7 @@ import pytest
 from tit import catalog
 from tit.paths import get_path_manager
 from tit.tract import visuals
+from tit.tract.group import bundle_problem
 
 
 def test_slices_cross_where_most_of_the_network_runs():
@@ -86,6 +88,22 @@ def test_the_camera_looks_across_a_tilted_network(thin):
     assert up @ top > 0
 
 
+@pytest.mark.parametrize("direction", [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 2, 3)])
+def test_the_camera_stands_where_the_whole_bundle_is_in_view(direction):
+    # A straight bundle fills its own box corner to corner. The angle is worked out from the eye.
+    along = np.array(direction) / np.linalg.norm(direction)
+    points = np.linspace(-30, 30, 41)[:, None] * along + [5.0, -20, 10]
+    centre = (points.min(axis=0) + points.max(axis=0)) / 2
+    rotation = visuals._broadside(points, centre)
+    distance = visuals._fitting(points, centre, rotation)
+    back = np.array(_eye_and_up(rotation)[0])
+    to_point = points - (centre + distance * back)
+    cosine = to_point @ -back / np.linalg.norm(to_point, axis=1)
+    widest = np.degrees(np.arccos(np.minimum(cosine, 1))).max()
+    # In view, and filling it: 17.5 degrees is half of TetraVox's 35.
+    assert 16 < widest < 17.5
+
+
 def test_a_failed_picture_does_not_fail_the_job_and_leaves_no_stale_one(tmp_path):
     for old in ("net.tetravox.json", "net.png", "net_histogram.png"):
         (tmp_path / old).write_text("an earlier run")
@@ -119,6 +137,36 @@ def test_results_lists_the_scene_and_the_pictures(tmp_path):
         ("net.png", "image"),
         ("net_histogram.png", "image"),
     ]
+
+
+def test_results_leaves_out_a_network_whose_measurement_was_interrupted(tmp_path):
+    _listed(tmp_path, ["net.csv"])
+    pm = get_path_manager()
+    tract = Path(pm.sim_tract("S1", "M1"))
+    trx, summary = tract / "net.trx", tract / "summary.json"
+
+    def names() -> list[str]:
+        return [e["roi"] for e in catalog._network_analyses(pm, "S1", "M1")]
+
+    trx.write_bytes(b"trx")
+    os.utime(trx, (2_000, 2_000))
+    os.utime(summary, (2_001, 2_001))
+    assert names() == ["net"]
+    # Killed after the new .trx: the record's medians are the old one's.
+    os.utime(trx, (2_002, 2_002))
+    assert names() == []
+    # Completed, and then its simulation was run again: what was measured then is shown.
+    os.utime(trx, (2_000, 2_000))
+    mesh = Path(pm.simulation("S1", "M1"), "high_Frequency", "mesh")
+    mesh.mkdir(parents=True)
+    for k in (1, 2):
+        (mesh / f"S1_TDCS_{k}_scalar.msh").write_bytes(b"")
+    assert bundle_problem(pm, "S1", "M1", "net").endswith(
+        "changed since it was measured"
+    )
+    assert names() == ["net"]
+    trx.unlink()  # to free space: the numbers are in the record
+    assert names() == ["net"]
 
 
 def test_a_network_measured_before_the_pictures_existed_lists_none(tmp_path):

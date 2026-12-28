@@ -25,6 +25,7 @@ import {
   autoNetworkName,
   buildNetworkAssessConfig,
   CONNECTION_METRICS,
+  DEFAULT_TOP_N,
   HOW_LABELS,
   measuresWholeTractogram,
   pairsFromTo,
@@ -40,12 +41,12 @@ import {
 } from "./networkChoice";
 import { edgeKey, getTractConnections, getTractPresets, samePair, useTractEdges, useTractManifest, type RegionPair, type TractEdge } from "./tract";
 import { TractJobDialog } from "./TractJobDialog";
-import { NETWORK_NAME_RE, withNetworkEdit, type NetworkHow, type NetworkRoiValue, type RoiValue } from "./types";
+import { DEFAULT_MIN_N, networkNameProblem, withNetworkEdit, type NetworkHow, type NetworkRoiValue, type RoiValue } from "./types";
 
 const count = (n: number): string => n.toLocaleString("en-US");
-const DEFAULT_TOP_N = 10;
-/** `tit.server.routes.tract.DEFAULT_MIN_N`. */
-const DEFAULT_MIN_N = 5;
+/** The two answers measuring fixes (never measured, out of date), in the words `tit/server/routes/tract.py`
+ *  opens both with; a simulation that does not exist is a 404 of its own. */
+const canBeMeasured = (error: Error): boolean => error instanceof ApiError && error.status === 404 && error.message.includes("cannot be ordered");
 
 /** The tract job "Strongest here" reads: ranking every connection takes the whole tractogram. */
 function MeasureEveryConnection({ subject, simulation, disabled }: { subject: string; simulation: string; disabled?: boolean }) {
@@ -58,9 +59,10 @@ function MeasureEveryConnection({ subject, simulation, disabled }: { subject: st
     onSuccess: () => notify.success(`Queued: every connection of sub-${subject} in ${simulation}.`),
     onError: (error) => notifySubmitError("The job was not queued.", error),
   });
-  // The one just queued counts before its spec is read.
+  // The one just queued counts before its spec is read, and any other until its spec says otherwise:
+  // the same job must not be queued twice.
   const own = submit.data?.jobs[0];
-  const measuring = specs.some((spec) => !!spec.data && measuresWholeTractogram(spec.data.config, simulation)) || (!!own && isRunning(jobs[own.id] ?? own));
+  const measuring = specs.some((spec) => !spec.data || measuresWholeTractogram(spec.data.config, simulation)) || (!!own && isRunning(jobs[own.id] ?? own));
   return (
     <>
       <Button variant="secondary" size="sm" disabled={disabled || submit.isPending || measuring} onClick={() => submit.mutate()} data-testid="network-measure-all">
@@ -68,7 +70,7 @@ function MeasureEveryConnection({ subject, simulation, disabled }: { subject: st
       </Button>
       <p className="field-help">
         {measuring
-          ? "The job for this is queued or running. The list appears here when it is done."
+          ? "The job for this is queued or running. When it is done, choose here what to order the connections by."
           : "One job reads the fields along the whole tractogram. It takes several minutes, and is needed again only after the simulation or the tractography changes."}
       </p>
     </>
@@ -115,11 +117,13 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
   // By region and strongest are rules, not rows: the pairs follow the answer whenever it changes.
   const derived = useMemo<RegionPair[] | null>(() => {
     if (how === "region" && edges.data) return pairsFromTo(edges.data, value.seeds, value.to ?? [], value.minN);
+    // Connections that cannot be ranked here are not its top N.
+    if (how === "strongest" && connections.error) return [];
     if (how === "strongest" && connections.data && value.metric) {
       return strongestPairs(connections.data, value.metric as keyof TractConnection, value.topN ?? DEFAULT_TOP_N, value.minN);
     }
     return null;
-  }, [how, edges.data, connections.data, value.seeds, value.to, value.minN, value.metric, value.topN]);
+  }, [how, edges.data, connections.data, connections.error, value.seeds, value.to, value.minN, value.metric, value.topN]);
   useEffect(() => {
     if (!derived || samePairSet(derived, value.pairs)) return;
     const patch: Partial<NetworkRoiValue> = { pairs: derived };
@@ -195,13 +199,13 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
 
   const data = manifest.data;
   const chosenPreset = presets.data?.find((p) => p.id === value.preset);
+  // The rows the choice is counted over; until they are in, or if they failed, nothing is counted.
+  const rows = how === "strongest" ? (connections.error ? undefined : connections.data) : edges.data;
   const totals =
     how === "preset"
-      ? chosenPreset
-        ? presetTotals(chosenPreset, !!value.includeOpposite)
-        : { streamlines: 0, edges: 0 }
-      : pairTotals(how === "strongest" ? (connections.data ?? []) : list, value.pairs);
-  const nameInvalid = !!nameLabel && value.name !== "" && !NETWORK_NAME_RE.test(value.name);
+      ? chosenPreset && presetTotals(chosenPreset, !!value.includeOpposite)
+      : rows && pairTotals(rows, value.pairs);
+  const nameProblem = nameLabel && value.pairs.length > 0 ? networkNameProblem(value.name) : null;
   const sameSideOnly = how === "preset" && !!chosenPreset?.same_side && !value.includeOpposite;
   const howOptions: { value: string; label: string }[] = (["preset", "region", "connection", ...(simulation ? (["strongest"] as const) : [])] as NetworkHow[]).map((option) => ({ value: option, label: HOW_LABELS[option] }));
   if (extra) howOptions.push({ value: "extra", label: extra.label });
@@ -217,6 +221,23 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
     edit(fresh);
   };
 
+  const enough = `at least ${count(value.minN)} streamline${value.minN === 1 ? "" : "s"}`;
+  /** Why nothing is chosen, or `null` when a message beside it says so already or the rows are not in. */
+  const nothing = ((): string | null => {
+    if (how === "preset") return presets.error ? null : "Nothing chosen yet.";
+    if (how === "strongest") {
+      if (connections.error) return null;
+      if (!value.metric) return "Nothing chosen yet.";
+      return rows ? `No connection has ${enough}.` : null;
+    }
+    if (value.seeds.length === 0) return "Nothing chosen yet.";
+    if (!rows || edges.error) return null;
+    if (edgeItems.length === 0) return `No connection of these regions has ${enough}.`;
+    return how === "connection" ? "No connection chosen yet." : `No connection with ${enough} joins these regions.`;
+  })();
+  const chosen = totals ? `${count(totals.edges)} connection${totals.edges === 1 ? "" : "s"} · ${count(totals.streamlines)} streamlines${sameSideOnly ? " · same hemisphere only" : ""}` : null;
+  const says = value.pairs.length === 0 ? nothing : chosen;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }} data-testid="network-chooser" data-how={extra?.active ? "extra" : how}>
       {data.qc_passed === false && <Callout kind="warning">This tractography failed its frame check: its fibres may not line up with the head.</Callout>}
@@ -228,7 +249,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
         <>
           {how === "preset" && (
             <Field label="Network" help="Ready-made sets of atlas regions, not an anatomical claim. What each holds depends on the tractography.">
-              <SelectionList
+              {presets.error ? <Callout kind="danger">{presets.error.message}</Callout> : <SelectionList
                 items={presetItems}
                 value={value.preset ? [value.preset] : []}
                 mode="single"
@@ -252,8 +273,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
                 loading={presets.isPending}
                 emptyMessage="No ready-made network for this subject."
                 maxHeight={340}
-              />
-              {presets.error && <Callout kind="danger">{presets.error.message}</Callout>}
+              />}
             </Field>
           )}
 
@@ -297,6 +317,8 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
             </Field>
           )}
 
+          {how === "region" && edges.error && <Callout kind="danger">{edges.error.message}</Callout>}
+
           {how === "connection" && value.seeds.length > 0 && (
             <Field label="Connections" required help="Largest first. Streamline counts depend on the tractography and are not connection strengths.">
               {edges.error ? (
@@ -331,7 +353,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
             connections.error ? (
               <div data-testid="network-strongest-empty" style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
                 <Callout kind="info">{connections.error.message}</Callout>
-                {simulation && connections.error instanceof ApiError && connections.error.status === 404 && <MeasureEveryConnection subject={subject} simulation={simulation} disabled={disabled} />}
+                {simulation && canBeMeasured(connections.error) && <MeasureEveryConnection subject={subject} simulation={simulation} disabled={disabled} />}
               </div>
             ) : (
               <div className="form-grid">
@@ -345,12 +367,15 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
             )
           )}
 
-          <p className="field-help tabular" data-testid="network-count" data-streamlines={totals.streamlines}>
-            {value.pairs.length === 0 ? "Nothing chosen yet." : `${count(totals.edges)} connection${totals.edges === 1 ? "" : "s"} · ${count(totals.streamlines)} streamlines${sameSideOnly ? " · same hemisphere only" : ""}`}
-          </p>
+          {says && (
+            <p className="field-help tabular" data-testid="network-count" data-streamlines={totals?.streamlines ?? 0}>
+              {says}
+            </p>
+          )}
+          {/* Out here because the section with the field can be closed. */}
+          {nameProblem && <p className="field-error" role="alert" data-testid="network-name-problem">{nameLabel} (under Advanced): {nameProblem}</p>}
 
-          {/* A name that cannot be used has to be seen, so it opens the section it sits in. */}
-          <details data-testid="network-more" open={moreOpen || nameInvalid} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+          <details data-testid="network-more" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
             <summary className="field-help">Advanced</summary>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", paddingTop: "var(--space-2)" }}>
               {how === "preset" && chosenPreset?.same_side && (
@@ -383,7 +408,6 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
                     onChange(withNetworkEdit(value, typed === "" ? { name: autoNetworkName(value), nameEdited: false } : { name: typed, nameEdited: true }));
                   }} />
               </Field>}
-              {nameInvalid && <p className="field-help" role="alert">Use letters, digits, _ and - only.</p>}
               <p className="field-help" data-testid="network-summary">
                 Whole tractography ({data.atlas}): {count(data.n_edges ?? 0)} connections, {count(data.n_streamlines ?? 0)} streamlines, {((data.frac_both_ends_assigned ?? 0) * 100).toFixed(1)} % with both ends labelled.
               </p>

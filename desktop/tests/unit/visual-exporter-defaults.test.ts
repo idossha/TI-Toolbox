@@ -11,6 +11,7 @@ import Ajv2020 from "ajv/dist/2020";
 import {
   buildMontageConfig,
   assessState,
+  bundleName,
   buildOwnAssessConfig,
   buildNetworkConfig,
   buildRegionConfigs,
@@ -191,8 +192,8 @@ describe("networks mode", () => {
   });
 
   describe("assessState", () => {
-    const outputs = (networks: string[], assessed: { name: string; pairs: string[][]; n_streamlines: number }[] = []) => ({ networks, assessed });
-    const own = { name: selection.name, pairs: selection.pairs, n_streamlines: 5 };
+    const outputs = (networks: string[], assessed: { name: string; pairs: string[][]; n_streamlines: number; current: boolean }[] = []) => ({ networks, assessed });
+    const own = { name: selection.name, pairs: selection.pairs, n_streamlines: 5, current: true };
 
     it("a network is ready when its own bundle holds these edges, whichever way round", () => {
       expect(assessState(selection, 5, outputs([selection.name], [own]))).toBe("ready");
@@ -209,6 +210,37 @@ describe("networks mode", () => {
       expect(assessState(selection, 5, outputs([selection.name]))).toBe("replace");
       // Same edges, other count: the network was rebuilt under it.
       expect(assessState(selection, 6, outputs([selection.name], [own]))).toBe("replace");
+    });
+    it("a bundle measured before the simulation changed is measured again under its own name, even beside all.trx", () => {
+      const old = { ...own, current: false };
+      for (const networks of [[selection.name], ["all", selection.name]]) {
+        expect(bundleName(selection.name, selection.pairs ?? [], outputs(networks, [old]))).toBe(selection.name);
+        expect(assessState(selection, 5, outputs(networks, [old]))).toBe("replace");
+      }
+    });
+    describe("bundleName", () => {
+      const { name, pairs } = selection;
+      const other: [string, string][] = [["a", "b"]];
+      const named = (...assessed: (typeof own)[]) => bundleName(name, pairs, outputs(assessed.map((a) => a.name), assessed));
+
+      it("an out-of-date bundle keeps its name when the tractography changed its connections too", () => {
+        const old = { ...own, pairs: other, current: false };
+        expect(named(old)).toBe(name);
+        expect(assessState(selection, 5, outputs([name], [old]))).toBe("replace");
+      });
+      it("a current bundle holding other connections is never taken", () => {
+        expect(named({ ...own, pairs: other })).toBe(`${name}_2`);
+      });
+      it("a current bundle of these connections comes before an out-of-date one", () => {
+        expect(named({ ...own, current: false }, { ...own, name: `${name}_2` })).toBe(`${name}_2`);
+        expect(named({ ...own, pairs: other, current: false }, { ...own, name: `${name}_2` })).toBe(`${name}_2`);
+      });
+      it("a numbered bundle that is out of date is measured again in place too", () => {
+        const second = { ...own, name: `${name}_2`, current: false };
+        expect(named({ ...own, pairs: other }, { ...second, pairs: other })).toBe(`${name}_2`);
+        // These connections' own out-of-date bundle, not another's.
+        expect(named({ ...own, pairs: other, current: false }, second)).toBe(`${name}_2`);
+      });
     });
   });
 });

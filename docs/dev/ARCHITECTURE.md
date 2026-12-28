@@ -628,7 +628,7 @@ surface". Output folders are `subcortical_<region>_<atlas>`, and `mask_<file>_<s
 `tests/numerical/test_analyzer_subcortical.py` pins label membership.
 
 **A network target adds lines, not a viewer.** The Optimizer's `network` ROI mode draws the subject's
-grey matter in the network's own atlas (locked in the pane) and the listed edges' streamlines over it
+grey matter in the network's own atlas (the pane never offers another) and the listed edges' streamlines over it
 (`GlScene.setLines`, `SceneLines`). Lines are `LINE_STRIP` with primitive restart, about two device
 pixels (half-pixel offset draws, since `gl.lineWidth` is a no-op), drawn over the finished head because a
 streamline runs inside the cortex, whose depth would hide it, and depth-tested against each other only. Each is
@@ -642,7 +642,9 @@ colormap and no field. A click within 4 CSS px
 of a line wins over the surface and reports pick kind 3 with the line's group; the pane holds no
 selection, and the page toggles that pair. Only By connection takes line clicks. No click on the
 brain picks a region; regions are chosen in the form. At most 64 edges are drawn: the selected ones, then the 12 largest
-others; `thinLines` keeps about 700 streamlines, every k-th of each edge. The value, table and mask form are
+others; `thinLines` keeps about 700 streamlines, every k-th of each edge. The fibres and tints are the
+subject's own, so `ScenePane` draws neither on a stand-in head and says which head it is. A payload held on
+screen while the next edge list loads is renumbered by pair (`regroupLines`). The value, table and mask form are
 `pages/_shared/roi/NetworkPanel.tsx`, the pane is `pages/_shared/scene/NetworkPane.tsx`. Editing the
 selection, thresholds or name drops the mask and sets `stale`, which is what disables Run until **Use this
 network** is pressed; a current mask of the same name, pairs and threshold is reused, not rewritten.
@@ -852,8 +854,8 @@ read on ernie; a job would add queueing and a lock for no benefit).
 
 **Tract renders are a `blender` job, `_type: TractVisualConfig`.** [`tract_publication.py`](../../tit/blender/tract_publication.py)
 reads a simulation's `tract/` directory (`<bundle_or_all>.trx` with per-vertex `ti_along`/`ti_max`
-in m2m world mm; the reader is [`tract_data.py`](../../tit/blender/tract_data.py), which takes a bundle's
-regions from its `summary.json` record and the whole tractogram's from `edges.json`), subsamples to `max_streamlines` with odds rising
+in m2m world mm; the reader is [`tract_data.py`](../../tit/blender/tract_data.py), which takes a file's
+edge ids from its own record in `summary.json`), subsamples to `max_streamlines` with odds rising
 with each streamline's `ti_along_max`, and writes into `visual_exports/sub-<id>/<sim>/networks/<datetime>/` a
 self-contained web viewer and, where the whole tractogram has a current measurement, a connectome figure (both on by default) and, through a
 `bundle_<colour>/manifest.json` bundle rendered by [`tract_scene.py`](../../tit/blender/tract_scene.py)
@@ -864,7 +866,7 @@ averaged along each fibre over ±3 mm for display (tractography tangent noise ma
 the tract pipeline's own per-streamline and per-edge statistics; `vmax_v_per_m` fixes the colour
 window so runs compare on one scale. Figures and videos are network-focused by default (`focus`):
 the montage's bundle (`network_bundle`) and its strongest `summary.json` top edges (from a
-current whole-tractogram run; without one, the bundle alone) with at least `network_min_streamlines` are drawn as whole tubes of one width per streamline (only colour varies
+current whole-tractogram run, drawn from `all.trx`; without either, the bundle alone, and the log says why) with at least `network_min_streamlines` are drawn as whole tubes of one width per streamline (only colour varies
 along a fibre), the endpoint regions they reach most are lit from the subject's own labels (charm
 annotation on the central surface, `labeling.nii.gz` or the FastSurfer aparc+aseg for the rest);
 `network.json` states bundle-level medians, which hold across tractography tools, not a single top
@@ -931,8 +933,8 @@ measures the whole tractogram, the only run that writes it. Two queued
 jobs conflict (`refuse_outputs_of_active_jobs`) only over the same network and colour, or two asking for
 that network's `network.blend`. `summary.json`'s
 `bundles` keeps other networks' records and now holds `pairs` and `n_selected`, which
-`GET /api/catalog/simulations/{name}/networks` returns as `assessed` beside `has_edges` (the whole
-tractogram was measured here); its `renders` carry
+`GET /api/catalog/simulations/{name}/networks` returns as `assessed`, each with whether it is `current`, beside `has_edges` (the whole
+tractogram was measured here and is current); its `renders` carry
 `network`, `colour` and `view`, empty for a colour's figure, and `kind` `scene` for a `.blend`; a folder from
 before the one-figure form reads with one view per still, untouched. Excluded alternative: names that carry
 the network in one flat folder, which gave 101 files and a bundle per render on one simulation.
@@ -948,7 +950,10 @@ By-region, by-connection, strongest and other presets are unfiltered. A network 
 draw (no matching `<name>.trx`, no `all.trx`) is assessed first by a `tract` job the render names in
 `after`; there is no other chaining. Measuring a network for its numbers is the Analyzer's: its
 **Network** target (the same `NetworkChooser`, no mask) submits the `assess` stage with that one
-selection, and Results lists it as an analysis (§15). On this tab the Plan is a one-line `<details>` over the pane
+selection, and Results lists it as an analysis (§15). A top N belongs to one simulation, so an Analyzer row moved to
+another is ranked again or cleared (`networkForSimulation`); the form offers **Measure every connection** only when the
+route's 404 says the connections "cannot be ordered". `networkNameProblem` is the one rule for a name, `all` included.
+On this tab the Plan is a one-line `<details>` over the pane
 (`ExtensionRunPanel.planLine`), the setup is in the form beside its overrides, and renders are a third tab
 (`RunPaneTabs.extra`). `SceneCanvas` keeps the legend and sliders behind **Layers** on every page, closed by
 default and over the canvas rather than beside it; `desktop/tests/e2e/network-scene-layout.spec.ts` holds the
@@ -1621,13 +1626,27 @@ whole-tractogram run writes, and no other run touches, `edges.json` (every edge:
 metric, keyed by `tractogram_index`); and `profiles.npz` (per-edge node medians, node 0 at
 `region_a`). Per-streamline values do not depend on what else is measured, so a network's `.trx` and
 `.csv` are the same from either run (`f_am` in `summary.json` differs by rounding, about 1e-10 of its value).
-Those files and `top_edges` are used only while `edges.json`, written last, is not older than `tractogram.trx`,
-`network.npz` and the carrier meshes (`whole_tractogram_problem` in `tit/tract/group.py`); otherwise the connections
-route, the exporter and `has_edges` treat them as absent.
+**A measurement counts until `tractogram.trx`, `network.npz` or a carrier mesh is newer than it**
+(`tit/tract/group.py`), because a simulation run again keeps its `tract/` folder and a rebuilt network
+renumbers the edges. An input that was deleted is not newer: the measurement is still drawn, ranked and
+compared, and the exporter logs what is missing. A simulation replaced by a carrier-only one counts as
+changed. `bundle_problem` asks it of a `<name>.trx`, and refuses one whose run stopped before the end
+(`interrupted`): `summary.json` is older than it, or holds no record of it while no later `edges.json` explains it. The catalog lists an outdated network in `assessed` as not `current` and leaves an outdated `all` out
+of `networks`, so the page measures the network again first, under its own name and after asking, and the
+exporter refuses one with what to do. `whole_tractogram_problem` asks it of `edges.json`, which answers for all the whole-tractogram files and `top_edges`: the run removes it before it
+touches the first and writes it last, after `summary.json`. When it is outdated the connections route, the exporter
+and `has_edges` treat them all as absent. `edges.json`, `summary.json`, `<name>.csv` and every `.trx` are renamed
+into place, so a cancelled job leaves whole files; a record is dropped once its `.trx` is newer than it. Results leaves an interrupted network out and
+keeps one that is only older than its inputs, which is what was measured then. Files
+outside the simulation's own `tract/` (`own_<name>/`, an absolute path) are not checked.
+**A `.trx` is labelled by its own record, never by another file's numbers.** A bundle and top edges are joined by
+region pair and each streamline is drawn once; a pair the file read does not explain gets a number above all of
+that file's. `edges.json` explains only a file measured before records held
+`edges`, and only when written after it.
 `summary.json`'s `bundles` has one record per selection measured here by any run whose `.trx` is still
 there: definition, `step_mm`, `af_scale_mm`, thresholds, its own `n_points` and `points_outside_brain_mesh`,
-distributions, and `edges` (edge id -> its two regions, because a rebuilt network renumbers ids; not for
-kind `all`, whose edges are `edges.json`). Its top-level `n_streamlines`, `n_points`, `step_mm`, thresholds,
+distributions, and `edges` (edge id -> its two regions, because a rebuilt network renumbers ids). The name `all`, in any
+case, is refused for every other kind: it would write the file that stands for the whole tractogram. Its top-level `n_streamlines`, `n_points`, `step_mm`, thresholds,
 `seconds` and `top_edges` are the last whole-tractogram run's and are absent without one. `top_edges` ranks
 edges with at least `min_streamlines` (default 5), each with its count, its share of the assigned
 streamlines and the IQR of its streamlines' mean `ti_along`, because edge rankings depend on the
@@ -1683,7 +1702,7 @@ renumber on rebuild:
 | `GET /api/tract/masks?subject=` | `{masks: [...]}` of the same shape, `stale` when the network was rebuilt |
 | `GET /api/tract/rankings?subject=&ex_run=` | `{rankings: [{name, ex_run, n_streamlines, current_mA, n_points, n_points_in_leadfield_mesh, montages: [...]}]}` |
 | `GET /api/tract/presets?subject=` | `{presets: [{id, label, seeds, same_side, pairs, n_edges, n_streamlines, opposite_pairs, n_opposite, right_thalamus_to_left_cortex, left_thalamus_to_right_cortex, missing, reason}]}`; 404 no network |
-| `GET /api/tract/connections?subject=&simulation=&network=` | `{connections: [{region_a, region_b, n, ti_along_mean, ti_max_mean, ti_avg_mean, align_index}]}`, medians per edge: with `network`, that network's from its `<name>.csv` (Results); without, every edge from `edges.json` ("Strongest here"), 404 when the whole tractogram was never measured or was measured before its inputs changed (`detail` says which) |
+| `GET /api/tract/connections?subject=&simulation=&network=` | `{connections: [{region_a, region_b, n, ti_along_mean, ti_max_mean, ti_avg_mean, align_index}]}`, medians per edge: with `network`, that network's from its `<name>.csv` (Results), or, measured before it had one, its recorded pairs in a current `edges.json`, else 404; without, every edge from `edges.json` ("Strongest here"), 404 when the whole tractogram was never measured or was measured before its inputs changed (`detail` says which) |
 
 The streamlines route is the scene service's cold-cache grammar: one per-subject subsample, built on
 a background thread and stored under `.ti-toolbox/cache/scene/`, keyed by the tractogram and network;

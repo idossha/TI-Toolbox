@@ -118,7 +118,7 @@ def test_simulation_networks_lists_trx_stems_and_finished_renders(tree):
 
     tract = Path(pm.simulation("001", "simA"), "tract")
     tract.mkdir(parents=True)
-    for name in ("cst_lh.trx", "all.trx", "edges.json"):
+    for name in ("cst_lh.trx", "af_lh.trx", "edges.json"):
         (tract / name).touch()
     out = Path(pm.ti_toolbox(), "visual_exports", "sub-001", "simA", "networks", "net")
     (out / "bundle_ti_max").mkdir(parents=True)
@@ -132,7 +132,7 @@ def test_simulation_networks_lists_trx_stems_and_finished_renders(tree):
     (out / "bundle_ti_max" / "not_a_render.png").touch()
 
     found = catalog.simulation_networks(pm, "001", "simA")
-    assert found["networks"] == ["all", "cst_lh"]
+    assert found["networks"] == ["af_lh", "cst_lh"]
     # Each with what it shows; neither a kept bundle nor the viewer page is a render.
     assert {
         r["name"]: (r["kind"], r["network"], r["colour"], r["view"])

@@ -698,6 +698,39 @@ describe("contract: job lifecycle", () => {
   });
 });
 
+describe("tract networks: what the picker and the exporter read", () => {
+  type Networks = { networks: string[]; assessed: { name: string; pairs: string[][]; current: boolean }[] };
+  const networks = async () => (await call("/api/catalog/simulations/{name}/networks", "GET", "/api/catalog/simulations/Thalamus/networks?subject=ernie")).json as Networks;
+  const connections = (network: string) => call("/api/tract/connections", "GET", `/api/tract/connections?subject=ernie&simulation=Thalamus&network=${network}`);
+  const assess = async (name: string, pairs: string[][], overwrite = false) => {
+    const { json } = await call("/api/jobs", "POST", "/api/jobs", {
+      body: { kind: "tract", config: { subject_id: "ernie", stages: ["assess"], assess: { simulations: ["Thalamus"], selections: [{ name, kind: "edges", regions: [], pairs }] }, __mock_fast: true }, subject_ids: ["ernie"], overwrite },
+    });
+    expect((await waitForState((json as { id: string }).id, ["succeeded", "failed"])).status.state).toBe("succeeded");
+  };
+
+  it("a measured network whose connections are not in the ranking is a 404, as the route answers", async () => {
+    await assess("unranked", [["lh.nowhere", "rh.nowhere"]]);
+    const { res, json } = await connections("unranked");
+    expect(res.status).toBe(404);
+    expect(json).toEqual({ detail: "The network 'unranked' is not measured in Thalamus." });
+  }, 10_000);
+
+  it("an out-of-date network stays listed with its connections, marked not current, until it is measured again", async () => {
+    const pairs = [["lh.insula", "Left-Thalamus-Proper"]];
+    const mine = async () => (await networks()).assessed.find((a) => a.name === "left_tc");
+    await assess("left_tc", pairs);
+    expect(await mine()).toMatchObject({ pairs, current: true });
+    expect((await connections("left_tc")).res.status).toBe(200);
+    await fetch(`${BASE}/api/__mock/tract`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ outdated: "ernie/Thalamus" }) });
+    expect(await mine()).toMatchObject({ pairs, current: false });
+    expect((await networks()).networks).not.toContain("all");
+    expect((await networks()).networks).toContain("left_tc");
+    await assess("left_tc", pairs, true);
+    expect(await mine()).toMatchObject({ pairs, current: true });
+  }, 15_000);
+});
+
 describe("contract: auth", () => {
   it("401s an unauthenticated /api/ request", async () => {
     const res = await fetch(`${BASE}/api/version`);

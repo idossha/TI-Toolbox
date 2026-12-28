@@ -18,7 +18,7 @@ It needs a simulation of the subject.
 
 **Results ▸ Analyses** then lists the network. It shows [four quantities](#the-quantities) over all its streamlines, and a table of its connections that sorts by any column. Under them are a histogram of the streamlines' mean `TI_max` and `ti_along`, whose lines are the medians in the table, and, when TetraVox is installed, a picture of the network. The picture shows the fibres in 3D, from the direction that spreads them out most, and on three slices through the densest part of the network; a slice shows the fibres within 5 mm of it. Color is `ti_along` in V/m, from 0 to the 99.9th percentile along the network. **Open in viewer** opens the network in TetraVox: its fibres colored by `ti_along`, inside a see-through cortex and over the T1. `ti_max` is a second layer, hidden until you turn it on.
 
-A run reads the fields along the network's own streamlines. **Strongest here** instead lists the top connections of this simulation, among all of the brain's, in a metric you name. For that, the fields have to be read along the whole tractogram: press **Measure every connection** in its empty list. The job takes several minutes, and the list fills in when it is done. It is needed again only after the simulation or the tractography changes.
+A run reads the fields along the network's own streamlines. **Strongest here** instead takes the top connections of this simulation, among all of the brain's, in a metric you name. For that, the fields have to be read along the whole tractogram: press **Measure every connection**. The job takes several minutes, and the metrics are offered when it is done. It is needed again only after the simulation or the tractography changes. Give the row another simulation and it takes that simulation's top connections, or its target is cleared with the reason.
 
 <details markdown="1">
 <summary>In a script</summary>
@@ -47,18 +47,18 @@ In `Simulations/<sim>/tract/`:
 
 | File | Contents |
 |---|---|
-| `<name>.csv` | The network, then each of its connections: streamlines, and the median and quartiles of the four quantities |
+| `<name>.csv` | The network, then each of its connections: streamlines, and the median and quartiles of the four quantities. `ti_along`, `ti_max` and `ti_avg` are in V/m; `align_index` is a ratio. |
 | `<name>.trx` | The network's streamlines with the fields along them; the whole tractogram, `all.trx`, is about 0.5 GB at 200,000 seeds |
 | `<name>.tetravox.json` | The TetraVox scene of the network, for a network made of chosen connections. `<name>.png` is its picture, made by the desktop app. |
 | `<name>_histogram.png` | The spread of the streamlines' mean `TI_max` and `ti_along` |
-| `summary.json` | One record per network measured in this simulation, with the settings used |
+| `summary.json` | One record per network measured in this simulation, with the settings used. After a measurement of the whole tractogram, `top_edges` lists its ten connections with the highest median `ti_along`, among those with at least 5 streamlines. |
 
 Only when the whole tractogram is measured:
 
 | File | Contents |
 |---|---|
 | `edges.json` | Every connection's regions, streamline count and summary statistics |
-| `connectome_<metric>.npz` | One region-by-region matrix per metric |
+| `connectome_count.npz`, `connectome_ti_along_mean.npz`, `connectome_ti_along_max.npz` | Region-by-region matrices: streamlines per connection, the mean over them of each one's mean `ti_along`, and the median over them of each one's highest `ti_along` (V/m) |
 | `streamline_metrics.npz`, `profiles.npz` | Per-streamline values, and each connection's profile along the tract |
 
 </details>
@@ -78,7 +78,7 @@ What the subjects share is the definition, not the connections it gives:
 | **Preset** | The set of regions, and whether opposite-hemisphere connections are included |
 | **By region** | The From and To regions, and the fewest streamlines a connection needs |
 | **By connection** | The region pairs, and the fewest streamlines a connection needs |
-| **Strongest here** | The pairs it listed in the first subject, since the ranking belongs to that simulation |
+| **Strongest here** | The pairs it took in the first subject, since the ranking belongs to that simulation |
 
 Each subject counts once. A subject's value is the median over all the network's streamlines in that subject, for each of the [four quantities](#the-quantities), and the average is the plain mean of those medians. Streamlines are never pooled across subjects, because their number depends on the tractography.
 

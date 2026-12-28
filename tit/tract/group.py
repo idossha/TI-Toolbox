@@ -23,7 +23,7 @@ from tit.paths import get_path_manager
 from tit.telemetry import track_operation
 
 from .config import AssessConfig, NetworkDefinition, Selection
-from .fields import CONNECTION_METRICS, carrier_meshes, run_assess
+from .fields import CONNECTION_METRICS, carrier_meshes, channel_meshes, run_assess
 from .presets import PRESETS, resolve_preset
 
 logger = logging.getLogger(__name__)
@@ -99,17 +99,19 @@ def resolve_network(definition: NetworkDefinition, network: dict) -> Selection:
     return Selection(name=definition.name, kind="edges", regions=list(lit), pairs=pairs)
 
 
+NO_NETWORK = (
+    "it has no network. Run Tractography first (Pre-processing page, Diffusion)"
+)
+
+
 def _subject_network(sid: str, simulation: str) -> tuple[dict, str]:
-    """*sid*'s network and its atlas, once everything the assess stage reads is there."""
+    """*sid*'s network and its atlas."""
     pm = get_path_manager()
     if not Path(pm.simulation(sid, simulation)).is_dir():
         raise ValueError(f"it has no simulation {simulation!r}")
-    carrier_meshes(pm, sid, simulation)
     folder = Path(pm.tractography(sid))
-    if not all((folder / n).is_file() for n in ("tractogram.trx", "network.npz")):
-        raise ValueError(
-            "it has no network. Run Tractography first (Pre-processing page, Diffusion)"
-        )
+    if not (folder / "network.npz").is_file():
+        raise ValueError(NO_NETWORK)
     with np.load(folder / "network.npz", allow_pickle=False) as data:
         network = {k: data[k] for k in ("names", "pairs", "counts")}
     try:
@@ -119,6 +121,14 @@ def _subject_network(sid: str, simulation: str) -> tuple[dict, str]:
     return network, str(atlas or "unrecorded")
 
 
+def _measurable(sid: str, simulation: str) -> None:
+    """Refuse *sid* unless what the assess stage reads is there."""
+    pm = get_path_manager()
+    carrier_meshes(pm, sid, simulation)
+    if not Path(pm.tractography(sid), "tractogram.trx").is_file():
+        raise ValueError(NO_NETWORK)
+
+
 def resolve_cohort(
     subject_ids: list[str], simulation: str, definition: NetworkDefinition
 ) -> dict[str, Selection]:
@@ -126,7 +136,8 @@ def resolve_cohort(
 
     Raises:
         ValueError: ``sub-<id>: ...`` for the first subject that has no such simulation, no
-            network, another atlas than the first subject, or no streamline of the definition.
+            network, another atlas than the first subject, no streamline of the definition, or
+            neither a current measurement of it nor the files to make one from.
     """
     cohort: dict[str, Selection] = {}
     first = ""
@@ -139,6 +150,8 @@ def resolve_cohort(
                     f"its network uses the atlas {atlas}, and sub-{subject_ids[0]}'s {first}"
                 )
             cohort[sid] = resolve_network(definition, network)
+            if not is_current(sid, simulation, cohort[sid]):
+                _measurable(sid, simulation)
         except (OSError, ValueError) as exc:
             raise ValueError(f"sub-{sid}: {exc}") from exc
     return cohort
@@ -154,11 +167,65 @@ def _outputs(sid: str, simulation: str, name: str) -> tuple[Path, Path]:
     return folder / f"{name}.trx", folder / f"{name}.csv"
 
 
-def _inputs(pm, sid: str, simulation: str) -> list[Path]:
-    """What a measurement is made from; one older than any of these is out of date."""
+def _older(path: Path, pm, sid: str, simulation: str) -> bool:
+    """An input of the measurement *path* is newer than it. One that is gone is not: what was
+    measured from it stands."""
+    written = path.stat().st_mtime
     folder = Path(pm.tractography(sid))
-    meshes = carrier_meshes(pm, sid, simulation)
-    return [folder / "tractogram.trx", folder / "network.npz", *meshes]
+    try:
+        try:
+            meshes = carrier_meshes(pm, sid, simulation)
+        except FileNotFoundError:  # some or all are gone
+            meshes = channel_meshes(pm, sid, simulation)
+        inputs = [folder / "tractogram.trx", folder / "network.npz", *meshes]
+        return any(p.stat().st_mtime > written for p in inputs if p.exists())
+    except (OSError, ValueError):
+        # ValueError: replaced by a simulation with no envelope.
+        return True
+
+
+def missing_inputs(pm, sid: str, simulation: str) -> list[str]:
+    """What a measurement here was made from and is gone, so that it cannot be repeated."""
+    folder = Path(pm.tractography(sid))
+    inputs = [folder / "tractogram.trx", folder / "network.npz"]
+    gone = [str(p) for p in inputs if not p.exists()]
+    try:
+        carrier_meshes(pm, sid, simulation)
+    except FileNotFoundError:
+        mesh = Path(pm.simulation(sid, simulation), "high_Frequency", "mesh")
+        gone.append(f"{mesh}/*_TDCS_*.msh")
+    return gone
+
+
+def interrupted(trx: Path) -> bool:
+    """The run that wrote *trx* stopped before the end, so nothing says what is in it.
+
+    ``summary.json`` is written after every ``.trx``. A later run of another network renews it and
+    drops the record of a file it is not of. Older versions explained every file in ``edges.json``.
+    """
+    written = trx.stat().st_mtime
+
+    def since(name: str) -> bool:
+        path = trx.with_name(name)
+        return path.is_file() and path.stat().st_mtime >= written
+
+    if not since("summary.json"):
+        return True
+    try:
+        held = json.loads(trx.with_name("summary.json").read_text()).get("bundles")
+    except (OSError, ValueError):
+        held = None
+    return trx.stem not in (held or {}) and not since("edges.json")
+
+
+def bundle_problem(pm, sid: str, simulation: str, name: str) -> str:
+    """Why ``<name>.trx`` of *simulation* cannot be used; empty when it can."""
+    trx = Path(pm.sim_tract(sid, simulation), f"{name}.trx")
+    if not trx.is_file():
+        return "it has not been measured in this simulation"
+    if _older(trx, pm, sid, simulation):
+        return "the simulation or the tractography changed since it was measured"
+    return "its measurement was interrupted" if interrupted(trx) else ""
 
 
 def whole_tractogram_problem(pm, sid: str, simulation: str) -> str:
@@ -170,27 +237,24 @@ def whole_tractogram_problem(pm, sid: str, simulation: str) -> str:
     edges = Path(pm.sim_tract(sid, simulation), "edges.json")
     if not edges.is_file():
         return "the whole tractogram has not been measured in this simulation"
-    try:
-        written = edges.stat().st_mtime
-        if all(p.stat().st_mtime <= written for p in _inputs(pm, sid, simulation)):
-            return ""
-    except (OSError, ValueError):
-        pass  # an input is gone, or the simulation was replaced by one with no envelope
-    return "the simulation or the tractography changed since the whole tractogram was measured"
+    if _older(edges, pm, sid, simulation):
+        return "the simulation or the tractography changed since the whole tractogram was measured"
+    return ""
 
 
 def is_current(sid: str, simulation: str, selection: Selection) -> bool:
-    """The simulation already holds *selection*, measured from the inputs as they are now."""
+    """The simulation already holds *selection*, and no input is newer than its measurement."""
     pm = get_path_manager()
     bundle, table = _outputs(sid, simulation, selection.name)
     record = bundle.with_name("summary.json")
+    if (
+        bundle_problem(pm, sid, simulation, selection.name)
+        or not table.is_file()
+        or _older(table, pm, sid, simulation)
+    ):
+        return False
     try:
-        written = [bundle.stat().st_mtime, table.stat().st_mtime]
-        inputs = _inputs(pm, sid, simulation)
-        if any(p.stat().st_mtime > min(written) for p in inputs):
-            return False
-        # Written last: an older one is a run that stopped before the end.
-        if record.stat().st_mtime < max(written):
+        if record.stat().st_mtime < table.stat().st_mtime:
             return False
         summary = json.loads(record.read_text())
         held = summary["bundles"][selection.name]

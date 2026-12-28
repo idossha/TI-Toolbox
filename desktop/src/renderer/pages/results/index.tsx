@@ -698,7 +698,7 @@ function Preview({
         <Lightbox
           src={artifactUrl(lightbox.path)}
           path={lightbox.path}
-          title={lightbox.label ?? lightbox.path.split("/").pop() ?? lightbox.path}
+          title={`${node.label} · ${lightbox.label ?? lightbox.path.split("/").pop() ?? lightbox.path}`}
           onClose={() => setLightbox(undefined)}
         />
       )}
@@ -1021,6 +1021,8 @@ function ResultsPage() {
         current && current.total > 0 ? (
           selected && subject ? (
             <Preview
+              // An enlarged figure belongs to the output it was opened from, and closes with it.
+              key={`${subject}/${selected.id}`}
               subject={subject}
               node={selected}
               paneControls={<PaneHeaderControls controller={pane} />}

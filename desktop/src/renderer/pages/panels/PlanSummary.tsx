@@ -12,12 +12,15 @@ import type { PlanResult } from "./_shared";
 
 export function PlanSummary({
   plan,
+  jobs,
   loading,
   error,
   idleMessage = "Configure the run to see its plan.",
   serverErrors = [],
 }: {
   plan: PlanResult | null | undefined;
+  /** What Run queues, when that is more than this one plan describes. */
+  jobs?: number;
   loading: boolean;
   error?: string;
   /** Shown when there is nothing yet to plan (no subjects/config chosen). */
@@ -83,7 +86,7 @@ export function PlanSummary({
 
           <DefinitionList
             entries={[
-              ["Jobs", String(plan.jobs.length)],
+              ["Jobs", String(jobs ?? plan.jobs.length)],
               ["CPUs", String(plan.cost.cpus)],
               ["Memory", `${plan.cost.mem_gb} GB`],
             ]}

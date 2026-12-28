@@ -33,11 +33,11 @@ import { Dialog, Popover } from "../../ui/Overlay";
 import { Switch } from "../../ui/Toggle";
 import { Select } from "../../ui/Select";
 import { SelectionPicker } from "../../ui/SelectionList";
-import { emptyRoi, isRoiComplete, NETWORK_NAME_RE, type RoiRegion, type RoiValue, type TissueKind } from "../_shared/roi";
+import { emptyRoi, isRoiComplete, networkNameProblem, type RoiRegion, type RoiValue, type TissueKind } from "../_shared/roi";
 import { AUTO_FIELD, rowTargets, type Space } from "./buildConfig";
 import { fieldSpec } from "./fields";
 import { roiForSubject } from "../_shared/roi/subjectChange";
-import { networkForSubject } from "../_shared/roi/networkCarry";
+import { networkForSimulation, networkForSubject } from "../_shared/roi/networkCarry";
 import { notify } from "../../ui/Toast";
 import "./analyzer-page.css";
 
@@ -82,7 +82,28 @@ export const ANALYZER_ROI_MODES = ["cortical", "subcortical", "spherical", "mask
 
 /** A network needs its connections and a name here, not the mask an optimizer target does. */
 export function isAnalyzerTargetComplete(roi: RoiValue): boolean {
-  return roi.mode === "network" ? roi.pairs.length > 0 && NETWORK_NAME_RE.test(roi.name) : isRoiComplete(roi);
+  return roi.mode === "network" ? roi.pairs.length > 0 && networkNameProblem(roi.name) === null : isRoiComplete(roi);
+}
+
+/** Why a network that has connections cannot run all the same: its name. */
+function namedWrong(roi: RoiValue): string | null {
+  return roi.mode === "network" && roi.pairs.length > 0 ? networkNameProblem(roi.name) : null;
+}
+
+/** What a row whose target cannot run still needs. */
+export function incompleteTargetReason(row: AnalyzerRow): string {
+  const problem = namedWrong(row.roi);
+  const who = `${row.subjectId} · ${row.simulation}`;
+  return problem
+    ? `${who} has a network whose name cannot be used. ${problem} The name is in its Job settings, under Advanced.`
+    : `${who} has no target yet — open its Target cell to choose one.`;
+}
+
+/** Settings chosen that give no network: Done would leave the row with a choice that cannot run. */
+function choiceGivesNothing(roi: RoiValue): boolean {
+  if (roi.mode !== "network") return false;
+  if (roi.pairs.length > 0) return networkNameProblem(roi.name) !== null;
+  return (roi.how === "region" && roi.seeds.length > 0) || (roi.how === "strongest" && !!roi.metric);
 }
 
 let rowSeq = 0;
@@ -148,6 +169,7 @@ export function tissueSuffix(row: Pick<AnalyzerRow, "space" | "tissue">): string
 }
 
 export function analyzerTargetLabel(roi: RoiValue, combine = true): string {
+  if (namedWrong(roi)) return `Network · ${roi.mode === "network" && roi.name ? `“${roi.name}”` : "no name"} · the name cannot be used`;
   if (!isAnalyzerTargetComplete(roi)) return "Choose a target…";
   if (roi.mode === "network") return `Network · ${roi.name} · ${roi.pairs.length} connection${roi.pairs.length === 1 ? "" : "s"}`;
   if (roi.mode === "spherical") {
@@ -280,6 +302,19 @@ export function AnalyzerJobRows({
     const moved = roiForSubject(row.roi, row.subjectId, next);
     patch(row.id, { subjectId: next, simulation, roi: moved.roi });
     if (moved.note) notify.info(moved.note);
+  }
+
+  function changeSimulation(row: AnalyzerRow, next: string) {
+    const roi = row.roi;
+    const change = { simulation: next, field: AUTO_FIELD };
+    if (next === row.simulation || roi.mode !== "network" || roi.how !== "strongest" || !roi.metric) return patch(row.id, change);
+    // As for a subject: no target until the new simulation's own connections are ranked.
+    const pending: RoiValue = { ...roi, pairs: [] };
+    patch(row.id, { ...change, roi: pending });
+    void networkForSimulation(roi, row.subjectId, next).then((moved) => {
+      onRowsChange((all) => all.map((r) => (r.id === row.id && r.simulation === next && r.roi === pending ? { ...r, roi: moved.roi } : r)));
+      if (moved.note) notify.info(moved.note);
+    });
   }
 
   function addRow() {
@@ -424,7 +459,7 @@ export function AnalyzerJobRows({
                   <td data-cell="simulation">
                     <Select
                       value={simulationsOf(row.subjectId).includes(row.simulation) ? row.simulation : undefined}
-                      onValueChange={(v) => patch(row.id, { simulation: v, field: AUTO_FIELD })}
+                      onValueChange={(v) => changeSimulation(row, v)}
                       options={simulationsOf(row.subjectId).map((s) => ({ value: s, label: s }))}
                       placeholder={row.subjectId ? (simulationsOf(row.subjectId).length === 0 ? "No simulations" : "Choose a simulation") : "Pick a subject"}
                       disabled={!row.subjectId || simulationsOf(row.subjectId).length === 0}
@@ -567,7 +602,7 @@ export function AnalyzerJobRows({
             <Button variant="secondary" onClick={cancelTarget} data-testid="analysis-target-cancel">
               Cancel
             </Button>
-            <Button variant="primary" onClick={() => setTargetRowId(null)} data-testid="analysis-target-done">
+            <Button variant="primary" disabled={!!targetRow && choiceGivesNothing(targetRow.roi)} onClick={() => setTargetRowId(null)} data-testid="analysis-target-done">
               Done
             </Button>
           </>

@@ -630,6 +630,9 @@ function validateConfig(kind, config) {
   if (kind === "sim" && !(Array.isArray(cfg.montages) && cfg.montages.length)) {
     errors.push({ path: "montages", message: "at least one montage is required" });
   }
+  for (const s of (kind === "tract" && cfg.assess?.selections) || []) {
+    if ((s.kind ?? "all") !== "all" && takesWholeName(s.name)) errors.push({ path: "assess.selections", message: wholeNameRefusal(s.name) });
+  }
   return { ok: errors.length === 0, errors };
 }
 /**
@@ -789,6 +792,9 @@ function outputDirFor(kind, subject, config) {
 }
 /** `stats` is one kind for two classes; without a `_type` the server builds GroupComparisonConfig. */
 /** `_plan_tract`: an assess-only job plans `Simulations/<sim>/tract` and replaces only its bundles. */
+/** `tit.tract.config.Selection`: `all` in any case is the whole tractogram's name. */
+const takesWholeName = (name) => String(name).toLowerCase() === "all";
+const wholeNameRefusal = (name) => `Selection name '${name}' is the whole tractogram's: choose another`;
 function isTractAssess(cfg) {
   return Array.isArray(cfg?.stages) && cfg.stages.includes("assess") && !!cfg.assess;
 }
@@ -1762,11 +1768,13 @@ function finishJob(job) {
           networks: [...new Set([...earlier.networks, ...selections.map((s) => s.name)])].sort(),
           assessed: [
             ...earlier.assessed.filter((a) => !selections.some((s) => s.name === a.name)),
-            ...selections.filter((s) => s.pairs?.length).map((s) => ({ name: s.name, pairs: s.pairs, n_streamlines: s.pairs.reduce((sum, [a, b]) => sum + (tractEdge(a, b)?.n ?? 0), 0) })),
+            ...selections.filter((s) => s.pairs?.length).map((s) => ({ name: s.name, pairs: s.pairs, n_streamlines: s.pairs.reduce((sum, [a, b]) => sum + (tractEdge(a, b)?.n ?? 0), 0), current: true })),
           ],
           has_edges: earlier.has_edges || assessesWhole(cfg),
           renders: earlier.renders,
         };
+        if (assessesWhole(cfg)) tractOutdated.delete(key);
+        tractTables.set(key, { ...tractTables.get(key), ...Object.fromEntries(selections.filter((s) => s.pairs?.length).map((s) => [s.name, s.pairs])) });
       }
     }
     if (isGroupNetwork(job.status.kind, cfg)) {
@@ -2622,7 +2630,8 @@ route("GET", "/api/catalog/analyses", (ctx) => {
   if (!(subject in simulations)) return json(ctx.res, 404, { detail: "unknown subject" });
   if (!simulations[subject].some((s) => s.name === simulation)) return json(ctx.res, 404, { detail: "unknown simulation" });
   const stats = (median) => ({ median, p25: median * 0.8, p75: median * 1.2 });
-  const measured = (simulationNetworks[`${subject}/${simulation}`]?.assessed ?? []).map((network) => {
+  const measured = (simulationNetworks[`${subject}/${simulation}`]?.assessed ?? []).map(({ name, pairs, n_streamlines }) => {
+    const network = { name, pairs, n_streamlines };
     const dir = `/mnt/example/derivatives/SimNIBS/sub-${subject}/Simulations/${simulation}/tract`;
     return {
       name: `tract__${network.name}`, space: "subject", analysis_space: null, field: "", roi: network.name,
@@ -3018,10 +3027,22 @@ route("POST", "/api/scene/target-preview", async (ctx) => {
 // `tit/server/routes/tract.py`, on one authored network for `ernie`. `101` has QSIPrep and no
 // network (the empty state's action); every other subject has neither. Mock-only:
 // `POST /api/__mock/tract {"subjects": ["ernie", "101"]}` gives others the same network, for a
-// group analysis; `/api/__mock/reset` takes it back.
+// group analysis, and `{"outdated": "ernie/Thalamus"}` changes that simulation after everything
+// measured in it; `/api/__mock/reset` takes both back.
 let tractSubjects = new Set(["ernie"]);
+/** Simulations whose whole-tractogram measurement is older than the simulation. */
+const tractOutdated = new Set();
+/** `<simulation>/tract/<network>.csv`: each network's own table, by simulation then name. */
+const tractTables = new Map();
 route("POST", "/api/__mock/tract", async (ctx) => {
-  tractSubjects = new Set((await ctx.body())?.subjects ?? ["ernie"]);
+  const { subjects, outdated } = (await ctx.body()) ?? {};
+  if (subjects || !outdated) tractSubjects = new Set(subjects ?? ["ernie"]);
+  if (outdated) {
+    tractOutdated.add(outdated);
+    // `catalog.simulation_networks` leaves out an out-of-date `all` and marks the others not current.
+    const was = simulationNetworks[outdated];
+    simulationNetworks[outdated] = { ...was, networks: was.networks.filter((name) => name !== "all"), assessed: was.assessed.map((a) => ({ ...a, current: false })), has_edges: false };
+  }
   json(ctx.res, 200, { subjects: [...tractSubjects] });
 });
 const TRACT_REGIONS = [
@@ -3097,13 +3118,25 @@ route("GET", "/api/tract/connections", (ctx) => {
   const subject = ctx.url.searchParams.get("subject");
   if (tractSubjectProblem(ctx.res, subject)) return;
   const simulation = ctx.url.searchParams.get("simulation");
-  const outputs = simulationNetworks[`${subject}/${simulation}`];
+  if (!(simulations[subject] ?? []).some((s) => s.name === simulation)) return json(ctx.res, 404, { detail: `sub-${subject} has no simulation '${simulation}'.` });
+  const key = `${subject}/${simulation}`;
+  const outputs = simulationNetworks[key];
   const network = ctx.url.searchParams.get("network");
-  const own = outputs?.assessed.find((n) => n.name === network);
-  if (!own && !outputs?.has_edges) return json(ctx.res, 404, { detail: `The connections of ${simulation} cannot be ordered: the whole tractogram has not been measured in this simulation.` });
+  const ranked = (pairs) => TRACT_EDGES.filter((e) => pairs?.some((p) => p.includes(e.region_a) && p.includes(e.region_b)));
+  let own = null;
+  if (network !== null) {
+    // Its own table, or its recorded pairs in a current whole-tractogram measurement.
+    own = tractTables.get(key)?.[network] ?? (outputs?.has_edges ? outputs.assessed.find((n) => n.name === network)?.pairs : undefined);
+    if (!ranked(own).length) return json(ctx.res, 404, { detail: `The network '${network}' is not measured in ${simulation}.` });
+  } else if (!outputs?.has_edges) {
+    const problem = tractOutdated.has(key)
+      ? "the simulation or the tractography changed since the whole tractogram was measured"
+      : "the whole tractogram has not been measured in this simulation";
+    return json(ctx.res, 404, { detail: `The connections of ${simulation} cannot be ordered: ${problem}.` });
+  }
   // Authored so each metric puts a different edge first.
   json(ctx.res, 200, {
-    connections: TRACT_EDGES.filter((e) => !own || own.pairs.some((p) => p.includes(e.region_a) && p.includes(e.region_b))).map((e, i) => ({
+    connections: (own ? ranked(own) : TRACT_EDGES).map((e, i) => ({
       region_a: e.region_a,
       region_b: e.region_b,
       n: e.n,
@@ -3150,6 +3183,7 @@ route("POST", "/api/tract/mask", async (ctx) => {
   const { subject, name, pairs, min_count = 1, min_n = 5, overwrite = false } = (await ctx.body()) ?? {};
   if (tractSubjectProblem(ctx.res, subject)) return;
   if (!/^[A-Za-z0-9_-]+$/.test(name ?? "")) return json(ctx.res, 422, { detail: "Selection name: use letters, digits, _ -" });
+  if (takesWholeName(name)) return json(ctx.res, 422, { detail: wholeNameRefusal(name) });
   if (!Array.isArray(pairs) || pairs.length === 0) return json(ctx.res, 422, { detail: "pairs is required" });
   const edges = pairs.map(([a, b]) => tractEdge(a, b));
   if (edges.some((e) => !e)) return json(ctx.res, 422, { detail: "No streamline connects a requested pair." });
@@ -4030,6 +4064,8 @@ route("POST", "/api/__mock/reset", (ctx) => {
   simulationNetworks = loadJson("simulation_networks.json");
   ownNetworks.clear();
   tractSubjects = new Set(["ernie"]);
+  tractOutdated.clear();
+  tractTables.clear();
   groupCatalog = loadJson("group_catalog.json");
   mockAmbiguousScans = false;
   json(ctx.res, 200, { jobs_cleared: cleared });

@@ -189,6 +189,7 @@ The Optimizer's Scene pane draws a target on one of these heads, and says which:
 - **A cortical target in subject space**: the subject's own head, or the packaged reference head when the subject's head model has no copy of the atlas.
 - **A subcortical target in subject space**: the reference head, because no head model carries a copy of a volumetric atlas.
 - **A target in MNI space**: MNI152.
+- **A [network]({{ site.baseurl }}/wiki/tractography-targets/#choosing-a-network)**: the subject's own head, the only one its fibres are drawn on. Until that head model can be drawn, or when it has no copy of the network's atlas, the pane shows the reference head without them.
 - **A volume only the subject has**, such as a mask under its head model's `masks/` folder: no surface exists for it on any head, so the pane shows the subject's own scalp without a brain and says so.
 
 Cortex is drawn from the head's central surfaces (the midlayer between white matter and pial), and subcortical regions from their label volumes.

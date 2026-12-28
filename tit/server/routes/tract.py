@@ -351,8 +351,8 @@ def connections(
     network: Annotated[str | None, Query()] = None,
 ) -> TractConnections:
     """Every edge from ``edges.json``, while the whole-tractogram run that wrote it is current;
-    with *network*, that network's own table. One measured before it had a table is in
-    ``edges.json``.
+    with *network*, that network's own table. One measured before it had a table has its recorded
+    pairs in a current ``edges.json``.
     """
     from tit.tract.fields import CONNECTION_METRICS
     from tit.tract.group import whole_tractogram_problem
@@ -366,9 +366,11 @@ def connections(
         raise HTTPException(404, f"sub-{subject} has no simulation {simulation!r}.")
     folder = Path(pm.simulation(subject, simulation)) / "tract"
     path = _source(pm, folder / "edges.json")
+    problem = whole_tractogram_problem(pm, subject, simulation)
+    edges = [] if problem else list(_read_json(path).values())
     if network is None:
-        problem = whole_tractogram_problem(pm, subject, simulation)
-        if problem:
+        if not edges:
+            problem = problem or "edges.json cannot be read"
             raise HTTPException(
                 404, f"The connections of {simulation} cannot be ordered: {problem}."
             )
@@ -382,7 +384,7 @@ def connections(
         if table.is_file():
             try:
                 with table.open(newline="", encoding="utf-8") as stream:
-                    _whole, *rows = csv.DictReader(stream)
+                    _whole, first, *rows = csv.DictReader(stream)
                 return TractConnections(
                     connections=[
                         TractConnection(
@@ -393,12 +395,15 @@ def connections(
                                 k: float(row[f"{k}_median"]) for k in CONNECTION_METRICS
                             },
                         )
-                        for row in rows
+                        for row in (first, *rows)
                     ]
                 )
             except (KeyError, TypeError, ValueError):
-                raise unmeasured from None  # its job was killed while writing
-        if not path.is_file():
+                raise unmeasured from None  # an older version's job was killed writing it
+        held = _read_json(_source(pm, folder / "summary.json")).get("bundles") or {}
+        pairs = {frozenset(p) for p in (held.get(network) or {}).get("pairs") or []}
+        edges = [e for e in edges if frozenset((e["region_a"], e["region_b"])) in pairs]
+        if not edges:
             raise unmeasured
 
     def median(record: dict[str, Any], key: str) -> float:
@@ -413,7 +418,7 @@ def connections(
                 n=int(record["n_streamlines"]),
                 **{key: median(record, key) for key in CONNECTION_METRICS},
             )
-            for record in _read_json(path).values()
+            for record in edges
         ]
     )
 

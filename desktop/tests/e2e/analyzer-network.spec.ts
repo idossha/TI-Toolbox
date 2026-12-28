@@ -108,3 +108,33 @@ test("the same network in two subjects is one group job, and Results holds its t
   // The comparison is a figure, and its label is also a chip in the tree: look in the pane.
   await expect(results.getByRole("button", { name: /group comparison/ })).toBeVisible();
 });
+
+test("a top N is ranked again in the row's new simulation, or cleared with the reason", async () => {
+  await gotoPage(page, "analyzer", "Analyzer");
+  await page.getByRole("switch", { name: "Combine into one group analysis" }).click();
+  await page.getByRole("button", { name: "Remove row 2" }).click();
+  const row = analysisRows(page).first();
+  const dialog = await openAnalysisTarget(page, row);
+  // The name typed above is handed back, so it follows the choice.
+  await dialog.getByTestId("network-more").locator("summary").click();
+  await dialog.locator("#network-mask-name").fill("");
+  await dialog.getByRole("radio", { name: "Strongest here" }).click();
+  await dialog.locator("#network-metric").click();
+  await page.getByRole("option", { name: "Median TI_max (V/m)" }).click();
+  await closeAnalysisTarget(page);
+  await expect(row).toHaveAttribute("data-target-ready", "true");
+
+  const simulation = async (name: string) => {
+    await row.locator('td[data-cell="simulation"]').getByRole("combobox").click();
+    await page.getByRole("option", { name, exact: true }).click();
+  };
+  await simulation("docs_example");
+  await expect(analysisTargetText(row)).toContainText("Network · top_10_by_ti_max_mean · 4 connections");
+
+  // The simulation is run again after its tractogram was measured: its ranking no longer counts.
+  await fetch(`${SERVER_URL}/api/__mock/tract`, { method: "POST", headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify({ outdated: "ernie/Thalamus" }) });
+  await simulation("Thalamus");
+  await expect(page.getByText(/top_10_by_ti_max_mean was cleared for Thalamus: .*changed since the whole tractogram was measured/).first()).toBeVisible();
+  await expect(row).toHaveAttribute("data-target-ready", "false");
+  await expect(page.getByTestId("run-button")).toBeDisabled();
+});

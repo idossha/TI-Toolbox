@@ -266,6 +266,9 @@ describe("the Analyzer's job rows", () => {
 
   it("group mode refuses rows that disagree about the one thing a cohort job runs", () => {
     expect(groupMismatchReason([row("ernie", "Thalamus"), row("101", "Thalamus")])).toBeNull();
+    // A row left out would be a subject missing from the group's answer, so it is named instead.
+    expect(groupMismatchReason([row("ernie", "Thalamus"), row("101", "Thalamus"), row("102", "")])).toMatch(/^Row 3 needs a subject and a simulation/);
+    expect(groupMismatchReason([row("ernie", "Thalamus"), row("ernie", "Thalamus")])).toMatch(/a second one/);
     expect(groupMismatchReason([row("ernie", "Thalamus"), row("101", "Motor")])).toMatch(/one simulation/);
     expect(
       groupMismatchReason([row("ernie", "Thalamus"), row("101", "Thalamus", { space: "voxel" })]),

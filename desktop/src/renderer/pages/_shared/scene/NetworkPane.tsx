@@ -2,10 +2,11 @@
  * The 3D pane of a `network` target: the chosen streamlines coloured by direction, in a see-through
  * brain where only the regions they join are tinted. Regions are chosen in the form; a click on a
  * line toggles that connection. The pane holds nothing: `value` is the row's, and an edit goes back
- * through `withNetworkEdit` exactly as the form's do.
+ * through `withChoice` exactly as the form's do, so the target is named the same either way.
  */
 import { useCallback, useMemo, type ReactNode } from "react";
 import { useTractLines, useTractManifest, samePair, type RegionPair } from "../roi/tract";
+import { withChoice } from "../roi/networkChoice";
 import { withNetworkEdit, type NetworkRoiValue, type RoiValue } from "../roi/types";
 import { DIRECTIONS } from "../../../scene/palette";
 import { ScenePane } from "./ScenePane";
@@ -40,7 +41,7 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
       if (!edge || edge.n < value.minN) return;
       const pair: RegionPair = [edge.region_a, edge.region_b];
       const on = value.pairs.some((p) => samePair(p, pair));
-      onChange?.(withNetworkEdit(value, { pairs: on ? value.pairs.filter((p) => !samePair(p, pair)) : [...value.pairs, pair] }));
+      onChange?.(withChoice(value, { how: "connection", pairs: on ? value.pairs.filter((p) => !samePair(p, pair)) : [...value.pairs, pair] }, withNetworkEdit));
     },
     [drawn, value, onChange],
   );
@@ -76,25 +77,27 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
         mode="target"
         subject={subject}
         atlas={atlas}
-        atlasLocked={!!atlas}
+        atlasLocked
         cortexSwitch={cortexSwitch}
         tinted={connected}
         lines={lines}
+        linesKey={
+          lines?.colors.includes(null) ? (
+            <p className="scene-pane-hint" data-testid="network-direction-key">
+              {DIRECTIONS.map(([color, label]) => (
+                <span key={color} className="scene-direction">
+                  <span className="scene-legend-swatch" style={{ background: color }} aria-hidden />
+                  {label}
+                </span>
+              ))}
+            </p>
+          ) : null
+        }
         onLinePick={onChange && byConnection ? onLinePick : undefined}
         lineLabel={lineLabel}
         note={note}
         toolbarLead={openMask}
       />
-      {lines?.colors.includes(null) ? (
-        <p className="scene-pane-hint" data-testid="network-direction-key">
-          {DIRECTIONS.map(([color, label]) => (
-            <span key={color} className="scene-direction">
-              <span className="scene-legend-swatch" style={{ background: color }} aria-hidden />
-              {label}
-            </span>
-          ))}
-        </p>
-      ) : null}
     </div>
   );
 }

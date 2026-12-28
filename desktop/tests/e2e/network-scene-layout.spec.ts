@@ -140,14 +140,16 @@ for (const [width, height] of [[1440, 900], [1100, 760]] as const) {
     await launch(width, height);
     await openNetworks();
     const plan = page.getByTestId("extension-plan-line");
-    await expect(plan).toContainText("job");
+    // With no network there is no job to count.
+    await expect(plan).toHaveText("Choose a network.");
     await expectAUsablePane(height, `networks_${width}x${height}`);
 
     // A click on an edge selects it, in the same list the form edits.
     const count = page.getByTestId("network-count");
-    await expect(count).toContainText("Nothing chosen yet");
+    await expect(count).toContainText("No connection chosen yet");
     await clickALine();
     await expect(count).toContainText(/1 connection · \d+ streamlines/);
+    await expect(plan).toContainText("job", { timeout: 15_000 });
 
     // The plan is one line until asked for; the renders are a tab, not under the canvas.
     const planHeight = (await plan.boundingBox())!.height;

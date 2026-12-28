@@ -10,7 +10,7 @@ Renders a simulation's white-matter network as a PNG figure, with an optional MP
 
 ## Run it
 
-Open **Extensions ▸ 3D visual exporter ▸ Networks**, choose the subject, simulation and network, then press **Run export**. A network not yet [measured]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation) in this simulation is measured first, and the render waits for it.
+Open **Extensions ▸ 3D visual exporter ▸ Networks**, choose the subject, simulation and network, then press **Run export**. A network not yet [measured]({{ site.baseurl }}/wiki/tractography-analysis/#assess-a-simulation) in this simulation is measured first, and the render waits for it. A network measured before the simulation or the tractography changed is measured again and replaced, after you confirm.
 
 <details markdown="1">
 <summary>In a script</summary>
@@ -58,7 +58,7 @@ Besides a preset, by region and by connection ([Choosing a network]({{ site.base
 - **Colour by**: **Fibre direction (RGB)**, the local tangent, or **TI_max** along each fibre. Tick both for one image each in one run.
 - **Turntable video** and **Export .blend**, each off until you ask for it.
 - **Quality**: **Fast preview** to check a choice, then **Final**.
-- **Setup** lists what the render will use, with a reason for each, and replaces any one value.
+- **Setup** lists what the render will use and replaces any one value. Rest the pointer on a value to read why it was picked.
 - **Layers ▸ Cortex** hides the cortex in the pane only, not in the render.
 
 ## What you get

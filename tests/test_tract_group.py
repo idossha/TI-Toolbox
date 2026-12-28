@@ -324,6 +324,11 @@ def test_an_up_to_date_network_is_read_and_any_other_is_measured_again(
     assert replaced() == [False, False]
     assert run(**definition) == []
 
+    # A network measured before it had a table gives the group nothing to read.
+    (Path(pm.sim_tract("A", SIM)) / "n.csv").unlink()
+    assert replaced() == [True, False]
+    assert run(**definition) == ["A"]
+
     # B's tractography is rebuilt: its analysis is out of date, A's is not.
     trx = Path(pm.tractography("B")) / "tractogram.trx"
     later = trx.stat().st_mtime + 60
@@ -356,6 +361,59 @@ def test_an_up_to_date_network_is_read_and_any_other_is_measured_again(
     )
     assert submitted.status_code == 409
     assert pm.sim_tract("B", SIM) in submitted.text
+
+
+def test_a_measured_network_is_compared_after_its_inputs_are_deleted(
+    project: Path, client: TestClient, assessed: list[str]
+) -> None:
+    run_group_network(["A", "B"], SIM, PRESET)
+    assessed.clear()
+    pm = get_path_manager()
+    meshes = sorted(Path(pm.simulation("B", SIM)).glob("high_Frequency/mesh/*.msh"))
+    (Path(pm.tractography("A")) / "tractogram.trx").unlink()
+    for mesh in meshes:
+        mesh.unlink()
+    config = _config({"name": "post", "preset": "posterior_thalamocortical"})
+    preflight("analyzer", config, str(project))
+    jobs = client.post("/api/plan/analyzer", json={"config": config}).json()["jobs"]
+    assert [j["will_overwrite"] for j in jobs[:2]] == [False, False]
+    run_group_network(["A", "B"], SIM, PRESET)
+    assert assessed == []
+
+    # One that has to be measured needs them, and is named before anything runs.
+    other = NetworkDefinition(name="other", regions_from=[THAL])
+    with pytest.raises(ValueError, match="^sub-A: it has no network"):
+        run_group_network(["A", "B"], SIM, other)
+    with pytest.raises(ValueError, match="^sub-B: .*carrier meshes"):
+        run_group_network(["B"], SIM, other)
+    assert assessed == []
+
+
+def test_a_simulation_replaced_after_the_measurement_is_a_change(
+    project: Path, assessed: list[str]
+) -> None:
+    run_group_network(["A", "B"], SIM, PRESET)
+    pm = get_path_manager()
+    changed = "the simulation or the tractography changed since it was measured"
+    first, second = sorted(
+        Path(pm.simulation("A", SIM)).glob("high_Frequency/mesh/*.msh")
+    )
+    first.unlink()
+    assert group.bundle_problem(pm, "A", SIM, "post") == ""
+    later = second.stat().st_mtime + 60
+    os.utime(second, (later, later))  # one mesh is gone and the other is another run's
+    assert group.bundle_problem(pm, "A", SIM, "post") == changed
+
+    # A carrier-only run has no envelope, whatever its meshes' dates and number.
+    record = Path(pm.simulation("B", SIM)) / "documentation" / "config.json"
+    record.parent.mkdir()
+    record.write_text(json.dumps({"carrier_only": True}))
+    assert group.bundle_problem(pm, "B", SIM, "post") == changed
+    for mesh in Path(pm.simulation("B", SIM)).glob("high_Frequency/mesh/*.msh"):
+        mesh.unlink()
+    assert group.bundle_problem(pm, "B", SIM, "post") == changed
+    missing = "it has not been measured in this simulation"
+    assert group.bundle_problem(pm, "B", SIM, "never") == missing
 
 
 def test_the_job_locks_what_an_assess_of_the_same_simulation_locks() -> None:

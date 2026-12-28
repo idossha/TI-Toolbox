@@ -15,7 +15,7 @@ import { AlertDialog } from "../../../ui/Overlay";
 import { NetworkChooser } from "./NetworkChooser";
 import { samePairSet } from "./networkChoice";
 import { createTractMask, getTractMasks, samePair, useTractEdges, useTractManifest } from "./tract";
-import { NETWORK_NAME_RE, withNetworkEdit, type NetworkRoiValue, type RoiValue } from "./types";
+import { networkNameProblem, withNetworkEdit, type NetworkRoiValue, type RoiValue } from "./types";
 
 export function NetworkPanel({ value, onChange, subject, disabled }: {
   value: NetworkRoiValue;
@@ -57,7 +57,7 @@ export function NetworkPanel({ value, onChange, subject, disabled }: {
   });
 
   const list = edges.data ?? [];
-  const nameValid = NETWORK_NAME_RE.test(value.name);
+  const nameValid = networkNameProblem(value.name) === null;
   const belowMin = list.filter((edge) => value.pairs.some((p) => samePair(p, [edge.region_a, edge.region_b])) && edge.n < value.minN);
   const canCreate = value.pairs.length > 0 && nameValid && belowMin.length === 0 && !create.isPending && !disabled;
   const state = value.mask ? "S4" : value.pairs.length > 0 ? "S3" : value.seeds.length > 0 ? "S2" : "S1";

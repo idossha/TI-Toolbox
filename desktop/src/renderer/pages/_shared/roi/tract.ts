@@ -58,8 +58,10 @@ export async function getTractRankings(subject: string, exRun: string): Promise<
   return unwrap(await api.GET("/api/tract/rankings", { params: { query: { subject, ex_run: exRun } } }), "/api/tract/rankings").rankings;
 }
 
-/** `{building: true}` on a cold cache; the query polls. */
-async function getTractStreamlines(subject: string, pairs: RegionPair[]): Promise<ReturnType<typeof parseTvsl1> | { building: true }> {
+/** `{building: true}` on a cold cache; the query polls. `asked` is on a payload held over from another list. */
+type StreamPayload = (ReturnType<typeof parseTvsl1> | { building: true }) & { asked?: RegionPair[] };
+
+async function getTractStreamlines(subject: string, pairs: RegionPair[]): Promise<StreamPayload> {
   const query = new URLSearchParams({ subject });
   for (const [a, b] of pairs) query.append("pair", `${a}|${b}`);
   const response = await fetch(`/api/tract/streamlines?${query}`, { credentials: "same-origin" });
@@ -103,8 +105,26 @@ export function drawnEdges(edges: readonly TractEdge[], pairs: readonly RegionPa
   return [...picked, ...rest.slice(0, MAX_OFFERED_EDGES)].slice(0, MAX_DRAWN_EDGES);
 }
 
+type Lines = Pick<SceneLines, "positions" | "offsets" | "groups">;
+
+/** The lines at the indices `kept`, in the groups `groupOf` gives them. */
+function keepLines(lines: Lines, kept: readonly number[], groupOf: (i: number) => number): Lines {
+  const offsets = new Uint32Array(kept.length + 1);
+  kept.forEach((i, k) => { offsets[k + 1] = offsets[k]! + lines.offsets[i + 1]! - lines.offsets[i]!; });
+  const positions = new Float32Array(offsets[kept.length]! * 3);
+  kept.forEach((i, k) => positions.set(lines.positions.subarray(lines.offsets[i]! * 3, lines.offsets[i + 1]! * 3), offsets[k]! * 3));
+  return { positions, offsets, groups: Uint32Array.from(kept, groupOf) };
+}
+
+/** A payload asked for as `from`, renumbered for the list `to`; connections not in `to` are dropped. */
+export function regroupLines(lines: Lines, from: readonly RegionPair[], to: readonly RegionPair[]): Lines {
+  const at = from.map((pair) => to.findIndex((other) => samePair(pair, other)));
+  const kept = [...lines.groups.keys()].filter((i) => (at[lines.groups[i]!] ?? -1) >= 0);
+  return keepLines(lines, kept, (i) => at[lines.groups[i]!]!);
+}
+
 /** Every k-th streamline of each group, so a dense network keeps its shape and every connection. */
-export function thinLines(lines: Pick<SceneLines, "positions" | "offsets" | "groups">, most = MAX_DRAWN_STREAMLINES): Pick<SceneLines, "positions" | "offsets" | "groups"> {
+export function thinLines(lines: Lines, most = MAX_DRAWN_STREAMLINES): Lines {
   const step = Math.ceil(lines.groups.length / most);
   if (step <= 1) return lines;
   const seen = new Map<number, number>();
@@ -114,11 +134,7 @@ export function thinLines(lines: Pick<SceneLines, "positions" | "offsets" | "gro
     if (at % step === 0) kept.push(i);
     seen.set(group, at + 1);
   });
-  const offsets = new Uint32Array(kept.length + 1);
-  kept.forEach((i, k) => { offsets[k + 1] = offsets[k]! + lines.offsets[i + 1]! - lines.offsets[i]!; });
-  const positions = new Float32Array(offsets[kept.length]! * 3);
-  kept.forEach((i, k) => positions.set(lines.positions.subarray(lines.offsets[i]! * 3, lines.offsets[i + 1]! * 3), offsets[k]! * 3));
-  return { positions, offsets, groups: Uint32Array.from(kept, (i) => lines.groups[i]!) };
+  return keepLines(lines, kept, (i) => lines.groups[i]!);
 }
 
 /** The drawn edges' lines, or `null` until there is something to draw. Polls a cold cache. */
@@ -140,19 +156,21 @@ export function useTractLines(subject: string | undefined, value: NetworkRoiValu
   const wanted = useMemo(() => drawn.map((edge): RegionPair => [edge.region_a, edge.region_b]), [drawn]);
   const stream = useQuery({
     queryKey: ["tract-streamlines", subject, fingerprint, wanted],
-    queryFn: () => getTractStreamlines(subject as string, wanted),
+    queryFn: (): Promise<StreamPayload> => getTractStreamlines(subject as string, wanted),
     enabled: !!subject && !!fingerprint && wanted.length > 0,
     refetchInterval: (query) => (query.state.data && "building" in query.state.data ? 1000 : false),
     staleTime: 5 * 60_000,
-    placeholderData: (previous) => previous,
+    // The last list's lines stay up until the new list's land. Its groups number that list, so it comes along.
+    placeholderData: (previous, query) =>
+      previous && query && query.queryKey[1] === subject && query.queryKey[2] === fingerprint ? { ...previous, asked: query.queryKey[3] as RegionPair[] } : undefined,
   });
   const lines = useMemo<SceneLines | null>(() => {
     const data = stream.data;
     if (!data || "building" in data || !data.groups || drawn.length === 0) return null;
     const colors = drawn.map((edge) => ((pairs ?? []).some((pair) => samePair(pair, [edge.region_a, edge.region_b])) ? null : OFFERED_LINE));
-    // A held previous payload may name more groups than the new list has until the new one lands.
-    if (data.groups.some((g) => g >= colors.length)) return null;
-    return { ...thinLines(data as Pick<SceneLines, "positions" | "offsets" | "groups">), colors, behindFrom: colors.indexOf(OFFERED_LINE) < 0 ? undefined : colors.indexOf(OFFERED_LINE) };
-  }, [stream.data, drawn, pairs]);
+    const held = data.asked ? regroupLines(data as Lines, data.asked, wanted) : (data as Lines);
+    if (held.groups.length === 0) return null;
+    return { ...thinLines(held), colors, behindFrom: colors.indexOf(OFFERED_LINE) < 0 ? undefined : colors.indexOf(OFFERED_LINE) };
+  }, [stream.data, drawn, wanted, pairs]);
   return { lines, drawn, listed: offered.length, building: !!stream.data && "building" in stream.data, loading: edges.isFetching || stream.isFetching };
 }

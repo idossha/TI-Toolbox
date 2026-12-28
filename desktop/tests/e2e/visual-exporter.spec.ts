@@ -380,7 +380,7 @@ test("strongest here: no metric is chosen for you, and the list follows the one 
   await expect(page.getByTestId("network-count")).toContainText("1 connection · 300 streamlines");
 });
 
-test("strongest here with nothing ranked yet measures every connection, and the list fills in when the job is done", async () => {
+test("strongest here with nothing ranked yet measures every connection, and the metrics are offered when the job is done", async () => {
   test.setTimeout(120_000);
   await openNetworksOf("ernie", "L_Insula");
   await page.getByRole("radio", { name: "Strongest here" }).click();
@@ -398,6 +398,12 @@ test("strongest here with nothing ranked yet measures every connection, and the 
   await expect(empty).toContainText("queued or running");
   await expect(empty.getByTestId("network-measure-all")).toBeDisabled();
   await expect(page.locator("#network-metric")).toBeVisible({ timeout: 90_000 });
+  // And the network it now gives can be run.
+  await page.locator("#network-metric").click();
+  await page.getByRole("option", { name: "Median TI_max (V/m)" }).click();
+  await expect(page.getByTestId("network-count")).toContainText("connections ·");
+  await expect(page.getByTestId("run-button")).not.toHaveAttribute("title", /./, { timeout: 15_000 });
+  await expect(page.getByTestId("run-button")).toBeEnabled();
 });
 
 test("advanced overrides reach the config and the Plan says who set what", async () => {

@@ -1,12 +1,14 @@
 /**
+ * What a network row's target becomes when the row moves.
+ *
  * A network row moved to another subject keeps its definition, as an atlas region does, and takes
  * the connections it has there. (An Optimizer target is a mask in one head, so `roiForSubject`
  * clears it instead.)
  */
-import { pairsFromTo, presetPairs } from "./networkChoice";
+import { DEFAULT_TOP_N, pairsFromTo, presetPairs, strongestPairs, type TractConnection } from "./networkChoice";
 import type { SubjectChangeResult } from "./subjectChange";
-import { getTractEdges, getTractManifest, getTractPresets } from "./tract";
-import { emptyRoi, type NetworkRoiValue } from "./types";
+import { getTractConnections, getTractEdges, getTractManifest, getTractPresets } from "./tract";
+import { emptyRoi, withNetworkEdit, type NetworkRoiValue } from "./types";
 
 /** "Strongest here" was ranked in one simulation of one subject: anywhere else it is its connections. */
 function definitionOf(value: NetworkRoiValue): NetworkRoiValue {
@@ -39,5 +41,20 @@ export async function networkForSubject(value: NetworkRoiValue, subject: string)
     throw new Error("it has no streamline of this network.");
   } catch (error) {
     return { roi: emptyRoi("network"), note: `The network ${value.name} was cleared for sub-${subject}: ${(error as Error).message}` };
+  }
+}
+
+/**
+ * "Strongest here" in a row moved to another simulation is that simulation's own top N. One that
+ * cannot be ranked clears the choice and says why. Every other way of choosing is the same network in any simulation.
+ */
+export async function networkForSimulation(value: NetworkRoiValue, subject: string, simulation: string): Promise<SubjectChangeResult> {
+  try {
+    const rows = await getTractConnections(subject, simulation);
+    const pairs = strongestPairs(rows, value.metric as keyof TractConnection, value.topN ?? DEFAULT_TOP_N, value.minN);
+    if (pairs.length === 0) throw new Error(`no connection has at least ${value.minN} streamlines.`);
+    return { roi: withNetworkEdit(value, { pairs, seeds: [...new Set(pairs.flat())] }), note: null };
+  } catch (error) {
+    return { roi: withNetworkEdit(value, { pairs: [], seeds: [], metric: undefined }), note: `The network ${value.name} was cleared for ${simulation}: ${(error as Error).message}` };
   }
 }

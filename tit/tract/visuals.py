@@ -22,6 +22,8 @@ HISTOGRAM_SUFFIX = "_histogram.png"
 SCENE_FIELDS = ("ti_along", "ti_max")
 #: Points TetraVox loads of one network; above it, it draws an even subset of streamlines.
 MAX_POINTS = 8_000_000
+#: Half the field of view of ``assemble_scene``'s 3D camera.
+HALF_VIEW_DEG = 17.5
 #: Fibers drawn this far to either side of a slice: a thinner slab shows only fragments.
 SLAB_MM = 5.0
 
@@ -169,10 +171,12 @@ def write_scene(out_dir: str, name: str, anatomy: str, points, fields: dict) -> 
         )
         scene["cursor"] = [float(v) for v in _densest_point(points)]
         radius = max(1.0, 0.5 * float(np.linalg.norm(hi - lo)))
+        rotation = _broadside(points, centre)
+        # 0.8: the corners of a brain's box are empty. A bundle alone may reach its own.
+        framed = 0.8 * radius / math.sin(math.radians(HALF_VIEW_DEG))
         scene["view3d"]["camera"].update(
-            # 35 degrees: the field of view of ``assemble_scene``'s camera.
-            distance=round(0.8 * radius / math.sin(math.radians(17.5)), 3),
-            rotation=_broadside(points, centre),
+            distance=round(max(framed, _fitting(points, centre, rotation)), 3),
+            rotation=rotation,
         )
         path = Path(out_dir, scene_name(name))
         path.write_text(json.dumps(scene, indent=1) + "\n", encoding="utf-8")
@@ -225,6 +229,15 @@ def _broadside(points: np.ndarray, centre: np.ndarray) -> list[float]:
             math.cos(turn) * math.cos(tilt),
         )
     return [round(v, 6) for v in rotation]
+
+
+def _fitting(points: np.ndarray, centre: np.ndarray, rotation: list[float]) -> float:
+    """The camera distance from *centre* at which every point is in view, with a small margin."""
+    x, y, z, w = rotation
+    eye = np.array([2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)])
+    toward = (points - centre) @ eye
+    aside = np.linalg.norm(points - centre - toward[:, None] * eye, axis=1)
+    return float(np.max(toward + 1.05 * aside / math.tan(math.radians(HALF_VIEW_DEG))))
 
 
 def write_histogram(out_dir: str, name: str, means: dict) -> None:

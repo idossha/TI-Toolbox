@@ -1249,8 +1249,11 @@ def _bundle_selection(pm: PathManager, config: Any) -> Any:
     if not name or config.network_top_edges:
         return None
     from tit.blender import tract_data as td
-    from tit.tract.config import Selection
+    from tit.blender.tract_publication import bundle_selection
+    from tit.tract.group import bundle_problem
 
+    if bundle_problem(pm, config.subject_id, config.simulation_name.strip(), name):
+        return None  # the render refuses it
     trx = os.path.join(
         pm.simulation(config.subject_id, config.simulation_name.strip()),
         "tract",
@@ -1265,7 +1268,7 @@ def _bundle_selection(pm: PathManager, config: Any) -> Any:
         return None
     held = sorted({int(e) for e in ids.tolist()} & set(edges))
     pairs = [[edges[e]["region_a"], edges[e]["region_b"]] for e in held]
-    return Selection(name=name, kind="edges", pairs=pairs) if pairs else None
+    return bundle_selection(name, pairs) if pairs else None
 
 
 def _network_setup(pm: PathManager, config: Any) -> dict[str, Any] | None:

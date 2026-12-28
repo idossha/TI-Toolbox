@@ -47,7 +47,8 @@ class Selection:
     """A named subset of the whole-brain tractogram.
 
     Attributes:
-        name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``.
+        name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``. ``all``, in any
+            case, is only for kind ``"all"``.
         kind: ``"all"``; ``"between"`` (one end in ``regions[0]``, the other in
             ``regions[1]``); ``"edges"`` (the union of the region pairs in ``pairs``);
             ``"from"`` (either end in any of ``regions``); ``"through"``
@@ -80,6 +81,11 @@ class Selection:
             raise ValueError(f"Selection kind must be one of {SELECTION_KINDS}")
         if not self.name or not all(c.isalnum() or c in "_-" for c in self.name):
             raise ValueError(f"Selection name {self.name!r}: use letters, digits, _ -")
+        # Any case: on the usual macOS disk All.trx is all.trx.
+        if self.name.lower() == "all" and self.kind != "all":
+            raise ValueError(
+                f"Selection name {self.name!r} is the whole tractogram's: choose another"
+            )
         need = {"between": 2, "from": 1, "to_cortex": 1, "top_edges": 1}.get(
             self.kind, 0
         )
@@ -120,7 +126,8 @@ class NetworkDefinition:
     min_streamlines: int = 1
 
     def __post_init__(self) -> None:
-        Selection(name=self.name)  # the same rule for the name
+        # The rule for the name of what it resolves to.
+        Selection(name=self.name, kind="edges", pairs=[["", ""]])
         if sum(map(bool, (self.preset, self.regions_from, self.pairs))) != 1:
             raise ValueError(
                 "a network is defined by one of preset, regions_from or pairs"

@@ -446,7 +446,10 @@ function VisualExporterPanel() {
     }
   }
 
-  const digest = panelDigest(clientErrors, planQuery.data, loading);
+  // Every job Run queues, one number wherever the page states it: the plan describes the first export only.
+  const assessFirst = (selection && assessing && assessing !== "ready") || ownNeedsAssess;
+  const jobsQueued = configs.length + (assessFirst ? 1 : 0);
+  const digest = panelDigest(clientErrors, planQuery.data, loading, jobsQueued);
 
   return (
     <PageLayout
@@ -461,8 +464,8 @@ function VisualExporterPanel() {
           paneControls={<PaneHeaderControls controller={scenePane} />}
           planLine={
             mode === "networks"
-              ? networkPlanLine({
-                  jobs: 1 + ((selection && assessing && assessing !== "ready") || ownNeedsAssess ? 1 : 0),
+              ? clientErrors[0] ?? networkPlanLine({
+                  jobs: jobsQueued,
                   memGb: planQuery.data?.cost.mem_gb,
                   network: ownActive ? ownNetwork : undefined,
                   streamlines: ownActive ? undefined : countQuery.data,
@@ -473,18 +476,18 @@ function VisualExporterPanel() {
           extraTab={mode === "networks" ? { label: `Renders ${networkRenders.filter(isPicture).length}`, content: <NetworkRenders renders={networkRenders} /> } : undefined}
           sceneFocusKey={mode === "networks" && chooserActive ? `${networkValue.how}|${networkValue.preset}|${networkValue.pairs.length}|${networkValue.includeOpposite}` : undefined}
           plan={<>
-            <PlanSummary plan={planQuery.data} loading={loading}
+            <PlanSummary plan={planQuery.data} jobs={jobsQueued} loading={loading}
               error={planQuery.error ? "Could not compute the plan." : undefined}
-              serverErrors={serverErrors} idleMessage="Choose a subject and export type to see the plan." />
+              serverErrors={serverErrors} idleMessage={clientErrors[0] ?? (serverErrors.length > 0 ? "" : "Resolving the plan…")} />
             {selection && assessing && assessing !== "ready" && (
               <p className="field-help" data-testid="ve-assess-first">
-                {assessing === "replace" ? `Replaces this simulation's ${selection.name}.trx, which holds other connections. ` : ""}
+                {assessing === "replace" ? `Replaces this simulation's ${selection.name}.trx, which holds other connections or was measured before the simulation or the tractography changed. ` : ""}
                 A tract job measures this network first (the fields along its streamlines), and the render waits for it.
               </p>
             )}
             {ownNeedsAssess && (
               <p className="field-help" data-testid="ve-assess-first">
-                A tract job assesses this file first (fields along every streamline), and the render waits for it.
+                A tract job measures this file first (the fields along its streamlines), and the render waits for it.
               </p>
             )}
             {plannedFiles.length > 0 && (

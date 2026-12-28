@@ -213,8 +213,11 @@ export interface ScenePaneProps {
   /** `target`/`inspect`: the form's region list. The same array `<RoiPicker>` holds. */
   regions?: SceneRegionRef[];
   onRegionsChange?: (regions: SceneRegionRef[], atlas?: string) => void;
-  /** Streamlines over the head, grouped by the page's own rows (a network target's edge table). */
+  /** Streamlines over the head, grouped by the page's own rows (a network target's edge table). They
+   *  are in the subject's own millimetres, so they are drawn on the subject's own head only. */
   lines?: SceneLines | null;
+  /** What the lines' colours mean, under the pane while the lines are drawn. */
+  linesKey?: ReactNode;
   /** A click on a line, by its group: the page's row, which the page toggles. */
   onLinePick?: (group: number) => void;
   /** Draw the cortex see-through and colourless but for these regions, faint in their atlas colours:
@@ -222,7 +225,7 @@ export interface ScenePaneProps {
   tinted?: SceneRegionRef[];
   /** What the cursor is over when it is over a line, by group. */
   lineLabel?: (group: number) => string | null;
-  /** The page has fixed the atlas (a network's own), so the pane offers no atlas selector. */
+  /** The page fixes the atlas (a network's own, or none yet), so the pane offers no atlas selector. */
   atlasLocked?: boolean;
   /** Layers offers a **Cortex** switch, on by default: the Visual exporter's Networks tab, where the
    *  fibres inside the cortex are what is being looked at. */
@@ -291,6 +294,7 @@ const bareNet = (name: string): string => name.replace(/\.csv$/i, "");
 
 const NO_PARTS: ScenePart[] = [];
 const NO_MARKERS: SceneMarker[] = [];
+const NONE_TINTED: SceneRegionRef[] = [];
 
 /**
  * The renderer's rule set for a gesture (`scene/selection.ts::MODE_RULES`).
@@ -336,9 +340,10 @@ export function ScenePane({
   onRequestPairs,
   regions,
   onRegionsChange,
-  lines = null,
+  lines: givenLines = null,
+  linesKey,
   onLinePick,
-  tinted,
+  tinted: givenTinted,
   lineLabel,
   atlasLocked = false,
   cortexSwitch = false,
@@ -385,6 +390,9 @@ export function ScenePane({
     mode !== "montage" && !!atlas && !!guideManifest.data && !guideManifest.data.atlases.some((entry) => String(entry.id) === atlas);
   const subjectSkinOnly = subjectReady && !subjectHasAtlas && volumeOnly;
   const drawnSubject = subjectReady && (subjectHasAtlas || subjectSkinOnly) ? wantedSubject : null;
+  // A network is one brain's: on a stand-in head its fibres and the regions they join would be wrong.
+  const lines = drawnSubject ? givenLines : null;
+  const tinted = givenTinted && !drawnSubject ? NONE_TINTED : givenTinted;
   // Until the subject's manifest answers, nothing says the guide is needed: a head fetched and
   // uploaded for those milliseconds, then replaced, is whole central surfaces for nothing.
   const guideWanted = !drawnSubject && !(wantedSubject && subjectManifest.isPending);
@@ -851,14 +859,21 @@ export function ScenePane({
             ? `Building ${wantedSubject}'s head model for the preview — showing the reference head meanwhile.`
             : null
         : null;
+  const missingAtlas =
+    subjectReady && !drawnSubject ? `${wantedSubject} has no ${atlas} of its own — showing the reference head, where that atlas is packaged.` : null;
+  const noBrain = atlasUndrawable ? `${drawnSubject ? `${drawnSubject}'s head` : "The reference head"} is shown without a brain: ${atlas} has no surface to draw.` : null;
   /** One phrase saying what a click does — the pane's own instruction, never a tooltip. */
   const hintText = ((): string => {
     if (netMissing)
       return mode === "montage"
         ? `${drawnSubject ?? "The reference head"} has no ${net} electrode positions.`
         : `This head model has no ${electrodeNet} electrode positions — the buckets still work from the form.`;
+    // A network pane's note is about lines the stand-in head does not have.
+    if (tinted && standIn) return standIn;
+    if (tinted && missingAtlas) return missingAtlas;
+    if (tinted && drawnSubject && noBrain) return note ? `${noBrain} ${note}` : noBrain;
     if (note) return note;
-    if (atlasUndrawable) return `${drawnSubject ? `${drawnSubject}'s head` : "The reference head"} is shown without a brain: ${atlas} has no surface to draw.`;
+    if (noBrain) return noBrain;
     if (sideError) return sideError instanceof SceneError ? sideError.message : "Some of this scene could not be loaded.";
     if (gesture === "electrode" && mode !== "montage") return "Click an electrode to add or remove it from the active bucket.";
     if (gesture === "electrode") {
@@ -873,8 +888,7 @@ export function ScenePane({
     // past for ever.
     if (gesture === "place") return "";
     if (showingPlacements) return `${placedMarkers.length} placed positions${drawnSubject ? ` on ${drawnSubject}` : ""}.`;
-    if (subjectReady && !subjectHasAtlas)
-      return `${wantedSubject} has no ${atlas} of its own — showing the reference head, where that atlas is packaged.`;
+    if (missingAtlas) return missingAtlas;
     if (guide === "mni") return "MNI152 template — the ROI is chosen here and transformed into each subject before the job runs.";
     if (standIn) return standIn;
     if (drawnSubject) return `${drawnSubject}'s own head model.`;
@@ -972,7 +986,7 @@ export function ScenePane({
             />
           ) : null}
           {atlasLocked ? (
-            <span className="field-help" data-testid="scene-pane-atlas-locked">Atlas: {effectiveAtlas}</span>
+            atlas ? <span className="field-help" data-testid="scene-pane-atlas-locked">Atlas: {effectiveAtlas}</span> : null
           ) : (
             <Select
               aria-label="Atlas"
@@ -1068,6 +1082,7 @@ export function ScenePane({
       <p className="scene-pane-hint" data-testid="scene-pane-hint">
         {state === "ready" ? hint : ""}
       </p>
+      {lines ? linesKey : null}
     </div>
   );
 }

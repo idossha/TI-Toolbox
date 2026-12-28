@@ -2779,7 +2779,8 @@ paths:
           description: >-
             A network measured in this simulation: its connections, from its own table. Without it,
             every edge of the brain, from a whole-tractogram run made after the simulation and the
-            tractography last changed. A network measured before it had a table answers with every edge.
+            tractography last changed. A network measured before it had a table answers with its own
+            pairs from such a run.
       responses:
         "200":
           description: One row per edge. No metric is designated over another.
@@ -4858,21 +4859,27 @@ components:
           items: { type: string }
           description: >-
             Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess
-            stage has run.
+            stage has run. An `all` older than the simulation or the tractography is left out: it
+            could not stand in for a network.
         assessed:
           type: array
           description: >-
-            The networks recorded as made from region pairs, for telling a network already
-            assessed from one that only shares its name.
+            The networks recorded as made from region pairs, for telling a network from one that
+            only shares its name.
           items:
             type: object
-            required: [name, pairs, n_streamlines]
+            required: [name, pairs, n_streamlines, current]
             properties:
               name: { type: string }
               pairs:
                 type: array
                 items: { type: array, items: { type: string }, minItems: 2, maxItems: 2 }
               n_streamlines: { type: integer }
+              current:
+                type: boolean
+                description: >-
+                  Measured since the simulation and the tractography last changed. One that was not
+                  is measured again, under its own name, before it is drawn.
         has_edges:
           type: boolean
           description: >-

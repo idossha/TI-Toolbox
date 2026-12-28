@@ -4,7 +4,7 @@
  * here beyond the one the user names, and none is suggested.
  */
 import type { components } from "../../../api/schema";
-import { NETWORK_NAME_RE, type NetworkHow, type NetworkRoiValue } from "./types";
+import { DEFAULT_MIN_N, networkNameProblem, type NetworkHow, type NetworkRoiValue } from "./types";
 
 export type TractPreset = components["schemas"]["TractPreset"];
 export type TractConnection = components["schemas"]["TractConnection"];
@@ -39,6 +39,8 @@ export function pairsFromTo(edges: readonly EdgeLike[], from: readonly string[],
   const joins = (x: string, y: string) => a.has(x) && (b.size === 0 || b.has(y));
   return edges.filter((e) => e.n >= minN && (joins(e.region_a, e.region_b) || joins(e.region_b, e.region_a))).map(pair);
 }
+
+export const DEFAULT_TOP_N = 10;
 
 /** The `topN` edges highest in `metric`, of at least `minN` streamlines; ties in a stable order. */
 export function strongestPairs(rows: readonly TractConnection[], metric: keyof TractConnection, topN: number, minN: number): Pair[] {
@@ -76,7 +78,7 @@ function listSlug(regions: readonly string[]): string {
 }
 
 /** A name from the choice, with no more in it than the choice said. Always a valid Selection name. */
-export function autoNetworkName(value: Pick<NetworkRoiValue, "how" | "preset" | "presetSameSide" | "includeOpposite" | "seeds" | "to" | "pairs" | "metric" | "topN">): string {
+export function autoNetworkName(value: Pick<NetworkRoiValue, "how" | "preset" | "presetSameSide" | "includeOpposite" | "seeds" | "to" | "pairs" | "metric" | "topN" | "minN">): string {
   const seeds = value.seeds;
   let name = "";
   switch (value.how) {
@@ -87,14 +89,16 @@ export function autoNetworkName(value: Pick<NetworkRoiValue, "how" | "preset" | 
       if (seeds.length) name = (value.to ?? []).length ? `${listSlug(seeds)}_to_${listSlug(value.to!)}` : listSlug(seeds);
       break;
     case "strongest":
-      if (value.metric) name = `top_${value.topN ?? 10}_by_${value.metric}`;
+      if (value.metric) name = `top_${value.topN ?? DEFAULT_TOP_N}_by_${value.metric}`;
       break;
     default:
       if (value.pairs.length === 1) name = `${slug(value.pairs[0]![0])}_${slug(value.pairs[0]![1])}`;
       else if (value.pairs.length > 1) name = `${listSlug(seeds)}_${value.pairs.length}_edges`;
   }
-  name = slug(name).slice(0, 96);
-  return NETWORK_NAME_RE.test(name) ? name : "";
+  // Another floor is another set of connections. A preset takes every one of its set.
+  const floor = name && value.how !== "preset" && value.minN !== DEFAULT_MIN_N ? `_min_${value.minN}` : "";
+  name = slug(name).slice(0, 96 - floor.length) + floor;
+  return networkNameProblem(name) ? "" : name;
 }
 
 /** The value with its choice applied, its name following until the user types one. */
@@ -171,6 +175,7 @@ export function buildNetworkAssessConfig(subjectId: string, simulationName: stri
 /** Whether a tract job's config measures one simulation's whole tractogram, as `AssessConfig.selections` says. */
 export function measuresWholeTractogram(config: unknown, simulationName: string): boolean {
   const { stages, assess } = config as TractConfig;
-  if (!stages?.includes("assess") || !assess?.simulations?.includes(simulationName) || assess.own_network) return false;
+  // Absent, they are `TractConfig`'s default, which assesses.
+  if ((stages && !stages.includes("assess")) || !assess?.simulations?.includes(simulationName) || assess.own_network) return false;
   return !assess.selections?.length || assess.selections.some((selection) => (selection.kind ?? "all") === "all");
 }

@@ -47,6 +47,8 @@ const SIMULATIONS: readonly QueryKey[] = [
   ["export-montage"],
   ["simulation-networks"],
   ["tract-connections"],
+  // The Visual exporter's streamline count of the chosen network, read from the rows above.
+  ["ve-network-count"],
   ["viewer-tree"],
   ["viewer-candidates"],
   ["viewer-resolution"],
@@ -119,14 +121,14 @@ export const BY_KIND: Readonly<Record<string, readonly QueryKey[]>> = {
   mex: SEARCH_RESULTS,
   leadfield: [["leadfields"], ["leadfield-eta"], ["plan"]],
   // A group run also writes a group folder, and a network's each subject's own network outputs.
-  analyzer: [...ANALYSES, ["results-group"], ["simulation-networks"], ["tract-connections"]],
+  analyzer: [...ANALYSES, ["results-group"], ["simulation-networks"], ["tract-connections"], ["ve-network-count"]],
   stats: GROUP_OUTPUTS,
   nifti_average: GROUP_OUTPUTS,
   nilearn: GROUP_OUTPUTS,
   source: GROUP_OUTPUTS,
   // A rebuilt network changes what a target can name; a ranking is a result of an ex run; an
   // assess writes a simulation's network outputs, and track or network what the next assess needs.
-  tract: [["tract-manifest"], ["tract-manifests"], ["tract-edges"], ["tract-masks"], ["tract-rankings"], ["tract-streamlines"], ["simulation-networks"], ["tract-preflight"], ["tract-presets"], ["tract-connections"], ...ANALYSES],
+  tract: [["tract-manifest"], ["tract-manifests"], ["tract-edges"], ["tract-masks"], ["tract-rankings"], ["tract-streamlines"], ["simulation-networks"], ["tract-preflight"], ["tract-presets"], ["tract-connections"], ["ve-network-count"], ...ANALYSES],
   blender: [...GROUP_OUTPUTS, ["simulation-networks"]],
   tools: [],
 };

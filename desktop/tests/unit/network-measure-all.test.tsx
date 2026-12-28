@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 /** The chooser on "Strongest here", its list answered 404; what it posted. */
-async function open(detail: unknown, submitted: () => Response = () => reply({ group_id: "g", jobs: [job("queued")] }, 201)) {
+async function open(detail: unknown, submitted: () => Response = () => reply({ group_id: "g", jobs: [job("queued")] }, 201), refusal = "The connections of M1 cannot be ordered: not measured.") {
   const posted: unknown[] = [];
   vi.stubGlobal("fetch", vi.fn(async (input: Request | string) => {
     const url = typeof input === "string" ? input : input.url;
@@ -52,20 +52,17 @@ async function open(detail: unknown, submitted: () => Response = () => reply({ g
       posted.push(await (input as Request).json());
       return submitted();
     }
-    if (url.includes("/api/jobs/j")) return reply(detail);
+    if (url.includes("/api/jobs/j")) return detail instanceof Promise ? detail : reply(detail);
     if (!url.includes("/api/tract/connections")) return reply({ available: true, atlas: "DK40", regions: [], fingerprint: "f" });
-    return reply({ detail: "The connections of M1 cannot be ordered: not measured." }, 404);
+    return reply({ detail: refusal }, 404);
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const host = document.createElement("div");
   const root = createRoot(host);
   await act(async () => root.render(<QueryClientProvider client={client}><NetworkChooser value={value} onChange={() => {}} subject="S1" simulation="M1" /></QueryClientProvider>));
   unmount = () => act(() => root.unmount());
-  const button = await vi.waitFor(() => {
-    const found = host.querySelector<HTMLButtonElement>('[data-testid="network-measure-all"]');
-    expect(found).not.toBeNull();
-    return found!;
-  });
+  await vi.waitFor(() => expect(host.querySelector('[data-testid="network-strongest-empty"]')).not.toBeNull());
+  const button = host.querySelector<HTMLButtonElement>('[data-testid="network-measure-all"]')!;
   return { posted, button, text: () => host.querySelector('[data-testid="network-strongest-empty"]')!.textContent };
 }
 
@@ -103,4 +100,24 @@ it.each([
   await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(button.disabled).toBe(measuring);
   expect(text()).toContain(measuring ? "queued or running" : "One job reads");
+});
+
+it("a job without stages runs the default ones, assess among them", async () => {
+  stream.jobs = { j: job("running") };
+  const { button } = await open({ spec: { kind: "tract", subject_ids: ["S1"], config: { assess: { simulations: ["M1"], selections: [] } } } });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(button.disabled).toBe(true);
+});
+
+it("does not offer the job again while what a running job does is not known yet", async () => {
+  stream.jobs = { j: job("running") };
+  const { button, text } = await open(new Promise<Response>(() => {}));
+  expect(button.disabled).toBe(true);
+  expect(text()).toContain("queued or running");
+});
+
+it("is not offered for an answer measuring cannot change", async () => {
+  const { button, text } = await open({}, undefined, "sub-S1 has no simulation 'M1'.");
+  expect(text()).toBe("sub-S1 has no simulation 'M1'.");
+  expect(button).toBeNull();
 });

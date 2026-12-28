@@ -4619,7 +4619,7 @@ export interface paths {
                 query: {
                     subject: string;
                     simulation: string;
-                    /** @description A network measured in this simulation: its connections, from its own table. Without it, every edge of the brain, from a whole-tractogram run made after the simulation and the tractography last changed. A network measured before it had a table answers with every edge. */
+                    /** @description A network measured in this simulation: its connections, from its own table. Without it, every edge of the brain, from a whole-tractogram run made after the simulation and the tractography last changed. A network measured before it had a table answers with its own pairs from such a run. */
                     network?: string;
                 };
                 header?: never;
@@ -6728,13 +6728,15 @@ export interface components {
             kind: string;
         };
         SimulationNetworks: {
-            /** @description Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess stage has run. */
+            /** @description Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess stage has run. An `all` older than the simulation or the tractography is left out: it could not stand in for a network. */
             networks: string[];
-            /** @description The networks recorded as made from region pairs, for telling a network already assessed from one that only shares its name. */
+            /** @description The networks recorded as made from region pairs, for telling a network from one that only shares its name. */
             assessed: {
                 name: string;
                 pairs: string[][];
                 n_streamlines: number;
+                /** @description Measured since the simulation and the tractography last changed. One that was not is measured again, under its own name, before it is drawn. */
+                current: boolean;
             }[];
             /** @description Whether this simulation's whole tractogram was measured, which writes edges.json (a network's own run does not), and neither the simulation nor the tractography changed since. */
             has_edges: boolean;
@@ -10208,9 +10210,10 @@ export interface components {
          *         foregrounds the top edges only.
          *     network_top_edges, network_min_streamlines : int
          *         How many of ``summary.json``'s top edges join the foreground, and the streamline
-         *         count an edge needs to be one of them. Like the connectome figure, they need a
-         *         whole-tractogram measurement (``AssessConfig.selections``) newer than the simulation
-         *         and the tractography.
+         *         count an edge needs to be one of them. They are drawn from ``all.trx``, which an assess
+         *         writes for a selection of kind ``"all"``; the connectome figure needs only a
+         *         whole-tractogram run (no selection). Both must be newer than the simulation and the
+         *         tractography.
          *     context_streamlines : int
          *         Faint context fibres drawn behind the network (0: none).
          *     network_from, network_to, network_name : list of str, list of str, str
@@ -11949,7 +11952,8 @@ export interface components {
          * @description A named subset of the whole-brain tractogram.
          *
          *     Attributes:
-         *         name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``.
+         *         name: Output stem (``<name>.trx``); letters, digits, ``_`` and ``-``. ``all``, in any
+         *             case, is only for kind ``"all"``.
          *         kind: ``"all"``; ``"between"`` (one end in ``regions[0]``, the other in
          *             ``regions[1]``); ``"edges"`` (the union of the region pairs in ``pairs``);
          *             ``"from"`` (either end in any of ``regions``); ``"through"``

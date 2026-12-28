@@ -1510,3 +1510,7 @@ No field changes. An EEG net name is accepted with or without `.csv` (`Montage.e
 ## 2026-12-27 — `GET /api/tract/connections` takes a `network`
 
 A network's tract run measures only that network, so it no longer leaves the every-edge table this route read. The new optional query parameter `network` answers with that network's connections from its own table; without it the route needs a whole-tractogram run made after the simulation and the tractography last changed, and its 404 says whether it is missing or out of date. `SimulationNetworks.has_edges` says whether there is such a run, and the `AssessConfig` and `TractVisualConfig` descriptions say what measures what. Additive. Regenerated `contracts/generated/config.schema.json`, `contracts/generated/openapi.json` and `desktop/src/renderer/api/schema.d.ts`.
+
+One added response field, the same day: each `SimulationNetworks.assessed` entry has `current`, a boolean, false when the simulation or the tractography changed since the network was measured.
+
+Text only, the same day: `networks` leaves out an outdated `all`, a `network` measured before it had a table answers with its own pairs or 404, the `Selection` description reserves the name `all`, and `TractVisualConfig` says top edges are drawn from `all.trx`.

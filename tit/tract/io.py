@@ -1,4 +1,5 @@
-"""Tractogram files: TRX/TCK through DIPY's ``StatefulTractogram`` (positions in RAS mm)."""
+"""Tractogram files, TRX/TCK through DIPY's ``StatefulTractogram`` (positions in RAS mm), and
+:func:`write_text`, which like them never leaves half a file."""
 
 from __future__ import annotations
 
@@ -13,6 +14,16 @@ def _reference(ref):
     import nibabel as nib
 
     return nib.load(ref) if isinstance(ref, (str, os.PathLike)) else ref
+
+
+def write_text(path: str | os.PathLike, text: str) -> None:
+    """Write *text* beside *path* and rename it into place: a killed job leaves the old file, and
+    a hidden one."""
+    folder, name = os.path.split(path)
+    tmp = os.path.join(folder, f".{name}.tmp")
+    with open(tmp, "w", newline="", encoding="utf-8") as stream:
+        stream.write(text)
+    os.replace(tmp, path)
 
 
 def save_tractogram(
@@ -51,7 +62,9 @@ def save_tractogram(
     folder = os.path.dirname(os.path.abspath(path))
     os.makedirs(folder, exist_ok=True)
     suffix = os.path.splitext(path)[1]
-    fd, tmp = tempfile.mkstemp(suffix=suffix, dir=folder)
+    fd, tmp = tempfile.mkstemp(
+        prefix=".tmp", suffix=suffix, dir=folder  # hidden: a killed job's is no network
+    )
     os.close(fd)
     try:
         dipy_save(sft, tmp, bbox_valid_check=False)

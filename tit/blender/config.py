@@ -251,9 +251,10 @@ class TractVisualConfig:
         foregrounds the top edges only.
     network_top_edges, network_min_streamlines : int
         How many of ``summary.json``'s top edges join the foreground, and the streamline
-        count an edge needs to be one of them. Like the connectome figure, they need a
-        whole-tractogram measurement (``AssessConfig.selections``) newer than the simulation
-        and the tractography.
+        count an edge needs to be one of them. They are drawn from ``all.trx``, which an assess
+        writes for a selection of kind ``"all"``; the connectome figure needs only a
+        whole-tractogram run (no selection). Both must be newer than the simulation and the
+        tractography.
     context_streamlines : int
         Faint context fibres drawn behind the network (0: none).
     network_from, network_to, network_name : list of str, list of str, str

@@ -10,7 +10,7 @@ place:
     ``data_per_streamline`` ``length_mm``, ``ti_along_max``, ``ti_along_mean``, ``edge_id``
     (-1 unassigned).
 ``summary.json``
-    ``bundles[<name>].edges``: ``edge_id -> [region_a, region_b]`` of that bundle's ``.trx``.
+    ``bundles[<name>].edges``: ``edge_id -> [region_a, region_b]`` of that ``.trx``.
 ``edges.json``
     ``edge_id -> {region_a, region_b, n_streamlines, stats}``, every edge.
 ``connectome_<metric>.npz``
@@ -386,22 +386,37 @@ def read_edges(path: str) -> dict[int, dict]:
     return {int(k): v for k, v in data.items()}
 
 
+def read_summary(folder: str) -> dict:
+    """A tract folder's ``summary.json``; ``{}`` when it is absent or was cut off."""
+    try:
+        with open(os.path.join(folder, "summary.json"), encoding="utf-8") as stream:
+            return json.load(stream)
+    except (OSError, ValueError):
+        return {}
+
+
 def bundle_edges(trx: str, tracts: Tracts | None = None) -> dict[int, dict]:
     """The edges of *trx*'s streamlines, as :func:`read_edges` has them.
 
     Their regions come from the bundle's own record in ``summary.json`` and, with *tracts* (the
-    loaded file), their counts and medians from its streamlines; ``edges.json`` answers for the
-    whole tractogram and for a bundle measured before it had a record.
+    loaded file), their counts and medians from its streamlines. ``edges.json`` answers for a file
+    measured before a record held its edges. Either is written after the ``.trx`` it explains: an
+    older one may number the edges of another network, and is not read.
     """
     folder, name = os.path.split(trx)
-    path = os.path.join(folder, "summary.json")
+    written = os.path.getmtime(trx)
+
+    def explains(other: str) -> bool:
+        path = os.path.join(folder, other)
+        return os.path.isfile(path) and os.path.getmtime(path) >= written
+
     bundles = {}
-    if os.path.isfile(path):
-        with open(path, encoding="utf-8") as stream:
-            bundles = json.load(stream).get("bundles") or {}
+    if explains("summary.json"):
+        bundles = read_summary(folder).get("bundles") or {}
     regions = (bundles.get(os.path.splitext(name)[0]) or {}).get("edges")
     if regions is None:
-        return read_edges(os.path.join(folder, "edges.json"))
+        path = os.path.join(folder, "edges.json")
+        return read_edges(path) if explains("edges.json") else {}
     edges = {int(e): {"region_a": a, "region_b": b} for e, (a, b) in regions.items()}
     if tracts is not None:
         for e, record in edges.items():

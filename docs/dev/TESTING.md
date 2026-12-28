@@ -340,7 +340,11 @@ image) renders a small bundle in the real Blender, opens `network.blend` with th
 objects, materials, cameras and that it names no external file, and compares a render from it with the
 figure's top-left panel; `desktop/tests/unit/network-target.test.ts` and
 `visual-exporter-network-run.test.tsx` pin the picker's pure functions and Run's assess-then-render;
-`network-measure-all.test.tsx` pins the empty "Strongest here" list's button, its request and when it says a job is under way;
+`network-measure-all.test.tsx` pins the "Strongest here" button, its request and when it says a job is under way;
+`network-chooser.test.tsx` what the form says of a choice that gives nothing or has an unusable name;
+`analyzer-network-row.test.tsx` an Analyzer row's network when its simulation changes, and Done on a choice that cannot run;
+`scene-stand-in.test.tsx` that no fibre is drawn on the reference head. The mock's
+`POST /api/__mock/tract {"outdated": "<subject>/<simulation>"}` ages everything measured in that simulation: no whole tractogram, every network not `current`;
 `tests/test_network_presets_realdata.py` (`TIT_DATASET_000`) checks the presets on sub-001's real labels.
 
 The MRtrix3 reference for a cross-tool comparison is reference data in Dataset 000, not in git:
@@ -467,7 +471,9 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   Report its skip when the executable is unavailable. Validate export and reopen separately from
   scientific-environment imports.
 - Tract visuals: `tests/test_tract_viz.py` (host) pins the streamline array layer, the Blender
-  bundle's coordinate passthrough, the web payload round trip and its 12 MB budget;
+  bundle's coordinate passthrough, the web payload round trip and its 12 MB budget, and, on real TRX files
+  dated before and after their inputs, which file labels a network and when a render is refused;
+  `tests/test_tract_assess.py` kills an assess at each rename and pins what is left;
   `tests/numerical/test_tract_viz_real.py` reads a TRX written by the standard-library writer in
   `dev/tract_synthetic.py` back through trx-python and checks the endpoint patches against brute
   force. Renders are judged by eye: `python3 dev/tract_synthetic.py <m2m> <out>` makes a tractogram

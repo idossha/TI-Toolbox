@@ -83,7 +83,9 @@ You choose part of the network, and the 3D pane draws it inside a see-through br
 
 - **Preset**: frontal, posterior and temporal thalamocortical, hippocampal-cortical, cingulate-cortical, precentral-brainstem, insular-cortical, amygdala-cortical, basal ganglia-cortical and interhemispheric cortical. A preset is a set of regions on the subject's own labels, not an anatomical claim.
 - **By region**: **From** regions and, optionally, **To** regions.
-- **By connection**: regions, then connections from a list, largest first. The 3D pane draws the 12 largest you have not chosen in grey, and clicking a line adds or removes it. Connections with fewer streamlines than **Advanced ▸ Fewest streamlines** are not listed.
+- **By connection**: regions, then connections from a list, largest first. The 3D pane draws the 12 largest you have not chosen in grey, and clicking a line adds or removes it.
+
+By region and by connection leave out connections with fewer streamlines than **Advanced ▸ Fewest streamlines**, 5 unless you change it. Another value is added to the network's automatic name, as in `_min_50`. A name takes letters, digits, `_` and `-`; `all` is kept for the whole tractogram.
 
 **Same-side thalamocortical presets.** Thalamocortical presets keep same-hemisphere connections by default, decided by the subject's atlas labels. This is a specificity convention, not a claim that crossed fibres are false. **Advanced**, the Plan and a render's `network.json` state what was left out, and **Advanced ▸ Include opposite-hemisphere connections** adds it back, with `_with_opposite` on the network's name. No other way of choosing is filtered.
 

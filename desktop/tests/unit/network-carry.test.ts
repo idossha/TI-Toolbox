@@ -9,7 +9,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { networkDefinition } from "../../src/renderer/pages/_shared/roi/networkChoice";
-import { networkForSubject } from "../../src/renderer/pages/_shared/roi/networkCarry";
+import { networkForSimulation, networkForSubject } from "../../src/renderer/pages/_shared/roi/networkCarry";
 import { emptyRoi, type NetworkRoiValue } from "../../src/renderer/pages/_shared/roi/types";
 
 const THAL = "Left-Thalamus-Proper";
@@ -21,7 +21,12 @@ const EDGES = [
 const PRESET = { id: "posterior_thalamocortical", seeds: [THAL], pairs: [["lh.cuneus", THAL]], opposite_pairs: [["rh.cuneus", THAL]], reason: null as string | null };
 const server = { available: true, presets: [PRESET] };
 
+const NOT_MEASURED = "The connections of M2 cannot be ordered: the whole tractogram has not been measured in this simulation.";
+const row = (region_a: string, n: number, ti_max_mean: number) => ({ region_a, region_b: THAL, n, ti_max_mean, ti_along_mean: 0, ti_avg_mean: 0, align_index: 0 });
+
 vi.mock("../../src/renderer/pages/_shared/roi/tract", () => ({
+  getTractConnections: (_subject: string, simulation: string) =>
+    simulation === "M2" ? Promise.reject(new Error(NOT_MEASURED)) : Promise.resolve([row("lh.cuneus", 40, 0.1), row("lh.lingual", 7, 0.3), row("lh.insula", 2, 0.9)]),
   getTractManifest: () => Promise.resolve({ available: server.available }),
   getTractPresets: () => Promise.resolve(server.presets),
   getTractEdges: (_subject: string, seeds: string[]) =>
@@ -72,5 +77,25 @@ describe("a network moved to another subject", () => {
     expect(roi).toEqual(emptyRoi("network"));
     expect(note).toMatch(/^The network net was cleared for sub-B: /);
     expect(note).toMatch(why);
+  });
+});
+
+describe("a top N moved to another simulation", () => {
+  const top = (patch: Partial<NetworkRoiValue> = {}) => from({ how: "strongest", metric: "ti_max_mean", topN: 1, name: "top_1_by_ti_max_mean", ...patch });
+
+  it("is that simulation's own top N, over the same fewest streamlines", async () => {
+    const { roi, note } = await networkForSimulation(top(), "A", "M3");
+    expect(roi).toMatchObject({ how: "strongest", name: "top_1_by_ti_max_mean", pairs: [["lh.lingual", THAL]] });
+    expect(note).toBeNull();
+  });
+
+  it.each([
+    ["has nothing ranked", "M2", 5, NOT_MEASURED],
+    ["has no connection that large", "M3", 100, "no connection has at least 100 streamlines."],
+  ])("is cleared, and says why, when it %s", async (_what, simulation, minN, why) => {
+    const { roi, note } = await networkForSimulation(top({ minN }), "A", simulation);
+    expect(roi).toMatchObject({ how: "strongest", pairs: [] });
+    expect((roi as NetworkRoiValue).metric).toBeUndefined();
+    expect(note).toBe(`The network top_1_by_ti_max_mean was cleared for ${simulation}: ${why}`);
   });
 });

@@ -37,6 +37,7 @@ and the profiles have one sign convention per edge.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import logging
 import os
@@ -52,7 +53,7 @@ from tit.paths import is_junk
 
 from . import geometry, visuals
 from .config import Selection, own_selection_name
-from .io import load_streamlines, save_tractogram
+from .io import load_streamlines, save_tractogram, write_text
 from .network import orient, select
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,12 @@ EDGE_KEYS = (
 )
 
 
+def channel_meshes(pm, subject_id: str, simulation: str) -> list[Path]:
+    """The channel meshes a simulation has on disk, in pairing order."""
+    folder = Path(pm.simulation(subject_id, simulation), "high_Frequency", "mesh")
+    return sorted(p for p in folder.glob("*_TDCS_*.msh") if not is_junk(p.name))
+
+
 def carrier_meshes(pm, subject_id: str, simulation: str) -> list[Path]:
     """The channel meshes of a simulation, in pairing order (2 for TI, 2K for mTI).
 
@@ -93,19 +100,15 @@ def carrier_meshes(pm, subject_id: str, simulation: str) -> list[Path]:
         ValueError: the run recorded itself as carrier-only (no envelope to assess).
     """
     sim_dir = Path(pm.simulation(subject_id, simulation))
-    paths = sorted(
-        p
-        for p in (sim_dir / "high_Frequency" / "mesh").glob("*_TDCS_*.msh")
-        if not is_junk(p.name)
-    )
+    config = sim_dir / "documentation" / "config.json"
+    if config.is_file() and json.loads(config.read_text()).get("carrier_only") is True:
+        raise ValueError(f"{simulation} is a carrier-only run; it has no TI envelope")
+    paths = channel_meshes(pm, subject_id, simulation)
     if len(paths) < 2 or len(paths) % 2:
         raise FileNotFoundError(
             f"{simulation}: expected an even number (>= 2) of carrier meshes in "
             f"{sim_dir}/high_Frequency/mesh, found {len(paths)}"
         )
-    config = sim_dir / "documentation" / "config.json"
-    if config.is_file() and json.loads(config.read_text()).get("carrier_only") is True:
-        raise ValueError(f"{simulation} is a carrier-only run; it has no TI envelope")
     return paths
 
 
@@ -250,6 +253,19 @@ def top_edges(edges: dict, min_streamlines: int, n: int = 10) -> list[dict]:
 #: What a network analysis reports: the table's columns, in this order.
 CONNECTION_METRICS = ("ti_along_mean", "ti_max_mean", "ti_avg_mean", "align_index")
 
+#: ``summary.json``'s top level that only a whole-tractogram run writes, and a network's run keeps.
+WHOLE_RUN = (
+    "step_mm",
+    "af_scale_mm",
+    "thresholds_v_per_m",
+    "n_streamlines",
+    "n_points",
+    "points_outside_brain_mesh",
+    "seconds",
+    "min_streamlines",
+    "top_edges",
+)
+
 
 def write_connections_csv(path: str, bundle: dict, edges: dict, pairs) -> None:
     """One network as a table: its whole, then each of its connections, most streamlines first.
@@ -264,15 +280,16 @@ def write_connections_csv(path: str, bundle: dict, edges: dict, pairs) -> None:
     header = ["region_a", "region_b", "n_streamlines"]
     for metric in CONNECTION_METRICS:
         header += [f"{metric}_median", f"{metric}_p25", f"{metric}_p75"]
-    with open(path, "w", newline="", encoding="utf-8") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(header)
-        for record in ({**bundle, "region_a": "whole network", "region_b": ""}, *rows):
-            values = [record["region_a"], record["region_b"], record["n_streamlines"]]
-            for metric in CONNECTION_METRICS:
-                stats = record.get(metric) or {}
-                values += [stats.get(k, "") for k in ("median", "p25", "p75")]
-            writer.writerow(values)
+    text = io.StringIO()
+    writer = csv.writer(text)
+    writer.writerow(header)
+    for record in ({**bundle, "region_a": "whole network", "region_b": ""}, *rows):
+        values = [record["region_a"], record["region_b"], record["n_streamlines"]]
+        for metric in CONNECTION_METRICS:
+            stats = record.get(metric) or {}
+            values += [stats.get(k, "") for k in ("median", "p25", "p75")]
+        writer.writerow(values)
+    write_text(path, text.getvalue())
 
 
 def assess_simulation(
@@ -286,9 +303,9 @@ def assess_simulation(
 ) -> dict:
     """Assess one simulation on the (oriented) streamlines to measure; write its outputs.
 
-    *network* holds their oriented ``labels``, their ``index`` in the tractogram and whether
-    they are the ``whole`` of it (:func:`run_assess`); *resampled* is ``(points, offsets, h,
-    tangents, curvature)``; *cache* goes to :func:`sample_carriers`.
+    *network* holds their oriented ``labels`` and whether they are the ``whole`` tractogram
+    (:func:`run_assess`); *resampled* is ``(points, offsets, h, tangents, curvature)``; *cache*
+    goes to :func:`sample_carriers`.
     """
     from tit.paths import get_path_manager
 
@@ -311,7 +328,7 @@ def assess_simulation(
     table["edge_id"] = edge_id
     table["label_a"], table["label_b"] = network["labels"].T
     table["reversed"] = network["reversed"]
-    table["tractogram_index"] = network["index"]
+    table["tractogram_index"] = np.arange(len(edge_id))  # only a whole run writes it
 
     ref = pm.t1(subject_id)
     bundles = {}
@@ -339,11 +356,10 @@ def assess_simulation(
             summary[f"frac_streamlines_ti_along_max_ge_{tau:g}"] = float(
                 np.mean(table["ti_along_max"][pick] >= tau)
             )
-        if len(pick):
-            prof = _profiles(m, idx, sub_off, cfg.profile_points)
-            summary["profile_median"] = {
-                k: np.median(v, axis=0).round(5).tolist() for k, v in prof.items()
-            }
+        prof = _profiles(m, idx, sub_off, cfg.profile_points)
+        summary["profile_median"] = {
+            k: np.median(v, axis=0).round(5).tolist() for k, v in prof.items()
+        }
         if sel.pairs:
             visuals.write_all(
                 out_dir,
@@ -364,14 +380,13 @@ def assess_simulation(
             "n_points": int(len(idx)),
             "points_outside_brain_mesh": int(outside[idx].sum()),
             **summary,
-        }
-        if sel.kind != "all":
             # What its .trx's edge ids mean: a rebuilt network renumbers them.
-            bundles[sel.name]["edges"] = {
+            "edges": {
                 str(e): [names[a] for a in pairs[e]]
                 for e in np.unique(edge_id[pick]).tolist()
                 if e >= 0
-            }
+            },
+        }
 
     edges = _edge_records(table, edge_id, pairs, names, cfg.thresholds)
     for sel in cfg.selections:
@@ -384,24 +399,29 @@ def assess_simulation(
             )
 
     summary_path = Path(out_dir, "summary.json")
-    summary = {}
-    if summary_path.is_file():
-        summary = json.loads(summary_path.read_text())
-        # Assessing one network must not forget another's: its .trx stays, and this is its record.
-        bundles = {
-            **{
-                name: record
-                for name, record in (summary.get("bundles") or {}).items()
-                if Path(out_dir, f"{name}.trx").is_file()
-            },
-            **bundles,
-        }
+    try:
+        held = json.loads(summary_path.read_text())
+        recorded = summary_path.stat().st_mtime
+    except (OSError, ValueError):
+        # The first run here, or one an older version left cut off.
+        held, recorded = {}, 0.0
+
+    def describes(name: str) -> bool:
+        """The record is of the ``.trx`` that is there, not of one a killed run replaced."""
+        trx = Path(out_dir, f"{name}.trx")
+        return trx.is_file() and trx.stat().st_mtime <= recorded
+
+    # Assessing one network must not forget another's.
+    kept = {k: v for k, v in (held.get("bundles") or {}).items() if describes(k)}
+    bundles = {**kept, **bundles}
+    summary = {k: held[k] for k in WHOLE_RUN if k in held}
     if network["whole"]:
+        # Its date vouches for every whole-tractogram file and for top_edges
+        # (group.whole_tractogram_problem): gone before the first is touched, written last.
+        Path(out_dir, "edges.json").unlink(missing_ok=True)
         _write_connectomes(out_dir, table, edge_id, pairs, names)
         _write_edge_profiles(out_dir, off, m, edge_id, cfg.profile_points)
         np.savez_compressed(os.path.join(out_dir, "streamline_metrics.npz"), **table)
-        # Last: its date is what says these files are whole and current (group.py).
-        Path(out_dir, "edges.json").write_text(json.dumps(edges, indent=1) + "\n")
         summary = {
             "step_mm": cfg.step_mm,
             "af_scale_mm": cfg.af_scale_mm,
@@ -439,7 +459,9 @@ def assess_simulation(
         },
         "bundles": bundles,
     }
-    summary_path.write_text(json.dumps(summary, indent=1) + "\n")
+    write_text(summary_path, json.dumps(summary, indent=1) + "\n")
+    if network["whole"]:
+        write_text(Path(out_dir, "edges.json"), json.dumps(edges, indent=1) + "\n")
     logger.info(f"assess: {simulation} measured in {time.time() - t0:.0f} s")
     return summary
 
@@ -547,12 +569,11 @@ def run_assess(subject_id: str, cfg) -> list[dict]:
             f"no streamline of sub-{subject_id} belongs to {', '.join(empty)}"
         )
     n_total = len(streamlines)
-    network["index"] = np.arange(n_total)
     network["whole"] = not masks or any(s.kind == "all" for s in cfg.selections)
     if not network["whole"]:
         measured = np.flatnonzero(np.logical_or.reduce(list(masks.values())))
         streamlines = [streamlines[i] for i in measured]
-        for key in ("labels", "edge_id", "index"):
+        for key in ("labels", "edge_id"):
             network[key] = network[key][measured]
         masks = {name: mask[measured] for name, mask in masks.items()}
     streamlines, network["labels"], network["reversed"] = orient(

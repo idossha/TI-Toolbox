@@ -20,13 +20,13 @@ import { atlasSurfacePart } from "../../src/renderer/pages/_shared/scene/model";
 import { NetworkPane } from "../../src/renderer/pages/_shared/scene/NetworkPane";
 import { TargetPreview } from "../../src/renderer/pages/_shared/scene/TargetPreview";
 import { ExportPreview } from "../../src/renderer/pages/panels/visual-exporter/ExportPreview";
-import type { NetworkRoiValue } from "../../src/renderer/pages/_shared/roi/types";
+import type { NetworkRoiValue, RoiValue } from "../../src/renderer/pages/_shared/roi/types";
 
 const scene = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
 vi.mock("../../src/renderer/pages/_shared/scene/ScenePane", () => ({
   ScenePane: (props: Record<string, unknown>) => {
     scene.props = props;
-    return null;
+    return props.linesKey;
   },
 }));
 
@@ -114,7 +114,6 @@ describe("what a network pane shows", () => {
     expect(scene.props!.onRegionsChange).toBeUndefined();
     expect(scene.props!.regions).toBeUndefined();
     expect((scene.props!.tinted as { name: string; hemi: string }[]).map((r) => `${r.hemi}.${r.name}`)).toEqual(["lh.insula", "rh.insula", "lh.precentral"]);
-    expect(String(scene.props!.note)).not.toMatch(/region/);
   });
 
   it("asks for a network only when none is chosen, and says when a chosen one is loading or not drawn", async () => {
@@ -134,15 +133,71 @@ describe("what a network pane shows", () => {
     await vi.waitFor(() => expect(scene.props!.note).toBe("This network's streamlines could not be drawn."));
   });
 
+  const insulae = { edge_id: 0, region_a: "lh.insula", region_b: "rh.insula", n: 20, share: 1 };
+  const drawnFor = (pairs: NetworkRoiValue["pairs"], onChange?: (value: RoiValue) => void, patch: Partial<NetworkRoiValue> = {}) =>
+    mount(<NetworkPane subject="CHN" value={{ ...chosen, minN: 5, pairs, ...patch }} onChange={onChange} />, (client) => {
+      client.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
+      manifest(client);
+      client.setQueryData(["tract-edges", "CHN", "f", ["lh.insula", "rh.cuneus"]], [insulae]);
+      client.setQueryData(["tract-streamlines", "CHN", "f", [["lh.insula", "rh.insula"]]], { positions: new Float32Array(6), offsets: new Uint32Array([0, 2]), groups: new Uint32Array([0]) });
+    });
+
+  it("a subject with no network gets no atlas selector, which would do nothing", async () => {
+    await mount(<NetworkPane subject="CHN" value={value} />, (client) => client.setQueryData(["tract-manifest", "CHN"], { available: false, regions: [] }));
+    expect(scene.props!.atlas).toBeNull();
+    expect(scene.props!.atlasLocked).toBe(true);
+  });
+
+  it("says what a click does once lines are drawn, and never offers a click on a region", async () => {
+    await drawnFor([["lh.insula", "rh.insula"]], () => {});
+    expect(scene.props!.note).toBe("Click a line to add or remove that connection. Grey ones are not chosen.");
+    expect(scene.props!.onRegionsChange).toBeUndefined();
+  });
+
+  it("a clicked line gives the target the list gives: named after the choice, until the user names it", async () => {
+    const onChange = vi.fn<(value: RoiValue) => void>();
+    const click = () => (scene.props!.onLinePick as (group: number) => void)(0);
+    await drawnFor([], onChange);
+    click();
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ how: "connection", pairs: [["lh.insula", "rh.insula"]], name: "lh_insula_rh_insula" }));
+    // An automatic name follows the click; one the user typed stays.
+    await drawnFor([["lh.insula", "rh.insula"], ["lh.precentral", "Left-Thalamus-Proper"]], onChange, { name: "2_regions_2_edges" });
+    click();
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ pairs: [["lh.precentral", "Left-Thalamus-Proper"]], name: "lh_precentral_Left-Thalamus-Proper" }));
+    await drawnFor([], onChange, { name: "mine", nameEdited: true });
+    click();
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ pairs: [["lh.insula", "rh.insula"]], name: "mine" }));
+  });
+
+  it("while the lines of a changed choice load, each line on screen is still its own connection", async () => {
+    const other = { edge_id: 1, region_a: "lh.insula", region_b: "Brain-Stem", n: 10, share: 1 };
+    const seeds = ["lh.insula"];
+    const at = (pairs: NetworkRoiValue["pairs"]) => <NetworkPane subject="CHN" value={{ ...value, seeds, pairs, minN: 5 }} onChange={() => {}} />;
+    let rerender: (node: React.ReactNode) => void = () => {};
+    const Held = () => {
+      const [node, setNode] = React.useState<React.ReactNode>(at([]));
+      rerender = setNode;
+      return node;
+    };
+    await mount(<Held />, (client) => {
+      client.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
+      // The next list's request never answers, so what is drawn is the last list's payload.
+      vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+      manifest(client);
+      client.setQueryData(["tract-edges", "CHN", "f", seeds], [insulae, other]);
+      client.setQueryData(["tract-streamlines", "CHN", "f", [["lh.insula", "rh.insula"], ["lh.insula", "Brain-Stem"]]], { positions: new Float32Array([1, 0, 0, 2, 0, 0]), offsets: new Uint32Array([0, 1, 2]), groups: new Uint32Array([0, 1]) });
+    });
+    // x is 1 along lh.insula-rh.insula and 2 along lh.insula-Brain-Stem, whatever their numbers.
+    const read = () => {
+      const lines = scene.props!.lines as { positions: Float32Array; groups: Uint32Array; colors: (number[] | null)[] };
+      return Object.fromEntries([...lines.groups].map((group, i) => [lines.positions[3 * i]!, { label: (scene.props!.lineLabel as (g: number) => string)(group), chosen: lines.colors[group] === null }]));
+    };
+    expect(read()).toEqual({ 1: { label: "lh.insula – rh.insula · n 20", chosen: false }, 2: { label: "lh.insula – Brain-Stem · n 10", chosen: false } });
+    await act(async () => rerender(at([["lh.insula", "Brain-Stem"]])));
+    expect(read()).toEqual({ 1: { label: "lh.insula – rh.insula · n 20", chosen: false }, 2: { label: "lh.insula – Brain-Stem · n 10", chosen: true } });
+  });
+
   it("explains the direction colours only when a chosen connection is drawn", async () => {
-    const edge = { edge_id: 0, region_a: "lh.insula", region_b: "rh.insula", n: 20, share: 1 };
-    const drawnFor = (pairs: NetworkRoiValue["pairs"]) =>
-      mount(<NetworkPane subject="CHN" value={{ ...chosen, pairs }} />, (client) => {
-        client.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
-        manifest(client);
-        client.setQueryData(["tract-edges", "CHN", "f", ["lh.insula", "rh.cuneus"]], [edge]);
-        client.setQueryData(["tract-streamlines", "CHN", "f", [["lh.insula", "rh.insula"]]], { positions: new Float32Array(6), offsets: new Uint32Array([0, 2]), groups: new Uint32Array([0]) });
-      });
     await drawnFor([["lh.insula", "rh.insula"]]);
     expect(scene.props!.lines).not.toBeNull();
     expect(key()).not.toBeNull();

@@ -242,27 +242,31 @@ export function buildOwnAssessConfig(subjectId: string, simulationName: string, 
 }
 
 /**
- * Whether this simulation can draw the network yet: its own bundle holds exactly these edges, or
- * `all.trx` can be cut to them. A bundle of this name holding anything else would be replaced.
+ * Whether this simulation can draw the network yet: its own current bundle holds exactly these
+ * edges, or `all.trx` can be cut to them. A bundle of this name that holds anything else, or is
+ * out of date, would be replaced.
  */
-export function assessState(selection: NetworkSelection, nStreamlines: number, outputs: { networks: string[]; assessed: { name: string; pairs: string[][]; n_streamlines: number }[] }): "ready" | "assess" | "replace" {
+export function assessState(selection: NetworkSelection, nStreamlines: number, outputs: { networks: string[]; assessed: { name: string; pairs: string[][]; n_streamlines: number; current: boolean }[] }): "ready" | "assess" | "replace" {
   const own = outputs.assessed.find((bundle) => bundle.name === selection.name);
-  if (own && own.n_streamlines === nStreamlines && samePairSet(own.pairs, selection.pairs)) return "ready";
+  if (own?.current && own.n_streamlines === nStreamlines && samePairSet(own.pairs, selection.pairs)) return "ready";
   if (outputs.networks.includes(selection.name)) return "replace";
   return outputs.networks.includes("all") ? "ready" : "assess";
 }
 
-/**
- * What the assessed bundle under `tract/` is called, which the user never sees. A bundle holding
- * these edges is reused whatever it is called, and another selection's is never taken.
- */
 export const CHOOSE_A_COLOUR = "Tick a colour: TI_max, fibre direction or both.";
 
-export function bundleName(auto: string, pairs: readonly string[][], outputs?: { networks: string[]; assessed: { name: string; pairs: string[][] }[] }): string {
-  const same = outputs?.assessed.find((bundle) => samePairSet(bundle.pairs, pairs));
-  if (same) return same.name;
+/**
+ * What the assessed bundle under `tract/` is called. A bundle holding these edges is reused
+ * whatever it is called, a current one first. Another selection's is never taken while current;
+ * out of date it is, because a rebuilt tractography changes the edges of a network that kept its name.
+ */
+export function bundleName(auto: string, pairs: readonly string[][], outputs?: { networks: string[]; assessed: { name: string; pairs: string[][]; current: boolean }[] }): string {
+  const same = outputs?.assessed.filter((bundle) => samePairSet(bundle.pairs, pairs)) ?? [];
+  const reused = same.find((bundle) => bundle.current) ?? same[0];
+  if (reused) return reused.name;
+  const outdated = (name: string) => outputs?.assessed.some((bundle) => bundle.name === name && !bundle.current);
   let name = auto;
-  for (let n = 2; outputs?.networks.includes(name); n += 1) name = `${auto}_${n}`;
+  for (let n = 2; outputs?.networks.includes(name) && !outdated(name); n += 1) name = `${auto}_${n}`;
   return name;
 }
 

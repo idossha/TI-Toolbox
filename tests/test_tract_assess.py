@@ -6,7 +6,9 @@ What this pins
     2. What it writes for the network equals what a whole-tractogram run writes for it.
     3. A run with no selection, or one of kind ``all``, still writes every whole-tractogram file.
     4. An empty selection is refused, whatever it is asked with.
-    5. ``summary.json`` never gives a network's run the whole tractogram's counts, and keeps those
+    5. A run killed part way leaves files that say so: whole ones, and no date or record that
+       vouches for another run's.
+    6. ``summary.json`` never gives a network's run the whole tractogram's counts, and keeps those
        a whole run recorded.
 
 Where the numbers come from
@@ -22,14 +24,17 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from tit.paths import get_path_manager
+from tit.paths import get_path_manager, is_junk
+from tit.blender.tract_data import bundle_edges
 from tit.tract import fields
-from tit.tract.config import AssessConfig, Selection
+from tit.tract.config import AssessConfig, NetworkDefinition, Selection
+from tit.tract.group import bundle_problem
 
 NAMES = ["lh.a", "lh.b", "rh.c"]
 #: End labels of the streamlines below: a-b twice, a-c three times (one reversed), one unassigned.
@@ -179,7 +184,8 @@ def test_a_whole_run_writes_every_edge_and_a_later_network_run_touches_none_of_i
     assert WHOLE_FILES <= set(written)
     edges = json.loads(written["edges.json"])
     assert {k: v["n_streamlines"] for k, v in edges.items()} == {"0": 3, "1": 2}
-    assert len(_arrays("streamline_metrics.npz")["tractogram_index"]) == 6
+    index = _arrays("streamline_metrics.npz")["tractogram_index"]
+    assert index.tolist() == [0, 1, 2, 3, 4, 5]
     assert whole["n_streamlines"] == 6
     assert "ab" in whole["bundles"]  # its .trx is still there
 
@@ -266,6 +272,10 @@ def test_a_loaded_file_is_measured_whole_in_a_folder_of_its_own(
     assert [p.name for p in _folder().iterdir()] == ["own_mine"]
     written = {p.name for p in (_folder() / "own_mine").iterdir()}
     assert written == WHOLE_FILES | {"own_mine.trx", "summary.json"}
+    assert summary["bundles"]["own_mine"]["edges"] == {
+        "0": ["lh.a", "rh.c"],
+        "1": ["lh.a", "lh.b"],
+    }
     assert summary["n_streamlines"] == summary["bundles"]["own_mine"]["n_selected"] == 6
 
 
@@ -288,3 +298,177 @@ def test_two_simulations_of_one_job_share_the_lookup_and_not_the_values(
     assert [first["simulation"], second["simulation"]] == ["M1", "M2"]
     with np.load(Path(pm.sim_tract("S1", "M2")) / "ab.trx") as data:
         np.testing.assert_allclose(data["ti_max"], 3 * _arrays("ab.trx")["ti_max"])
+
+
+def test_a_record_states_the_settings_asked_for_and_the_points_outside_the_brain(
+    looked_up: list[int], monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        fields,
+        "sample_carriers",
+        lambda paths, points, cache: (_field(points), points[:, 0] > 8),
+    )
+    cfg = AssessConfig(
+        simulations=["M1"], selections=[A_B, A_C], step_mm=1.0, thresholds=[0.2, 0.45]
+    )
+    (summary,) = fields.run_assess("S1", cfg)
+    for name in ("ab", "ac"):
+        record = summary["bundles"][name]
+        assert (record["step_mm"], record["af_scale_mm"]) == (1.0, 2.0)
+        assert record["thresholds_v_per_m"] == [0.2, 0.45]
+        outside = _arrays(f"{name}.trx")["points"][:, 0] > 8
+        assert 0 < outside.sum() < len(outside)
+        assert record["points_outside_brain_mesh"] == outside.sum()
+    # The straight streamline is 10 mm from the origin: 11 points a millimetre apart, 2 past 8.
+    straight = _arrays("ab.trx")["points"][:, 1] == 0
+    assert straight.sum() == 11
+
+
+def test_a_real_run_beside_synthetic_tracts_is_not_called_synthetic(looked_up) -> None:
+    folder = _folder()
+    folder.mkdir()
+    (folder / "summary.json").write_text('{"synthetic": true, "seed": 0, "step_mm": 2}')
+    after = _run(A_B)
+    assert "synthetic" not in after and "seed" not in after
+    assert after["step_mm"] == 2
+
+
+def test_edges_json_is_written_last_and_goes_before_the_files_it_vouches_for(
+    looked_up: list[int], monkeypatch
+) -> None:
+    replaced, seen = [], []
+    real_replace, real_save = os.replace, np.savez_compressed
+
+    def replace(source, target):
+        replaced.append(Path(target).name)
+        real_replace(source, target)
+
+    def save(path, **arrays):
+        seen.append((_folder() / "edges.json").exists())
+        real_save(path, **arrays)
+
+    monkeypatch.setattr("tit.tract.io.os.replace", replace)
+    _run(A_B, Selection())
+    assert replaced == ["ab.csv", "summary.json", "edges.json"]
+    monkeypatch.setattr(fields.np, "savez_compressed", save)
+    _run()
+    assert seen and not any(seen)
+    assert not list(_folder().glob("*.tmp"))
+
+
+def _killed_at(monkeypatch, name: str, *selections: Selection) -> None:
+    """The run of *selections*, killed as it renames *name* into place."""
+
+    class Killed(BaseException):
+        pass
+
+    real = os.replace
+
+    def replace(source, target):
+        if Path(target).name == name:
+            raise Killed
+        real(source, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr("tit.tract.io.os.replace", replace)
+        with pytest.raises(Killed):
+            _run(*selections)
+
+
+@pytest.mark.parametrize("killed_at", ["ab.csv", "summary.json", "edges.json"])
+def test_a_killed_run_leaves_whole_files_and_no_edges_json(
+    looked_up: list[int], monkeypatch, killed_at: str
+) -> None:
+    _run(A_B, Selection())
+    before = _files()
+    _killed_at(monkeypatch, killed_at, A_B, Selection())
+    now = _files()
+    if killed_at != "edges.json":  # which goes before the files it vouches for
+        assert now[killed_at] == before[killed_at]
+    for name in ("summary.json", "ab.csv"):
+        assert now[name]  # one run's or the other's, whole
+    json.loads(now["summary.json"])
+    # Killed before the whole tractogram's files were touched, the last ones still stand.
+    assert ("edges.json" in now) == (killed_at == "ab.csv")
+    # What it did not rename is not shown as an output.
+    left = now.keys() - before.keys()
+    assert left and all(is_junk(name) for name in left)
+    _run(A_B, Selection())
+    assert _files().keys() == before.keys()
+
+
+@pytest.mark.parametrize("broken", ["", '{"bundles": {"ab": {"pai'])
+def test_a_cut_off_summary_does_not_stop_the_next_run(
+    looked_up: list[int], broken: str
+) -> None:
+    _run(A_C)
+    (_folder() / "summary.json").write_text(broken)
+    assert set(_run(A_B)["bundles"]) == {"ab"}
+    assert set(json.loads(_files()["summary.json"])["bundles"]) == {"ab"}
+
+
+def _problem(name: str) -> str:
+    return bundle_problem(get_path_manager(), "S1", "M1", name)
+
+
+def _age(seconds: int, *names: str) -> None:
+    """The files *names* (all without any) as if written *seconds* earlier."""
+    for path in _folder().iterdir():
+        if not names or path.name in names:
+            when = path.stat().st_mtime - seconds
+            os.utime(path, (when, when))
+
+
+def test_a_bundle_replaced_by_a_killed_run_is_refused_until_it_is_measured_again(
+    looked_up: list[int], monkeypatch
+) -> None:
+    """The network was rebuilt, and the run that measured a-b again died after its .trx."""
+    _run(A_B, A_C)
+    _age(60)
+    assert (_problem("ab"), _problem("ac")) == ("", "")
+    _killed_at(monkeypatch, "summary.json", A_B)
+    trx = _folder() / "ab.trx"
+    assert bundle_edges(str(trx)) == {}
+    assert _problem("ab") == "its measurement was interrupted"
+    # Another network's run makes summary.json the newest file again, and forgets a-b.
+    assert set(_run(A_C)["bundles"]) == {"ac"}
+    assert bundle_edges(str(trx)) == {}
+    assert _problem("ab") == "its measurement was interrupted"
+    assert _problem("ac") == ""
+    _run(A_B)
+    assert (_problem("ab"), _problem("ac")) == ("", "")
+
+
+def test_a_file_without_a_record_is_usable_only_while_edges_json_explains_it(
+    looked_up: list[int],
+) -> None:
+    """Older versions wrote edges.json on every run, and not every record."""
+    _run(A_B, Selection())
+    summary = _folder() / "summary.json"
+    held = json.loads(summary.read_text())
+    del held["bundles"]["ab"]
+    summary.write_text(json.dumps(held))
+    assert _problem("ab") == ""
+    _age(60, "edges.json")
+    assert _problem("ab") == "its measurement was interrupted"
+    (_folder() / "edges.json").unlink()
+    assert _problem("ab") == "its measurement was interrupted"
+    assert _problem("all") == ""
+
+
+def test_every_file_explains_its_own_edge_ids(looked_up: list[int]) -> None:
+    _run(A_B, Selection())
+    (_folder() / "edges.json").unlink()
+    for name, edges in {"ab": {1}, "all": {0, 1}}.items():
+        found = bundle_edges(str(_folder() / f"{name}.trx"))
+        assert set(found) == edges
+        assert found[1] == {"region_a": "lh.a", "region_b": "lh.b"}
+
+
+@pytest.mark.parametrize("name", ["all", "All"])
+def test_the_whole_tractograms_name_is_not_a_networks(name: str) -> None:
+    assert Selection(name=name).kind == "all"
+    with pytest.raises(ValueError, match="whole tractogram's: choose another"):
+        Selection(name=name, kind="edges", pairs=[["lh.a", "lh.b"]])
+    with pytest.raises(ValueError, match="whole tractogram's: choose another"):
+        NetworkDefinition(name=name, regions_from=["lh.a"])

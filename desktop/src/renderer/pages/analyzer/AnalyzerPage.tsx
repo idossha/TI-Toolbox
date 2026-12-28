@@ -40,6 +40,7 @@ import {
   AnalyzerJobRows,
   analyzerJobsSummary,
   emptyAnalyzerRow,
+  incompleteTargetReason,
   isAnalyzerTargetComplete,
   isPlannableAnalyzerRow,
   isRunnableAnalyzerRow,
@@ -109,6 +110,10 @@ const ONE_TARGET = "A group analysis measures one target — these rows name mor
 export function groupMismatchReason(rows: AnalyzerRow[]): string | null {
   const runnable = rows.filter(isRunnableAnalyzerRow);
   if (runnable.length === 0) return null;
+  // A row left out silently is a subject missing from the group's answer.
+  const unfinished = rows.findIndex((r) => !isRunnableAnalyzerRow(r));
+  if (unfinished >= 0) return `Row ${unfinished + 1} needs a subject and a simulation before the rows can be combined.`;
+  if (cohortSubjects(rows).length < 2) return "A group analysis compares subjects — add a row for a second one.";
   const sims = [...new Set(runnable.map((r) => r.simulation))];
   if (sims.length > 1) return `A group analysis runs one simulation — these rows name ${sims.join(", ")}.`;
   // A network's own rule: each subject has its own fibers, so its rows agree about the definition
@@ -533,7 +538,7 @@ export function AnalyzerPage() {
             {!groupMismatch && incompleteTargetRow && (
               <div style={{ gridColumn: "1 / -1" }}>
                 <Callout kind="warning">
-                  {`${incompleteTargetRow.subjectId} · ${incompleteTargetRow.simulation} has no target yet — open its Target cell to choose one.`}
+                  {incompleteTargetReason(incompleteTargetRow)}
                 </Callout>
               </div>
             )}

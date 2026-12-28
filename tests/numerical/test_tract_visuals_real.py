@@ -18,6 +18,11 @@ from tit.tract import visuals
 
 @pytest.fixture()
 def written(tmp_path):
+    points = np.column_stack([np.linspace(1, 3, 100), np.ones(100), np.ones(100)])
+    return _write(tmp_path, points)
+
+
+def _write(tmp_path, points, *, cortex=True):
     import nibabel as nib
 
     get_path_manager(str(tmp_path))  # a scene's paths are relative inside the project
@@ -28,7 +33,7 @@ def written(tmp_path):
     affine[:3, 3] = -20
     t1 = nib.Nifti1Image(np.full((40, 40, 40), 100, np.int16), affine)
     nib.save(t1, m2m / "T1.nii.gz")
-    for side, x in (("lh", -60.0), ("rh", 60.0)):
+    for side, x in (("lh", -60.0), ("rh", 60.0)) if cortex else ():
         vertices = np.array([[x, 0, 0], [0, 10, 0], [0, 0, 10]], np.float32)
         faces = np.array([[0, 1, 2]], np.int32)
         nib.save(
@@ -40,7 +45,6 @@ def written(tmp_path):
             ),
             m2m / "surfaces" / f"{side}.central.gii",
         )
-    points = np.column_stack([np.linspace(1, 3, 100), np.ones(100), np.ones(100)])
     along = np.arange(100) / 100
     visuals.write_all(
         str(out),
@@ -78,6 +82,25 @@ def test_scene_shows_the_fibers_inside_the_cortex(written):
     )
     for layer in (along, peak):
         assert (layer["colormap"], layer["slabMm"]) == ("plasma", 5)
+
+
+@pytest.mark.parametrize("cortex", [True, False])
+def test_the_3d_view_holds_every_fiber(tmp_path, cortex):
+    line = np.linspace(-15, 15, 100)
+    points = np.column_stack([line, line, line])
+    out = _write(tmp_path, points, cortex=cortex)
+    camera = json.loads((out / "net.tetravox.json").read_text())["view3d"]["camera"]
+    if cortex:  # the box is 120 x 30 x 30 mm, and a brain leaves its corners empty
+        half_diagonal = 0.5 * np.sqrt(120**2 + 30**2 + 30**2)
+        assert camera["distance"] == pytest.approx(
+            0.8 * half_diagonal / np.sin(np.radians(17.5)), abs=1e-3
+        )
+    x, y, z, w = camera["rotation"]
+    back = np.array([2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)])
+    to_point = points - (np.array(camera["target"]) + camera["distance"] * back)
+    cosine = to_point @ -back / np.linalg.norm(to_point, axis=1)
+    widest = np.degrees(np.arccos(np.minimum(cosine, 1))).max()
+    assert (0 if cortex else 16) < widest < camera["fovYDeg"] / 2
 
 
 def test_histogram_is_a_picture(written):
