@@ -3,16 +3,17 @@
 // one montage a line, whenever its montage or a current changes. Nothing is sent to it.
 //   {"pairs":[{"plus":"F7","minus":"CP5","mA":1},{"plus":"AF7","minus":"P3","mA":1.5}]}
 const VENDOR = 0xff;
+export const MOST = 20; // mA a pair: a phantom takes more than the 2 mA the page has for a head
 
 export const offered = () => 'usb' in navigator && new URLSearchParams(location.search).has('usb');
 
-/** One line as the page's two pairs. Throws on anything the page could not show: `names` are the cap's, `most` is in mA. */
-export function parseMontage(line, names, most) {
+/** One line as the page's two pairs. Throws on anything the page could not show: `names` are the cap's. */
+export function parseMontage(line, names) {
   const { pairs } = JSON.parse(line);
   if (pairs.length !== 2) throw new Error('not two pairs');
   const slots = pairs.flatMap(({ plus, minus }) => [plus, minus]);
   if (new Set(slots).size !== 4 || !slots.every((name) => names.includes(name))) throw new Error('not four electrodes of this cap');
-  if (!pairs.every(({ mA }) => typeof mA === 'number' && mA >= 0 && mA <= most)) throw new Error(`a current outside 0 to ${most} mA`);
+  if (!pairs.every(({ mA }) => typeof mA === 'number' && mA >= 0 && mA <= MOST)) throw new Error(`a current outside 0 to ${MOST} mA`);
   return pairs;
 }
 

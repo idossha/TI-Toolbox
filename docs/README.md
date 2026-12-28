@@ -220,7 +220,7 @@ The API reference (MkDocs Material) takes the same colours and type from
 
 The Montage explorer can follow a device, such as a phantom with the same cap: the device says which electrodes are on and
 at what current, and the page shows the field. `/learn/montage/?usb` shows the **USB** button, in a browser with WebUSB
-(Chrome, Edge); without `?usb` the page looks as it always did.
+(Chrome, Edge; not Safari or Firefox); without `?usb` the page looks as it always did.
 
 ```text
 device --USB, IN endpoint--> usb.js: connect() --a line--> explorer.js: receive() --> pairs, mA --> change()
@@ -235,7 +235,7 @@ device --USB, IN endpoint--> usb.js: connect() --a line--> explorer.js: receive(
 - **The message.** UTF-8 JSON, one object a line, ended by a line feed, sent when the montage or a current changes:
   `{"pairs":[{"plus":"F7","minus":"CP5","mA":1},{"plus":"AF7","minus":"P3","mA":1.5}]}`. It may span packets.
 - **What is refused.** Anything but two pairs, four different electrodes of the cap (names as the cap writes them) and 0 to
-  2 mA a pair, the sliders' range. The page says why and keeps the montage it has.
+  20 mA a pair. The page says why and keeps the montage it has. The sliders end at 2 mA until a device is connected, then at 20.
 - **Changes by hand** stay possible, and last until the next message. While another head loads, the last message waits for it.
 - **What the picture is.** The field in the chosen head model for the reported currents, not a measurement and not a model
   of the phantom.

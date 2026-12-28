@@ -5390,7 +5390,7 @@ Verified by `desktop/tests/unit/scene-label-layout.test.ts` and `desktop/tests/e
 
 A phantom with the same cap should one day show its montage's field on the website.
 
-**Decision.** At `/learn/montage/?usb` the page takes a montage and its currents from a WebUSB device, as one JSON object a line, and treats it as a montage set by hand. The page sends the device nothing. The interface and message are in `docs/README.md`, "A montage from a USB device".
+**Decision.** At `/learn/montage/?usb` the page takes a montage and its currents from a WebUSB device, as one JSON object a line, and treats it as a montage set by hand. The page sends the device nothing. It takes up to 20 mA a pair, for a phantom; the sliders reach that only once a device is connected, so the page offers a visitor no more than 2 mA. The interface and message are in `docs/README.md`, "A montage from a USB device".
 
 **Why.** The page already held its state as two pairs and two currents, so a device needs only another way to set them. Listening only keeps a public page from being able to switch a stimulator. The button is behind `?usb` because no such device exists yet for visitors.
 

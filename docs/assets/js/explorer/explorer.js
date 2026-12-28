@@ -6,7 +6,7 @@ import { openCloud } from './cloud.js';
 import { openField } from './field.js';
 import { createPlot } from './plot.js';
 import { applyElectrodePick, electrodeSlotName, withSlot } from './slots.js';
-import { connect, offered, parseMontage } from './usb.js';
+import { MOST, connect, offered, parseMontage } from './usb.js';
 import { open } from './viewer.js';
 
 const START = { pairs: [['F7', 'CP5'], ['AF7', 'P3']], mA: [1, 1], at: [-38, 5, 0] }; // a montage the guide's ex-search page names; the crosshair, in MNI mm, is in the left insula
@@ -442,7 +442,7 @@ $('reset').addEventListener('click', () => {
 function receive(line) {
   let given;
   try {
-    given = parseMontage(line, field.manifest.electrodes.map((e) => e.name), Number($('current').max));
+    given = parseMontage(line, field.manifest.electrodes.map((e) => e.name));
   } catch (error) {
     console.warn(error);
     return say(`USB montage not shown: ${error.message}`);
@@ -457,6 +457,8 @@ $('usb').addEventListener('click', async () => {
   let read;
   try {
     read = await connect();
+    all('current').forEach((input) => { input.max = MOST; });
+    currents();
     say('USB connected');
     await read(receive);
   } catch (error) {

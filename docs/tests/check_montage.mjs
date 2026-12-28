@@ -906,6 +906,7 @@ for (let i = 0; i < Number(process.env.LOST ?? 2); i++) {
 if (process.env.LOST) console.log('graphics lost and back:', process.env.LOST);
 // A USB device: offered at ?usb only; its lines set the montage, also cut across packets, and a bad one changes nothing.
 assert.equal(await page.isVisible('[data-usb]'), false);
+assert.equal(await page.getAttribute('[data-current]', 'max'), '2');
 const wired = await browser.newPage();
 await wired.addInitScript(() => {
   const waiting = [], sent = [];
@@ -932,12 +933,17 @@ await wired.waitForFunction(() => document.querySelector('[data-slot] b').textCo
 await settled(wired);
 const received = [['C3', 'C4', 'F3', 'P4'], ['1.50 mA', '0.50 mA']];
 assert.deepEqual(await set(), received);
-for (const bad of ['{\n', line('Nowhere', 1), line('C4', 1), line('C3', 2.5), line('C3', '1')]) {
+for (const bad of ['{\n', line('Nowhere', 1), line('C4', 1), line('C3', 20.5), line('C3', '1')]) {
   await wired.evaluate(() => { document.querySelector('[data-status]').textContent = ''; });
   await send(bad);
   await wired.waitForFunction(() => document.querySelector('[data-status]').textContent.startsWith('USB montage not shown'));
   assert.deepEqual(await set(), received, bad);
 }
+await send(line('C3', 20)); // more than the sliders have before a device is there
+await wired.waitForFunction(() => document.querySelector('[data-milliamps]').textContent === '20.00 mA');
+assert.equal(await wired.inputValue('[data-current]'), '20');
+await settled(wired);
+assert.deepEqual((await wired.evaluate(layout)).out, []);
 await send(null);
 await wired.waitForFunction(() => document.querySelector('[data-status]').textContent === 'USB disconnected');
 assert.ok(await wired.isEnabled('[data-usb]'));
