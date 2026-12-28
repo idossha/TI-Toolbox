@@ -975,8 +975,6 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
     ``None`` if subject or simulation is unknown. A separate read for the reason :func:`simulation_figures` is: every list item of
     ``GET /api/catalog/simulations`` is a :func:`simulation_detail`.
     """
-    from pathlib import Path
-
     from tit.tract.group import bundle_problem, whole_tractogram_problem
 
     if sid not in subject_ids(pm) or sim not in _simulation_names(pm, sid):

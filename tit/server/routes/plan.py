@@ -106,7 +106,13 @@ from pydantic import BaseModel
 
 from tit.jobs.spec import JobKind
 from tit.server.schemas import SubjectId
-from tit.paths import PathManager, get_path_manager, has_real_entries, is_within
+from tit.paths import (
+    PathManager,
+    get_path_manager,
+    has_real_entries,
+    is_junk,
+    is_within,
+)
 from tit.server.app_defaults import with_app_defaults
 from tit.server.routes.validate import ALL_KINDS, KindNotConfigurable, cls_for
 
@@ -1083,7 +1089,9 @@ def _plan_tract(kind: str, pm: PathManager, config: Any) -> tuple[list[PlanJob],
             ]
             if not selections or any(s.kind == "all" for s in selections):
                 written += [Path(output_dir, "edges.json")]
-                written += Path(output_dir).glob("*.npz")
+                written += [
+                    p for p in Path(output_dir).glob("*.npz") if not is_junk(p.name)
+                ]
             # Not the folder: every network of this simulation shares it.
             exists = any(p.is_file() for p in written)
             jobs.append(

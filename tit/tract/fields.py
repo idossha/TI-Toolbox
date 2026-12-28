@@ -599,7 +599,7 @@ def run_assess(subject_id: str, cfg) -> list[dict]:
         from .own import load_own, own_dir
 
         files = own_dir(pm, subject_id).glob(f"{cfg.own_network}.*")
-        inputs = {p.name: fingerprint(p) for p in files}
+        inputs = {p.name: fingerprint(p) for p in files if not is_junk(p.name)}
         streamlines, network = load_own(pm, subject_id, cfg.own_network)
         network["inputs"] = inputs
         name = own_selection_name(cfg.own_network)
