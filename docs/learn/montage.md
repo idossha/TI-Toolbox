@@ -16,7 +16,7 @@ description: Place two electrode pairs on a 10-10 cap, set their currents and se
     <div class="explorer__montage">
       <div class="lab__bar explorer__bar">
         <span class="lab__label" data-status role="status"></span>
-        <span class="explorer__buttons"><button type="button" data-clear title="Take all electrodes off">Clear</button><button type="button" data-reset title="Back to the starting montage">Reset</button></span>
+        <span class="explorer__buttons"><button type="button" data-usb title="Take the montage from a USB device" hidden>USB</button><button type="button" data-clear title="Take all electrodes off">Clear</button><button type="button" data-reset title="Back to the starting montage">Reset</button></span>
       </div>
       <svg class="cap" data-cap role="toolbar" aria-label="10-10 cap, nose up. Arrow keys move between electrodes, Enter places or removes one." viewBox="-117.0 -121.0 234.0 234.0"><path class="cap__head" d="M-11 -108L0 -119L11 -108M-109 -14q-8 14 0 28M109 -14q8 14 0 28"/><circle class="cap__head" r="109.0"/></svg>
       <div class="explorer__pairs">

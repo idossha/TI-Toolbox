@@ -6,6 +6,7 @@ import { openCloud } from './cloud.js';
 import { openField } from './field.js';
 import { createPlot } from './plot.js';
 import { applyElectrodePick, electrodeSlotName, withSlot } from './slots.js';
+import { connect, offered, parseMontage } from './usb.js';
 import { open } from './viewer.js';
 
 const START = { pairs: [['F7', 'CP5'], ['AF7', 'P3']], mA: [1, 1], at: [-38, 5, 0] }; // a montage the guide's ex-search page names; the crosshair, in MNI mm, is in the left insula
@@ -436,6 +437,35 @@ $('reset').addEventListener('click', () => {
   currents();
   change();
   viewer.reset(); // the camera looks for the electrodes, so after them
+});
+// A montage from a USB device (usb.js) is taken as if set by hand, and can be changed by hand until the next one.
+function receive(line) {
+  let given;
+  try {
+    given = parseMontage(line, field.manifest.electrodes.map((e) => e.name), Number($('current').max));
+  } catch (error) {
+    console.warn(error);
+    return say(`USB montage not shown: ${error.message}`);
+  }
+  [pairs, mA, next] = [given.map(({ plus, minus }) => [plus, minus]), given.map((p) => p.mA), 0];
+  currents();
+  if (!root.querySelector('.explorer__panel').inert) change(); // else a head is loading, and wear() ends with it
+}
+$('usb').hidden = !offered();
+$('usb').addEventListener('click', async () => {
+  $('usb').disabled = true;
+  let read;
+  try {
+    read = await connect();
+    say('USB connected');
+    await read(receive);
+  } catch (error) {
+    if (error.name !== 'NotFoundError' || read) { // else the visitor chose no device
+      console.warn(error);
+      say(read ? 'USB disconnected' : 'The USB device did not open.');
+    }
+  }
+  $('usb').disabled = false;
 });
 $('start').addEventListener('click', start);
 currents();
