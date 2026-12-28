@@ -5385,3 +5385,19 @@ Verified by `desktop/src/main/updates.test.ts`, `desktop/tests/unit/app-update.t
 **Cost.** A zoomed-out cap names a subset; hover or zoom in for the rest.
 
 Verified by `desktop/tests/unit/scene-label-layout.test.ts` and `desktop/tests/e2e/scene.spec.ts`.
+
+## 2026-12-28 — The Montage explorer listens to a USB device, and never drives one
+
+A phantom with the same cap should one day show its montage's field on the website.
+
+**Decision.** At `/learn/montage/?usb` the page takes a montage and its currents from a WebUSB device, as one JSON object a line, and treats it as a montage set by hand. The page sends the device nothing. The interface and message are in `docs/README.md`, "A montage from a USB device".
+
+**Why.** The page already held its state as two pairs and two currents, so a device needs only another way to set them. Listening only keeps a public page from being able to switch a stimulator. The button is behind `?usb` because no such device exists yet for visitors.
+
+**Cost.** WebUSB is in Chromium browsers only. Firmware that waits for a host's "connected" request, as TinyUSB's WebUSB serial example does, must send without it. The message is not versioned.
+
+**Alternatives rejected.** A button for every visitor: it would lead nowhere. A local server between device and page: something to install, for one line of text.
+
+**Revisit if** a phantom exists, or needs more than two pairs.
+
+Verified by `docs/tests/check_montage.py`, with a simulated device.
