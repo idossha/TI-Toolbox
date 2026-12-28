@@ -14,6 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
+from tit.figures.roi_plate import VIEW_DEG
+
 logger = logging.getLogger(__name__)
 
 SCENE_SUFFIX = ".tetravox.json"
@@ -22,8 +24,8 @@ HISTOGRAM_SUFFIX = "_histogram.png"
 SCENE_FIELDS = ("ti_along", "ti_max")
 #: Points TetraVox loads of one network; above it, it draws an even subset of streamlines.
 MAX_POINTS = 8_000_000
-#: Half the field of view of ``assemble_scene``'s 3D camera.
-HALF_VIEW_DEG = 17.5
+#: Half the field of view of ``assemble_scene``'s 3D camera, radians.
+HALF_VIEW = math.radians(VIEW_DEG / 2)
 #: Fibers drawn this far to either side of a slice: a thinner slab shows only fragments.
 SLAB_MM = 5.0
 
@@ -41,18 +43,8 @@ def picture_name(name: str) -> str:
     return f"{name}.png"
 
 
-def _no_threshold() -> dict:
-    return {
-        "lo": None,
-        "hi": None,
-        "symmetric": False,
-        "mode": "clamp",
-        "softEdge": 0.0,
-    }
-
-
 def _tracts_layer(index: int, field: str, values, *, visible: bool) -> dict:
-    from tit.figures.roi_plate import _base_layer
+    from tit.figures.roi_plate import _DEFAULT_THRESHOLD, _base_layer
 
     # p99.9, never the maximum: that is one point.
     hi = float(np.percentile(values, 99.9)) or 1.0
@@ -71,7 +63,7 @@ def _tracts_layer(index: int, field: str, values, *, visible: bool) -> dict:
         # Its low end is dark blue, not black: seen on the T1 and on a black panel.
         colormap="plasma",
         scale={"kind": "linear", "lo": 0.0, "hi": round(hi, 6)},
-        threshold=_no_threshold(),
+        threshold=dict(_DEFAULT_THRESHOLD),
         lineWidthPx=1.5,
         slabMm=SLAB_MM,
     )
@@ -79,7 +71,7 @@ def _tracts_layer(index: int, field: str, values, *, visible: bool) -> dict:
 
 def _cortex_layer(index: int, dataset_id: str, name: str) -> dict:
     """One hemisphere, see-through and out of the way of a click: where the network lies."""
-    from tit.figures.roi_plate import _base_layer
+    from tit.figures.roi_plate import _DEFAULT_THRESHOLD, _base_layer
 
     return _base_layer(
         index,
@@ -92,7 +84,7 @@ def _cortex_layer(index: int, dataset_id: str, name: str) -> dict:
         solidColor=[0.78, 0.78, 0.8, 1.0],
         colormap="gray",
         scale={"kind": "linear", "lo": 0.0, "hi": 1.0},
-        threshold=_no_threshold(),
+        threshold=dict(_DEFAULT_THRESHOLD),
         flatShading=False,
         faceMode="both",
         edges=False,
@@ -175,7 +167,7 @@ def write_scene(out_dir: str, name: str, anatomy: str, points, fields: dict) -> 
         radius = max(1.0, 0.5 * float(np.linalg.norm(hi - lo)))
         rotation = _broadside(points, centre)
         # 0.8: the corners of a brain's box are empty. A bundle alone may reach its own.
-        framed = 0.8 * radius / math.sin(math.radians(HALF_VIEW_DEG))
+        framed = 0.8 * radius / math.sin(HALF_VIEW)
         scene["view3d"]["camera"].update(
             distance=round(max(framed, _fitting(points, centre, rotation)), 3),
             rotation=rotation,
@@ -239,7 +231,7 @@ def _fitting(points: np.ndarray, centre: np.ndarray, rotation: list[float]) -> f
     eye = np.array([2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)])
     toward = (points - centre) @ eye
     aside = np.linalg.norm(points - centre - toward[:, None] * eye, axis=1)
-    return float(np.max(toward + 1.05 * aside / math.tan(math.radians(HALF_VIEW_DEG))))
+    return float(np.max(toward + 1.05 * aside / math.tan(HALF_VIEW)))
 
 
 def write_histogram(out_dir: str, name: str, means: dict) -> None:

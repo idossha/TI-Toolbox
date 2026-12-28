@@ -33,7 +33,7 @@ from tit.telemetry import track_operation
 from tit.calc import envelope, envelope_max, envelope_mean
 
 from . import geometry
-from .io import load_streamlines, save_nifti
+from .io import save_nifti, write_text
 from .network import network_fingerprint, select
 
 logger = logging.getLogger(__name__)
@@ -121,12 +121,9 @@ def mask_selection(pm, subject_id: str, mask_path: str):
 
 def _bundle(pm, subject_id: str, selection) -> list:
     """The streamlines *selection* picks from the subject's tractogram."""
-    from .fields import load_network
+    from .fields import load_fibers
 
-    streamlines = load_streamlines(
-        os.path.join(pm.tractography(subject_id), "tractogram.trx")
-    )
-    network = load_network(subject_id)
+    streamlines, network = load_fibers(pm, subject_id)
     names = [str(n) for n in network["names"]]
     pick = np.flatnonzero(
         select(selection, network["labels"], names, network["edge_id"], streamlines)
@@ -205,8 +202,7 @@ def write_mask_with_sidecar(
         **mask,
     }
     sidecar = mask_sidecar_path(mask_path)
-    Path(sidecar + ".tmp").write_text(json.dumps(record, indent=1) + "\n")
-    os.replace(sidecar + ".tmp", sidecar)
+    write_text(sidecar, json.dumps(record, indent=1) + "\n")
     return record
 
 

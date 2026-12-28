@@ -35,6 +35,7 @@ pytest.importorskip("psutil")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from tit.tract.io import fingerprint  # noqa: E402
 from tit.jobs.locks import keys_for  # noqa: E402
 from tit.jobs.preflight import preflight  # noqa: E402
 from tit.paths import get_path_manager  # noqa: E402
@@ -44,6 +45,7 @@ from tit.server.settings import ServerSettings  # noqa: E402
 from tit.tract import target as tract_target  # noqa: E402
 from tit.tract.config import Selection, TractConfig  # noqa: E402
 from tit.tract.network import select  # noqa: E402
+from tests.tract_files import older_record, write_measured
 
 TOKEN = "test-token-tract"
 BASE = "http://127.0.0.1:8765"
@@ -955,7 +957,7 @@ def test_connections_measured_before_an_input_changed_are_not_ranked(
     assert own.status_code == 200
 
     # The button's job replaces it, so its plan must say so.
-    assert _plan_replaces(client, "tract", _assess([])) == [True]
+    assert _plan_replaces(client, _assess([])) == [True]
 
 
 @pytest.mark.parametrize(
@@ -1099,11 +1101,12 @@ def _assess(selections) -> dict:
     }
 
 
-def _plan_replaces(client: TestClient, kind: str, config: dict) -> list[bool]:
-    body = client.post(
-        f"/api/plan/{kind}", json={"config": config, "subject_ids": ["S1"]}
-    ).json()
-    return [job["will_overwrite"] for job in body["jobs"]]
+def _plan_replaces(client: TestClient, config: dict) -> list[bool]:
+    body = {"config": config, "subject_ids": ["S1"]}
+    jobs = client.post("/api/plan/tract", json=body).json()["jobs"]
+    # The folder is there for every network measured in it, so it says nothing of this one.
+    assert [j["exists"] for j in jobs] == [j["will_overwrite"] for j in jobs]
+    return [j["will_overwrite"] for j in jobs]
 
 
 def test_assessing_another_network_replaces_nothing_and_the_same_name_does(
@@ -1111,18 +1114,30 @@ def test_assessing_another_network_replaces_nothing_and_the_same_name_does(
 ) -> None:
     out = _assessed_edges(project)
     pair = {"name": "a", "kind": "edges", "pairs": [["lh.precentral", "Brain-Stem"]]}
-    assert _plan_replaces(client, "tract", _assess([pair])) == [False]
-    (out / "a.trx").write_bytes(b"trx")
-    assert _plan_replaces(client, "tract", _assess([pair])) == [True]
+    assert _plan_replaces(client, _assess([pair])) == [False]
+    trx, summary = out / "a.trx", out / "summary.json"
+    trx.write_bytes(b"trx")
+    # It is there, and so the job replaces it, whatever is known of it.
+    assert _plan_replaces(client, _assess([pair])) == [True]
+    for of in ("another", fingerprint(trx)):
+        record = {"pairs": pair["pairs"], "trx_fingerprint": of}
+        summary.write_text(json.dumps({"bundles": {"a": record}}))
+        assert _plan_replaces(client, _assess([pair])) == [True]
+    summary.write_text(json.dumps({"bundles": {"b": {"trx_fingerprint": "b"}}}))
+    assert _plan_replaces(client, _assess([pair])) == [True]
+    trx.rename(out / "a.csv")  # so is its table
+    assert _plan_replaces(client, _assess([pair])) == [True]
     other = {**pair, "name": "b"}
-    assert _plan_replaces(client, "tract", _assess([other])) == [False]
+    assert _plan_replaces(client, _assess([other])) == [False]
     # With no selection, or one of kind "all", the whole tractogram's files are written too.
     whole = {"name": "all", "kind": "all"}
-    assert _plan_replaces(client, "tract", _assess([])) == [True]
-    assert _plan_replaces(client, "tract", _assess([whole])) == [True]
-    (out / "edges.json").unlink()
-    assert _plan_replaces(client, "tract", _assess([])) == [False]
-    assert _plan_replaces(client, "tract", _assess([whole])) == [False]
+    assert _plan_replaces(client, _assess([])) == [True]
+    assert _plan_replaces(client, _assess([whole])) == [True]
+    (out / "edges.json").rename(out / "profiles.npz")
+    assert _plan_replaces(client, _assess([])) == [True]
+    (out / "profiles.npz").unlink()
+    assert _plan_replaces(client, _assess([])) == [False]
+    assert _plan_replaces(client, _assess([whole])) == [False]
 
 
 def _render(name: str, metric: str = "ti_max") -> dict:
@@ -1198,13 +1213,12 @@ def test_the_plan_of_an_existing_bundle_states_the_setup_of_the_edges_it_holds(
 ) -> None:
     out = _assessed_edges(project)
     # A network's own run: its record says what its ids mean, and there is no edges.json.
+    # One streamline of edge 0, lh.precentral to Brain-Stem, and one of no edge.
+    held = write_measured(out / "a.trx", [0, -1])
     if recorded:
         (out / "edges.json").unlink()
-        held = {"a": {"edges": {"0": ["lh.precentral", "Brain-Stem"]}}}
-        (out / "summary.json").write_text(json.dumps({"bundles": held}))
-    # One streamline, edge 0: lh.precentral to Brain-Stem.
-    with zipfile.ZipFile(out / "a.trx", "w") as archive:
-        archive.writestr("dps/edge_id.int64", np.array([0, 99], dtype="<i8").tobytes())
+        held["edges"] = {"0": ["lh.precentral", "Brain-Stem"]}
+    (out / "summary.json").write_text(json.dumps({"bundles": {"a": held}}))
     _date(out, "a.trx", "summary.json", *([] if recorded else ["edges.json"]))
     ask = lambda: client.post(  # noqa: E731
         "/api/plan/blender",
@@ -1234,19 +1248,15 @@ def test_catalog_records_what_a_bundle_holds_and_that_the_whole_was_measured(
     client: TestClient, project: Path
 ) -> None:
     out = _assessed_edges(project)
-    (out / "a.trx").write_bytes(b"trx")
+    pairs = [["x", "y"]]
+    held = {
+        "a": write_measured(out / "a.trx", [0, 0, 0], pairs=pairs),
+        "all": write_measured(out / "all.trx", [0, 0, 0, 0]),
+        "old": {"selection": "edges", "regions": []},
+        "gone": older_record(3, pairs=pairs),
+    }
     (out / "old.trx").write_bytes(b"trx")
-    (out / "summary.json").write_text(
-        json.dumps(
-            {
-                "bundles": {
-                    "a": {"pairs": [["x", "y"]], "n_selected": 3},
-                    "old": {"selection": "edges", "regions": []},
-                    "gone": {"pairs": [["x", "y"]], "n_selected": 3},
-                }
-            }
-        )
-    )
+    (out / "summary.json").write_text(json.dumps({"bundles": held}))
     _date(out, "all.trx", "a.trx", "old.trx", "summary.json", "edges.json")
     # The route needs its simulation listed, which takes more than this synthetic folder.
     import unittest.mock as mock
@@ -1295,6 +1305,7 @@ def test_catalog_records_what_a_bundle_holds_and_that_the_whole_was_measured(
     assert client.get("/api/tract/connections", params=query).status_code == 200
 
     # A second whole run died after all.trx, and then "a" was measured again.
+    write_measured(out / "all.trx", [0])
     _date(out, "edges.json", "old.trx", "all.trx", "a.trx", "summary.json")
     answer = listed()
     assert answer["networks"] == ["a", "old"]

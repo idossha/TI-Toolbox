@@ -5,7 +5,7 @@
  * the connections it has there. (An Optimizer target is a mask in one head, so `roiForSubject`
  * clears it instead.)
  */
-import { DEFAULT_TOP_N, pairsFromTo, presetPairs, strongestPairs, type TractConnection } from "./networkChoice";
+import { DEFAULT_TOP_N, pairsFromTo, presetPairs, samePair, strongestPairs, type TractConnection } from "./networkChoice";
 import type { SubjectChangeResult } from "./subjectChange";
 import { getTractConnections, getTractEdges, getTractManifest, getTractPresets } from "./tract";
 import { emptyRoi, withNetworkEdit, type NetworkRoiValue } from "./types";
@@ -30,7 +30,7 @@ async function resolve(value: NetworkRoiValue, subject: string): Promise<Network
   }
   // Picked by hand: the same pairs in every subject, so all are kept as long as one is there.
   const edges = await getTractEdges(subject, [...new Set(value.pairs.flat())]);
-  const there = edges.some((e) => e.n >= value.minN && value.pairs.some((p) => p.includes(e.region_a) && p.includes(e.region_b)));
+  const there = edges.some((e) => e.n >= value.minN && value.pairs.some((p) => samePair(p, [e.region_a, e.region_b])));
   return there ? value : { ...value, pairs: [] };
 }
 

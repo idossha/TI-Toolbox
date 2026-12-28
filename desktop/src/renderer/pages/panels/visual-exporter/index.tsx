@@ -481,7 +481,7 @@ function VisualExporterPanel() {
               serverErrors={serverErrors} idleMessage={clientErrors[0] ?? (serverErrors.length > 0 ? "" : "Resolving the plan…")} />
             {selection && assessing && assessing !== "ready" && (
               <p className="field-help" data-testid="ve-assess-first">
-                {assessing === "replace" ? `Replaces this simulation's ${selection.name}.trx, which holds other connections or was measured before the simulation or the tractography changed. ` : ""}
+                {assessing === "replace" ? `Replaces this simulation's ${selection.name}.trx, which holds other connections, was measured before the simulation or the tractography changed, or has no complete record. ` : ""}
                 A tract job measures this network first (the fields along its streamlines), and the render waits for it.
               </p>
             )}

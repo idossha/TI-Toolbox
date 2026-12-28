@@ -9,7 +9,7 @@
  * `vector_scale`/`vector_length` of 1.0). Change one and this panel stops producing the files the
  * Qt extension produced.
  */
-import { samePairSet } from "../../_shared/roi/networkChoice";
+import { samePairSet, type NetworkSelection } from "../../_shared/roi/networkChoice";
 import type { MontageConfig, RegionConfig, SubcorticalConfig, TractConfig, TractVisualConfig, VectorConfig } from "./api";
 
 /**
@@ -23,7 +23,6 @@ export const PERCENTILE_ORDER = "Magnitude-scale percentiles must rise: blue ≤
 
 export const CHOOSE_A_FILE = "Load a file, or choose one already loaded.";
 export const CHOOSE_A_NETWORK = "Choose a network.";
-/** `all.trx` is the whole tractogram's file, which an assess of a network must not replace. */
 
 export type Mode = "regions" | "vectors" | "montage" | "subcortical" | "networks";
 
@@ -159,14 +158,6 @@ export function buildSubcorticalConfig(form: SubcorticalForm): SubcorticalConfig
   } as SubcorticalConfig;
 }
 
-/** `tit.tract`'s `Selection` of kind `edges`, the one definition a network has. */
-export interface NetworkSelection {
-  name: string;
-  kind: "edges";
-  regions: string[];
-  pairs: [string, string][];
-}
-
 export type NetworkColour = "ti_max" | "direction";
 
 /** A colour ticked or unticked, in the one order the config and the files use. */
@@ -243,8 +234,8 @@ export function buildOwnAssessConfig(subjectId: string, simulationName: string, 
 
 /**
  * Whether this simulation can draw the network yet: its own current bundle holds exactly these
- * edges, or `all.trx` can be cut to them. A bundle of this name that holds anything else, or is
- * out of date, would be replaced.
+ * edges, or `all.trx` can be cut to them. A file of this name that holds anything else, is out of
+ * date or has no record would be replaced.
  */
 export function assessState(selection: NetworkSelection, nStreamlines: number, outputs: { networks: string[]; assessed: { name: string; pairs: string[][]; n_streamlines: number; current: boolean }[] }): "ready" | "assess" | "replace" {
   const own = outputs.assessed.find((bundle) => bundle.name === selection.name);
@@ -257,16 +248,17 @@ export const CHOOSE_A_COLOUR = "Tick a colour: TI_max, fibre direction or both."
 
 /**
  * What the assessed bundle under `tract/` is called. A bundle holding these edges is reused
- * whatever it is called, a current one first. Another selection's is never taken while current;
- * out of date it is, because a rebuilt tractography changes the edges of a network that kept its name.
+ * whatever it is called, a current one first. Another selection's is never taken while current. Out
+ * of date it is, because a rebuilt tractography changes the edges of a network that kept its name,
+ * and so is a file nothing is recorded of, as a cancelled job leaves: Run asks before either goes.
  */
 export function bundleName(auto: string, pairs: readonly string[][], outputs?: { networks: string[]; assessed: { name: string; pairs: string[][]; current: boolean }[] }): string {
   const same = outputs?.assessed.filter((bundle) => samePairSet(bundle.pairs, pairs)) ?? [];
   const reused = same.find((bundle) => bundle.current) ?? same[0];
   if (reused) return reused.name;
-  const outdated = (name: string) => outputs?.assessed.some((bundle) => bundle.name === name && !bundle.current);
+  const taken = (name: string) => outputs?.assessed.some((bundle) => bundle.name === name && bundle.current);
   let name = auto;
-  for (let n = 2; outputs?.networks.includes(name) && !outdated(name); n += 1) name = `${auto}_${n}`;
+  for (let n = 2; taken(name); n += 1) name = `${auto}_${n}`;
   return name;
 }
 

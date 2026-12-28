@@ -49,6 +49,7 @@ from tit.tract import (
     run_group_network,
 )  # noqa: E402
 from tit.tract.fields import CONNECTION_METRICS, write_connections_csv  # noqa: E402
+from tests.tract_files import write_measured
 
 SIM = "M1"
 THAL, LING, CUN, STEM = "Left-Thalamus-Proper", "lh.lingual", "lh.cuneus", "Brain-Stem"
@@ -131,16 +132,19 @@ def assessed(monkeypatch) -> list[str]:
             if frozenset(pair) in chosen
             for v in values
         ]
-        (out / f"{selection.name}.trx").write_bytes(b"trx")
+        record = write_measured(
+            out / f"{selection.name}.trx",
+            [0] * len(whole),
+            pairs=selection.pairs,
+            step_mm=0.5,
+        )
         write_connections_csv(
             str(out / f"{selection.name}.csv"), summary(whole), edges, selection.pairs
         )
         # A whole-tractogram run at another step may have been made in the same folder.
-        record = {
-            "step_mm": 1.0,
-            "bundles": {selection.name: {"pairs": selection.pairs, "step_mm": 0.5}},
-        }
-        (out / "summary.json").write_text(json.dumps(record))
+        held = {"step_mm": 1.0, "bundles": {selection.name: record}}
+        (out / "summary.json").write_text(json.dumps(held))
+        (out / "edges.json").write_text("{}")
 
     def plot(subjects, panels, title, output_dir) -> Path:  # matplotlib is a mock here
         out = Path(output_dir) / "group_comparison.pdf"

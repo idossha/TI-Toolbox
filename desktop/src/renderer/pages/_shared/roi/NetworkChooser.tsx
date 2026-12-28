@@ -34,12 +34,13 @@ import {
   presetTotals,
   removedSentence,
   samePairSet,
+  samePair,
   strongestPairs,
   withChoice,
   type TractConnection,
   type TractPreset,
 } from "./networkChoice";
-import { edgeKey, getTractConnections, getTractPresets, samePair, useTractEdges, useTractManifest, type RegionPair, type TractEdge } from "./tract";
+import { edgeKey, getTractConnections, getTractPresets, useTractEdges, useTractManifest, type RegionPair, type TractEdge } from "./tract";
 import { TractJobDialog } from "./TractJobDialog";
 import { DEFAULT_MIN_N, networkNameProblem, withNetworkEdit, type NetworkHow, type NetworkRoiValue, type RoiValue } from "./types";
 
@@ -292,7 +293,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
                 headers={{ label: "Region", detail: "Kind" }}
                 filterPlaceholder="Filter regions…"
                 idPrefix="network-seed"
-                placeholder={how === "region" ? "Add a region…" : "Add a region…"}
+                placeholder="Add a region…"
                 triggerTestId="network-seeds"
                 disabled={disabled}
               />

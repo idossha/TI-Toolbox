@@ -19,6 +19,7 @@ from tit.figures import roi_plate
 from tit.paths import get_path_manager
 from tit.tract import visuals
 from tit.tract.group import bundle_problem
+from tests.tract_files import older_record, write_measured
 
 
 def test_slices_cross_where_most_of_the_network_runs():
@@ -144,7 +145,7 @@ def _listed(root: Path, files) -> dict:
     (m2m / "S1.msh").write_bytes(b"")
     tract = Path(pm.sim_tract("S1", "M1"))
     tract.mkdir(parents=True, exist_ok=True)
-    record = {"pairs": [["a", "b"]], "n_selected": 3}
+    record = older_record(3, pairs=[["a", "b"]])
     (tract / "summary.json").write_text(json.dumps({"bundles": {"net": record}}))
     for name in files:
         (tract / name).write_bytes(b"x")
@@ -167,19 +168,20 @@ def test_results_leaves_out_a_network_whose_measurement_was_interrupted(tmp_path
     _listed(tmp_path, ["net.csv"])
     pm = get_path_manager()
     tract = Path(pm.sim_tract("S1", "M1"))
-    trx, summary = tract / "net.trx", tract / "summary.json"
+    trx = tract / "net.trx"
 
     def names() -> list[str]:
         return [e["roi"] for e in catalog._network_analyses(pm, "S1", "M1")]
 
-    trx.write_bytes(b"trx")
-    os.utime(trx, (2_000, 2_000))
-    os.utime(summary, (2_001, 2_001))
-    assert names() == ["net"]
     # Killed after the new .trx: the record's medians are the old one's.
-    os.utime(trx, (2_002, 2_002))
+    write_measured(trx, [0, 0, 0, 1])
     assert names() == []
+    trx.write_bytes(b"cut off")
+    assert names() == []
+    write_measured(trx, [0, 0, 0])
+    assert names() == ["net"]
     # Completed, and then its simulation was run again: what was measured then is shown.
+    (tract / "edges.json").touch()
     os.utime(trx, (2_000, 2_000))
     mesh = Path(pm.simulation("S1", "M1"), "high_Frequency", "mesh")
     mesh.mkdir(parents=True)

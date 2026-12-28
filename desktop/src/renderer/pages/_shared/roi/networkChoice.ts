@@ -53,7 +53,8 @@ export function strongestPairs(rows: readonly TractConnection[], metric: keyof T
     .map(pair);
 }
 
-const samePair = (a: readonly string[], b: readonly string[]): boolean => (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
+/** The same two regions, whichever way round. */
+export const samePair = (a: readonly string[], b: readonly string[]): boolean => (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
 
 /** Streamlines and edges among `pairs`, from whichever rows list them. */
 export function pairTotals(rows: readonly EdgeLike[], pairs: readonly (readonly string[])[]): { streamlines: number; edges: number } {

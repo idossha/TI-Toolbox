@@ -5,8 +5,8 @@
  * through `withChoice` exactly as the form's do, so the target is named the same either way.
  */
 import { useCallback, useMemo, type ReactNode } from "react";
-import { useTractLines, useTractManifest, samePair, type RegionPair } from "../roi/tract";
-import { withChoice } from "../roi/networkChoice";
+import { useTractLines, useTractManifest, type RegionPair } from "../roi/tract";
+import { samePair, withChoice } from "../roi/networkChoice";
 import { withNetworkEdit, type NetworkRoiValue, type RoiValue } from "../roi/types";
 import { DIRECTIONS } from "../../../scene/palette";
 import { ScenePane } from "./ScenePane";

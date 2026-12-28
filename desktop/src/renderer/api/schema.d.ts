@@ -6728,14 +6728,14 @@ export interface components {
             kind: string;
         };
         SimulationNetworks: {
-            /** @description Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess stage has run. An `all` older than the simulation or the tractography is left out: it could not stand in for a network. */
+            /** @description Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess stage has run. Every one that is there is listed, whether it can be used or not, but for an `all` that cannot be used, which would stand in for any network. A run that would replace one is asked about first. `assessed` says which of those made from region pairs are `current`. A listed `all` can be used; any other name that is absent from `assessed` is not confirmed. */
             networks: string[];
             /** @description The networks recorded as made from region pairs, for telling a network from one that only shares its name. */
             assessed: {
                 name: string;
                 pairs: string[][];
                 n_streamlines: number;
-                /** @description Measured since the simulation and the tractography last changed. One that was not is measured again, under its own name, before it is drawn. */
+                /** @description Its file is the one that was recorded, and neither the simulation nor the tractography has changed since. Any other is measured again, under its own name, before it is drawn. */
                 current: boolean;
             }[];
             /** @description Whether this simulation's whole tractogram was measured, which writes edges.json (a network's own run does not), and neither the simulation nor the tractography changed since. */

@@ -15,7 +15,6 @@ changing the selection never costs another build.
 
 from __future__ import annotations
 
-import csv
 import json
 import os
 from pathlib import Path
@@ -354,8 +353,22 @@ def connections(
     with *network*, that network's own table. One measured before it had a table has its recorded
     pairs in a current ``edges.json``.
     """
-    from tit.tract.fields import CONNECTION_METRICS
+    from tit.blender.tract_data import read_summary
+    from tit.tract.fields import CONNECTION_METRICS, read_connections_csv
     from tit.tract.group import whole_tractogram_problem
+
+    def answer(rows, median) -> TractConnections:
+        return TractConnections(
+            connections=[
+                TractConnection(
+                    region_a=row["region_a"],
+                    region_b=row["region_b"],
+                    n=int(row["n_streamlines"]),
+                    **{key: float(median(row, key)) for key in CONNECTION_METRICS},
+                )
+                for row in rows
+            ]
+        )
 
     pm = _pm()
     _subject(pm, subject)
@@ -383,24 +396,12 @@ def connections(
         table = _source(pm, folder / f"{network}.csv")
         if table.is_file():
             try:
-                with table.open(newline="", encoding="utf-8") as stream:
-                    _whole, first, *rows = csv.DictReader(stream)
-                return TractConnections(
-                    connections=[
-                        TractConnection(
-                            region_a=row["region_a"],
-                            region_b=row["region_b"],
-                            n=int(row["n_streamlines"]),
-                            **{
-                                k: float(row[f"{k}_median"]) for k in CONNECTION_METRICS
-                            },
-                        )
-                        for row in (first, *rows)
-                    ]
-                )
+                _whole, first, *rows = read_connections_csv(table)
+                return answer((first, *rows), lambda row, key: row[f"{key}_median"])
             except (KeyError, TypeError, ValueError):
                 raise unmeasured from None  # an older version's job was killed writing it
-        held = _read_json(_source(pm, folder / "summary.json")).get("bundles") or {}
+        _source(pm, folder / "summary.json")
+        held = read_summary(folder).get("bundles") or {}
         pairs = {frozenset(p) for p in (held.get(network) or {}).get("pairs") or []}
         edges = [e for e in edges if frozenset((e["region_a"], e["region_b"])) in pairs]
         if not edges:
@@ -408,19 +409,9 @@ def connections(
 
     def median(record: dict[str, Any], key: str) -> float:
         value = record[key]
-        return float(value["median"] if isinstance(value, dict) else value)
+        return value["median"] if isinstance(value, dict) else value
 
-    return TractConnections(
-        connections=[
-            TractConnection(
-                region_a=record["region_a"],
-                region_b=record["region_b"],
-                n=int(record["n_streamlines"]),
-                **{key: median(record, key) for key in CONNECTION_METRICS},
-            )
-            for record in edges
-        ]
-    )
+    return answer(edges, median)
 
 
 def _preview_path(pm, subject: str, per_edge: int, step_mm: float) -> tuple[Path, Path]:

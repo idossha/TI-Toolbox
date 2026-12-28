@@ -368,6 +368,11 @@ npx tsx ../dev/capture_docs_screenshots.ts --project ~/ti-study                 
 npx tsx ../dev/capture_docs_screenshots.ts --project ~/ti-study -g "Viewer compose"  # one picture
 ```
 
+Two answers have to be in the project first, or the pictures fail. Unless
+`project_status.json` lists example data, the app opens by asking to add it, over the page: answer **Not
+now**, or `PATCH /api/project/status` with `{"example_subject_prompted": true}`. The extension panels are off
+in a new project and have no entry in the sidebar: switch them on in **Settings ▸ Extensions**.
+
 The script starts or attaches to the project's dev container (or uses your own, given
 `TIT_E2E_SERVER_URL` and `TIT_E2E_TOKEN`), builds with scene hooks, runs the spec under
 `/tmp/tit-e2e.lock`, restores the plain build, and stops the container only if it started it. Only
@@ -473,7 +478,9 @@ without source/UI mounts. A later source fix invalidates claims based only on an
 - Tract visuals: `tests/test_tract_viz.py` (host) pins the streamline array layer, the Blender
   bundle's coordinate passthrough, the web payload round trip and its 12 MB budget, and, on real TRX files
   dated before and after their inputs, which file labels a network and when a render is refused;
-  `tests/test_tract_assess.py` kills an assess at each rename and pins what is left;
+  `tests/test_tract_assess.py` kills an assess at each rename and pins what is left, resets and reverses
+  every date of a measured project as a copy does, and reads folders of the shapes v3.2.0 and `71a3573c`
+  wrote, alone, copied, after a new run beside them, and with a file a cancelled run replaced;
   `tests/numerical/test_tract_viz_real.py` reads a TRX written by the standard-library writer in
   `dev/tract_synthetic.py` back through trx-python and checks the endpoint patches against brute
   force. Renders are judged by eye: `python3 dev/tract_synthetic.py <m2m> <out>` makes a tractogram

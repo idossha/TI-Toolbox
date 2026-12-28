@@ -699,14 +699,25 @@ describe("contract: job lifecycle", () => {
 });
 
 describe("tract networks: what the picker and the exporter read", () => {
+  const post = (path: string, body: object) => fetch(`${BASE}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body: JSON.stringify(body) });
   type Networks = { networks: string[]; assessed: { name: string; pairs: string[][]; current: boolean }[] };
   const networks = async () => (await call("/api/catalog/simulations/{name}/networks", "GET", "/api/catalog/simulations/Thalamus/networks?subject=ernie")).json as Networks;
   const connections = (network: string) => call("/api/tract/connections", "GET", `/api/tract/connections?subject=ernie&simulation=Thalamus&network=${network}`);
+  const config = (name: string, pairs: string[][]) => ({ subject_id: "ernie", stages: ["assess"], assess: { simulations: ["Thalamus"], selections: [{ name, kind: "edges", regions: [], pairs }] }, __mock_fast: true });
   const assess = async (name: string, pairs: string[][], overwrite = false) => {
-    const { json } = await call("/api/jobs", "POST", "/api/jobs", {
-      body: { kind: "tract", config: { subject_id: "ernie", stages: ["assess"], assess: { simulations: ["Thalamus"], selections: [{ name, kind: "edges", regions: [], pairs }] }, __mock_fast: true }, subject_ids: ["ernie"], overwrite },
-    });
+    const { json } = await call("/api/jobs", "POST", "/api/jobs", { body: { kind: "tract", config: config(name, pairs), subject_ids: ["ernie"], overwrite } });
     expect((await waitForState((json as { id: string }).id, ["succeeded", "failed"])).status.state).toBe("succeeded");
+  };
+
+  const mockTract = (body: object) => post("/api/__mock/tract", body);
+  /** The plan of one assess job, and the status its submission without an overwrite is answered with. */
+  const asked = async (selections: object[]) => {
+    const job = { config: { ...config("", []), assess: { simulations: ["Thalamus"], selections } }, subject_ids: ["ernie"] };
+    const { exists, will_overwrite } = ((await (await post("/api/plan/tract", job)).json()) as { jobs: { exists: boolean; will_overwrite: boolean }[] }).jobs[0]!;
+    // Plain fetch: openapi.yaml does not declare the 409.
+    const answer = await post("/api/jobs", { kind: "tract", ...job, overwrite: false });
+    if (answer.status === 201) await waitForState(((await answer.json()) as { id: string }).id, ["succeeded"]);
+    return { exists, will_overwrite, submitted: answer.status };
   };
 
   it("a measured network whose connections are not in the ranking is a 404, as the route answers", async () => {
@@ -716,19 +727,74 @@ describe("tract networks: what the picker and the exporter read", () => {
     expect(json).toEqual({ detail: "The network 'unranked' is not measured in Thalamus." });
   }, 10_000);
 
+  it("a network's output exists once that network is measured, not once another in the same folder is", async () => {
+    const pairs = [["lh.insula", "Left-Thalamus-Proper"]];
+    await assess("measured", pairs);
+    const plan = async (name: string) => ((await call("/api/plan/{kind}", "POST", "/api/plan/tract", { body: { config: config(name, pairs), subject_ids: ["ernie"] } })).json as { jobs: unknown[] }).jobs;
+    expect(await plan("measured")).toMatchObject([{ exists: true, will_overwrite: true }]);
+    expect(await plan("unmeasured")).toMatchObject([{ exists: false, will_overwrite: false }]);
+  }, 10_000);
+
   it("an out-of-date network stays listed with its connections, marked not current, until it is measured again", async () => {
     const pairs = [["lh.insula", "Left-Thalamus-Proper"]];
     const mine = async () => (await networks()).assessed.find((a) => a.name === "left_tc");
     await assess("left_tc", pairs);
     expect(await mine()).toMatchObject({ pairs, current: true });
     expect((await connections("left_tc")).res.status).toBe(200);
-    await fetch(`${BASE}/api/__mock/tract`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ outdated: "ernie/Thalamus" }) });
+    await mockTract({ outdated: "ernie/Thalamus" });
     expect(await mine()).toMatchObject({ pairs, current: false });
     expect((await networks()).networks).not.toContain("all");
     expect((await networks()).networks).toContain("left_tc");
     await assess("left_tc", pairs, true);
     expect(await mine()).toMatchObject({ pairs, current: true });
   }, 15_000);
+
+  // `_plan_tract` and `simulation_networks`: tests/test_tract_routes.py pins the real answers.
+  it("an out-of-date whole tractogram is not offered, and its files are still there to replace", async () => {
+    await mockTract({ outdated: "ernie/Thalamus" });
+    expect(await networks()).toMatchObject({ has_edges: false });
+    expect((await networks()).networks).not.toContain("all");
+    expect(await asked([])).toEqual({ exists: true, will_overwrite: true, submitted: 409 });
+    expect(await asked([{ name: "all", kind: "all" }])).toEqual({ exists: true, will_overwrite: true, submitted: 409 });
+  });
+
+  it("what a cancelled job left is listed with nothing recorded of it, and replaced only when asked to", async () => {
+    const pairs = [["lh.insula", "Left-Thalamus-Proper"]];
+    const selections = [{ name: "half_done", kind: "edges", regions: [], pairs }];
+    await mockTract({ leftover: "ernie/Thalamus/half_done" });
+    const recorded = async () => {
+      const { networks: listed, assessed } = await networks();
+      return [listed.includes("half_done"), assessed.find((a) => a.name === "half_done")?.current];
+    };
+    expect(await recorded()).toEqual([true, undefined]);
+    expect(await asked(selections)).toEqual({ exists: true, will_overwrite: true, submitted: 409 });
+    await assess("half_done", pairs, true);
+    expect(await recorded()).toEqual([true, true]);
+  }, 10_000);
+
+  // `tit.tract.group.needs_replacing`: an up-to-date network is read as it is, anything else replaced.
+  it("a group network's plan replaces each subject's file of its name unless that is this network, up to date", async () => {
+    const pairs = [["lh.precentral", "Left-Thalamus-Proper"]];
+    const plan = async (network: object) => {
+      const config = { _type: "AnalyzerConfig", mode: "group", analysis_type: "network", simulation: "Thalamus", subject_ids: ["ernie"], network };
+      const { jobs } = (await (await post("/api/plan/analyzer", { config, subject_ids: ["ernie"] })).json()) as { jobs: { subject: string; exists: boolean; will_overwrite: boolean }[] };
+      return jobs.map((job) => [job.subject, job.exists, job.will_overwrite]);
+    };
+    const kept = [["ernie", false, false], ["", false, false]];
+    const replaced = [["ernie", true, true], ["", false, false]];
+    const mine = { name: "group_tc", pairs };
+    expect(await plan(mine)).toEqual(kept);
+    await assess("group_tc", pairs);
+    expect(await plan(mine)).toEqual(kept);
+    expect(await plan({ name: "group_tc", preset: "posterior_thalamocortical", include_opposite: false })).toEqual(kept);
+    expect(await plan({ name: "group_tc", regions_from: ["Left-Thalamus-Proper"], regions_to: ["lh.precentral"], min_streamlines: 1 })).toEqual(kept);
+    expect(await plan({ name: "group_tc", preset: "posterior_thalamocortical", include_opposite: true })).toEqual(replaced);
+    expect(await plan({ name: "group_tc", pairs: [["lh.insula", "Left-Thalamus-Proper"]] })).toEqual(replaced);
+    await mockTract({ outdated: "ernie/Thalamus" });
+    expect(await plan(mine)).toEqual(replaced);
+    await mockTract({ leftover: "ernie/Thalamus/group_left" });
+    expect(await plan({ name: "group_left", pairs })).toEqual(replaced);
+  }, 10_000);
 });
 
 describe("contract: auth", () => {

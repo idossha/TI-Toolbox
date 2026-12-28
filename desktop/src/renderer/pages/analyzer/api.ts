@@ -38,16 +38,13 @@ export async function planAnalyzer(
   overwrite: boolean,
   client = api,
 ): Promise<PlanResult> {
-  const plan = unwrap(
+  return unwrap(
     await client.POST("/api/plan/{kind}", {
       params: { path: { kind: kindOf(config) } },
       body: { config, subject_ids: subjectIds, overwrite },
     }),
     "/api/plan/{kind}",
   );
-  if (!isNetworkAnalysis(config)) return plan;
-  // The simulation's networks share one folder, so a folder that is there says nothing about this one.
-  return { ...plan, jobs: plan.jobs.map((job) => ({ ...job, exists: job.will_overwrite })) };
 }
 
 /** One planned/submitted analysis: a config and the subjects it runs over. */

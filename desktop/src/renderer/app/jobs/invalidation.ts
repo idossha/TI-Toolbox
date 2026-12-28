@@ -33,6 +33,10 @@ const COMMON: readonly QueryKey[] = [
   ["system-storage"],
 ];
 
+/** What was measured along a simulation's networks. `ve-network-count` is the Visual exporter's
+ * streamline count of the chosen network, read from the connections. */
+const NETWORK_OUTPUTS: readonly QueryKey[] = [["simulation-networks"], ["tract-connections"], ["ve-network-count"]];
+
 // Each run page's plan says which outputs exist, so a finished job of that kind makes it stale.
 // `results-file-text` is a run's own manifest or text file in the Results preview (a simulation's
 // `documentation/config.json`, a flex `summary.txt`, an ex `run_config.json`, any text artifact),
@@ -45,10 +49,7 @@ const SIMULATIONS: readonly QueryKey[] = [
   ["results-simulation-figures"],
   ["results-file-text"],
   ["export-montage"],
-  ["simulation-networks"],
-  ["tract-connections"],
-  // The Visual exporter's streamline count of the chosen network, read from the rows above.
-  ["ve-network-count"],
+  ...NETWORK_OUTPUTS,
   ["viewer-tree"],
   ["viewer-candidates"],
   ["viewer-resolution"],
@@ -121,14 +122,14 @@ export const BY_KIND: Readonly<Record<string, readonly QueryKey[]>> = {
   mex: SEARCH_RESULTS,
   leadfield: [["leadfields"], ["leadfield-eta"], ["plan"]],
   // A group run also writes a group folder, and a network's each subject's own network outputs.
-  analyzer: [...ANALYSES, ["results-group"], ["simulation-networks"], ["tract-connections"], ["ve-network-count"]],
+  analyzer: [...ANALYSES, ["results-group"], ...NETWORK_OUTPUTS],
   stats: GROUP_OUTPUTS,
   nifti_average: GROUP_OUTPUTS,
   nilearn: GROUP_OUTPUTS,
   source: GROUP_OUTPUTS,
   // A rebuilt network changes what a target can name; a ranking is a result of an ex run; an
   // assess writes a simulation's network outputs, and track or network what the next assess needs.
-  tract: [["tract-manifest"], ["tract-manifests"], ["tract-edges"], ["tract-masks"], ["tract-rankings"], ["tract-streamlines"], ["simulation-networks"], ["tract-preflight"], ["tract-presets"], ["tract-connections"], ["ve-network-count"], ...ANALYSES],
+  tract: [["tract-manifest"], ["tract-manifests"], ["tract-edges"], ["tract-masks"], ["tract-rankings"], ["tract-streamlines"], ["tract-preflight"], ["tract-presets"], ...NETWORK_OUTPUTS, ...ANALYSES],
   blender: [...GROUP_OUTPUTS, ["simulation-networks"]],
   tools: [],
 };

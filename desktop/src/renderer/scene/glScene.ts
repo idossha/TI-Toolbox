@@ -887,6 +887,8 @@ const SURFACE_UNIFORMS = [
   "uSheetPeel",
 ];
 const SURFACE_PICK_UNIFORMS = ["uViewProj", "uView", "uKind"];
+const LINE_UNIFORMS = ["uViewProj", "uOffsetNdc", "uPushNdc", "uBehindFrom", "uColors", "uTowardEye", "uHalo"];
+const LINE_PICK_UNIFORMS = ["uViewProj", "uOffsetNdc", "uPushNdc", "uBehindFrom", "uKind"];
 /** The pad's indices come first in `ELECTRODE_MODEL` (the generator writes the pad, then the gel). */
 const PAD_INDEX_COUNT = (() => {
   const { indices, layers } = ELECTRODE_MODEL;
@@ -990,8 +992,8 @@ function buildScene(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, palet
   let surfacePickProgram = link(gl, SURFACE_VS, SURFACE_PICK_FS, SURFACE_PICK_UNIFORMS);
   let surfaceDepthProgram = link(gl, SURFACE_VS, DEPTH_FS, ["uViewProj", "uView"]);
   let markerPrograms = linkMarkerPrograms(gl);
-  let lineProgram = link(gl, LINE_VS, LINE_FS, ["uViewProj", "uOffsetNdc", "uPushNdc", "uBehindFrom", "uColors", "uTowardEye", "uHalo"]);
-  let linePickProgram = link(gl, LINE_VS, LINE_PICK_FS, ["uViewProj", "uOffsetNdc", "uPushNdc", "uBehindFrom", "uKind"]);
+  let lineProgram = link(gl, LINE_VS, LINE_FS, LINE_UNIFORMS);
+  let linePickProgram = link(gl, LINE_VS, LINE_PICK_FS, LINE_PICK_UNIFORMS);
 
   let labelTexture = createLabelTexture(gl);
   let labelColorTexture = createLabelColorTexture(gl);
@@ -2118,8 +2120,8 @@ function buildScene(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, palet
       surfacePickProgram = link(gl, SURFACE_VS, SURFACE_PICK_FS, SURFACE_PICK_UNIFORMS);
       surfaceDepthProgram = link(gl, SURFACE_VS, DEPTH_FS, ["uViewProj", "uView"]);
       markerPrograms = linkMarkerPrograms(gl);
-      lineProgram = link(gl, LINE_VS, LINE_FS, ["uViewProj", "uOffsetNdc", "uPushNdc", "uBehindFrom", "uColors", "uTowardEye", "uHalo"]);
-      linePickProgram = link(gl, LINE_VS, LINE_PICK_FS, ["uViewProj", "uOffsetNdc", "uPushNdc", "uBehindFrom", "uKind"]);
+      lineProgram = link(gl, LINE_VS, LINE_FS, LINE_UNIFORMS);
+      linePickProgram = link(gl, LINE_VS, LINE_PICK_FS, LINE_PICK_UNIFORMS);
       lineVao = null;
       lineBuffers = [];
       labelTexture = createLabelTexture(gl);

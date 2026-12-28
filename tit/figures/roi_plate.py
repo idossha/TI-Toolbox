@@ -615,6 +615,8 @@ LAYOUT_CELLS = {
     "2x2": ["axial", "coronal", "sagittal", "view3d"],
     "1+3": ["view3d", "axial", "coronal", "sagittal"],
 }
+#: The vertical field of view of a scene's 3D camera, degrees.
+VIEW_DEG = 35.0
 _DEFAULT_THRESHOLD = {
     "lo": None,
     "hi": None,
@@ -945,9 +947,9 @@ def assemble_scene(
             "id": "view3d",
             "camera": {
                 "target": cursor,
-                "distance": radius / math.sin(math.radians(35.0) * 0.5),
+                "distance": radius / math.sin(math.radians(VIEW_DEG) * 0.5),
                 "rotation": [0.3317, -0.6158, -0.6307, 0.3363],
-                "fovYDeg": 35.0,
+                "fovYDeg": VIEW_DEG,
                 "orthographic": False,
                 "near": max(1.0, radius / 1000.0),
                 "far": radius * 8.0,

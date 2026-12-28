@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { buildJob, PLATE_LIMIT, pngFor, renderPlatesForJob, roiScenes, sceneHas3d, summariseResult } from "./roiPlates";
+import { buildJob, PLATE_LIMIT, pngFor, renderPlatesForJob, readScene, roiScenes, summariseResult } from "./roiPlates";
 
 const SCENE = "/mnt/project/derivatives/SimNIBS/sub-101/flex-search/run/roi.tetravox.json";
 const HOST_SCENE = "/Users/x/project/derivatives/SimNIBS/sub-101/flex-search/run/roi.tetravox.json";
@@ -96,9 +96,9 @@ describe("buildJob", () => {
       columns: 2,
     });
     expect(panelsOf(undefined).panels).toHaveLength(3);
-    expect(sceneHas3d("not json")).toBe(false);
-    expect(sceneHas3d(JSON.stringify({ datasets: [{ kind: "surface" }] }))).toBe(true);
-    expect(sceneHas3d(JSON.stringify({ datasets: [{ kind: "volume" }, { kind: "tractogram" }] }))).toBe(true);
+    expect(readScene("not json").has3d).toBe(false);
+    expect(readScene(JSON.stringify({ datasets: [{ kind: "surface" }] })).has3d).toBe(true);
+    expect(readScene(JSON.stringify({ datasets: [{ kind: "volume" }, { kind: "tractogram" }] })).has3d).toBe(true);
   });
 });
 

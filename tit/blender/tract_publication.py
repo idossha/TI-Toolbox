@@ -1126,7 +1126,7 @@ def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
         gone = missing_inputs(pm, sid, sim)
         if gone:
             log.info(
-                f"drawing what was measured from files no longer there: {', '.join(gone)}"
+                f"drawing what was measured from files no longer there: {'; '.join(gone)}"
             )
     original = cfg
     exports = os.path.join(

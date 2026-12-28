@@ -9,27 +9,63 @@ every subject once. Streamlines are never pooled, because their number depends o
 from __future__ import annotations
 
 import csv
+import functools
 import json
 import logging
+import lzma
 import os
 import time
+import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
 from tit import constants as const
+from tit.blender.tract_data import read_dps, read_summary
 from tit.paths import get_path_manager
 from tit.telemetry import track_operation
 
-from .config import AssessConfig, NetworkDefinition, Selection
-from .fields import CONNECTION_METRICS, carrier_meshes, channel_meshes, run_assess
+from .config import (
+    NETWORK,
+    NETWORK_RECORD,
+    TRACTOGRAM,
+    AssessConfig,
+    NetworkDefinition,
+    Selection,
+)
+from .fields import (
+    CONNECTION_METRICS,
+    INPUT_FINGERPRINTS,
+    TRX_FINGERPRINT,
+    carrier_meshes,
+    channel_meshes,
+    read_connections_csv,
+    run_assess,
+    tract_inputs,
+)
+from .io import fingerprint
 from .presets import PRESETS, resolve_preset
 
 logger = logging.getLogger(__name__)
 
 #: Every value is a subject's median over streamlines, as its own ``<name>.csv`` names it.
 VALUES = tuple(f"{metric}_median" for metric in CONNECTION_METRICS)
+#: What the zip reader raises on a damaged file, by which byte it is, and, for an array that is
+#: missing, TypeError. Not Exception: a mistake in this module is not a damaged file. An OSError
+#: may pass, so it is left to the callers and not cached.
+DAMAGED = (
+    zipfile.BadZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    EOFError,
+    RuntimeError,  # "encrypted"; NotImplementedError, an unknown version or compression
+    TypeError,
+    ValueError,  # a name or a size that is none
+)
+#: What both an older version's record and its ``.trx`` hold.
+MEDIANS = ("length_mm", "ti_along_mean", "ti_along_max")
 _PANELS = (
     "ti_along (V/m)",
     "TI_max (V/m)",
@@ -110,12 +146,12 @@ def _subject_network(sid: str, simulation: str) -> tuple[dict, str]:
     if not Path(pm.simulation(sid, simulation)).is_dir():
         raise ValueError(f"it has no simulation {simulation!r}")
     folder = Path(pm.tractography(sid))
-    if not (folder / "network.npz").is_file():
+    if not (folder / NETWORK).is_file():
         raise ValueError(NO_NETWORK)
-    with np.load(folder / "network.npz", allow_pickle=False) as data:
+    with np.load(folder / NETWORK, allow_pickle=False) as data:
         network = {k: data[k] for k in ("names", "pairs", "counts")}
     try:
-        atlas = json.loads((folder / "network.json").read_text()).get("atlas")
+        atlas = json.loads((folder / NETWORK_RECORD).read_text()).get("atlas")
     except (OSError, ValueError):
         atlas = None
     return network, str(atlas or "unrecorded")
@@ -125,7 +161,7 @@ def _measurable(sid: str, simulation: str) -> None:
     """Refuse *sid* unless what the assess stage reads is there."""
     pm = get_path_manager()
     carrier_meshes(pm, sid, simulation)
-    if not Path(pm.tractography(sid), "tractogram.trx").is_file():
+    if not Path(pm.tractography(sid), TRACTOGRAM).is_file():
         raise ValueError(NO_NETWORK)
 
 
@@ -167,18 +203,37 @@ def _outputs(sid: str, simulation: str, name: str) -> tuple[Path, Path]:
     return folder / f"{name}.trx", folder / f"{name}.csv"
 
 
-def _older(path: Path, pm, sid: str, simulation: str) -> bool:
-    """An input of the measurement *path* is newer than it. One that is gone is not: what was
-    measured from it stands."""
-    written = path.stat().st_mtime
-    folder = Path(pm.tractography(sid))
+# What was measured is told by content, not by date: a copy of a project may not keep its files'
+# dates. A record holds the fingerprint of its own ``.trx`` and of every file it was measured from.
+# One without them is an earlier version's: the values in the ``.trx`` confirm it, and for its inputs
+# there are only the dates (``_since``), until the first new run here records what they say.
+
+
+def _since(earlier: Path, later: Path) -> bool:
+    """Without fingerprints: *later* is there and dated no earlier than *earlier*."""
+    return later.is_file() and later.stat().st_mtime >= earlier.stat().st_mtime
+
+
+def _changed(recorded: dict | None, measured: Path, pm, sid: str, sim: str) -> bool:
+    """An input is not the file *measured* was made from, by the fingerprints *recorded*.
+
+    A tractogram or network file that is gone has not changed, nor have carrier meshes that are all
+    gone: what was measured from them stands. Some of them are another simulation's.
+    """
+    if recorded == {}:  # known to be out of date: with_inputs
+        return True
     try:
         try:
-            meshes = carrier_meshes(pm, sid, simulation)
+            meshes = carrier_meshes(pm, sid, sim)
         except FileNotFoundError:  # some or all are gone
-            meshes = channel_meshes(pm, sid, simulation)
-        inputs = [folder / "tractogram.trx", folder / "network.npz", *meshes]
-        return any(p.stat().st_mtime > written for p in inputs if p.exists())
+            meshes = channel_meshes(pm, sid, sim)
+        inputs = [p for p in (*tract_inputs(pm, sid), *meshes) if p.exists()]
+        if recorded is None:
+            return any(not _since(p, measured) for p in inputs)
+        carriers = {name for name in recorded if name.endswith(".msh")}
+        if meshes and {p.name for p in meshes} != carriers:
+            return True
+        return any(recorded.get(p.name) != fingerprint(p) for p in inputs)
     except (OSError, ValueError):
         # ValueError: replaced by a simulation with no envelope.
         return True
@@ -186,36 +241,72 @@ def _older(path: Path, pm, sid: str, simulation: str) -> bool:
 
 def missing_inputs(pm, sid: str, simulation: str) -> list[str]:
     """What a measurement here was made from and is gone, so that it cannot be repeated."""
-    folder = Path(pm.tractography(sid))
-    inputs = [folder / "tractogram.trx", folder / "network.npz"]
-    gone = [str(p) for p in inputs if not p.exists()]
+    gone = [str(p) for p in tract_inputs(pm, sid) if not p.exists()]
     try:
         carrier_meshes(pm, sid, simulation)
-    except FileNotFoundError:
-        mesh = Path(pm.simulation(sid, simulation), "high_Frequency", "mesh")
-        gone.append(f"{mesh}/*_TDCS_*.msh")
+    except FileNotFoundError as exc:
+        gone.append(str(exc))
     return gone
 
 
-def interrupted(trx: Path) -> bool:
-    """The run that wrote *trx* stopped before the end, so nothing says what is in it.
-
-    ``summary.json`` is written after every ``.trx``. A later run of another network renews it and
-    drops the record of a file it is not of. Older versions explained every file in ``edges.json``.
-    """
-    written = trx.stat().st_mtime
-
-    def since(name: str) -> bool:
-        path = trx.with_name(name)
-        return path.is_file() and path.stat().st_mtime >= written
-
-    if not since("summary.json"):
-        return True
+@functools.lru_cache(maxsize=4096)
+def _contents(trx: str, _fingerprint: str) -> dict:
+    """What *trx* holds of what a record says: its streamlines, their edges and their medians;
+    ``{}`` when it is damaged or lacks one of them."""
     try:
-        held = json.loads(trx.with_name("summary.json").read_text()).get("bundles")
-    except (OSError, ValueError):
-        held = None
-    return trx.stem not in (held or {}) and not since("edges.json")
+        ids = read_dps(trx, "edge_id")
+        values = {k: read_dps(trx, k) for k in MEDIANS}
+        return {
+            "n_selected": len(ids),
+            "edges": {str(e) for e in ids.tolist() if e >= 0},
+            **{k: float(np.median(v)) for k, v in values.items()},
+        }
+    except DAMAGED:
+        return {}
+
+
+def _confirmed(record: dict, trx: Path) -> bool:
+    """*record*, an earlier version's, was made of the values that *trx* holds."""
+    held = _contents(str(trx), fingerprint(trx))
+    return (
+        record.get("n_selected") == held.get("n_selected")
+        and set(record.get("edges", held["edges"])) == held["edges"]
+        # Stored in single precision there.
+        and all(
+            np.isclose(record[k]["median"], held[k], 1e-5, equal_nan=True)
+            for k in MEDIANS
+        )
+    )
+
+
+def record_of(trx: Path) -> dict | None:
+    """What ``summary.json`` says of *trx*; ``None`` unless it is known to be of that very file."""
+    record = (read_summary(trx.parent).get("bundles") or {}).get(trx.stem)
+    if not record or not trx.is_file():
+        return None
+    try:
+        if TRX_FINGERPRINT in record:
+            return record if record[TRX_FINGERPRINT] == fingerprint(trx) else None
+        return record if _confirmed(record, trx) else None
+    except (KeyError, OSError, TypeError):  # nothing to compare, or it cannot be read
+        return None
+
+
+def edges_json_explains(trx: Path) -> bool:
+    """``edges.json`` says what the edge ids in *trx* are, whose record is from before records did."""
+    return _since(trx, trx.with_name("edges.json"))
+
+
+def with_inputs(
+    record: dict, measured: Path, inputs: dict, pm, sid: str, sim: str
+) -> dict:
+    """*record* as the next ``summary.json`` keeps it: an earlier version's gets the *inputs* that
+    are there now if by the dates it was measured from them, or none, and is then out of date for
+    good. From now on a copy that keeps no dates can say nothing else."""
+    if INPUT_FINGERPRINTS in record:
+        return record
+    changed = _changed(None, measured, pm, sid, sim)
+    return {**record, INPUT_FINGERPRINTS: {} if changed else inputs}
 
 
 def bundle_problem(pm, sid: str, simulation: str, name: str) -> str:
@@ -223,9 +314,20 @@ def bundle_problem(pm, sid: str, simulation: str, name: str) -> str:
     trx = Path(pm.sim_tract(sid, simulation), f"{name}.trx")
     if not trx.is_file():
         return "it has not been measured in this simulation"
-    if _older(trx, pm, sid, simulation):
+    record = record_of(trx)
+    if record is None:
+        why = "damaged or incomplete"
+        try:
+            if _contents(str(trx), fingerprint(trx)):
+                return "its measurement was interrupted"
+        except OSError as exc:
+            why = exc.strerror or why
+        return f"its file cannot be read ({why})"
+    if "edges" not in record and not edges_json_explains(trx):
+        return "an earlier version measured it, and what it recorded of its connections is gone"
+    if _changed(record.get(INPUT_FINGERPRINTS), trx, pm, sid, simulation):
         return "the simulation or the tractography changed since it was measured"
-    return "its measurement was interrupted" if interrupted(trx) else ""
+    return ""
 
 
 def whole_tractogram_problem(pm, sid: str, simulation: str) -> str:
@@ -237,45 +339,29 @@ def whole_tractogram_problem(pm, sid: str, simulation: str) -> str:
     edges = Path(pm.sim_tract(sid, simulation), "edges.json")
     if not edges.is_file():
         return "the whole tractogram has not been measured in this simulation"
-    if _older(edges, pm, sid, simulation):
+    recorded = read_summary(edges.parent).get(INPUT_FINGERPRINTS)
+    if _changed(recorded, edges, pm, sid, simulation):
         return "the simulation or the tractography changed since the whole tractogram was measured"
     return ""
 
 
 def is_current(sid: str, simulation: str, selection: Selection) -> bool:
-    """The simulation already holds *selection*, and no input is newer than its measurement."""
+    """The simulation already holds *selection*, measured from its inputs as they are now."""
     pm = get_path_manager()
     bundle, table = _outputs(sid, simulation, selection.name)
-    record = bundle.with_name("summary.json")
-    if (
-        bundle_problem(pm, sid, simulation, selection.name)
-        or not table.is_file()
-        or _older(table, pm, sid, simulation)
-    ):
+    if bundle_problem(pm, sid, simulation, selection.name) or not table.is_file():
         return False
-    try:
-        if record.stat().st_mtime < table.stat().st_mtime:
-            return False
-        summary = json.loads(record.read_text())
-        held = summary["bundles"][selection.name]
-        pairs = held["pairs"]
-        step = held["step_mm"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-    return step == AssessConfig().step_mm and (
-        {frozenset(p) for p in pairs} == {frozenset(p) for p in selection.pairs}
+    held = record_of(bundle) or {}
+    pairs = {frozenset(p) for p in held.get("pairs") or []}
+    return held.get("step_mm") == AssessConfig().step_mm and (
+        pairs == {frozenset(p) for p in selection.pairs}
     )
 
 
 def needs_replacing(sid: str, simulation: str, selection: Selection) -> bool:
-    """A run would write over another network, or an outdated copy, of the same name."""
-    exists = any(p.is_file() for p in _outputs(sid, simulation, selection.name))
-    return exists and not is_current(sid, simulation, selection)
-
-
-def _read_table(path: Path) -> list[dict[str, str]]:
-    with path.open(newline="", encoding="utf-8") as stream:
-        return list(csv.DictReader(stream))
+    """A run would write over what is there under this name, whatever that is."""
+    there = any(p.is_file() for p in _outputs(sid, simulation, selection.name))
+    return there and not is_current(sid, simulation, selection)
 
 
 def _write_table(path: Path, header: list[str], rows: list[dict]) -> Path:
@@ -399,7 +485,8 @@ def run_group_network(
                         run_assess(sid, cfg)
                     except (OSError, ValueError) as exc:
                         raise ValueError(f"sub-{sid}: {exc}") from exc
-                tables[sid] = _read_table(_outputs(sid, simulation, network.name)[1])
+                table = _outputs(sid, simulation, network.name)[1]
+                tables[sid] = read_connections_csv(table)
             summary = summary_rows(tables)
             summary_path = _write_table(
                 out / "group_summary.csv",

@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { answerExistingOutputs, connectReal, expectPage, getServerPanels, gotoPage, launchElectronApp, selectSubject, setServerPanels, waitForJobTerminal } from "../_helpers";
-import { addOptRow, clearOptRows, closeOptEditor, openOptEditor, setOptCell, setOptSubject } from "../_jobs";
+import { addOptRow, clearOptRows, closeOptEditor, createNetworkMask, openOptEditor, setOptCell, setOptSubject } from "../_jobs";
 import { createAndSelectMontage, deleteMontage } from "./_simMontage";
 
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL as string;
@@ -70,13 +70,7 @@ async function succeeded(id: string, timeoutMs = JOB_TIMEOUT): Promise<void> {
 
 /** The mask of the panel's current choice, replacing any of this name; its record from the server. */
 async function createMask(panel: Locator): Promise<{ name: string; path: string; n_streamlines: number; n_voxels: number; n_edges: number }> {
-  await panel.getByTestId("network-create-mask").click();
-  // A mask of this name with another network in it asks; the same network is used as it is.
-  const replace = page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" });
-  const ready = page.getByTestId("network-mask-result");
-  await expect(replace.or(ready)).toBeVisible({ timeout: 300_000 });
-  if (await replace.isVisible()) await replace.click();
-  await expect(panel).toHaveAttribute("data-state", "S4", { timeout: 300_000 });
+  await createNetworkMask(page, panel);
   const name = await panel.getByTestId("network-mask-name").inputValue();
   const { masks } = await server<{ masks: { name: string; path: string; n_streamlines: number; n_voxels: number; n_edges: number }[] }>(`/api/tract/masks?subject=${SUBJECT}`);
   return masks.find((mask) => mask.name === name)!;

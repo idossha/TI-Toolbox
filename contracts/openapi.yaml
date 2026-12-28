@@ -4859,8 +4859,11 @@ components:
           items: { type: string }
           description: >-
             Stems of Simulations/<sim>/tract/*.trx, sorted; empty until the tract job's assess
-            stage has run. An `all` older than the simulation or the tractography is left out: it
-            could not stand in for a network.
+            stage has run. Every one that is there is listed, whether it can be used or not, but for
+            an `all` that cannot be used, which would stand in for any network. A run
+            that would replace one is asked about first. `assessed` says which of those made from
+            region pairs are `current`. A listed `all` can be used; any other name that is absent
+            from `assessed` is not confirmed.
         assessed:
           type: array
           description: >-
@@ -4878,8 +4881,9 @@ components:
               current:
                 type: boolean
                 description: >-
-                  Measured since the simulation and the tractography last changed. One that was not
-                  is measured again, under its own name, before it is drawn.
+                  Its file is the one that was recorded, and neither the simulation nor the
+                  tractography has changed since. Any other is measured again, under its own name,
+                  before it is drawn.
         has_edges:
           type: boolean
           description: >-

@@ -120,6 +120,8 @@ def test_simulation_networks_lists_trx_stems_and_finished_renders(tree):
     tract.mkdir(parents=True)
     for name in ("cst_lh.trx", "af_lh.trx", "edges.json"):
         (tract / name).touch()
+    records = {"cst_lh": {}, "af_lh": {}}
+    (tract / "summary.json").write_text(json.dumps({"bundles": records}))
     out = Path(pm.ti_toolbox(), "visual_exports", "sub-001", "simA", "networks", "net")
     (out / "bundle_ti_max").mkdir(parents=True)
     for name in (

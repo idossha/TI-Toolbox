@@ -32,7 +32,7 @@ from tit.jobs.preflight import preflight  # noqa: E402
 from tit.opt.config import FlexConfig  # noqa: E402
 from tit.opt.flex.candidates import CandidateRecorder  # noqa: E402
 from tit.opt.flex.flex import _validate_flex_inputs  # noqa: E402
-from tit.tract import target  # noqa: E402
+from tit.tract import fields, target  # noqa: E402
 
 HEAD_END = 2.75
 
@@ -63,7 +63,7 @@ def config(path: str = "/p/masks/tract-net.nii.gz", **over) -> FlexConfig:
 @pytest.fixture
 def mask(client, project, monkeypatch) -> str:
     monkeypatch.setattr(
-        target,
+        fields,
         "load_streamlines",
         lambda path: [
             np.array([[float(p), float(i), 0.0] for p in range(5)])

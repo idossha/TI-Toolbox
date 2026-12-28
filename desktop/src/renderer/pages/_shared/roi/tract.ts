@@ -9,7 +9,7 @@ import { api, unwrap } from "../../../api/client";
 import type { components } from "../../../api/schema";
 import { parseTvsl1 } from "../../../scene/tvsl";
 import type { Rgb, SceneLines } from "../../../scene/types";
-import type { TractConnection, TractPreset } from "./networkChoice";
+import { samePair, type TractConnection, type TractPreset } from "./networkChoice";
 import type { NetworkRoiValue } from "./types";
 
 export type TractManifest = components["schemas"]["TractManifest"];
@@ -88,9 +88,6 @@ export function useTractEdges(subject: string | undefined, seeds: string[], fing
     enabled: !!subject && !!fingerprint && seeds.length > 0,
   });
 }
-
-export const samePair = (a: readonly string[], b: readonly string[]): boolean =>
-  (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
 
 export const edgeKey = (edge: { region_a: string; region_b: string }): string => `${edge.region_a}|${edge.region_b}`;
 

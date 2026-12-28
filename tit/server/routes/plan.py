@@ -1076,19 +1076,23 @@ def _plan_tract(kind: str, pm: PathManager, config: Any) -> tuple[list[PlanJob],
             # replaces nothing. With no selection, or one of kind "all", the job measures the
             # whole tractogram and writes its files too.
             selections = config.assess.selections
-            written = [f"{s.name}.trx" for s in selections]
+            written = [
+                Path(output_dir, f"{s.name}.{ext}")
+                for s in selections
+                for ext in ("trx", "csv")
+            ]
             if not selections or any(s.kind == "all" for s in selections):
-                written.append("edges.json")
+                written += [Path(output_dir, "edges.json")]
+                written += Path(output_dir).glob("*.npz")
+            # Not the folder: every network of this simulation shares it.
+            exists = any(p.is_file() for p in written)
             jobs.append(
                 PlanJob(
                     kind=kind,
                     subject=sid,
                     output_dir=output_dir,
-                    exists=_dir_exists(output_dir),
-                    will_overwrite=any(
-                        os.path.isfile(os.path.join(output_dir, name))
-                        for name in written
-                    ),
+                    exists=exists,
+                    will_overwrite=exists,
                 )
             )
     return jobs, None

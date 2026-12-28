@@ -23,6 +23,8 @@ vi.mock("../../src/renderer/ui/Toast", () => toast);
 vi.mock("../../src/renderer/pages/_shared/roi/tract", async (original) => ({
   ...(await original<object>()),
   getTractConnections: (_subject: string, simulation: string) => new Promise((resolve, reject) => answers.set(simulation, { resolve, reject })),
+  getTractManifest: (subject: string) => new Promise((resolve, reject) => answers.set(subject, { resolve: () => resolve({ available: true }), reject })),
+  getTractEdges: async () => [{ edge_id: 0, region_a: "x", region_b: "t", n: 50, share: 1 }],
 }));
 vi.mock("../../src/renderer/pages/analyzer/AnalyzerSettings", () => ({ AnalyzerSettings: () => null }));
 // Radix's select needs a layout; the choice it reports is all this test is about.
@@ -31,6 +33,15 @@ vi.mock("../../src/renderer/ui/Select", () => ({
     <select aria-label={rest["aria-label"]} value={value ?? ""} onChange={(e) => onValueChange(e.target.value)}>
       <option value="" />
       {options.map((o) => <option key={o.value}>{o.value}</option>)}
+    </select>
+  ),
+}));
+vi.mock("../../src/renderer/ui/SelectionList", async (original) => ({
+  ...(await original<object>()),
+  SelectionPicker: ({ value, onChange, items, label }: { value: string[]; onChange: (v: string[]) => void; items: { id: string }[]; label: string }) => (
+    <select aria-label={label} value={value[0] ?? ""} onChange={(e) => onChange([e.target.value])}>
+      <option value="" />
+      {items.map((i) => <option key={i.id}>{i.id}</option>)}
     </select>
   ),
 }));
@@ -50,7 +61,7 @@ function open(roi: NetworkRoiValue) {
   const Table = () => {
     const [rows, setRows] = useState(seen.rows);
     seen.rows = rows;
-    return <AnalyzerJobRows subjects={[{ id: "S1", simulations: ["M1", "M2", "M3"] }]} rows={rows} onRowsChange={setRows} group={false} onGroupChange={() => {}} fieldsFor={() => []} activeRowId={null} onActiveRowChange={() => {}} />;
+    return <AnalyzerJobRows subjects={[{ id: "S1", simulations: ["M1", "M2", "M3"] }, { id: "S2", simulations: ["M1"] }, { id: "S3", simulations: ["M1", "M2"] }]} rows={rows} onRowsChange={setRows} group={false} onGroupChange={() => {}} fieldsFor={() => []} activeRowId={null} onActiveRowChange={() => {}} />;
   };
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -60,15 +71,12 @@ function open(roi: NetworkRoiValue) {
     act(() => root.unmount());
     host.remove();
   };
-  return {
-    host,
-    roi: () => seen.rows[0]!.roi as NetworkRoiValue,
-    move: (simulation: string) => act(async () => {
-      const select = host.querySelector<HTMLSelectElement>('select[aria-label="Simulation"]')!;
-      select.value = simulation;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    }),
-  };
+  const choose = (label: string) => (value: string) => act(async () => {
+    const select = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  return { host, row: () => seen.rows[0]!, roi: () => seen.rows[0]!.roi as NetworkRoiValue, move: choose("Simulation"), moveSubject: choose("Subject") };
 }
 
 it("a top N follows the row to its new simulation, and until that is ranked the row cannot run", async () => {
@@ -94,6 +102,29 @@ it("a late answer does not land on a row that has moved on", async () => {
   await act(async () => answers.get("M2")!.resolve(ranked("y")));
   await act(async () => answers.get("M3")!.resolve(ranked("x")));
   expect(roi().pairs).toEqual([["y", "t"]]);
+});
+
+// A ranking that gave nothing: `roiForSubject` hands a target with no regions on as the same object.
+it.each([
+  ["has that simulation too", "S3", "M2"],
+  ["has no such simulation", "S2", ""],
+])("a late ranking does not land on another subject's row, which %s", async (_what, subject, simulation) => {
+  const { row, roi, move, moveSubject } = open(network({ seeds: [], pairs: [] }));
+  await move("M2");
+  await moveSubject(subject);
+  await act(async () => answers.get("M2")!.resolve(ranked("x")));
+  expect(row()).toMatchObject({ subjectId: subject, simulation });
+  expect(roi().pairs).toEqual([]);
+});
+
+it("a subject's own connections land on its row whatever simulation it has by then", async () => {
+  const { row, roi, move, moveSubject } = open(network({ how: "connection", metric: undefined, name: "mine" }));
+  await moveSubject("S3");
+  await move("M2");
+  expect(roi().pairs).toEqual([]);
+  await act(async () => answers.get("S3")!.resolve([]));
+  expect(row()).toMatchObject({ subjectId: "S3", simulation: "M2" });
+  expect(roi().pairs).toEqual([["x", "t"]]);
 });
 
 it("any other choice is the same network in every simulation", async () => {

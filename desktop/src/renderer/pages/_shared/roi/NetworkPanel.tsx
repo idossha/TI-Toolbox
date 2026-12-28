@@ -13,8 +13,8 @@ import { Field } from "../../../ui/Field";
 import { NumberInput } from "../../../ui/NumberInput";
 import { AlertDialog } from "../../../ui/Overlay";
 import { NetworkChooser } from "./NetworkChooser";
-import { samePairSet } from "./networkChoice";
-import { createTractMask, getTractMasks, samePair, useTractEdges, useTractManifest } from "./tract";
+import { samePair, samePairSet } from "./networkChoice";
+import { createTractMask, getTractMasks, useTractEdges, useTractManifest } from "./tract";
 import { networkNameProblem, withNetworkEdit, type NetworkRoiValue, type RoiValue } from "./types";
 
 export function NetworkPanel({ value, onChange, subject, disabled }: {

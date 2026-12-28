@@ -36,7 +36,7 @@ import { SelectionPicker } from "../../ui/SelectionList";
 import { emptyRoi, isRoiComplete, networkNameProblem, type RoiRegion, type RoiValue, type TissueKind } from "../_shared/roi";
 import { AUTO_FIELD, rowTargets, type Space } from "./buildConfig";
 import { fieldSpec } from "./fields";
-import { roiForSubject } from "../_shared/roi/subjectChange";
+import { roiForSubject, type SubjectChangeResult } from "../_shared/roi/subjectChange";
 import { networkForSimulation, networkForSubject } from "../_shared/roi/networkCarry";
 import { notify } from "../../ui/Toast";
 import "./analyzer-page.css";
@@ -280,6 +280,14 @@ export function AnalyzerJobRows({
     return subjects.find((s) => s.id === subjectId)?.simulations ?? [];
   }
 
+  /** The moved network once its connections are in, if the row still is what they were asked `of`. */
+  async function settleNetwork(id: string, of: Partial<AnalyzerRow>, moving: Promise<SubjectChangeResult>) {
+    const moved = await moving;
+    const still = (r: AnalyzerRow) => (Object.keys(of) as (keyof AnalyzerRow)[]).every((key) => r[key] === of[key]);
+    onRowsChange((all) => all.map((r) => (r.id === id && still(r) ? { ...r, roi: moved.roi } : r)));
+    if (moved.note) notify.info(moved.note);
+  }
+
   function changeSubject(row: AnalyzerRow, next: string) {
     // A simulation the new subject has not run is not a job — clear it rather than carrying a row
     // the plan will refuse.
@@ -289,11 +297,7 @@ export function AnalyzerJobRows({
       // no target, so nothing can run on the old subject's.
       const pending: RoiValue = { ...row.roi, pairs: [] };
       patch(row.id, { subjectId: next, simulation, roi: pending });
-      void networkForSubject(row.roi, next).then((moved) => {
-        // Unless the row has been changed again meanwhile.
-        onRowsChange((all) => all.map((r) => (r.id === row.id && r.subjectId === next && r.roi === pending ? { ...r, roi: moved.roi } : r)));
-        if (moved.note) notify.info(moved.note);
-      });
+      void settleNetwork(row.id, { subjectId: next, roi: pending }, networkForSubject(row.roi, next));
       return;
     }
     // A target in the old subject's own frame (subject-space sphere or mask) would be measured in
@@ -311,10 +315,7 @@ export function AnalyzerJobRows({
     // As for a subject: no target until the new simulation's own connections are ranked.
     const pending: RoiValue = { ...roi, pairs: [] };
     patch(row.id, { ...change, roi: pending });
-    void networkForSimulation(roi, row.subjectId, next).then((moved) => {
-      onRowsChange((all) => all.map((r) => (r.id === row.id && r.simulation === next && r.roi === pending ? { ...r, roi: moved.roi } : r)));
-      if (moved.note) notify.info(moved.note);
-    });
+    void settleNetwork(row.id, { subjectId: row.subjectId, simulation: next, roi: pending }, networkForSimulation(roi, row.subjectId, next));
   }
 
   function addRow() {

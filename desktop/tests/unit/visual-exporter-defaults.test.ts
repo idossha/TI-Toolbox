@@ -228,6 +228,15 @@ describe("networks mode", () => {
         expect(named(old)).toBe(name);
         expect(assessState(selection, 5, outputs([name], [old]))).toBe("replace");
       });
+      it("a file nothing is recorded of, as a cancelled job leaves, keeps its name and is asked about", () => {
+        for (const listed of [[name], ["all", name]]) {
+          expect(bundleName(name, pairs, outputs(listed))).toBe(name);
+          expect(assessState(selection, 5, outputs(listed))).toBe("replace");
+        }
+        // The automatic name is another network's: the numbered one is next, whoever left a file there.
+        const listed = outputs([name, `${name}_2`], [{ ...own, pairs: other }]);
+        expect(bundleName(name, pairs, listed)).toBe(`${name}_2`);
+      });
       it("a current bundle holding other connections is never taken", () => {
         expect(named({ ...own, pairs: other })).toBe(`${name}_2`);
       });

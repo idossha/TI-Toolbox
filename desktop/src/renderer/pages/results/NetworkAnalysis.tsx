@@ -6,7 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { DataTable, type DataTableColumn } from "../../ui/DataTable";
 import { Callout } from "../../ui/Feedback";
-import { getTractConnections, samePair, type TractConnection } from "../_shared/roi";
+import { getTractConnections, type TractConnection } from "../_shared/roi";
 import type { Analysis } from "./api";
 import { formatCount, formatNumber } from "./preview/metrics";
 
@@ -46,11 +46,6 @@ const CONNECTIONS: DataTableColumn<TractConnection>[] = [
   })),
 ];
 
-/** The network's own edges, in the order the server lists them: one measured before it had a table answers with every edge. */
-export function networkConnections(network: NetworkResult, all: readonly TractConnection[]): TractConnection[] {
-  return all.filter((edge) => network.pairs.some((pair) => samePair([edge.region_a, edge.region_b], pair as [string, string])));
-}
-
 export function NetworkWhole({ network }: { network: NetworkResult }) {
   const rows = QUANTITIES.flatMap((q) => {
     const stats = network.metrics[q.id];
@@ -65,7 +60,7 @@ export function NetworkConnections({ network, subject, simulation }: { network: 
   return (
     <div className="results-network-connections">
       <DataTable
-        data={networkConnections(network, connections.data ?? [])}
+        data={connections.data ?? []}
         columns={CONNECTIONS}
         getRowId={(edge) => `${edge.region_a}|${edge.region_b}`}
         emptyMessage={connections.isPending ? "Reading the connections…" : "No connection of this network has streamlines."}

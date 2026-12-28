@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { connectReal, expectPage, gotoPage, launchElectronApp, selectSubject, waitForJobTerminal } from "../_helpers";
-import { addOptRow, analysisRows, clearOptRows, closeAnalysisTarget, closeOptEditor, openAnalysisTarget, openOptEditor, setOptSubject } from "../_jobs";
+import { addOptRow, analysisRows, clearOptRows, closeAnalysisTarget, closeOptEditor, createNetworkMask, openAnalysisTarget, openOptEditor, setOptSubject } from "../_jobs";
 
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL as string;
 const TOKEN = process.env.TIT_E2E_TOKEN as string;
@@ -59,13 +59,7 @@ test("the Optimizer lists the network, draws it and makes its mask", async () =>
   await preset().click();
   await shot("1-optimizer-network");
   const panel = dialog.getByTestId("network-panel");
-  await panel.getByTestId("network-create-mask").click();
-  // A mask of this name with another network in it asks; the same network is used as it is.
-  const replace = page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" });
-  const ready = page.getByTestId("network-mask-result");
-  await expect(replace.or(ready)).toBeVisible({ timeout: 300_000 });
-  if (await replace.isVisible()) await replace.click();
-  await expect(panel).toHaveAttribute("data-state", "S4", { timeout: 300_000 });
+  await createNetworkMask(page, panel);
   await shot("2-optimizer-mask");
   await closeOptEditor(page);
   await linesDrawn();

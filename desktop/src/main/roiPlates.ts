@@ -82,8 +82,7 @@ export function pngFor(scenePath: string): string {
  * window px, so the small window is what makes the color bar readable.
  */
 export function buildJob(scenePath: string, sceneText?: string): unknown {
-  const has3d = sceneHas3d(sceneText);
-  const network = networkSlices(sceneText);
+  const { has3d, network } = readScene(sceneText);
   return {
     version: 1,
     scene: { path: scenePath },
@@ -127,25 +126,22 @@ interface SceneSlice {
   camera: { mmPerPx: number };
 }
 
-/** The slice panes of a scene that holds fibers, or `null` for any other scene. */
-function networkSlices(sceneText: string | undefined): SceneSlice[] | null {
-  if (!sceneText) return null;
+/**
+ * What the job needs to know of a scene file (its JSON text): whether it lists a dataset the 3D pane
+ * draws (a mesh, a surface or fibers), and the slice panes of a scene that holds fibers, else `null`.
+ */
+export function readScene(sceneText: string | undefined): { has3d: boolean; network: SceneSlice[] | null } {
+  const nothing = { has3d: false, network: null };
+  if (!sceneText) return nothing;
   try {
     const scene = JSON.parse(sceneText) as { datasets?: { kind?: string }[]; slices?: SceneSlice[] };
-    return scene.datasets?.some((d) => d.kind === "tractogram") ? (scene.slices ?? []) : null;
+    const kinds = (scene.datasets ?? []).map((d) => d.kind ?? "");
+    return {
+      has3d: kinds.some((kind) => ["mesh", "surface", "tractogram"].includes(kind)),
+      network: kinds.includes("tractogram") ? (scene.slices ?? []) : null,
+    };
   } catch {
-    return null;
-  }
-}
-
-/** Whether a scene file (its JSON text) lists a dataset the 3D pane draws: a mesh, a surface or fibers. */
-export function sceneHas3d(sceneText: string | undefined): boolean {
-  if (!sceneText) return false;
-  try {
-    const parsed = JSON.parse(sceneText) as { datasets?: { kind?: string }[] };
-    return (parsed.datasets ?? []).some((d) => ["mesh", "surface", "tractogram"].includes(d.kind ?? ""));
-  } catch {
-    return false;
+    return nothing;
   }
 }
 

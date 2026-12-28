@@ -928,8 +928,9 @@ asked for): every mesh and material is in the file, a camera per panel, nothing 
 bundle; `network.json`'s `blend` records its colour and bytes and outlives renders that do not ask for one.
 The Plan's `resolved.planned_outputs` are the files this run writes, `resolved.replaced_outputs` those it
 would replace, `resolved.blend_size_mb` the scene's estimate (`blend_size_mb`, measured in
-[BENCHMARKS.md](BENCHMARKS.md)), and `will_overwrite` is true only for replaced files; an assess plans an overwrite only over its own `<name>.trx`, and over `edges.json` when it
-measures the whole tractogram, the only run that writes it. Two queued
+[BENCHMARKS.md](BENCHMARKS.md)), and `will_overwrite` is true only for replaced files; an assess plans an overwrite only over its own `<name>.trx` and `<name>.csv`, and over `edges.json` and
+the folder's `.npz` files when it measures the whole tractogram, the only run that writes them, and `exists` says
+the same of it, not that the shared folder is there. Two queued
 jobs conflict (`refuse_outputs_of_active_jobs`) only over the same network and colour, or two asking for
 that network's `network.blend`. `summary.json`'s
 `bundles` keeps other networks' records and now holds `pairs` and `n_selected`, which
@@ -1626,28 +1627,58 @@ whole-tractogram run writes, and no other run touches, `edges.json` (every edge:
 metric, keyed by `tractogram_index`); and `profiles.npz` (per-edge node medians, node 0 at
 `region_a`). Per-streamline values do not depend on what else is measured, so a network's `.trx` and
 `.csv` are the same from either run (`f_am` in `summary.json` differs by rounding, about 1e-10 of its value).
-**A measurement counts until `tractogram.trx`, `network.npz` or a carrier mesh is newer than it**
-(`tit/tract/group.py`), because a simulation run again keeps its `tract/` folder and a rebuilt network
-renumbers the edges. An input that was deleted is not newer: the measurement is still drawn, ranked and
-compared, and the exporter logs what is missing. A simulation replaced by a carrier-only one counts as
-changed. `bundle_problem` asks it of a `<name>.trx`, and refuses one whose run stopped before the end
-(`interrupted`): `summary.json` is older than it, or holds no record of it while no later `edges.json` explains it. The catalog lists an outdated network in `assessed` as not `current` and leaves an outdated `all` out
-of `networks`, so the page measures the network again first, under its own name and after asking, and the
-exporter refuses one with what to do. `whole_tractogram_problem` asks it of `edges.json`, which answers for all the whole-tractogram files and `top_edges`: the run removes it before it
+**A measurement counts while `tractogram.trx`, `network.npz` and the carrier meshes are the files it was
+made from** (`tit/tract/group.py`), because a simulation run again keeps its `tract/` folder and a rebuilt
+network renumbers the edges. That is told by content, so a copy of the project that keeps no file dates
+stays current: each record in `summary.json` has the fingerprint of its own `.trx` (`trx_fingerprint`) and of
+each input by file name (`input_fingerprints`), and a whole-tractogram run writes its inputs' at the top level
+too. A fingerprint (`tit/tract/io.py`) is the file's size and a SHA-256 of 16 evenly spaced 64 KiB blocks, the
+first and the last among them. A `.trx` or `.npz` is a zip whose last block holds a checksum of every array;
+in a carrier mesh about nine of the 16 lie in field values, which a new simulation changes throughout. An
+input's is taken before it is read, a `.trx`'s as soon as it is written. It is cached per process by path and
+`stat`, and costs 5 to 14 ms a file.
+A tractogram, a network file or a whole set of carrier meshes that was deleted has not changed: the measurement
+is still drawn, ranked and compared, and the exporter logs what is missing. Carrier meshes that are not the
+recorded set by name are a change: a simulation of four carriers replaced by its first pair alone has two
+identical files. So is a set of which a part was deleted by hand, the safe side. A simulation replaced by a
+carrier-only one counts as changed.
+**Nothing is replaced without a question, and nothing is used that cannot be confirmed.** `record_of` is the one
+answer to whether a record in `summary.json` is of the `.trx` that is there: its fingerprint is that file's. A
+`.trx` without such a record (its run was stopped, `summary.json` was lost or cut off, the file is damaged or cannot be read)
+stays in the catalog's `networks`, is not `current` and is not in Results, `bundle_problem` refuses it with the
+reason, and the Plan and a group ask before a run replaces it, as for an outdated one. The Plan of an assess
+counts the measurement's own files that are there: `<name>.trx` and `<name>.csv`, and for a whole-tractogram run
+`edges.json` and every `.npz`. It does not count what is made from them (`<name>.tetravox.json`, `<name>.png`,
+`<name>_histogram.png`), nor `summary.json`, which every run writes and which keeps the other networks' records.
+*Records without fingerprints* are earlier versions' (v3.2.0 and the development builds after it). Such a record
+is of the `.trx` when its number of streamlines, its edge ids and its medians of `length_mm`, `ti_along_mean` and
+`ti_along_max` are those of the file, which holds one value of each per streamline. For its inputs there are only
+the dates (`_since`): one newer than the measurement is a change. The first run that records fingerprints writes
+down what they say (`with_inputs`): the inputs' fingerprints for a measurement that is current, `{}` for one that
+is not, which stays out of date for good. A v3.2.0 record has no `edges`; `edges.json` explains its ids, and
+without one that is as new as the `.trx` (a cancelled whole-tractogram run removes it) the network has to be
+measured again.
+A run that finds a `summary.json` it cannot read stops before it measures: writing a new one would drop every
+other network's record. One that was cut off is replaced.
+The catalog lists an outdated network in `assessed` as not `current` and leaves an outdated `all` out
+of `networks`, where it would stand in for any network, so the page measures the network again first, under its own name and after asking, and the
+exporter refuses one with what to do. `whole_tractogram_problem` asks about the inputs for `edges.json`, which answers for all the whole-tractogram files and `top_edges`: the run removes it before it
 touches the first and writes it last, after `summary.json`. When it is outdated the connections route, the exporter
 and `has_edges` treat them all as absent. `edges.json`, `summary.json`, `<name>.csv` and every `.trx` are renamed
-into place, so a cancelled job leaves whole files; a record is dropped once its `.trx` is newer than it. Results leaves an interrupted network out and
-keeps one that is only older than its inputs, which is what was measured then. Files
-outside the simulation's own `tract/` (`own_<name>/`, an absolute path) are not checked.
+into place, so a cancelled job leaves whole files. Results leaves an unconfirmed network out and
+keeps one whose inputs changed, which is what was measured then. Files
+outside the simulation's own `tract/` (`own_<name>/`, an absolute path) are not checked. A script must not run
+two measurements of one simulation at once: the later `summary.json` would drop the other's records. The app's
+jobs hold a lock.
 **A `.trx` is labelled by its own record, never by another file's numbers.** A bundle and top edges are joined by
 region pair and each streamline is drawn once; a pair the file read does not explain gets a number above all of
-that file's. `edges.json` explains only a file measured before records held
-`edges`, and only when written after it.
+that file's. `edges.json` explains only a file whose record holds no `edges`, or that has none (a file of the
+user's own, given by its path), and only when it is as new as the file.
 `summary.json`'s `bundles` has one record per selection measured here by any run whose `.trx` is still
 there: definition, `step_mm`, `af_scale_mm`, thresholds, its own `n_points` and `points_outside_brain_mesh`,
-distributions, and `edges` (edge id -> its two regions, because a rebuilt network renumbers ids). The name `all`, in any
+distributions, fingerprints, and `edges` (edge id -> its two regions, because a rebuilt network renumbers ids). The name `all`, in any
 case, is refused for every other kind: it would write the file that stands for the whole tractogram. Its top-level `n_streamlines`, `n_points`, `step_mm`, thresholds,
-`seconds` and `top_edges` are the last whole-tractogram run's and are absent without one. `top_edges` ranks
+`seconds`, `top_edges` and `input_fingerprints` are the last whole-tractogram run's and are absent without one. `top_edges` ranks
 edges with at least `min_streamlines` (default 5), each with its count, its share of the assigned
 streamlines and the IQR of its streamlines' mean `ti_along`, because edge rankings depend on the
 tractography tool while bundle-level values agree across tools. Edges are unordered region pairs numbered by descending streamline count; counts are

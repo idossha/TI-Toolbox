@@ -31,6 +31,7 @@ import os
 import re
 import stat
 import time
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from typing import Any
 
@@ -959,11 +960,12 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
     """A simulation's white-matter network outputs and the renders made of them.
 
     ``networks`` are the stems of ``Simulations/<sim>/tract/*.trx`` (written by the tract job's
-    ``assess`` stage), without an out-of-date ``all``, which would stand in for any network;
+    ``assess`` stage), whatever is known of them, but not an ``all`` that cannot be used, which
+    would stand in for any network;
     ``assessed`` what ``summary.json`` recorded of those made from region pairs, for telling a
-    network from one that only shares its name, each ``current`` while its measurement was
-    completed and neither the simulation nor the tractography is newer: any other has to be
-    measured again before it is drawn;
+    network from one that only shares its name, each ``current`` while its ``.trx`` is known to be
+    the file recorded and neither the simulation nor the tractography has changed since. Any other,
+    and one in ``networks`` alone, has to be measured again before it is drawn;
     ``has_edges`` whether the whole tractogram was measured here, which is what gives ``edges.json``
     (a network's own run does not), and nothing it was measured from has changed since;
     ``own_assessed`` the files the user loaded that this simulation has assessed;
@@ -973,6 +975,8 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
     ``None`` if subject or simulation is unknown. A separate read for the reason :func:`simulation_figures` is: every list item of
     ``GET /api/catalog/simulations`` is a :func:`simulation_detail`.
     """
+    from pathlib import Path
+
     from tit.tract.group import bundle_problem, whole_tractogram_problem
 
     if sid not in subject_ids(pm) or sim not in _simulation_names(pm, sid):
@@ -1043,23 +1047,11 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
         if tract_dir and os.path.isdir(tract_dir)
         else []
     )
-    assessed = []
-    if tract_dir and os.path.isfile(os.path.join(tract_dir, "summary.json")):
-        try:
-            with open(os.path.join(tract_dir, "summary.json"), encoding="utf-8") as f:
-                bundles = json.load(f).get("bundles") or {}
-        except (OSError, ValueError):
-            bundles = {}
-        assessed = [
-            {
-                "name": name,
-                "pairs": record["pairs"],
-                "n_streamlines": record.get("n_selected", 0),
-                "current": not bundle_problem(pm, sid, sim, name),
-            }
-            for name, record in sorted(bundles.items())
-            if name in networks and record.get("pairs")
-        ]
+    assessed = [
+        {**network, "current": not bundle_problem(pm, sid, sim, network["name"])}
+        for network, _record in _recorded_networks(tract_dir)
+        if network["name"] in networks
+    ]
     return {
         "networks": networks,
         "assessed": assessed,
@@ -2387,6 +2379,17 @@ def analyses(pm: PathManager, sid: str, sim: str) -> list[dict] | None:
     return out + _network_analyses(pm, sid, sim)
 
 
+def _recorded_networks(tract_dir: str | None) -> Iterator[tuple[dict, dict]]:
+    """What ``summary.json`` recorded of each network made from region pairs, by name."""
+    from tit.blender.tract_data import read_summary
+
+    bundles = read_summary(tract_dir).get("bundles") if tract_dir else None
+    for name, record in sorted((bundles or {}).items()):
+        if record.get("pairs"):
+            n = record.get("n_selected", 0)
+            yield {"name": name, "pairs": record["pairs"], "n_streamlines": n}, record
+
+
 def _network_analyses(pm: PathManager, sid: str, sim: str) -> list[dict]:
     """The white-matter networks measured in this simulation, one entry each.
 
@@ -2396,17 +2399,17 @@ def _network_analyses(pm: PathManager, sid: str, sim: str) -> list[dict]:
     from pathlib import Path
 
     from tit.tract.fields import CONNECTION_METRICS
-    from tit.tract.group import interrupted
+    from tit.tract.group import record_of
     from tit.tract.visuals import histogram_name, picture_name, scene_name
 
     tract_dir = _jailed(pm, os.path.join(pm.simulation(sid, sim), "tract"))
     path = os.path.join(tract_dir, "summary.json") if tract_dir else ""
-    bundles = (_read_json(path) or {}).get("bundles") if os.path.isfile(path) else None
     out = []
-    for name, record in sorted((bundles or {}).items()):
+    for network, record in _recorded_networks(tract_dir):
+        name = network["name"]
         trx = Path(tract_dir, f"{name}.trx")
-        # Interrupted: the record's numbers are of the file that run replaced.
-        if not record.get("pairs") or (trx.is_file() and interrupted(trx)):
+        # A record that is not known to be of this file has the numbers of another.
+        if trx.is_file() and record_of(trx) is None:
             continue
         table = os.path.join(tract_dir, f"{name}.csv")
         scene = os.path.join(tract_dir, scene_name(name))
@@ -2434,9 +2437,7 @@ def _network_analyses(pm: PathManager, sid: str, sim: str) -> list[dict]:
                 ],
                 "scene": scene if os.path.isfile(scene) else None,
                 "network": {
-                    "name": name,
-                    "pairs": record["pairs"],
-                    "n_streamlines": record.get("n_selected", 0),
+                    **network,
                     "metrics": {
                         metric: {k: record[metric][k] for k in ("median", "p25", "p75")}
                         for metric in CONNECTION_METRICS

@@ -17,6 +17,8 @@ const EDGES = [
   { edge_id: 0, region_a: "lh.cuneus", region_b: THAL, n: 40, share: 0.4 },
   { edge_id: 1, region_a: "lh.lingual", region_b: THAL, n: 7, share: 0.07 },
   { edge_id: 2, region_a: THAL, region_b: "lh.insula", n: 2, share: 0.02 },
+  // Both ends in one region: `tit.tract.network.edges_from_labels` keeps those too.
+  { edge_id: 3, region_a: "lh.bankssts", region_b: "lh.bankssts", n: 90, share: 0.9 },
 ];
 const PRESET = { id: "posterior_thalamocortical", seeds: [THAL], pairs: [["lh.cuneus", THAL]], opposite_pairs: [["rh.cuneus", THAL]], reason: null as string | null };
 const server = { available: true, presets: [PRESET] };
@@ -70,6 +72,7 @@ describe("a network moved to another subject", () => {
     ["no network", { how: "region" as const }, () => { server.available = false; }, /no tractography/],
     ["a preset it cannot give", { how: "preset" as const, preset: PRESET.id }, () => { server.presets = [{ ...PRESET, reason: "0 streamlines join these regions in this network." }]; }, /0 streamlines/],
     ["no streamline of it", { how: "connection" as const, pairs: [["lh.insula", THAL]] as [string, string][], minN: 5 }, () => {}, /no streamline/],
+    ["only the end region's own connection", { how: "connection" as const, pairs: [["lh.bankssts", THAL]] as [string, string][] }, () => {}, /no streamline/],
     ["a region its atlas lacks", { how: "region" as const, seeds: ["lh.nowhere"] }, () => {}, /Unknown region/],
   ])("is cleared, and says why, on a subject with %s", async (_what, patch, arrange, why) => {
     arrange();

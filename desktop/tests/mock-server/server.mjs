@@ -804,10 +804,28 @@ function assessesWhole(cfg) {
   return !cfg.assess?.own_network && (selections.length === 0 || selections.some((s) => (s.kind ?? "all") === "all"));
 }
 function assessReplaces(subject, cfg) {
-  const outputs = simulationNetworks[`${subject}/${cfg.assess?.simulations?.[0]}`];
+  const key = `${subject}/${cfg.assess?.simulations?.[0]}`;
+  const outputs = simulationNetworks[key];
   if (cfg.assess?.own_network) return !!outputs?.own_assessed?.includes(cfg.assess.own_network);
   const names = (cfg.assess?.selections ?? [{ name: "all" }]).map((s) => s.name);
-  return !!outputs && (names.some((name) => outputs.networks.includes(name)) || (assessesWhole(cfg) && outputs.has_edges));
+  // An out-of-date `edges.json` is on disk all the same.
+  return !!outputs && (names.some((name) => outputs.networks.includes(name)) || (assessesWhole(cfg) && (outputs.has_edges || tractOutdated.has(key))));
+}
+/** `tit.tract.group.needs_replacing`: an up-to-date network of this definition is read as it is. */
+function networkNeedsReplacing(subject, cfg) {
+  const outputs = simulationNetworks[`${subject}/${cfg.simulation}`];
+  const { name, preset, include_opposite, regions_from, regions_to = [], min_streamlines = 1, pairs: picked } = cfg.network ?? {};
+  if (!outputs?.networks.includes(name)) return false;
+  const known = TRACT_PRESETS.find((p) => p.id === preset);
+  const joins = (a, b) => regions_from.includes(a) && (!regions_to.length || regions_to.includes(b));
+  const wanted = known
+    ? [...known.pairs, ...(include_opposite ? known.opposite_pairs : [])]
+    : regions_from?.length
+      ? TRACT_EDGES.filter((e) => joins(e.region_a, e.region_b) || joins(e.region_b, e.region_a)).map((e) => [e.region_a, e.region_b])
+      : (picked ?? []);
+  const key = (pairs) => pairs.filter(([a, b]) => tractEdge(a, b)?.n >= min_streamlines).map((p) => [...p].sort().join("|")).sort().join();
+  const held = outputs.assessed.find((a) => a.name === name && a.current);
+  return !held || key(held.pairs) !== key(wanted);
 }
 /** `tit.blender.tract_publication.network_output_dir`: the time now, as an ex-search run's folder is named. */
 function networkStamp(now = new Date()) {
@@ -837,10 +855,10 @@ function statsTypeDir(cfg) {
 const PROJECT_LEVEL_KINDS = new Set(["stats", "nifti_average", "nilearn"]);
 /** Kinds whose real plan sets `will_overwrite = exists`: their runners replace the folder, so the
  *  submit route answers 409 without an explicit overwrite (`tit/server/overwrite_policy.py`).
- *  In this mock only a stats or nilearn run (the group catalog fixture lists them) or an analysis
- *  (the analyses fixture lists them) can exist; it has no nifti_average run and no export folder,
- *  so those two kinds never plan an overwrite. */
-const REPLACES_WHEN_EXISTS_KINDS = new Set(["stats", "nifti_average", "nilearn", "blender", "analyzer"]);
+ *  In this mock only a stats or nilearn run (the group catalog fixture lists them), an analysis
+ *  (the analyses fixture lists them) or a tract assess (`simulation_networks.json`) can exist; it has
+ *  no nifti_average run and no export folder, so those two kinds never plan an overwrite. */
+const REPLACES_WHEN_EXISTS_KINDS = new Set(["stats", "nifti_average", "nilearn", "blender", "analyzer", "tract"]);
 function existsForFixture(kind, subject, config) {
   const cfg = config && typeof config === "object" ? config : {};
   // The group catalog fixture is this mock's project: a stats run exists when the catalog lists its
@@ -848,16 +866,15 @@ function existsForFixture(kind, subject, config) {
   if (kind === "stats") return (groupCatalog.stats ?? []).some((s) => s.name === cfg.analysis_name && s.type === statsTypeDir(cfg));
   if (kind === "nilearn") return (groupCatalog.nilearn ?? []).some((s) => s.name === (cfg.subdir_name ?? "nilearn_visuals"));
   if (kind === "analyzer") {
-    // An up-to-date network is read as it is, and this mock's are never out of date.
-    if (isGroupNetwork(kind, cfg)) return false;
+    if (isGroupNetwork(kind, cfg)) return networkNeedsReplacing(subject, cfg);
     // The catalog fixture is this mock's project: the folder exists when it lists an analysis there.
     const dir = analyzerOutputDir(subject, cfg);
     return !!dir && Object.values(analyses[subject] ?? {}).some((list) => list.some((a) => dirname(a.csv) === dir));
   }
   // One leadfield per subject and net: the catalog fixture says which exist.
   if (kind === "leadfield") return (leadfields[subject] ?? []).some((l) => l.net === cfg.eeg_net && l.exists);
-  // A `simulation_networks.json` entry is a simulation with a `tract/` folder, listed bundles or not.
-  if (kind === "tract") return isTractAssess(cfg) && `${subject}/${cfg.assess.simulations?.[0]}` in simulationNetworks;
+  // `_plan_tract`: the files an assess writes, not the `tract/` folder every network shares.
+  if (kind === "tract") return isTractAssess(cfg) && assessReplaces(subject, cfg);
   // `_plan_blender`: each tract render has a folder of its own.
   if (kind === "blender" && cfg._type === "TractVisualConfig") return false;
   const name = cfg.name || cfg.run_name;
@@ -1213,7 +1230,7 @@ function planFor(kind, config, subjectIds, overwrite, montageSources) {
     const output_dir = outputDirFor(kind, subject, cfg);
     const exists = existsForFixture(kind, subject, cfg);
     // `_plan_leadfield`: a leadfield is replaced when its config asks to compute (`overwrite`).
-    const replaces = kind === "leadfield" ? !!cfg.overwrite : kind === "tract" ? assessReplaces(subject, cfg) : REPLACES_WHEN_EXISTS_KINDS.has(kind) || !!overwrite;
+    const replaces = kind === "leadfield" ? !!cfg.overwrite : REPLACES_WHEN_EXISTS_KINDS.has(kind) || !!overwrite;
     return { kind, subject, output_dir, exists, will_overwrite: exists && replaces };
   });
   const lock_conflicts = [];
@@ -3028,20 +3045,27 @@ route("POST", "/api/scene/target-preview", async (ctx) => {
 // network (the empty state's action); every other subject has neither. Mock-only:
 // `POST /api/__mock/tract {"subjects": ["ernie", "101"]}` gives others the same network, for a
 // group analysis, and `{"outdated": "ernie/Thalamus"}` changes that simulation after everything
-// measured in it; `/api/__mock/reset` takes both back.
+// measured in it, and `{"leftover": "ernie/Thalamus/<name>"}` leaves the `.trx` of a cancelled job
+// there, with nothing recorded of it; `/api/__mock/reset` takes all of it back.
 let tractSubjects = new Set(["ernie"]);
 /** Simulations whose whole-tractogram measurement is older than the simulation. */
 const tractOutdated = new Set();
 /** `<simulation>/tract/<network>.csv`: each network's own table, by simulation then name. */
 const tractTables = new Map();
 route("POST", "/api/__mock/tract", async (ctx) => {
-  const { subjects, outdated } = (await ctx.body()) ?? {};
-  if (subjects || !outdated) tractSubjects = new Set(subjects ?? ["ernie"]);
+  const { subjects, outdated, leftover } = (await ctx.body()) ?? {};
+  if (subjects || !(outdated || leftover)) tractSubjects = new Set(subjects ?? ["ernie"]);
   if (outdated) {
-    tractOutdated.add(outdated);
     // `catalog.simulation_networks` leaves out an out-of-date `all` and marks the others not current.
     const was = simulationNetworks[outdated];
+    if (was.has_edges) tractOutdated.add(outdated);
     simulationNetworks[outdated] = { ...was, networks: was.networks.filter((name) => name !== "all"), assessed: was.assessed.map((a) => ({ ...a, current: false })), has_edges: false };
+  }
+  if (leftover) {
+    const [subject, simulation, name] = leftover.split("/");
+    const key = `${subject}/${simulation}`;
+    const was = simulationNetworks[key];
+    simulationNetworks[key] = { ...was, networks: [...new Set([...was.networks, name])].sort(), assessed: was.assessed.filter((a) => a.name !== name) };
   }
   json(ctx.res, 200, { subjects: [...tractSubjects] });
 });
@@ -4137,7 +4161,7 @@ route("POST", "/api/jobs", async (ctx) => {
   }
   // `check_overwrite_permission`: the kinds whose runner replaces an existing folder need an
   // explicit overwrite. Other kinds' mock plans never set `will_overwrite` without one.
-  if ((REPLACES_WHEN_EXISTS_KINDS.has(body.kind) || body.kind === "leadfield" || isTractAssess(body.config)) && !body.overwrite) {
+  if ((REPLACES_WHEN_EXISTS_KINDS.has(body.kind) || body.kind === "leadfield") && !body.overwrite) {
     const conflicts = planFor(body.kind, body.config, body.subject_ids ?? [], false).jobs.filter((j) => j.will_overwrite);
     if (conflicts.length) {
       return json(ctx.res, 409, { detail: `Outputs of this ${body.kind} job already exist. Explicit overwrite confirmation is required: ${conflicts.map((j) => j.output_dir).join("; ")}` });
