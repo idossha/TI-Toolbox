@@ -221,6 +221,8 @@ const SHEET_EPS = "1.0e-5";
 const REST_SATURATION = "0.55";
 /** …and how far it is dimmed towards the background at rest. */
 const REST_VALUE = "0.86";
+/** The least alpha of an atlas-coloured fragment on a translucent surface. */
+const TINT_ALPHA = "0.55";
 
 /**
  * Half-width, in pixels, of the selection outline — so the drawn line is ~2.4 px, which is one
@@ -284,6 +286,7 @@ ${
   vec3 color = uBaseColor;
   float alpha = uOpacity;
   bool solid = false;
+  bool tinted = false;
   if (uUseLabels) {
     ivec2 uv = ivec2(int(vLabel & 255u), int(vLabel >> 8u));
     uint s = texelFetch(uLabelState, uv, 0).r;
@@ -291,7 +294,7 @@ ${
     // setLabelColors uploaded at the same index as its state. Label 0 is "no region" and its
     // texel is left black, which is how a fragment says it has no atlas colour of its own.
     vec3 atlas = texelFetch(uLabelColor, uv, 0).rgb;
-    bool tinted = vLabel != 0u && any(greaterThan(atlas, vec3(0.0)));
+    tinted = vLabel != 0u && any(greaterThan(atlas, vec3(0.0)));
     if (tinted) {
       // At rest: the atlas hue, desaturated towards its own luma and dimmed a little, so a
       // parcellated cortex still reads as a cortex.
@@ -322,7 +325,9 @@ ${
 ${
   sheet === "none"
     ? "  float a = 1.0;"
-    : "  float a = solid ? max(alpha, 0.92) : clamp(alpha * (0.42 + 0.58 * fresnel), 0.0, 1.0);"
+    : "  float a = solid ? max(alpha, 0.92) : clamp(alpha * (0.42 + 0.58 * fresnel), 0.0, 1.0);\n" +
+      "  // A see-through surface keeps enough of a coloured region to tell its hue.\n" +
+      `  if (tinted) a = max(a, ${TINT_ALPHA});`
 }
   if (uUseLabels) {
     // The selection outline: the 0.5 contour of vSelect, drawn EDGE_PX wide in screen space.
@@ -404,10 +409,13 @@ in vec3 vTangent;
 out vec4 outColor;
 void main() {
   // A thread is brightest where it lies across the view and darker where it runs along it: that and
-  // the halo are what keep a bundle of one colour readable as threads instead of a flat patch.
-  float along = dot(normalize(vTangent + vec3(1e-6)), uTowardEye);
+  // the halo are what keep a bundle of one direction readable as threads instead of a flat patch.
+  vec3 tangent = normalize(vTangent + vec3(1e-6));
+  float along = dot(tangent, uTowardEye);
   float lit = mix(0.45, 1.0, sqrt(max(0.0, 1.0 - along * along)));
-  outColor = vec4(uColors[vGroup] * lit * (1.0 - 0.8 * uHalo), 1.0);
+  // A negative colour is SceneLines' null: coloured by direction.
+  vec3 color = uColors[vGroup].r < 0.0 ? abs(tangent) : uColors[vGroup];
+  outColor = vec4(color * lit * (1.0 - 0.8 * uHalo), 1.0);
 }`;
 
 const LINE_PICK_FS = `#version 300 es
@@ -1887,7 +1895,7 @@ function buildScene(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, palet
         gl.useProgram(lineProgram.program);
         setUniformMatrix(lineProgram, "uViewProj", vp);
         const colors = new Float32Array(MAX_LINE_GROUPS * 3);
-        lines.colors.slice(0, MAX_LINE_GROUPS).forEach((color, i) => colors.set(color, i * 3));
+        lines.colors.slice(0, MAX_LINE_GROUPS).forEach((color, i) => colors.set(color ?? [-1, -1, -1], i * 3));
         gl.uniform3fv(lineProgram.uniforms.uColors as WebGLUniformLocation, colors);
         // The third row of the view matrix: the world direction pointing at the viewer.
         setUniform3f(lineProgram, "uTowardEye", [view[2] as number, view[6] as number, view[10] as number]);

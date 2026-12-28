@@ -106,37 +106,6 @@ test("S0: a subject with no tractography says what it needs", async () => {
   await closeOptEditor(page);
 });
 
-// Before the flex job, whose start takes the run pane over to its terminal.
-test("a click on a cortical region in the pane adds it as a seed, by the network's own name", async () => {
-  await gotoPage(page, "optimizer", "Optimizer");
-  await clearOptRows(page);
-  const row = await addOptRow(page);
-  await setOptSubject(page, row, SUBJECT);
-  const dialog = await openOptEditor(page, row);
-  await dialog.getByRole("radio", { name: "Network", exact: true }).click();
-  await closeOptEditor(page);
-  // Waits for a region under the pointer, not only a ready scene: the pane is ready on the previous
-  // subject's head for a moment after the row changes subject, and that head has no atlas regions.
-  const handle = await page.waitForFunction(() => {
-    const scene = window.__scene;
-    if (scene?.ready !== true || !scene.camera.settled) return null;
-    const { widthCss, heightCss } = scene.canvas;
-    const points: [number, number][] = [];
-    for (let y = 40; y < heightCss; y += 20) for (let x = 40; x < widthCss; x += 20) points.push([x, y]);
-    return points[scene.sampleRegions(points).findIndex((r) => r !== null)] ?? null;
-  }, null, { timeout: 120_000 });
-  const point = (await handle.jsonValue())!;
-  const box = await page.getByTestId("scene-canvas").boundingBox();
-  await page.mouse.click(box!.x + point[0], box!.y + point[1]);
-  const reopened = await openOptEditor(page, row);
-  const panel = reopened.getByTestId("network-panel");
-  await expect(panel).toHaveAttribute("data-state", "S2");
-  await expect(panel.getByTestId("network-seeds")).toHaveText(/^(lh|rh)\./);
-  await expect(panel.getByTestId("network-edges").getByRole("option").first()).toBeVisible();
-  console.log(`real/network: seed from the pane = ${await panel.getByTestId("network-seeds").textContent()}`);
-  await closeOptEditor(page);
-});
-
 test("S1-S4, flex: thalamocortical edges, a mask, the pane's lines, one flex job", async () => {
   test.setTimeout(JOB_TIMEOUT + 300_000);
   await clearOptRows(page);

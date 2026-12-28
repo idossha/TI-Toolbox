@@ -102,6 +102,42 @@ describe("buildJob", () => {
   });
 });
 
+describe("buildJob for a network", () => {
+  const slices = [{ id: "axial", camera: { mmPerPx: 0.4 } }];
+  const actions = (kind: string) =>
+    buildJob(HOST_SCENE, JSON.stringify({ datasets: [{ kind }], slices })) as {
+      window: unknown;
+      actions: Record<string, unknown>[];
+    };
+
+  it("photographs fibers on black, without a crosshair, at twice the px and the same field of view", () => {
+    const job = actions("tractogram");
+    expect(job.window).toEqual({ width: 700, height: 700 });
+    expect(job.actions.slice(0, 2)).toEqual([
+      { type: "set", layout: "2x2" },
+      { type: "set", view: "axial", mmPerPx: 0.2 },
+    ]);
+    expect(job.actions[2]).toMatchObject({
+      width: 1066,
+      background: "black",
+      include: { crosshair: false, colorbar: true },
+      figure: { labels: "none" },
+    });
+  });
+
+  it("leaves every other scene's page as it was", () => {
+    const job = actions("surface");
+    expect(job.window).toEqual({ width: 1600, height: 1200 });
+    expect(job.actions).toHaveLength(1);
+    expect(job.actions[0]).toMatchObject({
+      width: 533,
+      background: "white",
+      include: { crosshair: true },
+      figure: { labels: "upper" },
+    });
+  });
+});
+
 describe("summariseResult", () => {
   it("turns Tetravox's trace into one log line", () => {
     expect(summariseResult(RESULT_TEXT)).toBe("ok; roi.png; 4776 ms");

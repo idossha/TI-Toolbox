@@ -90,15 +90,18 @@ describe("only the Networks tab offers the cortex switch", () => {
     expect(scene.props!.cortexSwitch).toBeFalsy();
   });
 
-  it("a hidden cortex takes the region click out of the hint", async () => {
-    await mount(<NetworkPane subject="CHN" value={value} onChange={() => {}} cortexSwitch />, (client) =>
-      client.setQueryData(["tract-manifest", "CHN"], { available: true, atlas: "DK40", regions: [], fingerprint: "f" }),
-    );
-    expect(scene.props!.note).toBe("Click a region to add or remove it.");
-    act(() => (scene.props!.onCortexHiddenChange as (hidden: boolean) => void)(true));
-    expect(scene.props!.note).toBe("The cortex is hidden: switch it on under Layers to add a region.");
-    act(() => (scene.props!.onCortexHiddenChange as (hidden: boolean) => void)(false));
-    expect(scene.props!.note).toBe("Click a region to add or remove it.");
+  it("a network pane takes no region click, and tints both ends of each chosen connection and nothing else", async () => {
+    // Authored: two connections, three cortical ends, one subcortical end, and a seed nothing joins.
+    const row = (label: number, name: string, hemi: "lh" | "rh") => ({ label, id: label, name, hemi, color: "#102030" });
+    const chosen: NetworkRoiValue = { ...value, seeds: ["lh.insula", "rh.cuneus"], pairs: [["lh.insula", "rh.insula"], ["lh.precentral", "Left-Thalamus-Proper"]] };
+    await mount(<NetworkPane subject="CHN" value={chosen} onChange={() => {}} />, (client) => {
+      client.setQueryData(["tract-manifest", "CHN"], { available: true, atlas: "DK40", regions: [], fingerprint: "f" });
+      client.setQueryData(["scene", "regions", "CHN", "DK40"], { legend: [row(1, "insula", "lh"), row(2, "insula", "rh"), row(3, "precentral", "lh"), row(4, "cuneus", "rh")] });
+    });
+    expect(scene.props!.onRegionsChange).toBeUndefined();
+    expect(scene.props!.regions).toBeUndefined();
+    expect((scene.props!.tinted as { name: string; hemi: string }[]).map((r) => `${r.hemi}.${r.name}`)).toEqual(["lh.insula", "rh.insula", "lh.precentral"]);
+    expect(String(scene.props!.note)).not.toMatch(/region/);
   });
 
   it("an atlas target does not", async () => {

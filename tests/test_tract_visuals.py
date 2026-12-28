@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from tit import catalog
 from tit.paths import get_path_manager
@@ -23,6 +24,39 @@ def test_slices_cross_where_most_of_the_network_runs():
         [[-60.0, 0, 0], [60.0, 0, 0], [20.5, 1, 1], [21.0, 1, 1], [21.5, 1, 1]]
     )
     np.testing.assert_allclose(visuals._densest_point(points), [21.0, 1.0, 1.0])
+
+
+def _eye_and_up(q):
+    """The camera's back and up axes in the world: columns 2 and 1 of the quaternion's matrix."""
+    x, y, z, w = q
+    return (
+        [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)],
+        [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)],
+    )
+
+
+@pytest.mark.parametrize(
+    "thin, offset, eye, up",
+    [
+        (0, [-30, 0, 0], [-1, 0, 0], [0, 0, 1]),  # a left tract: from the left
+        (0, [30, 0, 0], [1, 0, 0], [0, 0, 1]),  # a right one: from the right
+        (1, [0, -40, 0], [0, -1, 0], [0, 0, 1]),  # behind: from behind
+        (
+            2,
+            [0, 0, -40],
+            [0, 0, 1],
+            [0, 1, 0],
+        ),  # flat and low: still from above, front up
+    ],
+)
+def test_the_camera_looks_across_the_network(thin, offset, eye, up):
+    # Four corners of a flat sheet, thinnest along one world axis.
+    a, b = [axis for axis in range(3) if axis != thin]
+    points = np.zeros((4, 3))
+    points[:, a] = [-20, -20, 20, 20]
+    points[:, b] = [-10, 10, -10, 10]
+    got = _eye_and_up(visuals._broadside(points + offset, np.zeros(3)))
+    np.testing.assert_allclose(got, [eye, up], atol=1e-5)
 
 
 def test_a_failed_picture_does_not_fail_the_job_and_leaves_no_stale_one(tmp_path):

@@ -219,6 +219,13 @@
   height: 100%;
 }
 
+.scene-direction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: var(--space-3);
+}
+
 .scene-pane-wrap > .scene-pane-host {
   flex: 1 1 auto;
   min-height: 0;

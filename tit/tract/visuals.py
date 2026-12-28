@@ -22,6 +22,8 @@ HISTOGRAM_SUFFIX = "_histogram.png"
 SCENE_FIELDS = ("ti_along", "ti_max")
 #: Points TetraVox loads of one network; above it, it draws an even subset of streamlines.
 MAX_POINTS = 8_000_000
+#: Fibers drawn this far to either side of a slice: a thinner slab shows only fragments.
+SLAB_MM = 5.0
 
 
 def scene_name(name: str) -> str:
@@ -62,11 +64,12 @@ def _tracts_layer(index: int, field: str, values, *, visible: bool) -> dict:
         colorMode="vertex",
         field=field,
         solidColor=[1.0, 1.0, 1.0, 1.0],
-        colormap="inferno",
+        # Its low end is dark blue, not black: seen on the T1 and on a black page.
+        colormap="plasma",
         scale={"kind": "linear", "lo": 0.0, "hi": round(hi, 6)},
         threshold=_no_threshold(),
         lineWidthPx=1.5,
-        slabMm=1.0,
+        slabMm=SLAB_MM,
     )
 
 
@@ -131,6 +134,8 @@ def write_scene(out_dir: str, name: str, anatomy: str, points, fields: dict) -> 
             )
             if p.is_file()
         ]
+        lo, hi = _box(surfaces, points)
+        centre = (lo + hi) / 2.0
         scene = roi_plate.assemble_scene(
             datasets=[
                 roi_plate._dataset(0, anatomy, out_dir, "volume"),
@@ -154,15 +159,21 @@ def write_scene(out_dir: str, name: str, anatomy: str, points, fields: dict) -> 
                     for i, path in enumerate(surfaces, start=2)
                 ),
             ],
-            cursor=[float(v) for v in _densest_point(points)],
-            mm_per_px=0.5,
+            # Every pane is framed on the box; the slices cut where most fibers run (below).
+            cursor=[round(float(v), 3) for v in centre],
+            mm_per_px=1.2 * max(1.0, float((hi - lo).max())) / roi_plate.PANEL_PX,
             bounds=roi_plate._volume_bounds(anatomy),
             meta={"network": name, "unit": "V/m"},
             layout="1+3",
             transparency="peel",
         )
-        # The T1's box is mostly air: the 3D camera looks at the cortex, else at the network.
-        scene["view3d"]["camera"].update(_fit(surfaces, points))
+        scene["cursor"] = [float(v) for v in _densest_point(points)]
+        radius = max(1.0, 0.5 * float(np.linalg.norm(hi - lo)))
+        scene["view3d"]["camera"].update(
+            # 35 degrees: the field of view of ``assemble_scene``'s camera.
+            distance=round(0.8 * radius / math.sin(math.radians(17.5)), 3),
+            rotation=_broadside(points, centre),
+        )
         path = Path(out_dir, scene_name(name))
         path.write_text(json.dumps(scene, indent=1) + "\n", encoding="utf-8")
         roi_plate._announce(path, "json", f"Network scene: {name}")
@@ -170,20 +181,42 @@ def write_scene(out_dir: str, name: str, anatomy: str, points, fields: dict) -> 
         logger.warning("network scene could not be written: %s", exc)
 
 
-def _fit(surfaces: list[str], points: np.ndarray) -> dict:
-    """The 3D camera's target and distance that fill the pane with what it draws."""
+def _box(surfaces: list[str], points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The corners of what the scene draws. The T1's own box is mostly air."""
     import nibabel as nib
 
     drawn = [np.asarray(nib.load(p).darrays[0].data, dtype=float) for p in surfaces]
-    boxes = [(x.min(axis=0), x.max(axis=0)) for x in (*drawn, points)]
-    lo = np.min([box[0] for box in boxes], axis=0)
-    hi = np.max([box[1] for box in boxes], axis=0)
-    radius = max(1.0, 0.5 * float(np.linalg.norm(hi - lo)))
-    return {
-        "target": [round(float(v), 3) for v in (lo + hi) / 2.0],
-        # 35 degrees: the field of view of ``assemble_scene``'s camera.
-        "distance": round(0.85 * radius / math.sin(math.radians(17.5)), 3),
-    }
+    drawn.append(points)
+    return (
+        np.min([x.min(axis=0) for x in drawn], axis=0),
+        np.max([x.max(axis=0) for x in drawn], axis=0),
+    )
+
+
+def _broadside(points: np.ndarray, centre: np.ndarray) -> list[float]:
+    """The 3D camera's rotation (x, y, z, w) that looks along the network's thinnest direction.
+
+    A fixed side view stacks the two hemispheres' bundles. The eye is above the brain, or on the
+    network's side of it when the view is level; the head is upright, or its front is up when
+    seen from above.
+    """
+    offset = points.mean(axis=0) - centre
+    spread = points - points.mean(axis=0)
+    eye = np.linalg.eigh(spread.T @ spread)[1][:, 0]
+    if (eye[2] if abs(eye[2]) > 0.3 else eye @ offset) < 0:
+        eye = -eye
+    tilt = math.acos(min(1.0, max(-1.0, float(eye[2])))) / 2.0
+    turn = 0.0 if eye[2] > 0.94 else math.atan2(eye[0], -eye[1]) / 2.0
+    # Tilted back from the view from above, then turned about the vertical.
+    return [
+        round(v, 6)
+        for v in (
+            math.cos(turn) * math.sin(tilt),
+            math.sin(turn) * math.sin(tilt),
+            math.sin(turn) * math.cos(tilt),
+            math.cos(turn) * math.cos(tilt),
+        )
+    ]
 
 
 def write_histogram(out_dir: str, name: str, means: dict) -> None:

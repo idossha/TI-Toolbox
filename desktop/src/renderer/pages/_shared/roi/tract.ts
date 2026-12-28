@@ -25,8 +25,7 @@ const MAX_DRAWN_EDGES = 64;
 const MAX_OFFERED_EDGES = 12;
 /** Streamlines drawn at once. Past this a bundle is a solid patch and shows less, not more. */
 const MAX_DRAWN_STREAMLINES = 700;
-/** Colour means one thing in the pane: these lines are the chosen network. The rest is grey. */
-export const CHOSEN_LINE: Rgb = [1, 0.72, 0.22];
+/** Lines on offer are grey; the chosen network is coloured by direction (`SceneLines.colors` null). */
 export const OFFERED_LINE: Rgb = [0.3, 0.34, 0.42];
 
 export async function getTractManifest(subject: string): Promise<TractManifest> {
@@ -147,7 +146,7 @@ export function useTractLines(subject: string | undefined, value: NetworkRoiValu
   const lines = useMemo<SceneLines | null>(() => {
     const data = stream.data;
     if (!data || "building" in data || !data.groups || drawn.length === 0) return null;
-    const colors = drawn.map((edge) => ((pairs ?? []).some((pair) => samePair(pair, [edge.region_a, edge.region_b])) ? CHOSEN_LINE : OFFERED_LINE));
+    const colors = drawn.map((edge) => ((pairs ?? []).some((pair) => samePair(pair, [edge.region_a, edge.region_b])) ? null : OFFERED_LINE));
     // A held previous payload may name more groups than the new list has until the new one lands.
     if (data.groups.some((g) => g >= colors.length)) return null;
     return { ...thinLines(data as Pick<SceneLines, "positions" | "offsets" | "groups">), colors, behindFrom: colors.indexOf(OFFERED_LINE) < 0 ? undefined : colors.indexOf(OFFERED_LINE) };

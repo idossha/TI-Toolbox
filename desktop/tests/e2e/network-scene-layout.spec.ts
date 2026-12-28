@@ -183,21 +183,19 @@ test("Networks tab: Layers switches the cortex off and on, and the view does not
   const cortex = pane.getByRole("switch", { name: "Cortex" });
   await expect(cortex).toBeChecked();
 
-  // Read off the id pass, which draws what a click can hit: a hidden cortex must not catch clicks.
+  // Read off the id pass: what is drawn of the cortex, which no click picks here.
   const state = () =>
     page.evaluate(() => {
       const scene = window.__scene!;
-      const grid: [number, number][] = [];
-      for (let y = 8; y < scene.canvas.heightCss; y += 12) for (let x = 8; x < scene.canvas.widthCss; x += 12) grid.push([x, y]);
       return {
         opacity: scene.parts.find((part) => part.id === "gm")?.opacity,
-        cortex: scene.sampleRegions(grid).filter((label) => label !== null).length,
+        cortex: scene.regionFrame()!.regions.filter((label) => label !== null).length,
         lines: scene.lines?.streamlines,
         camera: JSON.stringify(scene.camera),
       };
     });
   const on = await state();
-  expect(on.opacity).toBe(1);
+  expect(on.opacity, "see-through").toBe(0.25);
   expect(on.cortex, "the cortex is drawn by default").toBeGreaterThan(0);
   const hint = pane.getByTestId("scene-pane-hint");
   await expect(hint).toContainText("Click a line");
@@ -207,8 +205,7 @@ test("Networks tab: Layers switches the cortex off and on, and the view does not
   await expect(cortex).not.toBeChecked();
   await expect.poll(async () => (await state()).opacity).toBe(0);
   const off = await state();
-  expect(off.cortex, "nothing of it is left to click").toBe(0);
-  await expect(hint).toHaveText("Click a line to add or remove that connection.");
+  expect(off.cortex, "nothing of it is left").toBe(0);
   expect(off.lines, "the fibres stay").toBe(on.lines);
   expect(off.camera, "the view stays").toBe(on.camera);
   expect(Buffer.compare(await canvas().screenshot(), pixels), "the picture changes").not.toBe(0);

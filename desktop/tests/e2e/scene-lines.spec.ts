@@ -1,6 +1,7 @@
 /**
  * The pane's line pass, read from the drawing buffer (no screenshot). The gallery draws two straight
- * synthetic streamlines in groups 0 and 1 over its fixture head. The CPU projection
+ * synthetic streamlines in groups 0 and 1 over its fixture head, and one along each world axis in
+ * groups 2 to 4, coloured by direction: x red, y green, z blue, the DTI convention. The CPU projection
  * (`window.__scene.project`) says where each line's midpoint falls; the GPU must paint that pixel in
  * the group's swatch, darkened by the one shading factor of the line shader (0.45 to 1, the same for
  * all three channels), and a pick there must return that group. Between the lines nothing of
@@ -19,6 +20,11 @@ const SERVER_URL = process.env.TIT_E2E_SERVER_URL ?? "http://127.0.0.1:8790";
 const TOKEN = process.env.TIT_E2E_TOKEN ?? "mock-token";
 
 const MIDPOINTS: [number, number, number][] = [[0, 0, 30], [0, 0, -30]];
+const AXES: { name: string; mid: [number, number, number]; want: [number, number, number] }[] = [
+  { name: "left-right", mid: [0, 0, 55], want: [255, 0, 0] },
+  { name: "front-back", mid: [45, 0, 0], want: [0, 255, 0] },
+  { name: "up-down", mid: [-45, 0, 0], want: [0, 0, 255] },
+];
 const swatchByte = (group: number) => SCENE_CATEGORICAL[group]!.map((c) => Math.round(c * 255));
 
 let app: ElectronApplication;
@@ -41,7 +47,7 @@ test("each line's midpoint is its swatch, a pick there returns its group, and no
   await page.getByTestId("scene-mount").click();
   await page.waitForFunction(() => window.__scene?.ready === true, null, { timeout: 20_000 });
   await page.getByTestId("scene-gallery-lines").click();
-  await page.waitForFunction(() => window.__scene?.lines?.streamlines === 2, null, { timeout: 5_000 });
+  await page.waitForFunction(() => window.__scene?.lines?.streamlines === 5, null, { timeout: 5_000 });
   await page.waitForFunction(() => window.__scene?.camera.settled === true, null, { timeout: 10_000 });
 
   const read = await page.evaluate((midpoints) => {
@@ -77,6 +83,24 @@ test("each line's midpoint is its swatch, a pick there returns its group, and no
     expect(read.between.slice(0, 3), "nothing of either swatch between the lines").not.toEqual(want);
   }
   expect(read.far?.kind ?? null).not.toBe("edge");
+});
+
+test("a line along one world axis is that axis's colour and no other", async () => {
+  const read = await page.evaluate((mids) => {
+    const scene = window.__scene!;
+    return mids.map((world) => {
+      const { x, y } = scene.project(world);
+      const points: [number, number][] = [];
+      for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) points.push([Math.round(x) + dx, Math.round(y) + dy]);
+      return { pixels: scene.samplePixels(points, false)!, pick: scene.samplePicks([[Math.round(x), Math.round(y)]])[0] };
+    });
+  }, AXES.map((axis) => axis.mid));
+  AXES.forEach(({ name, want }, i) => {
+    const channel = want.indexOf(255);
+    const hit = read[i]!.pixels.some((p) => p[channel]! >= 0.45 * 255 && want.every((c, k) => c === 255 || p[k]! <= 1));
+    expect(hit, `${name}: ${JSON.stringify(read[i]!.pixels)}`).toBe(true);
+    expect(read[i]!.pick).toEqual({ kind: "edge", index: 2 + i });
+  });
 });
 
 test("hiding the lines removes them from the frame and from the pick", async () => {

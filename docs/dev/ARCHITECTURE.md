@@ -631,14 +631,17 @@ surface". Output folders are `subcortical_<region>_<atlas>`, and `mask_<file>_<s
 grey matter in the network's own atlas (locked in the pane) and the listed edges' streamlines over it
 (`GlScene.setLines`, `SceneLines`). Lines are `LINE_STRIP` with primitive restart, about two device
 pixels (half-pixel offset draws, since `gl.lineWidth` is a no-op), drawn over the finished head because a
-streamline runs inside the opaque cortex, and depth-tested against each other only. Each is its group's
-colour, shaded by its angle to the view, over a dark rim. Colour says one thing (`tract.ts`): the chosen
-network is `CHOSEN_LINE`, a connection only on offer is `OFFERED_LINE` and lies behind
-(`SceneLines.behindFrom`), and the cortex keeps atlas colours only for chosen regions once there are any
-(`ScenePane.colorOnlyChosen`); decision S1 still holds: no colormap and no field. A click within 4 CSS px
+streamline runs inside the opaque cortex, and depth-tested against each other only. Each is
+shaded by its angle to the view, over a dark rim. The chosen network is coloured by local direction in the
+subject's world axes (red left-right, green front-back, blue up-down; a `null` in `SceneLines.colors`), with a
+key under the pane; a connection only on offer is `OFFERED_LINE`, grey, and lies behind
+(`SceneLines.behindFrom`). The cortex is see-through and colourless, and only the regions the chosen
+connections join are tinted in their atlas colours (`ScenePane.tinted`). Subcortical ends are not tinted: a
+subject's scene serves the skin and the cortex and no subcortical surface. Decision S1 still holds: no
+colormap and no field. A click within 4 CSS px
 of a line wins over the surface and reports pick kind 3 with the line's group; the pane holds no
-selection, and the page toggles that pair. Only By connection takes line clicks, and only By region and
-By connection take region clicks. At most 64 edges are drawn: the selected ones, then the 12 largest
+selection, and the page toggles that pair. Only By connection takes line clicks. No click on the
+brain picks a region; regions are chosen in the form. At most 64 edges are drawn: the selected ones, then the 12 largest
 others; `thinLines` keeps about 700 streamlines, every k-th of each edge. The value, table and mask form are
 `pages/_shared/roi/NetworkPanel.tsx`, the pane is `pages/_shared/scene/NetworkPane.tsx`. Editing the
 selection, thresholds or name drops the mask and sets `stale`, which is what disables Run until **Use this
@@ -1601,7 +1604,9 @@ holds `tractogram.trx` (whole brain, m2m T1 world RAS mm), `qc.json`, `network.n
 (`write_connections_csv`) is a pair-made selection as a table, whole network first;
 `GET /api/catalog/analyses` lists each such selection in `summary.json` as `tract__<name>`.
 Beside it `tit/tract/visuals.py` writes `<name>.tetravox.json` and `<name>_histogram.png`, and the desktop
-photographs the scene to `<name>.png` (`desktop/src/main/roiPlates.ts`); none of them can fail the job. Each assessed
+photographs the scene to `<name>.png` (`desktop/src/main/roiPlates.ts`); none of them can fail the job. The scene's 3D camera looks along
+the network's direction of least variance, its slices carry the fibers within 5 mm and are framed on the cortex, and the
+photograph of a scene that holds a tractogram has its own page (black, no crosshair, 2x2). Each assessed
 simulation's `Simulations/<sim>/tract/` holds, per selection, `<name>.trx` (resampled streamlines, same
 space) with data_per_vertex `ti_along`, `ti_max`, `ti_avg`, `e1_par`, `e2_par` (`e<2K>_par` for
 mTI; float32, V/m) and data_per_streamline `length_mm`, `ti_along_max`, `ti_along_mean`, `edge_id`

@@ -79,11 +79,11 @@ $$\hat{\mathbf{t}}$$ is the fibre's direction at that point. The points lie 0.5 
 
 ## Choosing a network
 
-You choose part of the network, and the 3D pane draws it in one color on a grey brain. A large network is drawn thinned out, with at most 64 of its connections; the search, the Analyzer and the renders use all of it.
+You choose part of the network, and the 3D pane draws it inside a see-through brain. Color is the direction of the fibre: red runs left–right, green front–back and blue up–down. The cortical regions the network joins are tinted in their atlas colors; subcortical ones, such as the thalamus, are not drawn. A large network is drawn thinned out, with at most 64 of its connections; the search, the Analyzer and the renders use all of it.
 
 - **Preset**: frontal, posterior and temporal thalamocortical, hippocampal-cortical, cingulate-cortical, precentral-brainstem, insular-cortical, amygdala-cortical, basal ganglia-cortical and interhemispheric cortical. A preset is a set of regions on the subject's own labels, not an anatomical claim.
 - **By region**: **From** regions and, optionally, **To** regions.
-- **By connection**: regions, which you can click in the 3D pane, then connections from a list, largest first. The 3D pane draws the 12 largest you have not chosen in grey, and clicking a line adds or removes it. Connections with fewer streamlines than **Advanced ▸ Fewest streamlines** are not listed.
+- **By connection**: regions, then connections from a list, largest first. The 3D pane draws the 12 largest you have not chosen in grey, and clicking a line adds or removes it. Connections with fewer streamlines than **Advanced ▸ Fewest streamlines** are not listed.
 
 **Same-side thalamocortical presets.** Thalamocortical presets keep same-hemisphere connections by default, decided by the subject's atlas labels. This is a specificity convention, not a claim that crossed fibres are false. **Advanced**, the Plan and a render's `network.json` state what was left out, and **Advanced ▸ Include opposite-hemisphere connections** adds it back, with `_with_opposite` on the network's name. No other way of choosing is filtered.
 

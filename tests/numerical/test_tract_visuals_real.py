@@ -70,7 +70,13 @@ def test_scene_shows_the_fibers_inside_the_cortex(written):
     assert along["scale"]["lo"] == 0
     assert along["scale"]["hi"] == pytest.approx(0.99, abs=2e-3)
     np.testing.assert_allclose(scene["cursor"], [2, 1, 1], atol=1e-6)
+    # Framed on the cortex, x -60..60, y and z 0..10, not on the T1's box or the cursor.
     np.testing.assert_allclose(scene["view3d"]["camera"]["target"], [0, 5, 5])
+    assert [s["camera"]["mmPerPx"] for s in scene["slices"]] == pytest.approx(
+        [1.2 * 120 / 533] * 3, abs=1e-6
+    )
+    for layer in (along, peak):
+        assert (layer["colormap"], layer["slabMm"]) == ("plasma", 5)
 
 
 def test_histogram_is_a_picture(written):

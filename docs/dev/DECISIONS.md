@@ -5388,6 +5388,8 @@ Verified by `desktop/tests/unit/scene-label-layout.test.ts` and `desktop/tests/e
 
 ## 2026-12-24 — A network is one colour on a grey brain, and its rare settings are under Advanced
 
+**Superseded 2026-12-27** for the colours and for picking regions in the pane (see that entry); the rest stands.
+
 **Decision.** In the 3D pane the chosen network is one colour, connections on offer are dark grey behind it, and the cortex is plain except chosen regions. By connection offers the 12 largest unchosen connections, not 64; at most about 700 streamlines are drawn. The form shows the list, one count line and one button (**Use this network**); hemisphere, streamline floor, voxel threshold, name and whole-tractography totals are under **Advanced**. The app says "connection", not "edge". Replaces the per-edge swatches of the network-target entry.
 
 **Why.** Every edge had its own colour over an atlas with its own 34, with no legend for a preset: colour carried nothing and hid the shape. Sixty-four connections were drawn before one was chosen, and the mask step asked for a name and a threshold nobody had a reason to change.
@@ -5419,6 +5421,12 @@ a page of pictures, and its numbers were shown nowhere.
   `tit/tract/visuals.py`), as a region analysis does. Numbers alone did not say where along the network
   the field is high. The scene points at the measured `.trx`, so it cannot disagree with the table. The
   exporter stays the place for made-to-order pictures.
+- That scene is drawn to be read (2026-12-27): `plasma` instead of `inferno`, whose low end is black; a
+  10 mm slab instead of 2 mm, which left fragments; the 3D camera along the network's thinnest direction
+  instead of a fixed side view, which stacked the hemispheres; slices framed on the cortex. Its photograph
+  is on black without the crosshair. Other scenes' pages are unchanged. Rejected: tinting the joined
+  regions, because TetraVox fills an annotation only in the atlas's own colors, which read as field values
+  through the fibers. TetraVox shows no unit on a tractogram's color bar and draws the bar in every panel.
 - The chooser opens on the preset list everywhere, and the first choice records which list it came from;
   without that a preset was named and drawn as a hand-picked set, with 64 edges of its seeds in the pane.
 
@@ -5446,3 +5454,17 @@ with one tangent each (`target_points`, scored as `dir_TI`, equal to `tit.calc.e
 - Points outside brain tissue are dropped and counted, never scored as zero.
 - Focality is refused: the background has no fibers.
 - Checked on sub-001: the search reported 0.1528 V/m, the direct simulation gives 0.1520.
+
+## 2026-12-27 — A network is coloured by direction in a see-through brain, and the pane picks no region
+
+**Decision.** In the 3D pane of a network target the chosen streamlines are coloured by local direction (red left-right, green front-back, blue up-down), with a key under the pane. The cortex is see-through and colourless, and only the regions the chosen connections join are tinted, faintly, in their atlas colours. Connections on offer stay grey and behind. A click on the brain does nothing; regions are chosen in the form, and a click on a line still toggles a connection. Supersedes the 2026-12-24 entry "A network is one colour on a grey brain" for colour and region picking.
+
+**Why.** The maintainer asked for it. One yellow said only "chosen", which grey against colour already says; direction shows the shape of a bundle and is the convention of the renders. An opaque cortex could not show what lies inside it or behind it. The objection of 2026-12-24, that direction means nothing to a reader who does not know the convention, is answered by the key.
+
+**Alternatives rejected.** Tinting the form's seeds: a network joins two ends, and a seed with no chosen connection joins nothing. Tinting subcortical ends: a subject's scene has no subcortical surface, and the packaged guide's is another head's; it needs server work. Keeping region clicks: through a see-through cortex a click does not say which side it meant. Painting the key into the canvas: it could not be read by a test or a screen reader.
+
+**Cost.** Two connections of one network still cannot be told apart by colour. Pure blue is dark: an up-down fibre is told from the brain by hue and its dark rim, not by brightness. A tinted region on the far side shows through the near one.
+
+Measured on sub-001's posterior thalamocortical preset (434 streamlines, 18 tinted regions, L and T views): median max-min of RGB is 34 and 36 on tinted cortex and 3 and 2 on the rest; line pixels have a median relative luminance of 0.40 and 0.31 against 0.047 and 0.045 for the brain. The canvas is the same pixels in the light and dark themes.
+
+Verified by `desktop/tests/e2e/scene-lines.spec.ts` (a line along each axis is that axis's colour), `desktop/tests/e2e/network-target.spec.ts` (the unconnected cortex carries no atlas colour, a click on a region edits nothing) and `desktop/tests/unit/scene-cortex.test.tsx` (which regions are tinted).

@@ -12,7 +12,7 @@
  * | `target`  | Optimizer | add/remove that atlas region from the ROI         | the ROI picker's region list IS the pane's selection |
  * | `target`  | Optimizer (Ex/mEx, **Electrodes** gesture) | toggle that electrode into the active bucket | editing a bucket re-colours its dots |
  * | `inspect` | Analyzer  | add/remove that atlas region from the analysis ROI | the analysis ROI is drawn where it will be measured |
- * | `target`  | Optimizer (Network) | add/remove that region from the seeds; a line toggles its edge | the seed and edge lists ARE the pane's selection |
+ * | `target`  | Network targets (`NetworkPane`) | a line toggles its connection; regions are chosen in the form only | the connected regions are tinted on a see-through brain |
  *
  * An Ex/mEx row names a leadfield, and a leadfield is an EEG net: the pane draws that net's cap on
  * the head exactly as the Simulator does, and a **Target | Electrodes** segmented control in the
@@ -212,12 +212,13 @@ export interface ScenePaneProps {
   /** `target`/`inspect`: the form's region list. The same array `<RoiPicker>` holds. */
   regions?: SceneRegionRef[];
   onRegionsChange?: (regions: SceneRegionRef[], atlas?: string) => void;
-  /** Streamlines over the head, coloured by the page's own rows (a network target's edge table). */
+  /** Streamlines over the head, grouped by the page's own rows (a network target's edge table). */
   lines?: SceneLines | null;
   /** A click on a line, by its group: the page's row, which the page toggles. */
   onLinePick?: (group: number) => void;
-  /** Paint only the chosen regions in their atlas colour and leave the rest of the cortex plain. */
-  colorOnlyChosen?: boolean;
+  /** Draw the cortex see-through and colourless but for these regions, faint in their atlas colours:
+   *  what a network connects, shown and never picked. */
+  tinted?: SceneRegionRef[];
   /** What the cursor is over when it is over a line, by group. */
   lineLabel?: (group: number) => string | null;
   /** The page has fixed the atlas (a network's own), so the pane offers no atlas selector. */
@@ -225,8 +226,6 @@ export interface ScenePaneProps {
   /** Layers offers a **Cortex** switch, on by default: the Visual exporter's Networks tab, where the
    *  fibres inside the cortex are what is being looked at. */
   cortexSwitch?: boolean;
-  /** Told whether that switch has the cortex hidden, for a page whose `note` offers cortex clicks. */
-  onCortexHiddenChange?: (hidden: boolean) => void;
   /** `false` neither fetches nor draws the cortex: the Simulator, where the scalp is what is aimed at. */
   cortex?: boolean;
   /** A page-supplied sentence for a target the pane cannot draw (subcortical, a saved ROI CSV). */
@@ -289,6 +288,9 @@ const hexToRgb = (hex: string): [number, number, number] => [
 /** `"EEG10-10_UI_Jurak_2007.csv"` and `"EEG10-10_UI_Jurak_2007"` are one net. */
 const bareNet = (name: string): string => name.replace(/\.csv$/i, "");
 
+/** The cortex under a network's fibres (`tinted`). */
+const SEE_THROUGH_OPACITY = 0.25;
+
 const NO_PARTS: ScenePart[] = [];
 const NO_MARKERS: SceneMarker[] = [];
 
@@ -338,11 +340,10 @@ export function ScenePane({
   onRegionsChange,
   lines = null,
   onLinePick,
-  colorOnlyChosen = false,
+  tinted,
   lineLabel,
   atlasLocked = false,
   cortexSwitch = false,
-  onCortexHiddenChange,
   cortex = true,
   note,
   showing = null,
@@ -528,6 +529,7 @@ export function ScenePane({
     setExploded(false);
   }
 
+  const seeThrough = !!tinted;
   const parts = useMemo<ScenePart[]>(() => {
     const out: ScenePart[] = [];
     // Grey matter first: it is inside the skin, so it is drawn first with depth writes off — the
@@ -542,9 +544,9 @@ export function ScenePane({
         labels: alignment.aligned ? (labelData?.labels ?? null) : null,
         offsets,
         color: SCENE_PALETTE.gm,
-        // Always fully opaque, with no slider: the cortex is the anatomy being aimed at, not a
-        // veil over something behind it.
-        opacity: 1,
+        // Fully opaque, with no slider: the cortex is the anatomy being aimed at, not a veil over
+        // something behind it. Under a network it is that veil: the fibres are what is looked at.
+        opacity: seeThrough ? SEE_THROUGH_OPACITY : 1,
         opacityLocked: true,
         switchable: cortexSwitch && atlasPart === "gm",
         order: 0,
@@ -567,7 +569,7 @@ export function ScenePane({
       });
     }
     return out.length > 0 ? out : NO_PARTS;
-  }, [gmData, skinData, labelData, alignment.aligned, gesture, showingPlacements, atlasPart, offsets, cortexSwitch]);
+  }, [gmData, skinData, labelData, alignment.aligned, gesture, showingPlacements, atlasPart, offsets, cortexSwitch, seeThrough]);
 
   const box6 = (box: number[] | null | undefined): Bounds | undefined =>
     box && box.length === 6 ? (box as Bounds) : undefined;
@@ -797,8 +799,8 @@ export function ScenePane({
 
   // ---- legend --------------------------------------------------------------------------------
   const selectedRegionRows = useMemo(
-    () => formRegions.filter((region) => legend.some((row) => row.id === region.id && (row.hemi || undefined) === region.hemi)),
-    [formRegions, legend],
+    () => (tinted ?? formRegions).filter((region) => legend.some((row) => row.id === region.id && (row.hemi || undefined) === region.hemi)),
+    [tinted, formRegions, legend],
   );
 
   /**
@@ -808,8 +810,8 @@ export function ScenePane({
    * so this is only the packing, and it is memoised on the legend because it is an upload.
    */
   const labelColors = useMemo(
-    () => buildLabelColors(colorOnlyChosen ? legend.filter((row) => formRegions.some((region) => region.id === row.id && region.hemi === (row.hemi || undefined))) : legend),
-    [legend, colorOnlyChosen, formRegions],
+    () => buildLabelColors(tinted ? legend.filter((row) => tinted.some((region) => region.id === row.id && region.hemi === (row.hemi || undefined))) : legend),
+    [legend, tinted],
   );
 
   const paneLegend = useMemo<LegendEntry[]>(() => {
@@ -1016,7 +1018,6 @@ export function ScenePane({
             markersOccluded={!placedMarkers || placedOccluded}
             actualSize={actualSizeOn}
             onActualSizeChange={actualSizeOffered ? setActualSize : undefined}
-            onPartSwitchedOffChange={onCortexHiddenChange}
             /* A placement dot is one of four to eight, carries a name and has to be aimed at; an
                EEG net's is one of 185. */
             markerScale={placedMarkers && !placedOccluded ? 1.5 : undefined}
