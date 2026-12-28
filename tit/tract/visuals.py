@@ -62,7 +62,9 @@ def _tracts_layer(index: int, field: str, values, *, visible: bool) -> dict:
         field,
         kind="tracts",
         visible=visible,
-        showColorbar=visible,
+        # On for the hidden one too: the viewer draws a bar only for a visible layer,
+        # so a colouring switched on there would otherwise have none.
+        showColorbar=True,
         colorMode="vertex",
         field=field,
         solidColor=[1.0, 1.0, 1.0, 1.0],

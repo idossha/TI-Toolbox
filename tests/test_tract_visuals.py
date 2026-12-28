@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from tit import catalog
+from tit.figures import roi_plate
 from tit.paths import get_path_manager
 from tit.tract import visuals
 from tit.tract.group import bundle_problem
@@ -102,6 +103,29 @@ def test_the_camera_stands_where_the_whole_bundle_is_in_view(direction):
     widest = np.degrees(np.arccos(np.minimum(cosine, 1))).max()
     # In view, and filling it: 17.5 degrees is half of TetraVox's 35.
     assert 16 < widest < 17.5
+
+
+def test_both_colourings_have_a_colour_bar_and_one_is_shown(tmp_path, monkeypatch):
+    # The T1 is read with nibabel, which is mocked on the host.
+    monkeypatch.setattr(roi_plate, "anatomy_layer", lambda path: {"kind": "volume"})
+    monkeypatch.setattr(roi_plate, "_volume_bounds", lambda path: ([-20] * 3, [20] * 3))
+    get_path_manager(str(tmp_path))
+    along = np.arange(3.0)
+    visuals.write_scene(
+        str(tmp_path),
+        "net",
+        str(tmp_path / "T1.nii.gz"),
+        [[0, 0, 0], [1, 2, 0], [3, 0, 1]],
+        {"ti_along": along, "ti_max": 2 * along},
+    )
+    scene = json.loads((tmp_path / "net.tetravox.json").read_text())
+    layers = [layer for layer in scene["layers"] if layer["kind"] == "tracts"]
+    assert [(t["field"], t["visible"], t["showColorbar"]) for t in layers] == [
+        ("ti_along", True, True),
+        ("ti_max", False, True),
+    ]
+    # p99.9 of 0, 1, 2 and of 0, 2, 4.
+    assert [t["scale"]["hi"] for t in layers] == pytest.approx([1.998, 3.996])
 
 
 def test_a_failed_picture_does_not_fail_the_job_and_leaves_no_stale_one(tmp_path):

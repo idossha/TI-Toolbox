@@ -82,6 +82,7 @@ def test_scene_shows_the_fibers_inside_the_cortex(written):
     )
     for layer in (along, peak):
         assert (layer["colormap"], layer["slabMm"]) == ("plasma", 5)
+        assert layer["showColorbar"] is True
 
 
 @pytest.mark.parametrize("cortex", [True, False])
