@@ -63,6 +63,7 @@ import { ExplodeButton } from "./ExplodeButton";
 import { Select } from "../../../ui/Select";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { ChannelLegend } from "../../../ui/ChannelLegend";
+import { useModalOpen } from "../../../ui/Overlay";
 import { SceneError, type GuideId, type GuideManifest, type SceneLegendRow, type SceneManifest } from "./api";
 import {
   DEFAULT_OPACITY,
@@ -74,6 +75,7 @@ import {
   channelByElectrode,
   explodeOffered,
   firstEmptySlot,
+  hintUnderDialog,
   labelsAlignment,
   markerIndicesFor,
   markersFromElectrodes,
@@ -896,7 +898,8 @@ export function ScenePane({
   })();
   // The Simulator draws the job's own head: a stand-in is named whatever else the hint says, so it
   // is never mistaken for the subject's.
-  const hint = mode === "montage" && standIn && hintText !== standIn ? `${standIn} ${hintText}` : hintText;
+  const openHint = mode === "montage" && standIn && hintText !== standIn ? `${standIn} ${hintText}` : hintText;
+  const hint = useModalOpen() ? hintUnderDialog(openHint) : openHint;
 
   // ---- the debug handle ----------------------------------------------------------------------
   useEffect(() => {

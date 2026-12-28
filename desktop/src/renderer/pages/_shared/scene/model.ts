@@ -324,3 +324,12 @@ export function atlasSurfacePart(entry?: { kind?: string; aligned_to?: string })
 export function explodeOffered(guide: string, drawnSubject: string | null, atlasLabelled: boolean, atlasPart: string): boolean {
   return guide === "mni" && drawnSubject === null && atlasLabelled && atlasPart !== "gm";
 }
+
+/**
+ * A pane's hint while a dialog covers it: a click needs the dialog closed first, and there is
+ * nothing to hover. Every hint and `note` words its offers as "Click …" and "Point at …" sentences,
+ * so the rule is here once instead of in each page that writes one.
+ */
+export function hintUnderDialog(hint: string): string {
+  return hint.replace(/ ?Point at [^.]*\./, "").replace(/(^|\. )Click /, "$1Close the dialog, then click ");
+}
