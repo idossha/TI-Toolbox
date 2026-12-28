@@ -6,7 +6,11 @@
  * the user names.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import { ApiError } from "../../../api/client";
+import { getJobSpec } from "../../../app/jobs-rail/api";
+import { isRunning } from "../../../app/jobs-rail/model";
+import { useJobsStream } from "../../../app/jobs/useJobsStream";
 import { Button } from "../../../ui/Button";
 import { Callout, Skeleton } from "../../../ui/Feedback";
 import { Field, TextInput } from "../../../ui/Field";
@@ -14,11 +18,15 @@ import { NumberInput } from "../../../ui/NumberInput";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { Select } from "../../../ui/Select";
 import { SelectionList, SelectionPicker, type SelectionItem } from "../../../ui/SelectionList";
+import { notify, notifySubmitError } from "../../../ui/Toast";
 import { Checkbox } from "../../../ui/Toggle";
+import { submitJobGroup } from "../run/jobGroups";
 import {
   autoNetworkName,
+  buildNetworkAssessConfig,
   CONNECTION_METRICS,
   HOW_LABELS,
+  measuresWholeTractogram,
   pairsFromTo,
   pairTotals,
   presetPairs,
@@ -39,11 +47,39 @@ const DEFAULT_TOP_N = 10;
 /** `tit.server.routes.tract.DEFAULT_MIN_N`. */
 const DEFAULT_MIN_N = 5;
 
-export function NetworkChooser({ value, onChange, subject, simulation, disabled, nameLabel, nameHelp, advanced, strongestEmpty, extra }: {
+/** The tract job "Strongest here" reads: ranking every connection takes the whole tractogram. */
+function MeasureEveryConnection({ subject, simulation, disabled }: { subject: string; simulation: string; disabled?: boolean }) {
+  const { jobs } = useJobsStream();
+  const active = Object.values(jobs).filter((job) => job.kind === "tract" && isRunning(job) && job.subject_ids.includes(subject));
+  const specs = useQueries({ queries: active.map((job) => ({ queryKey: ["job", job.id, "spec"], queryFn: () => getJobSpec(job.id), staleTime: Infinity })) });
+  const submit = useMutation({
+    // An out-of-date measurement is replaced: this button is only shown when there is no current one.
+    mutationFn: () => submitJobGroup("tract", buildNetworkAssessConfig(subject, simulation), [subject], { overwrite: true }),
+    onSuccess: () => notify.success(`Queued: every connection of sub-${subject} in ${simulation}.`),
+    onError: (error) => notifySubmitError("The job was not queued.", error),
+  });
+  // The one just queued counts before its spec is read.
+  const own = submit.data?.jobs[0];
+  const measuring = specs.some((spec) => !!spec.data && measuresWholeTractogram(spec.data.config, simulation)) || (!!own && isRunning(jobs[own.id] ?? own));
+  return (
+    <>
+      <Button variant="secondary" size="sm" disabled={disabled || submit.isPending || measuring} onClick={() => submit.mutate()} data-testid="network-measure-all">
+        Measure every connection
+      </Button>
+      <p className="field-help">
+        {measuring
+          ? "The job for this is queued or running. The list appears here when it is done."
+          : "One job reads the fields along the whole tractogram. It takes several minutes, and is needed again only after the simulation or the tractography changes."}
+      </p>
+    </>
+  );
+}
+
+export function NetworkChooser({ value, onChange, subject, simulation, disabled, nameLabel, nameHelp, advanced, extra }: {
   value: NetworkRoiValue;
   onChange: (value: RoiValue) => void;
   subject: string | undefined;
-  /** Offers "Strongest here", which reads this simulation's assessed edges. */
+  /** Offers "Strongest here", which reads this simulation's whole-tractogram measurement. */
   simulation?: string;
   disabled?: boolean;
   /** The name field of a choice that keeps one, as a mask does; a dated render has none. */
@@ -51,14 +87,12 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
   nameHelp?: string;
   /** The page's own seldom-changed settings, shown under Advanced with the chooser's. */
   advanced?: ReactNode;
-  /** What the Strongest tab offers while this simulation has no assessed edges. */
-  strongestEmpty?: ReactNode;
   /** One more way in, beside the four (the user's own file). A subject with no network has only this. */
   extra?: { label: string; active: boolean; onSelect: () => void; content: ReactNode };
 }) {
   const manifest = useTractManifest(subject);
   const fingerprint = manifest.data?.fingerprint;
-  // The preset list opens first; a region clicked in the pane before any choice is a seed to narrow.
+  // The preset list opens first. A choice without `how` was saved before it was recorded, or by a script.
   const how = value.how ?? (value.seeds.length > 0 || value.pairs.length > 0 ? "connection" : "preset");
   const edges = useTractEdges(subject, value.seeds, fingerprint);
   const presets = useQuery({
@@ -227,7 +261,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
             <Field
               label={how === "region" ? "From" : "Regions"}
               required
-              help={how === "region" ? "One region is enough: without a To, every connection it has." : "Their connections are listed below. Choose regions here, or click them in the 3D pane."}
+              help={how === "region" ? "One region is enough: without a To, every connection it has." : "Choose regions here; their connections are listed below."}
             >
               <SelectionPicker
                 items={regionItems}
@@ -297,7 +331,7 @@ export function NetworkChooser({ value, onChange, subject, simulation, disabled,
             connections.error ? (
               <div data-testid="network-strongest-empty" style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
                 <Callout kind="info">{connections.error.message}</Callout>
-                {strongestEmpty}
+                {simulation && connections.error instanceof ApiError && connections.error.status === 404 && <MeasureEveryConnection subject={subject} simulation={simulation} disabled={disabled} />}
               </div>
             ) : (
               <div className="form-grid">

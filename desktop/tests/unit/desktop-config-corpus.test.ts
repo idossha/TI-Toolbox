@@ -877,6 +877,7 @@ describe("desktop config corpus", () => {
       tractCase("retrack", "Track again over an existing tractogram", tractJobConfig("001", "DK40", true, true)),
       tractCase("assess-own", "Assess a file the user loaded before its render", buildOwnAssessConfig("001", "M1", "mine") as unknown as { stages: string[] }),
       tractCase("assess-network", "Measure one chosen network: an Analyzer job, or before its render", buildNetworkAssessConfig("001", "M1", { name: "posterior_thalamocortical", kind: "edges", regions: ["Left-Thalamus-Proper"], pairs: [["Left-Thalamus-Proper", "lh.lingual"]] }) as { stages: string[] }),
+      tractCase("assess-whole", "Measure every connection, from an empty Strongest here", buildNetworkAssessConfig("001", "M1") as { stages: string[] }),
       tractCase("rank", "Rank an ex run on a network mask", rankingConfig("001", "run1", "GSN-HydroCel-185_leadfield.hdf5", mask, 20)),
     ]);
   });

@@ -79,8 +79,8 @@ the cross-tool entry in [DECISIONS.md](DECISIONS.md).
   `ensure_total_readout_time(repair=False)` before the long run. With no reverse-PE fieldmap, SyN correction runs, with poorer
   endpoint precision where susceptibility distortion is largest.
 - `tit.tract` writes into the head model's derivatives, so run it in a separate working project with file-level links to the
-  source data, mounted read-only. Measured on ernie and CHN: track + network 8–9 min, assess about 5 min, peak RSS 6–8 GB. QSIPrep wall
-  time was not measured.
+  source data, mounted read-only. Measured on ernie and CHN: track + network 8–9 min, assess of the whole tractogram about 5 min, peak
+  RSS 6–8 GB. An assess of one network took 28 s and 2.9 GB (sub-001, 1,363 streamlines). QSIPrep wall time was not measured.
 
 **The result is uninterpretable if** predictor and local field are collinear at parcel level (VIF > 10, or R² of predictor on field
 > 0.9), a carrier-only placebo shows the same association, frame QC fails, fewer than 80 % of streamlines have an end assigned to

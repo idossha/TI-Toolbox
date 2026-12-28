@@ -11,6 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { connectLauncher, gotoPage, launchElectronApp } from "./_helpers";
+import { OFFERED_LINE } from "../../src/renderer/pages/_shared/roi/tract";
+import { DIRECTIONS, SCENE_PALETTE } from "../../src/renderer/scene/palette";
 import { clearOptRows, addOptRow, openOptEditor, closeOptEditor, setOptSubject } from "./_jobs";
 
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL ?? "http://127.0.0.1:8790";
@@ -128,8 +130,8 @@ test("S1-S4: seeds list the edges, a mask completes the row, an edit makes it st
 });
 
 /** The most a colourless pixel can have: every one is a shaded mix of canvas, skin and grey matter,
- *  and the skin (#c8b6a6) is the most coloured of the three. One more for rounding. */
-const COLOURLESS = 0xc8 - 0xa6 + 1;
+ *  and the skin is the most coloured of the three. One more for rounding. */
+const COLOURLESS = Math.round(255 * (Math.max(...SCENE_PALETTE.skin) - Math.min(...SCENE_PALETTE.skin))) + 1;
 
 const view = async (name: string): Promise<void> => {
   await page.locator('[data-page-active="true"]').getByRole("radio", { name, exact: true }).click();
@@ -175,7 +177,13 @@ test("the pane draws the listed edges and a click on a line toggles that edge", 
   await expect(page.getByTestId("scene-pane-atlas-locked")).toHaveText("Atlas: DK40");
 
   // The mock's lines run left to right, so the chosen one is red alone and the offered one is grey.
-  await expect(page.getByTestId("network-direction-key")).toHaveText("Red: left–rightGreen: front–backBlue: up–down");
+  const key = page.getByTestId("network-direction-key");
+  await expect(key).toHaveText("Red: left–rightGreen: front–backBlue: up–down");
+  // Each swatch is its own axis's colour, x, y, z being pure red, green, blue (`scene-lines.spec.ts`).
+  const swatches = await key.locator(".scene-direction").evaluateAll((items) =>
+    items.map((item) => [getComputedStyle(item.querySelector(".scene-legend-swatch")!).backgroundColor, item.textContent]),
+  );
+  expect(swatches).toEqual(DIRECTIONS.map(([, label], axis) => [`rgb(${[0, 1, 2].map((c) => (c === axis ? 255 : 0)).join(", ")})`, label]));
   await expect(page.getByTestId("scene-pane-hint")).toContainText("Click a line");
   await page.waitForFunction(() => window.__scene?.camera.settled === true);
   const [red, grey] = await page.evaluate(() =>
@@ -185,8 +193,9 @@ test("the pane draws the listed edges and a click on a line toggles that edge", 
     }),
   );
   expect(red!.some(([r, g, b]) => r! >= 0.45 * 255 && g! <= 1 && b! <= 1), JSON.stringify(red)).toBe(true);
-  // OFFERED_LINE, [0.3, 0.34, 0.42], under the one shading factor.
-  expect(grey!.some(([r, g, b]) => b! >= 0.45 * 107 && b! <= 108 && Math.abs(r! / b! - 0.3 / 0.42) < 0.05 && Math.abs(g! / b! - 0.34 / 0.42) < 0.05), JSON.stringify(grey)).toBe(true);
+  // OFFERED_LINE under the one shading factor.
+  const [offR, offG, offB] = OFFERED_LINE;
+  expect(grey!.some(([r, g, b]) => b! >= 0.45 * 255 * offB && b! <= 255 * offB + 1 && Math.abs(r! / b! - offR / offB) < 0.05 && Math.abs(g! / b! - offG / offB) < 0.05), JSON.stringify(grey)).toBe(true);
 
   // The chosen connection's ends (insula, thalamus) are not on the mock's 32-label cortex: no tint.
   await view("R");
@@ -207,12 +216,22 @@ test("the pane draws the listed edges and a click on a line toggles that edge", 
   expect(Object.keys(plain).length, "regions in view").toBeGreaterThan(5);
   for (const [name, { most }] of Object.entries(plain)) expect(most, `${name} without colour`).toBeLessThanOrEqual(COLOURLESS);
   // Faint, but its typical pixel is more coloured than any pixel of the brain was without it.
+  expect(Object.keys(tinted)).toContain("lh.precentral");
   const plainMost = Math.max(...Object.values(plain).map(({ most }) => most));
   for (const [name, { median }] of Object.entries(tinted)) {
     if (name === "lh.precentral") expect(median, name).toBeGreaterThan(plainMost);
     else expect(median, name).toBe(plain[name]!.median);
   }
-  // A click on the brain, on a region, edits nothing.
+  // A click on the brain, on a region, edits nothing: the form's seeds and rows are the same after it.
+  const form = async () => {
+    const dialog = await openOptEditor(page, page.locator("tbody[data-opt-row]").first());
+    const seeds = await dialog.getByTestId("network-seeds").innerText();
+    const rows = await dialog.getByTestId("network-edges").getByRole("option").evaluateAll((all) => all.map((row) => [row.textContent, row.getAttribute("aria-selected")]));
+    await closeOptEditor(page);
+    return { seeds, rows };
+  };
+  const chosen = await form();
+  expect(chosen.rows.map(([, selected]) => selected)).toEqual(["true", "true"]);
   const onRegion = await page.evaluate(() => {
     const scene = window.__scene!;
     const frame = scene.regionFrame()!;
@@ -223,6 +242,7 @@ test("the pane draws the listed edges and a click on a line toggles that edge", 
   });
   await page.mouse.click(canvas!.x + onRegion.x, canvas!.y + onRegion.y);
   await expect(page.getByRole("button", { name: "Clear selection" })).toHaveCount(0);
+  expect(await form()).toEqual(chosen);
   expect(await page.evaluate(() => [window.__scenePane!.gesture, window.__scenePane!.selectedRegions.length, window.__scene!.lines!.groups])).toEqual(["none", 1, 2]);
 });
 

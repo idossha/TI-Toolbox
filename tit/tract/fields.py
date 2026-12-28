@@ -17,15 +17,19 @@ Output, per simulation, in ``Simulations/<sim>/tract/`` (the data contract):
   data_per_vertex ``ti_along``, ``ti_max``, ``ti_avg``, ``e1_par``, ``e2_par`` (...
   ``e<2K>_par`` for mTI; float32, V/m) and data_per_streamline ``length_mm``,
   ``ti_along_max``, ``ti_along_mean``, ``edge_id`` (int, -1 = unassigned);
-* ``<selection>.tetravox.json`` and ``<selection>_histogram.png`` for a selection made from
-  region pairs (:mod:`tit.tract.visuals`);
-* ``edges.json`` -- edge_id -> region_a, region_b, n_streamlines, summary statistics;
-* ``connectome_<metric>.npz`` -- ``matrix``, ``labels``, ``definition``;
-* ``summary.json``; plus ``streamline_metrics.npz`` (every per-streamline metric, keyed by
-  tractogram index) and ``profiles.npz`` (per-edge along-tract node medians).
+* ``<selection>.csv``, ``<selection>.tetravox.json`` and ``<selection>_histogram.png`` for a
+  selection made from region pairs (:mod:`tit.tract.visuals`);
+* ``summary.json`` -- ``bundles``, one record per selection measured here by any run; its
+  top-level counts, parameters, ``seconds`` and ``top_edges`` are the last whole-tractogram
+  run's, absent when there was none;
+* only from a run that measured the whole tractogram: ``edges.json`` (edge_id -> region_a,
+  region_b, n_streamlines, summary statistics), ``connectome_<metric>.npz`` (``matrix``,
+  ``labels``, ``definition``), ``streamline_metrics.npz`` (every per-streamline metric, keyed
+  by tractogram index) and ``profiles.npz`` (per-edge along-tract node medians).
 
-Every streamline is assessed (edges, connectomes and per-streamline metrics never depend on
-the selections) and oriented first (:func:`tit.tract.network.orient`): ``region_a`` ->
+A run measures what it was asked for: the streamlines its selections pick, or the whole
+tractogram when it has no selection or one of kind ``all``. They are oriented first
+(:func:`tit.tract.network.orient`): ``region_a`` ->
 ``region_b`` when its ends have different regions, so ``e<c>_par``, the activating function
 and the profiles have one sign convention per edge.
 """
@@ -128,9 +132,13 @@ def sample_carriers(paths, points: np.ndarray, cache=None):
             if th is not None:
                 raise ValueError(f"{path.name} is not on the first carrier's mesh")
             cache["key"] = key
+            # minutes for a whole tractogram, and SimNIBS prints nothing meanwhile
+            logger.info(f"assess: locating {len(points):,} points in the head mesh")
+            t0 = time.time()
             cache["th"] = mesh.find_tetrahedron_with_points(
                 points, compute_baricentric=False
             )
+            logger.info(f"assess: located in {time.time() - t0:.0f} s")
         th = cache["th"]
         outside = th < 1
         values = np.zeros((len(points), 3))
@@ -276,10 +284,11 @@ def assess_simulation(
     resampled,
     cache: dict | None = None,
 ) -> dict:
-    """Assess one simulation on every (oriented) streamline; write its outputs.
+    """Assess one simulation on the (oriented) streamlines to measure; write its outputs.
 
-    *network* holds the oriented ``labels`` (:func:`run_assess`); *resampled* is
-    ``(points, offsets, h, tangents, curvature)``; *cache* goes to :func:`sample_carriers`.
+    *network* holds their oriented ``labels``, their ``index`` in the tractogram and whether
+    they are the ``whole`` of it (:func:`run_assess`); *resampled* is ``(points, offsets, h,
+    tangents, curvature)``; *cache* goes to :func:`sample_carriers`.
     """
     from tit.paths import get_path_manager
 
@@ -302,7 +311,7 @@ def assess_simulation(
     table["edge_id"] = edge_id
     table["label_a"], table["label_b"] = network["labels"].T
     table["reversed"] = network["reversed"]
-    table["tractogram_index"] = np.arange(len(edge_id))
+    table["tractogram_index"] = network["index"]
 
     ref = pm.t1(subject_id)
     bundles = {}
@@ -349,8 +358,20 @@ def assess_simulation(
             "regions": sel.regions,
             "pairs": sel.pairs,
             "n_selected": int(len(pick)),
+            "step_mm": cfg.step_mm,
+            "af_scale_mm": cfg.af_scale_mm,
+            "thresholds_v_per_m": list(cfg.thresholds),
+            "n_points": int(len(idx)),
+            "points_outside_brain_mesh": int(outside[idx].sum()),
             **summary,
         }
+        if sel.kind != "all":
+            # What its .trx's edge ids mean: a rebuilt network renumbers them.
+            bundles[sel.name]["edges"] = {
+                str(e): [names[a] for a in pairs[e]]
+                for e in np.unique(edge_id[pick]).tolist()
+                if e >= 0
+            }
 
     edges = _edge_records(table, edge_id, pairs, names, cfg.thresholds)
     for sel in cfg.selections:
@@ -361,42 +382,50 @@ def assess_simulation(
                 edges,
                 sel.pairs,
             )
-    Path(out_dir, "edges.json").write_text(json.dumps(edges, indent=1) + "\n")
-    _write_connectomes(out_dir, table, edge_id, pairs, names)
-    _write_edge_profiles(out_dir, off, m, edge_id, cfg.profile_points)
-    np.savez_compressed(os.path.join(out_dir, "streamline_metrics.npz"), **table)
 
-    # Assessing one network must not forget another's: its .trx stays, and this is its record.
     summary_path = Path(out_dir, "summary.json")
+    summary = {}
     if summary_path.is_file():
-        earlier = json.loads(summary_path.read_text()).get("bundles") or {}
+        summary = json.loads(summary_path.read_text())
+        # Assessing one network must not forget another's: its .trx stays, and this is its record.
         bundles = {
             **{
                 name: record
-                for name, record in earlier.items()
+                for name, record in (summary.get("bundles") or {}).items()
                 if Path(out_dir, f"{name}.trx").is_file()
             },
             **bundles,
         }
+    if network["whole"]:
+        _write_connectomes(out_dir, table, edge_id, pairs, names)
+        _write_edge_profiles(out_dir, off, m, edge_id, cfg.profile_points)
+        np.savez_compressed(os.path.join(out_dir, "streamline_metrics.npz"), **table)
+        # Last: its date is what says these files are whole and current (group.py).
+        Path(out_dir, "edges.json").write_text(json.dumps(edges, indent=1) + "\n")
+        summary = {
+            "step_mm": cfg.step_mm,
+            "af_scale_mm": cfg.af_scale_mm,
+            "thresholds_v_per_m": list(cfg.thresholds),
+            "n_streamlines": int(len(edge_id)),
+            "n_points": int(len(pts)),
+            "points_outside_brain_mesh": int(outside.sum()),
+            "seconds": {
+                "sampling": round(sample_s, 1),
+                "total": round(time.time() - t0, 1),
+            },
+            "min_streamlines": cfg.min_streamlines,
+            "top_edges": top_edges(edges, cfg.min_streamlines),
+        }
     summary = {
+        **summary,
         "subject_id": subject_id,
         "simulation": simulation,
         "space": "m2m T1 world, RAS mm",
         "carriers": [p.name for p in paths],
         "n_pairs": len(paths) // 2,
         "method": "tet",
-        "step_mm": cfg.step_mm,
-        "af_scale_mm": cfg.af_scale_mm,
         "orientation": "region_a -> region_b (lower region index first) when the ends "
         "differ, else from the end with the lower x, y, z",
-        "thresholds_v_per_m": list(cfg.thresholds),
-        "n_streamlines": int(len(edge_id)),
-        "n_points": int(len(pts)),
-        "points_outside_brain_mesh": int(outside.sum()),
-        "seconds": {
-            "sampling": round(sample_s, 1),
-            "total": round(time.time() - t0, 1),
-        },
         "units": {
             "ti_along, ti_max, ti_avg, e_par, e_par_pk": "V/m",
             "p_par": "V^2/m^2",
@@ -408,11 +437,10 @@ def assess_simulation(
             "length_mm": "mm",
             "kappa_max": "1/mm",
         },
-        "min_streamlines": cfg.min_streamlines,
-        "top_edges": top_edges(edges, cfg.min_streamlines),
         "bundles": bundles,
     }
     summary_path.write_text(json.dumps(summary, indent=1) + "\n")
+    logger.info(f"assess: {simulation} measured in {time.time() - t0:.0f} s")
     return summary
 
 
@@ -513,12 +541,26 @@ def run_assess(subject_id: str, cfg) -> list[dict]:
         s.name: select(s, network["labels"], names, network["edge_id"], streamlines)
         for s in cfg.selections
     }
+    empty = [name for name, mask in masks.items() if not mask.any()]
+    if empty:
+        raise ValueError(
+            f"no streamline of sub-{subject_id} belongs to {', '.join(empty)}"
+        )
+    n_total = len(streamlines)
+    network["index"] = np.arange(n_total)
+    network["whole"] = not masks or any(s.kind == "all" for s in cfg.selections)
+    if not network["whole"]:
+        measured = np.flatnonzero(np.logical_or.reduce(list(masks.values())))
+        streamlines = [streamlines[i] for i in measured]
+        for key in ("labels", "edge_id", "index"):
+            network[key] = network[key][measured]
+        masks = {name: mask[measured] for name, mask in masks.items()}
     streamlines, network["labels"], network["reversed"] = orient(
         streamlines, network["labels"]
     )
     logger.info(
-        f"assess: {len(streamlines)} streamlines; selections "
-        + ", ".join(f"{k} {int(v.sum())}" for k, v in masks.items())
+        f"assess: measuring {len(streamlines):,} of {n_total:,} streamlines; selections "
+        + (", ".join(f"{k} {int(v.sum())}" for k, v in masks.items()) or "none")
     )
     pts, off, h = geometry.resample(streamlines, cfg.step_mm)
     del streamlines

@@ -18,7 +18,7 @@ It needs a simulation of the subject.
 
 **Results ▸ Analyses** then lists the network. It shows [four quantities](#the-quantities) over all its streamlines, and a table of its connections that sorts by any column. Under them are a histogram of the streamlines' mean `TI_max` and `ti_along`, whose lines are the medians in the table, and, when TetraVox is installed, a picture of the network. The picture shows the fibres in 3D, from the direction that spreads them out most, and on three slices through the densest part of the network; a slice shows the fibres within 5 mm of it. Color is `ti_along` in V/m, from 0 to the 99.9th percentile along the network. **Open in viewer** opens the network in TetraVox: its fibres colored by `ti_along`, inside a see-through cortex and over the T1. `ti_max` is a second layer, hidden until you turn it on.
 
-One run reads the fields along every streamline of the subject, so afterwards **Strongest here** can list the top connections of this simulation, among all of them, in a metric you name.
+A run reads the fields along the network's own streamlines. **Strongest here** instead lists the top connections of this simulation, among all of the brain's, in a metric you name. For that, the fields have to be read along the whole tractogram: press **Measure every connection** in its empty list. The job takes several minutes, and the list fills in when it is done. It is needed again only after the simulation or the tractography changes.
 
 <details markdown="1">
 <summary>In a script</summary>
@@ -36,7 +36,7 @@ summaries = run_assess("101", AssessConfig(simulations=["L_Insula"], selections=
 print(summaries[0]["bundles"]["thalamus_insula_lh"]["ti_max_mean"])
 ```
 
-Without `selections`, it summarises the whole tractogram as `all`. It needs the subject's [tractography]({{ site.baseurl }}/wiki/tractography/), and the simulation's channel meshes in `high_Frequency/mesh/`.
+Without `selections`, it measures the whole tractogram and summarises it as `all`; with `selections=[]` it writes the whole-tractogram files below and no `all.trx`. It needs the subject's [tractography]({{ site.baseurl }}/wiki/tractography/), and the simulation's channel meshes in `high_Frequency/mesh/`.
 
 </details>
 
@@ -51,9 +51,15 @@ In `Simulations/<sim>/tract/`:
 | `<name>.trx` | The network's streamlines with the fields along them; the whole tractogram, `all.trx`, is about 0.5 GB at 200,000 seeds |
 | `<name>.tetravox.json` | The TetraVox scene of the network, for a network made of chosen connections. `<name>.png` is its picture, made by the desktop app. |
 | `<name>_histogram.png` | The spread of the streamlines' mean `TI_max` and `ti_along` |
-| `edges.json` | Every edge's regions, streamline count and summary statistics |
+| `summary.json` | One record per network measured in this simulation, with the settings used |
+
+Only when the whole tractogram is measured:
+
+| File | Contents |
+|---|---|
+| `edges.json` | Every connection's regions, streamline count and summary statistics |
 | `connectome_<metric>.npz` | One region-by-region matrix per metric |
-| `summary.json`, `streamline_metrics.npz`, `profiles.npz` | Whole-run summary, per-streamline values, per-edge profiles along the tract |
+| `streamline_metrics.npz`, `profiles.npz` | Per-streamline values, and each connection's profile along the tract |
 
 </details>
 

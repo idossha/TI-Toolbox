@@ -232,8 +232,9 @@ class TractVisualConfig:
         The simulation whose ``tract/`` directory is read.
     tractogram : str
         A ``.trx`` file name inside ``Simulations/<sim>/tract/`` or an absolute path; its
-        directory supplies ``edges.json`` and ``connectome_*.npz``. Blank picks ``all.trx``,
-        else the directory's only ``.trx``.
+        directory supplies ``summary.json`` and, where the whole tractogram was measured,
+        ``edges.json`` and ``connectome_*.npz``. Blank picks ``all.trx``, else the directory's
+        only ``.trx``.
     metric : Metric
         What colours the tubes: ``ti_along``, ``ti_max``, ``ti_ratio``, ``align_index``
         (``ti_along / ti_avg``: field along the fibre over a random direction's, diverging
@@ -250,7 +251,9 @@ class TractVisualConfig:
         foregrounds the top edges only.
     network_top_edges, network_min_streamlines : int
         How many of ``summary.json``'s top edges join the foreground, and the streamline
-        count an edge needs to be one of them.
+        count an edge needs to be one of them. Like the connectome figure, they need a
+        whole-tractogram measurement (``AssessConfig.selections``) newer than the simulation
+        and the tractography.
     context_streamlines : int
         Faint context fibres drawn behind the network (0: none).
     network_from, network_to, network_name : list of str, list of str, str

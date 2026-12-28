@@ -57,26 +57,28 @@ describe("a sub-cortical atlas has no cortex", () => {
   });
 });
 
-describe("only the Networks tab offers the cortex switch", () => {
-  const value: NetworkRoiValue = { mode: "network", space: "subject", seeds: [], pairs: [], minN: 10, minCount: 2, name: "" };
-  const roots: (() => void)[] = [];
-  afterEach(() => {
-    roots.splice(0).forEach((unmount) => unmount());
-    vi.unstubAllGlobals();
-    scene.props = null;
+const value: NetworkRoiValue = { mode: "network", space: "subject", seeds: [], pairs: [], minN: 10, minCount: 2, name: "" };
+const roots: (() => void)[] = [];
+let host: HTMLElement;
+afterEach(() => {
+  roots.splice(0).forEach((unmount) => unmount());
+  vi.unstubAllGlobals();
+  scene.props = null;
+});
+const mount = async (node: React.ReactNode, seed?: (client: QueryClient) => void) => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  seed?.(client);
+  host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>));
+  roots.push(() => {
+    act(() => root.unmount());
+    client.clear();
   });
-  const mount = async (node: React.ReactNode, seed?: (client: QueryClient) => void) => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    seed?.(client);
-    const root = createRoot(document.createElement("div"));
-    await act(async () => root.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>));
-    roots.push(() => {
-      act(() => root.unmount());
-      client.clear();
-    });
-  };
+};
 
+describe("only the Networks tab offers the cortex switch", () => {
   it("the Visual exporter's Networks pane offers it", async () => {
     await mount(
       <ExportPreview mode="networks" subjectId="CHN" simulationName="" montage={{} as UseQueryResult<never, Error>} atlas="" regions={[]} onRegionsChange={() => {}} onAtlasChange={() => {}} montageOnly={false} labels={[]} niftiPath="" fieldName="" networkValue={value} />,
@@ -90,12 +92,23 @@ describe("only the Networks tab offers the cortex switch", () => {
     expect(scene.props!.cortexSwitch).toBeFalsy();
   });
 
+  it("an atlas target does not", async () => {
+    await mount(<TargetPreview subject="CHN" roi={{ mode: "subcortical", atlas: "labeling.nii.gz", space: "subject", regions: [], tissues: "GM" }} />);
+    expect(scene.props).not.toBeNull();
+    expect(scene.props!.cortexSwitch).toBeFalsy();
+  });
+});
+
+describe("what a network pane shows", () => {
+  // Authored: two connections, three cortical ends, one subcortical end, and a seed nothing joins.
+  const chosen: NetworkRoiValue = { ...value, seeds: ["lh.insula", "rh.cuneus"], pairs: [["lh.insula", "rh.insula"], ["lh.precentral", "Left-Thalamus-Proper"]] };
+  const manifest = (client: QueryClient) => client.setQueryData(["tract-manifest", "CHN"], { available: true, atlas: "DK40", regions: [], fingerprint: "f" });
+  const key = () => host.querySelector('[data-testid="network-direction-key"]');
+
   it("a network pane takes no region click, and tints both ends of each chosen connection and nothing else", async () => {
-    // Authored: two connections, three cortical ends, one subcortical end, and a seed nothing joins.
     const row = (label: number, name: string, hemi: "lh" | "rh") => ({ label, id: label, name, hemi, color: "#102030" });
-    const chosen: NetworkRoiValue = { ...value, seeds: ["lh.insula", "rh.cuneus"], pairs: [["lh.insula", "rh.insula"], ["lh.precentral", "Left-Thalamus-Proper"]] };
     await mount(<NetworkPane subject="CHN" value={chosen} onChange={() => {}} />, (client) => {
-      client.setQueryData(["tract-manifest", "CHN"], { available: true, atlas: "DK40", regions: [], fingerprint: "f" });
+      manifest(client);
       client.setQueryData(["scene", "regions", "CHN", "DK40"], { legend: [row(1, "insula", "lh"), row(2, "insula", "rh"), row(3, "precentral", "lh"), row(4, "cuneus", "rh")] });
     });
     expect(scene.props!.onRegionsChange).toBeUndefined();
@@ -104,9 +117,38 @@ describe("only the Networks tab offers the cortex switch", () => {
     expect(String(scene.props!.note)).not.toMatch(/region/);
   });
 
-  it("an atlas target does not", async () => {
-    await mount(<TargetPreview subject="CHN" roi={{ mode: "subcortical", atlas: "labeling.nii.gz", space: "subject", regions: [], tissues: "GM" }} />);
-    expect(scene.props).not.toBeNull();
-    expect(scene.props!.cortexSwitch).toBeFalsy();
+  it("asks for a network only when none is chosen, and says when a chosen one is loading or not drawn", async () => {
+    await mount(<NetworkPane subject="CHN" value={value} />, manifest);
+    expect(scene.props!.note).toBe("Choose a network to see it here.");
+
+    let answer: (response: Response) => void = () => {};
+    await mount(<NetworkPane subject="CHN" value={chosen} />, (client) => {
+      manifest(client);
+      vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })));
+    });
+    expect(scene.props!.note).toBe("Loading this network's streamlines…");
+    await act(async () => {
+      answer(new Response("{}", { status: 500 }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await vi.waitFor(() => expect(scene.props!.note).toBe("This network's streamlines could not be drawn."));
+  });
+
+  it("explains the direction colours only when a chosen connection is drawn", async () => {
+    const edge = { edge_id: 0, region_a: "lh.insula", region_b: "rh.insula", n: 20, share: 1 };
+    const drawnFor = (pairs: NetworkRoiValue["pairs"]) =>
+      mount(<NetworkPane subject="CHN" value={{ ...chosen, pairs }} />, (client) => {
+        client.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
+        manifest(client);
+        client.setQueryData(["tract-edges", "CHN", "f", ["lh.insula", "rh.cuneus"]], [edge]);
+        client.setQueryData(["tract-streamlines", "CHN", "f", [["lh.insula", "rh.insula"]]], { positions: new Float32Array(6), offsets: new Uint32Array([0, 2]), groups: new Uint32Array([0]) });
+      });
+    await drawnFor([["lh.insula", "rh.insula"]]);
+    expect(scene.props!.lines).not.toBeNull();
+    expect(key()).not.toBeNull();
+    // The one chosen connection is not in this subject's list: what is drawn is only on offer, grey.
+    await drawnFor([["lh.precentral", "Left-Thalamus-Proper"]]);
+    expect(scene.props!.lines).not.toBeNull();
+    expect(key()).toBeNull();
   });
 });

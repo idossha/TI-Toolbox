@@ -271,7 +271,7 @@ test("a preset is chosen, says what same-side left out, and Run assesses it befo
   await expect(count).toContainText("1 connection · 95 streamlines · same hemisphere only");
   await page.getByTestId("network-more").locator("summary").click();
   await expect(page.getByTestId("network-removed")).toHaveText("95 of 107; 12 opposite-hemisphere removed (right thalamus to left cortex 12, left thalamus to right cortex 0)");
-  await expect(page.getByTestId("ve-assess-first")).toContainText("assesses this network first");
+  await expect(page.getByTestId("ve-assess-first")).toContainText("measures this network first");
   await page.getByTestId("network-advanced").locator("summary").click();
   await expect(page.getByTestId("network-setup-removed")).toContainText("12 opposite-hemisphere removed");
   await page.screenshot({ path: join(ARTIFACTS, "panel-visual-exporter-network-preset.png") });
@@ -380,12 +380,24 @@ test("strongest here: no metric is chosen for you, and the list follows the one 
   await expect(page.getByTestId("network-count")).toContainText("1 connection · 300 streamlines");
 });
 
-test("strongest here on a simulation with no measured network sends the user to the Analyzer", async () => {
+test("strongest here with nothing ranked yet measures every connection, and the list fills in when the job is done", async () => {
+  test.setTimeout(120_000);
   await openNetworksOf("ernie", "L_Insula");
   await page.getByRole("radio", { name: "Strongest here" }).click();
-  await expect(page.getByTestId("network-strongest-empty")).toContainText("not assessed yet");
-  await page.getByTestId("ve-open-analyzer").click();
-  await expect(page.locator('[data-page="analyzer"]').first()).toBeVisible();
+  const empty = page.getByTestId("network-strongest-empty");
+  await expect(empty).toContainText("has not been measured in this simulation");
+  await expect(empty).toContainText("several minutes");
+  const request = page.waitForRequest((r) => r.url().endsWith("/api/jobs/groups") && r.method() === "POST");
+  await empty.getByTestId("network-measure-all").click();
+  // No selection is what asks for the whole tractogram, and an out-of-date measurement is replaced.
+  expect((await request).postDataJSON()).toMatchObject({ kind: "tract", subject_ids: ["ernie"], overwrite: true, config: { stages: ["assess"], assess: { simulations: ["L_Insula"], selections: [] } } });
+  await expect(empty).toContainText("queued or running");
+  // The list's tab left and opened again: the job is still what it says, and it is not offered twice.
+  await page.getByRole("radio", { name: "By connection" }).click();
+  await page.getByRole("radio", { name: "Strongest here" }).click();
+  await expect(empty).toContainText("queued or running");
+  await expect(empty.getByTestId("network-measure-all")).toBeDisabled();
+  await expect(page.locator("#network-metric")).toBeVisible({ timeout: 90_000 });
 });
 
 test("advanced overrides reach the config and the Plan says who set what", async () => {

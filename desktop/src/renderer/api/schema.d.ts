@@ -4613,12 +4613,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every edge of an assessed simulation with its medians along the fibres */
+        /** A simulation's edges with their medians along the fibres, all of them or one network's */
         get: {
             parameters: {
                 query: {
                     subject: string;
                     simulation: string;
+                    /** @description A network measured in this simulation: its connections, from its own table. Without it, every edge of the brain, from a whole-tractogram run made after the simulation and the tractography last changed. A network measured before it had a table answers with every edge. */
+                    network?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4636,7 +4638,7 @@ export interface paths {
                     };
                 };
                 401: components["responses"]["Unauthorized"];
-                /** @description No such subject or simulation, or it is not assessed yet. */
+                /** @description No such subject or simulation, the network is not measured, or without `network` the whole tractogram was never measured or was measured before its inputs changed; `detail` says which. */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6734,7 +6736,7 @@ export interface components {
                 pairs: string[][];
                 n_streamlines: number;
             }[];
-            /** @description Whether the assess stage has written this simulation's edges.json. */
+            /** @description Whether this simulation's whole tractogram was measured, which writes edges.json (a network's own run does not), and neither the simulation nor the tractography changed since. */
             has_edges: boolean;
             /** @description The files the user loaded that this simulation has assessed (tract/own_<name>/). */
             own_assessed: string[];
@@ -6930,7 +6932,7 @@ export interface components {
             figures?: components["schemas"]["Artifact"][];
             /** @description the analysis's own `scene.tetravox.json` (the viewer opens it as is); null when absent */
             scene?: string | null;
-            /** @description present only for a white-matter network measured by the tract job's assess stage (`name` is then `tract__<network>`). It has no `/summary`: its connections are `GET /api/tract/connections`, narrowed to `pairs` */
+            /** @description present only for a white-matter network measured by the tract job's assess stage (`name` is then `tract__<network>`). It has no `/summary`: its connections are `GET /api/tract/connections` with `network`, narrowed to `pairs` */
             network?: {
                 name: string;
                 pairs: string[][];
@@ -10187,8 +10189,9 @@ export interface components {
          *         The simulation whose ``tract/`` directory is read.
          *     tractogram : str
          *         A ``.trx`` file name inside ``Simulations/<sim>/tract/`` or an absolute path; its
-         *         directory supplies ``edges.json`` and ``connectome_*.npz``. Blank picks ``all.trx``,
-         *         else the directory's only ``.trx``.
+         *         directory supplies ``summary.json`` and, where the whole tractogram was measured,
+         *         ``edges.json`` and ``connectome_*.npz``. Blank picks ``all.trx``, else the directory's
+         *         only ``.trx``.
          *     metric : Metric
          *         What colours the tubes: ``ti_along``, ``ti_max``, ``ti_ratio``, ``align_index``
          *         (``ti_along / ti_avg``: field along the fibre over a random direction's, diverging
@@ -10205,7 +10208,9 @@ export interface components {
          *         foregrounds the top edges only.
          *     network_top_edges, network_min_streamlines : int
          *         How many of ``summary.json``'s top edges join the foreground, and the streamline
-         *         count an edge needs to be one of them.
+         *         count an edge needs to be one of them. Like the connectome figure, they need a
+         *         whole-tractogram measurement (``AssessConfig.selections``) newer than the simulation
+         *         and the tractography.
          *     context_streamlines : int
          *         Faint context fibres drawn behind the network (0: none).
          *     network_from, network_to, network_name : list of str, list of str, str
@@ -12039,8 +12044,10 @@ export interface components {
          *
          *     Attributes:
          *         simulations: Simulation folder names under ``Simulations/``.
-         *         selections: Bundles to write; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.
-         *             Edges, connectomes and per-streamline metrics always cover every streamline.
+         *         selections: Bundles to measure; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.
+         *             Only their streamlines are measured. None, or one of kind ``"all"``, measures the
+         *             whole tractogram, which also writes ``edges.json``, ``connectome_<metric>.npz``,
+         *             ``profiles.npz`` and ``streamline_metrics.npz``.
          *         step_mm: Uniform arc-length step the streamlines are resampled to before sampling.
          *             The activating function converges once the step is at most a quarter of
          *             ``af_scale_mm`` (on ernie, 0.5 vs 0.25 mm moves its median maximum by 1 %).
@@ -12049,8 +12056,8 @@ export interface components {
          *             pointwise derivative at a finite scale otherwise).
          *         thresholds: User thresholds (V/m) for the fraction-above summaries; none by default.
          *         profile_points: Nodes of the along-tract profiles.
-         *         min_streamlines: Edges with fewer streamlines are left out of the ``top_edges``
-         *             ranking in ``summary.json`` (they stay in every raw output).
+         *         min_streamlines: Edges with fewer streamlines are left out of a whole-tractogram run's
+         *             ``top_edges`` ranking in ``summary.json`` (they stay in every raw output).
          *         own_network: A file the user loaded for this head model (:mod:`tit.tract.own`), assessed in
          *             place of the tractogram: every output goes to ``tract/own_<name>/``, so the simulation's
          *             whole-tractogram outputs are not touched. ``selections`` is then ignored.

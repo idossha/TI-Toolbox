@@ -1,0 +1,35 @@
+{
+  "id": "tract/assess-whole",
+  "page": "tract",
+  "title": "Measure every connection, from an empty Strongest here",
+  "jobs": [
+    {
+      "config": {
+        "_type": "TractConfig",
+        "assess": {
+          "selections": [],
+          "simulations": [
+            "M1"
+          ]
+        },
+        "stages": [
+          "assess"
+        ],
+        "subject_id": "001"
+      },
+      "kind": "tract",
+      "subject_ids": [
+        "001"
+      ]
+    }
+  ],
+  "desktop": {
+    "accepts": true,
+    "reason": null
+  },
+  "expect": {
+    "stages": [
+      "assess"
+    ]
+  }
+}

@@ -310,7 +310,8 @@ per-component implementation, kept in the test, and a 6,001-component mask frame
 `align_index` through `point_metrics` and `streamline_table` against values derived from their definitions
 (parallel, perpendicular, one channel zero, the crossing angle swept, a helix), and the null that gives
 `align_index` its meaning: random or shuffled tangents centre it on 1. `desktop/tests/e2e/scene-lines.spec.ts` is the analytic pane check: two
-synthetic streamlines' midpoint pixels equal their swatches and picks return each group. The mock flow
+synthetic streamlines' midpoint pixels equal their swatches and picks return each group, and three lines
+along the world axes are painted the direction colours. The mock flow
 is `desktop/tests/e2e/network-target.spec.ts`. `desktop/tests/e2e/real/network-target.spec.ts` runs the
 whole path on the subject `TIT_E2E_TARGET_SUBJECT` names, one with m2m, QSIPrep output, tractography and a
 Cutini leadfield (rebuild the network, mask, one flex and one ex job, rank), and skips when it is unset; the smoke row `tract_track` uses sub-101, which has no QSIPrep output, so it only
@@ -327,8 +328,9 @@ judged by eye from its copies. `desktop/tests/e2e/real/network-own-file.spec.ts`
 `dev/export_own_network_fixture.py`) loads the TCK and TRX of a network's own streamlines through the file
 picker, renders them on the same overrides as that network's newest dated folder and compares the figures in pixels, and has a
 shifted and an empty file refused with nothing queued. `desktop/tests/e2e/real/atlas-borders.spec.ts`
-(`TIT_E2E_ATLAS_SUBJECT`, `TIT_E2E_ATLAS_SIMULATION`) counts islands and tooth pixels of the region colours
-in the Networks pane's drawing buffer, and in the MNI template's, at a fixed camera; it needs a build with the scene hooks
+(`TIT_E2E_ATLAS_SUBJECT`, `TIT_E2E_ATLAS_SIMULATION`) counts islands and tooth pixels in
+which region each pixel of the cortex belongs to (`window.__scene.regionFrame`, an id pass, so the colourless
+cortex of the Networks pane serves), there and on the MNI template in the Optimizer, at a fixed camera; it needs a build with the scene hooks
 (`npm run pree2e`), and the old clustered head-mesh surface fails it (123 islands, 3.19 %, against 53 and
 1.74 %). `tests/numerical/test_tract_own_real.py` pins the fit check on sub-CHN's real tractogram, shifted
 and flipped. `tests/test_network_setup.py` pins each automatic-setup rule, preset
@@ -338,6 +340,7 @@ image) renders a small bundle in the real Blender, opens `network.blend` with th
 objects, materials, cameras and that it names no external file, and compares a render from it with the
 figure's top-left panel; `desktop/tests/unit/network-target.test.ts` and
 `visual-exporter-network-run.test.tsx` pin the picker's pure functions and Run's assess-then-render;
+`network-measure-all.test.tsx` pins the empty "Strongest here" list's button, its request and when it says a job is under way;
 `tests/test_network_presets_realdata.py` (`TIT_DATASET_000`) checks the presets on sub-001's real labels.
 
 The MRtrix3 reference for a cross-tool comparison is reference data in Dataset 000, not in git:

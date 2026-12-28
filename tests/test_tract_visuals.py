@@ -59,6 +59,33 @@ def test_the_camera_looks_across_the_network(thin, offset, eye, up):
     np.testing.assert_allclose(got, [eye, up], atol=1e-5)
 
 
+@pytest.mark.parametrize(
+    "thin",
+    [
+        (0, 0.26, 0.97),  # leaning front
+        (0, -0.26, 0.97),  # back
+        (0.26, 0, 0.97),  # right
+        (-0.26, 0, 0.97),  # left
+        (0.2, -0.25, 0.947),  # back and right, 19 degrees off the vertical
+        (0.5, -0.4, 0.768),  # well off it
+        (-0.6, 0.7, 0.387),
+    ],
+)
+def test_the_camera_looks_across_a_tilted_network(thin):
+    thin = np.array(thin) / np.linalg.norm(thin)
+    a = np.cross(thin, [1.0, 2.0, 0.0])
+    a /= np.linalg.norm(a)
+    b = np.cross(thin, a)
+    points = np.array([20 * i * a + 10 * j * b for i in (-1, 1) for j in (-1, 1)])
+    eye, up = _eye_and_up(visuals._broadside(points, np.zeros(3)))
+    np.testing.assert_allclose(eye, thin, atol=1e-5)
+    # Near the vertical the front of the head is up on the screen, elsewhere its top is: that
+    # axis has no sideways part, and points up.
+    top = np.array([0.0, 1, 0] if thin[2] > 0.94 else [0.0, 0, 1])
+    assert np.cross(up, eye) @ top == pytest.approx(0, abs=1e-5)
+    assert up @ top > 0
+
+
 def test_a_failed_picture_does_not_fail_the_job_and_leaves_no_stale_one(tmp_path):
     for old in ("net.tetravox.json", "net.png", "net_histogram.png"):
         (tmp_path / old).write_text("an earlier run")

@@ -2767,11 +2767,19 @@ paths:
   /api/tract/connections:
     get:
       tags: [tract]
-      summary: Every edge of an assessed simulation with its medians along the fibres
+      summary: A simulation's edges with their medians along the fibres, all of them or one network's
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - { in: query, name: subject, required: true, schema: { type: string } }
         - { in: query, name: simulation, required: true, schema: { type: string, minLength: 1 } }
+        - in: query
+          name: network
+          required: false
+          schema: { type: string }
+          description: >-
+            A network measured in this simulation: its connections, from its own table. Without it,
+            every edge of the brain, from a whole-tractogram run made after the simulation and the
+            tractography last changed. A network measured before it had a table answers with every edge.
       responses:
         "200":
           description: One row per edge. No metric is designated over another.
@@ -2781,7 +2789,9 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: No such subject or simulation, or it is not assessed yet.
+          description: >-
+            No such subject or simulation, the network is not measured, or without `network` the whole
+            tractogram was never measured or was measured before its inputs changed; `detail` says which.
   /api/scene/target-preview:
     post:
       tags:
@@ -4865,7 +4875,9 @@ components:
               n_streamlines: { type: integer }
         has_edges:
           type: boolean
-          description: Whether the assess stage has written this simulation's edges.json.
+          description: >-
+            Whether this simulation's whole tractogram was measured, which writes edges.json (a
+            network's own run does not), and neither the simulation nor the tractography changed since.
         own_assessed:
           type: array
           items: { type: string }
@@ -5179,7 +5191,7 @@ components:
           description: >-
             present only for a white-matter network measured by the tract job's assess stage
             (`name` is then `tract__<network>`). It has no `/summary`: its connections are
-            `GET /api/tract/connections`, narrowed to `pairs`
+            `GET /api/tract/connections` with `network`, narrowed to `pairs`
           required: [name, pairs, n_streamlines, metrics]
           properties:
             name: { type: string }

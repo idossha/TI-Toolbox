@@ -792,11 +792,16 @@ function outputDirFor(kind, subject, config) {
 function isTractAssess(cfg) {
   return Array.isArray(cfg?.stages) && cfg.stages.includes("assess") && !!cfg.assess;
 }
+/** No selection, or one of kind "all": the whole tractogram is measured, which alone writes `edges.json`. */
+function assessesWhole(cfg) {
+  const selections = cfg.assess?.selections ?? [{ kind: "all" }];
+  return !cfg.assess?.own_network && (selections.length === 0 || selections.some((s) => (s.kind ?? "all") === "all"));
+}
 function assessReplaces(subject, cfg) {
   const outputs = simulationNetworks[`${subject}/${cfg.assess?.simulations?.[0]}`];
   if (cfg.assess?.own_network) return !!outputs?.own_assessed?.includes(cfg.assess.own_network);
   const names = (cfg.assess?.selections ?? [{ name: "all" }]).map((s) => s.name);
-  return !!outputs && (names.length ? names.some((name) => outputs.networks.includes(name)) : outputs.has_edges);
+  return !!outputs && (names.some((name) => outputs.networks.includes(name)) || (assessesWhole(cfg) && outputs.has_edges));
 }
 /** `tit.blender.tract_publication.network_output_dir`: the time now, as an ex-search run's folder is named. */
 function networkStamp(now = new Date()) {
@@ -1759,7 +1764,7 @@ function finishJob(job) {
             ...earlier.assessed.filter((a) => !selections.some((s) => s.name === a.name)),
             ...selections.filter((s) => s.pairs?.length).map((s) => ({ name: s.name, pairs: s.pairs, n_streamlines: s.pairs.reduce((sum, [a, b]) => sum + (tractEdge(a, b)?.n ?? 0), 0) })),
           ],
-          has_edges: true,
+          has_edges: earlier.has_edges || assessesWhole(cfg),
           renders: earlier.renders,
         };
       }
@@ -3092,10 +3097,13 @@ route("GET", "/api/tract/connections", (ctx) => {
   const subject = ctx.url.searchParams.get("subject");
   if (tractSubjectProblem(ctx.res, subject)) return;
   const simulation = ctx.url.searchParams.get("simulation");
-  if (!simulationNetworks[`${subject}/${simulation}`]?.has_edges) return json(ctx.res, 404, { detail: `${simulation} is not assessed yet: it has no edges.json. Run the tract job's assess stage on it.` });
+  const outputs = simulationNetworks[`${subject}/${simulation}`];
+  const network = ctx.url.searchParams.get("network");
+  const own = outputs?.assessed.find((n) => n.name === network);
+  if (!own && !outputs?.has_edges) return json(ctx.res, 404, { detail: `The connections of ${simulation} cannot be ordered: the whole tractogram has not been measured in this simulation.` });
   // Authored so each metric puts a different edge first.
   json(ctx.res, 200, {
-    connections: TRACT_EDGES.map((e, i) => ({
+    connections: TRACT_EDGES.filter((e) => !own || own.pairs.some((p) => p.includes(e.region_a) && p.includes(e.region_b))).map((e, i) => ({
       region_a: e.region_a,
       region_b: e.region_b,
       n: e.n,

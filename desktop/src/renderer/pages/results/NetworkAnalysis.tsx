@@ -46,7 +46,7 @@ const CONNECTIONS: DataTableColumn<TractConnection>[] = [
   })),
 ];
 
-/** The network's own edges, in the order the server lists them. */
+/** The network's own edges, in the order the server lists them: one measured before it had a table answers with every edge. */
 export function networkConnections(network: NetworkResult, all: readonly TractConnection[]): TractConnection[] {
   return all.filter((edge) => network.pairs.some((pair) => samePair([edge.region_a, edge.region_b], pair as [string, string])));
 }
@@ -60,7 +60,7 @@ export function NetworkWhole({ network }: { network: NetworkResult }) {
 }
 
 export function NetworkConnections({ network, subject, simulation }: { network: NetworkResult; subject: string; simulation: string }) {
-  const connections = useQuery({ queryKey: ["tract-connections", subject, simulation], queryFn: () => getTractConnections(subject, simulation) });
+  const connections = useQuery({ queryKey: ["tract-connections", subject, simulation, network.name], queryFn: () => getTractConnections(subject, simulation, network.name) });
   if (connections.error) return <Callout kind="danger">{connections.error.message}</Callout>;
   return (
     <div className="results-network-connections">

@@ -154,27 +154,52 @@ def _outputs(sid: str, simulation: str, name: str) -> tuple[Path, Path]:
     return folder / f"{name}.trx", folder / f"{name}.csv"
 
 
+def _inputs(pm, sid: str, simulation: str) -> list[Path]:
+    """What a measurement is made from; one older than any of these is out of date."""
+    folder = Path(pm.tractography(sid))
+    meshes = carrier_meshes(pm, sid, simulation)
+    return [folder / "tractogram.trx", folder / "network.npz", *meshes]
+
+
+def whole_tractogram_problem(pm, sid: str, simulation: str) -> str:
+    """Why *simulation* has no usable whole-tractogram measurement; empty when it has one.
+
+    It covers ``edges.json`` and all that is written with it: the connectomes, the profiles and
+    ``summary.json``'s ``top_edges``. A network's own run refreshes none of them.
+    """
+    edges = Path(pm.sim_tract(sid, simulation), "edges.json")
+    if not edges.is_file():
+        return "the whole tractogram has not been measured in this simulation"
+    try:
+        written = edges.stat().st_mtime
+        if all(p.stat().st_mtime <= written for p in _inputs(pm, sid, simulation)):
+            return ""
+    except (OSError, ValueError):
+        pass  # an input is gone, or the simulation was replaced by one with no envelope
+    return "the simulation or the tractography changed since the whole tractogram was measured"
+
+
 def is_current(sid: str, simulation: str, selection: Selection) -> bool:
     """The simulation already holds *selection*, measured from the inputs as they are now."""
     pm = get_path_manager()
     bundle, table = _outputs(sid, simulation, selection.name)
     record = bundle.with_name("summary.json")
-    tract_dir = Path(pm.tractography(sid))
     try:
         written = [bundle.stat().st_mtime, table.stat().st_mtime]
-        inputs = [tract_dir / "tractogram.trx", tract_dir / "network.npz"]
-        inputs += carrier_meshes(pm, sid, simulation)
+        inputs = _inputs(pm, sid, simulation)
         if any(p.stat().st_mtime > min(written) for p in inputs):
             return False
         # Written last: an older one is a run that stopped before the end.
         if record.stat().st_mtime < max(written):
             return False
         summary = json.loads(record.read_text())
-        held = summary["bundles"][selection.name]["pairs"]
+        held = summary["bundles"][selection.name]
+        pairs = held["pairs"]
+        step = held["step_mm"]
     except (OSError, ValueError, KeyError, TypeError):
         return False
-    return summary.get("step_mm") == AssessConfig().step_mm and (
-        {frozenset(p) for p in held} == {frozenset(p) for p in selection.pairs}
+    return step == AssessConfig().step_mm and (
+        {frozenset(p) for p in pairs} == {frozenset(p) for p in selection.pairs}
     )
 
 

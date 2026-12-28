@@ -42,7 +42,7 @@ folder = run_tract(TractVisualConfig(
 print(folder)
 ```
 
-`regions` are the ones the render lights. With `web` and `connectome` left on, their default, the folder also gets an interactive `tract_viewer.html` and the connectome matrices as figures.
+`regions` are the ones the render lights. With `web` and `connectome` left on, their default, the folder also gets an interactive `tract_viewer.html` and, when the simulation's whole tractogram was measured and nothing it was measured from has changed since, the connectome matrices as figures.
 
 </details>
 
@@ -50,7 +50,7 @@ print(folder)
 
 Besides a preset, by region and by connection ([Choosing a network]({{ site.baseurl }}/wiki/tractography-targets/#choosing-a-network)), a render can take:
 
-- **Strongest here**: the top N connections of this simulation in a metric you name. None is preselected. It needs one network analysis of this simulation on the [Analyzer]({{ site.baseurl }}/wiki/analyzer/).
+- **Strongest here**: the top N connections of this simulation in a metric you name. None is preselected. The first time in a simulation, and after the simulation or the tractography changes, press **Measure every connection**: one job reads the fields along the whole tractogram, which takes several minutes.
 - **Your own file**: a TRX, TCK or TRK made for this head model, in its world coordinates in millimetres. Coordinates are never converted, and a file with no streamlines or under 95 % of its points in the head model's brain is refused. These checks cannot prove the file was made for this subject.
 
 ### Options

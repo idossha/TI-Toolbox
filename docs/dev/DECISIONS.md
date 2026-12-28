@@ -5411,7 +5411,8 @@ a page of pictures, and its numbers were shown nowhere.
   `analyzer` job: the stage already reads the fields along every streamline, and a second
   implementation could disagree with it. It needs no mask, which only the optimizers do.
 - `GET /api/catalog/analyses` lists each measured network as `tract__<name>` with `network`, so Results
-  shows it where analyses are. Its connections come from `/api/tract/connections`, narrowed to its pairs.
+  shows it where analyses are. Its connections come from `/api/tract/connections`, narrowed to its pairs
+  (since 2026-12-27 from the network's own table, see *A tract assess measures what it was asked for*).
 - The page plans a network by `will_overwrite`, not `exists`: a simulation's networks share `tract/`, and
   a second network asked whether to replace the first.
 - Group analysis: see *A network is compared across subjects by its definition*, the same day.
@@ -5468,3 +5469,22 @@ with one tangent each (`target_points`, scored as `dir_TI`, equal to `tit.calc.e
 Measured on sub-001's posterior thalamocortical preset (434 streamlines, 18 tinted regions, L and T views): median max-min of RGB is 34 and 36 on tinted cortex and 3 and 2 on the rest; line pixels have a median relative luminance of 0.40 and 0.31 against 0.047 and 0.045 for the brain. The canvas is the same pixels in the light and dark themes.
 
 Verified by `desktop/tests/e2e/scene-lines.spec.ts` (a line along each axis is that axis's colour), `desktop/tests/e2e/network-target.spec.ts` (the unconnected cortex carries no atlas colour, a click on a region edits nothing) and `desktop/tests/unit/scene-cortex.test.tsx` (which regions are tinted).
+
+## 2026-12-27 — A tract assess measures what it was asked for
+
+**Decision.** An `assess` reads the fields along the union of its selections' streamlines. It reads the whole tractogram only with no selection or one of kind `all`. Only a whole-tractogram run writes `edges.json`, the connectomes, `profiles.npz` and `streamline_metrics.npz`; a network's run neither writes, changes nor deletes them. "Strongest here", the one place that needs every connection, asks for that run with a button in its empty list. Those files count only while `edges.json` is not older than the tractogram, the network and the carrier meshes, the rule a group comparison already applies to a network's own files (`whole_tractogram_problem`, beside `is_current`): an older one is answered, and rendered, as absent, with the reason, and the button's run replaces it.
+
+This amends *The Analyzer measures a network; the exporter only draws it* (2026-12-24). Its reason for submitting the `assess` stage, that the stage already reads the fields along every streamline, no longer holds; the other does, that a second implementation could disagree with it.
+
+**Why.** Every run measured everything, whatever was chosen. On sub-001 the chosen network was 1,363 streamlines and 189,507 points, 1.2 % of the 117,779 streamlines and 16.2 million points that were measured. Like for like, on one quiet host (load about 6), the whole tractogram took 174 s and the network 27 to 28 s; finding the tetrahedron that holds each point was 140 s and 19 to 20 s of that. A busy host stretches the whole run: 420 s at a load of 9 to 14 (326 s of point search), and 19 min for the app's own job at 42 to 115. The same job took 239 s on 2026-12-24, at a load nobody noted. The whole run leaves 49 MB in `tract/`, 35 MB of which nothing reads; the network's leaves 6 MB. The network's run peaks at 2.9 GB of memory.
+
+- A streamline's values do not depend on what else is measured: the network's `.trx` arrays and `.csv` are byte for byte those of the whole-tractogram run, whose own files did not change either.
+- `summary.json` states each network's own points and settings in its record; the whole tractogram's stay at the top level, from the last run that measured it.
+- Results reads a network's connections from the network's own table, so a later whole run cannot change what it shows.
+- A selection with no streamline in this subject is refused by name before the meshes are read, whatever it is asked with.
+
+**Alternative rejected.** A per-subject lookup cache on disk that keeps every run whole-tractogram. It removes only the point search, so about 34 s a run on that quiet host (174 - 140), close to the network's 27 s. But every run would still write 49 MB per simulation, the first one of each subject would still take minutes, and the cache is a file of about 65 MB per subject with an invalidation of its own.
+
+**Cost.** "Strongest here" waits for a job of minutes the first time in a simulation, and again after the simulation or the tractography changes. A render with `connectome` on has no connectome figure until then, and the log says why.
+
+Verified by `tests/test_tract_assess.py`, `tests/numerical/test_tract_fields.py`, `tests/test_tract_routes.py`, `tests/test_tract_viz.py`, `desktop/tests/unit/network-measure-all.test.tsx` and `desktop/tests/e2e/visual-exporter.spec.ts`.

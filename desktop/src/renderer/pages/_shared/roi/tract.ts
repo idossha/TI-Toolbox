@@ -45,8 +45,9 @@ export async function getTractPresets(subject: string): Promise<TractPreset[]> {
   return unwrap(await api.GET("/api/tract/presets", { params: { query: { subject } } }), "/api/tract/presets").presets;
 }
 
-export async function getTractConnections(subject: string, simulation: string): Promise<TractConnection[]> {
-  return unwrap(await api.GET("/api/tract/connections", { params: { query: { subject, simulation } } }), "/api/tract/connections").connections;
+/** Every connection of a simulation whose whole tractogram was measured, or one measured network's own. */
+export async function getTractConnections(subject: string, simulation: string, network?: string): Promise<TractConnection[]> {
+  return unwrap(await api.GET("/api/tract/connections", { params: { query: { subject, simulation, network } } }), "/api/tract/connections").connections;
 }
 
 export async function getTractMasks(subject: string): Promise<TractMask[]> {
@@ -126,6 +127,8 @@ export function useTractLines(subject: string | undefined, value: NetworkRoiValu
   drawn: TractEdge[];
   listed: number;
   building: boolean;
+  /** A request is still out, so `lines: null` is not the last word. */
+  loading: boolean;
 } {
   const edges = useTractEdges(subject, value?.seeds ?? [], fingerprint);
   const pairs = value?.pairs;
@@ -151,5 +154,5 @@ export function useTractLines(subject: string | undefined, value: NetworkRoiValu
     if (data.groups.some((g) => g >= colors.length)) return null;
     return { ...thinLines(data as Pick<SceneLines, "positions" | "offsets" | "groups">), colors, behindFrom: colors.indexOf(OFFERED_LINE) < 0 ? undefined : colors.indexOf(OFFERED_LINE) };
   }, [stream.data, drawn, pairs]);
-  return { lines, drawn, listed: offered.length, building: !!stream.data && "building" in stream.data };
+  return { lines, drawn, listed: offered.length, building: !!stream.data && "building" in stream.data, loading: edges.isFetching || stream.isFetching };
 }

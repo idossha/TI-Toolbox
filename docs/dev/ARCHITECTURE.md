@@ -631,7 +631,7 @@ surface". Output folders are `subcortical_<region>_<atlas>`, and `mask_<file>_<s
 grey matter in the network's own atlas (locked in the pane) and the listed edges' streamlines over it
 (`GlScene.setLines`, `SceneLines`). Lines are `LINE_STRIP` with primitive restart, about two device
 pixels (half-pixel offset draws, since `gl.lineWidth` is a no-op), drawn over the finished head because a
-streamline runs inside the opaque cortex, and depth-tested against each other only. Each is
+streamline runs inside the cortex, whose depth would hide it, and depth-tested against each other only. Each is
 shaded by its angle to the view, over a dark rim. The chosen network is coloured by local direction in the
 subject's world axes (red left-right, green front-back, blue up-down; a `null` in `SceneLines.colors`), with a
 key under the pane; a connection only on offer is `OFFERED_LINE`, grey, and lies behind
@@ -852,10 +852,10 @@ read on ernie; a job would add queueing and a lock for no benefit).
 
 **Tract renders are a `blender` job, `_type: TractVisualConfig`.** [`tract_publication.py`](../../tit/blender/tract_publication.py)
 reads a simulation's `tract/` directory (`<bundle_or_all>.trx` with per-vertex `ti_along`/`ti_max`
-in m2m world mm, `edges.json`, `connectome_<metric>.npz`; the reader is
-[`tract_data.py`](../../tit/blender/tract_data.py)), subsamples to `max_streamlines` with odds rising
+in m2m world mm; the reader is [`tract_data.py`](../../tit/blender/tract_data.py), which takes a bundle's
+regions from its `summary.json` record and the whole tractogram's from `edges.json`), subsamples to `max_streamlines` with odds rising
 with each streamline's `ti_along_max`, and writes into `visual_exports/sub-<id>/<sim>/networks/<datetime>/` a
-self-contained web viewer and a connectome figure (on by default) and, through a
+self-contained web viewer and, where the whole tractogram has a current measurement, a connectome figure (both on by default) and, through a
 `bundle_<colour>/manifest.json` bundle rendered by [`tract_scene.py`](../../tit/blender/tract_scene.py)
 in the pinned Blender's own Python, one PNG figure per colour and opt-in turntable and propagation MP4s.
 The bundle's paths are relative to the manifest, so another Blender can re-render it. Colours are
@@ -863,8 +863,8 @@ averaged along each fibre over ±3 mm for display (tractography tangent noise ma
 `ti_along` jitter ~28 % per millimetre) and `network.json` says so; thresholds and edge rankings use
 the tract pipeline's own per-streamline and per-edge statistics; `vmax_v_per_m` fixes the colour
 window so runs compare on one scale. Figures and videos are network-focused by default (`focus`):
-the montage's bundle (`network_bundle`) and its strongest `summary.json` top edges with at least
-`network_min_streamlines` are drawn as whole tubes of one width per streamline (only colour varies
+the montage's bundle (`network_bundle`) and its strongest `summary.json` top edges (from a
+current whole-tractogram run; without one, the bundle alone) with at least `network_min_streamlines` are drawn as whole tubes of one width per streamline (only colour varies
 along a fibre), the endpoint regions they reach most are lit from the subject's own labels (charm
 annotation on the central surface, `labeling.nii.gz` or the FastSurfer aparc+aseg for the rest);
 `network.json` states bundle-level medians, which hold across tractography tools, not a single top
@@ -926,12 +926,13 @@ asked for): every mesh and material is in the file, a camera per panel, nothing 
 bundle; `network.json`'s `blend` records its colour and bytes and outlives renders that do not ask for one.
 The Plan's `resolved.planned_outputs` are the files this run writes, `resolved.replaced_outputs` those it
 would replace, `resolved.blend_size_mb` the scene's estimate (`blend_size_mb`, measured in
-[BENCHMARKS.md](BENCHMARKS.md)), and `will_overwrite` is true only for replaced files; an assess plans an overwrite only over its own `<name>.trx`, or `edges.json` when it
-writes no bundle, because the rest of that folder covers every streamline whichever selections ran. Two queued
+[BENCHMARKS.md](BENCHMARKS.md)), and `will_overwrite` is true only for replaced files; an assess plans an overwrite only over its own `<name>.trx`, and over `edges.json` when it
+measures the whole tractogram, the only run that writes it. Two queued
 jobs conflict (`refuse_outputs_of_active_jobs`) only over the same network and colour, or two asking for
 that network's `network.blend`. `summary.json`'s
 `bundles` keeps other networks' records and now holds `pairs` and `n_selected`, which
-`GET /api/catalog/simulations/{name}/networks` returns as `assessed` beside `has_edges`; its `renders` carry
+`GET /api/catalog/simulations/{name}/networks` returns as `assessed` beside `has_edges` (the whole
+tractogram was measured here); its `renders` carry
 `network`, `colour` and `view`, empty for a colour's figure, and `kind` `scene` for a `.blend`; a folder from
 before the one-figure form reads with one view per still, untouched. Excluded alternative: names that carry
 the network in one flat folder, which gave 101 files and a bundle per render on one simulation.
@@ -1583,7 +1584,7 @@ all vertices within the radius.
 tetrahedron, so the element lookup (`Msh.find_tetrahedron_with_points` on the brain tissues of
 each `high_Frequency/mesh/<sid>_TDCS_<k>_<cond>.msh`) is exact and is the only sampler; SimNIBS's
 `ElementData.interpolate_scattered` is the comparison in `tests/numerical/test_tract_fields.py`,
-not an option. Every streamline is assessed and
+not an option. The measured streamlines are
 first oriented: `region_a` -> `region_b` (lower region index first) when its ends differ, else from
 the end with the lower x, y, z, so `E_c . t`, the activating function and the profiles have one sign
 convention per edge. Streamlines are resampled to a uniform arc step (`step_mm`, default 0.5)
@@ -1605,20 +1606,32 @@ holds `tractogram.trx` (whole brain, m2m T1 world RAS mm), `qc.json`, `network.n
 `GET /api/catalog/analyses` lists each such selection in `summary.json` as `tract__<name>`.
 Beside it `tit/tract/visuals.py` writes `<name>.tetravox.json` and `<name>_histogram.png`, and the desktop
 photographs the scene to `<name>.png` (`desktop/src/main/roiPlates.ts`); none of them can fail the job. The scene's 3D camera looks along
-the network's direction of least variance, its slices carry the fibers within 5 mm and are framed on the cortex, and the
+the network's direction of least variance (head upright, or front up within 20 degrees of straight above), its slices carry the fibers within 5 mm and are framed on the cortex, and the
 photograph of a scene that holds a tractogram has its own page (black, no crosshair, 2x2). Each assessed
 simulation's `Simulations/<sim>/tract/` holds, per selection, `<name>.trx` (resampled streamlines, same
 space) with data_per_vertex `ti_along`, `ti_max`, `ti_avg`, `e1_par`, `e2_par` (`e<2K>_par` for
 mTI; float32, V/m) and data_per_streamline `length_mm`, `ti_along_max`, `ti_along_mean`, `edge_id`
-(int, -1 = unassigned); `edges.json` (every edge: `region_a`, `region_b`, `n_streamlines`,
+(int, -1 = unassigned), and `summary.json`.
+
+**An assess measures what it was asked for**: the union of its selections' streamlines, or the whole
+tractogram when it has no selection or one of kind `all` (which is what `own_network` becomes). Only a
+whole-tractogram run writes, and no other run touches, `edges.json` (every edge: `region_a`, `region_b`, `n_streamlines`,
 `share`, median/IQR/p5/p95 summaries); `connectome_<metric>.npz` (`matrix`, `labels`, `definition`) for `count`,
-`ti_along_mean`, `ti_along_max`; `summary.json` (bundles, and `top_edges` among edges with at least
-`min_streamlines`, default 5, each with its count, its share of the assigned streamlines and the
-IQR of its streamlines' mean `ti_along`, because edge rankings depend on the tractography tool while
-bundle-level values agree across tools); `streamline_metrics.npz` (every per-streamline
+`ti_along_mean`, `ti_along_max`; `streamline_metrics.npz` (every per-streamline
 metric, keyed by `tractogram_index`); and `profiles.npz` (per-edge node medians, node 0 at
-`region_a`). Edges, connectomes and per-streamline metrics cover every streamline whatever the
-selections. Edges are unordered region pairs numbered by descending streamline count; counts are
+`region_a`). Per-streamline values do not depend on what else is measured, so a network's `.trx` and
+`.csv` are the same from either run (`f_am` in `summary.json` differs by rounding, about 1e-10 of its value).
+Those files and `top_edges` are used only while `edges.json`, written last, is not older than `tractogram.trx`,
+`network.npz` and the carrier meshes (`whole_tractogram_problem` in `tit/tract/group.py`); otherwise the connections
+route, the exporter and `has_edges` treat them as absent.
+`summary.json`'s `bundles` has one record per selection measured here by any run whose `.trx` is still
+there: definition, `step_mm`, `af_scale_mm`, thresholds, its own `n_points` and `points_outside_brain_mesh`,
+distributions, and `edges` (edge id -> its two regions, because a rebuilt network renumbers ids; not for
+kind `all`, whose edges are `edges.json`). Its top-level `n_streamlines`, `n_points`, `step_mm`, thresholds,
+`seconds` and `top_edges` are the last whole-tractogram run's and are absent without one. `top_edges` ranks
+edges with at least `min_streamlines` (default 5), each with its count, its share of the assigned
+streamlines and the IQR of its streamlines' mean `ti_along`, because edge rankings depend on the
+tractography tool while bundle-level values agree across tools. Edges are unordered region pairs numbered by descending streamline count; counts are
 unweighted and are not a connection strength. Selections: `all`, `between`, `from`, `through` (a
 mask), `to_cortex` (seed regions to any cortical label; thalamocortical) and `top_edges` (the most
 populated edges of a seed).
@@ -1670,14 +1683,14 @@ renumber on rebuild:
 | `GET /api/tract/masks?subject=` | `{masks: [...]}` of the same shape, `stale` when the network was rebuilt |
 | `GET /api/tract/rankings?subject=&ex_run=` | `{rankings: [{name, ex_run, n_streamlines, current_mA, n_points, n_points_in_leadfield_mesh, montages: [...]}]}` |
 | `GET /api/tract/presets?subject=` | `{presets: [{id, label, seeds, same_side, pairs, n_edges, n_streamlines, opposite_pairs, n_opposite, right_thalamus_to_left_cortex, left_thalamus_to_right_cortex, missing, reason}]}`; 404 no network |
-| `GET /api/tract/connections?subject=&simulation=` | `{connections: [{region_a, region_b, n, ti_along_mean, ti_max_mean, ti_avg_mean, align_index}]}`, medians per edge from `edges.json`; 404 not assessed |
+| `GET /api/tract/connections?subject=&simulation=&network=` | `{connections: [{region_a, region_b, n, ti_along_mean, ti_max_mean, ti_avg_mean, align_index}]}`, medians per edge: with `network`, that network's from its `<name>.csv` (Results); without, every edge from `edges.json` ("Strongest here"), 404 when the whole tractogram was never measured or was measured before its inputs changed (`detail` says which) |
 
 The streamlines route is the scene service's cold-cache grammar: one per-subject subsample, built on
 a background thread and stored under `.ti-toolbox/cache/scene/`, keyed by the tractogram and network;
 a request is a slice of it. The subsample is uniform, seeded by edge id, so the pane does not favour
 any field.
 
-Sources: [`tit/tract/`](../../tit/tract/). Verified by `tests/test_tract_geometry.py`,
+Sources: [`tit/tract/`](../../tit/tract/). Verified by `tests/test_tract_geometry.py`, `tests/test_tract_assess.py`,
 `tests/test_tract_routes.py`, `tests/numerical/test_tract_mask.py`,
 `tests/numerical/test_tract_association.py`, `tests/numerical/test_tract_fields.py` and
 `tests/numerical/test_tract_frames.py`.

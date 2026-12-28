@@ -1491,7 +1491,7 @@ function buildScene(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, palet
     lineIndexCount = indices.length;
   }
 
-  /** Drawn over the anatomy: a streamline runs inside the opaque cortex, so a depth-tested line
+  /** Drawn over the anatomy: a streamline runs inside the cortex, whose depth, see-through or not,
    *  would hide exactly what the pane is showing. Only the draw; the caller set the program. */
   function drawLines(program: Program, offsets: readonly (readonly [number, number])[], pushNdc = 0): void {
     gl.bindVertexArray(lineVao);

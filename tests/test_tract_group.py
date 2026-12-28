@@ -135,9 +135,10 @@ def assessed(monkeypatch) -> list[str]:
         write_connections_csv(
             str(out / f"{selection.name}.csv"), summary(whole), edges, selection.pairs
         )
+        # A whole-tractogram run at another step may have been made in the same folder.
         record = {
-            "step_mm": 0.5,
-            "bundles": {selection.name: {"pairs": selection.pairs}},
+            "step_mm": 1.0,
+            "bundles": {selection.name: {"pairs": selection.pairs, "step_mm": 0.5}},
         }
         (out / "summary.json").write_text(json.dumps(record))
 
@@ -330,8 +331,19 @@ def test_an_up_to_date_network_is_read_and_any_other_is_measured_again(
     assert replaced() == [False, True]
     assert run(**definition) == ["B"]
 
-    # The same name for other connections.
     os.utime(trx, (later - 120, later - 120))
+    # A record of another step, whatever step the whole tractogram was last measured at.
+    record = Path(pm.sim_tract("A", SIM)) / "summary.json"
+    held = json.loads(record.read_text())
+    held["step_mm"], held["bundles"]["n"]["step_mm"] = 0.5, 1.0
+    record.write_text(json.dumps(held))
+    assert replaced() == [True, False]
+    del held["bundles"]["n"]["step_mm"]
+    record.write_text(json.dumps(held))
+    assert replaced() == [True, False]
+    assert run(**definition) == ["A"]
+
+    # The same name for other connections.
     definition["min_streamlines"] = 3
     assert replaced() == [False, True]
     submitted = client.post(

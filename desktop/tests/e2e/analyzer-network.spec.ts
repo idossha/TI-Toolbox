@@ -55,7 +55,10 @@ test("measure a network, then read its connections in Results", async () => {
   await gotoPage(page, "results", "Results");
   const node = page.getByText("Thalamus / posterior_test").first();
   await expect(node).toBeVisible({ timeout: 60_000 });
+  const table = page.waitForRequest((r) => r.url().includes("/api/tract/connections"));
   await node.click();
+  // The network's own table: its run measured no other connection.
+  expect(new URL((await table).url()).searchParams.get("network")).toBe("posterior_test");
   await expect(page.getByTestId("results-network-whole").locator("tbody tr")).toHaveCount(4);
   await expect(page.getByTestId("results-network-connections").locator("tbody tr").first()).toBeVisible();
   await expect(page.locator('[data-testid="results-figures"] img').first()).toHaveAttribute("src", /posterior_test_histogram\.png/);

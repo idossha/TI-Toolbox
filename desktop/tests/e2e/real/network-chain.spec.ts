@@ -306,7 +306,9 @@ test("6. another network renders beside the first, and each way of choosing is o
   await page.getByRole("radio", { name: "By connection" }).click();
   await shot("14_by_connection");
   await page.getByRole("radio", { name: "Strongest here" }).click();
-  await page.locator("#network-metric").click();
+  // The networks' own runs measured those networks alone: ranking every connection is one more job.
+  if (!body.has_edges) await page.getByTestId("network-measure-all").click();
+  await page.locator("#network-metric").click({ timeout: JOB_TIMEOUT });
   await page.getByRole("option", { name: "Median TI_max (V/m)" }).click();
   // The pane's own words, not `window.__scene`: a release image's interface has no debug hook.
   await expect(page.getByText(/^Your network\./)).toBeVisible({ timeout: 60_000 });

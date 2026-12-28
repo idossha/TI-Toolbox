@@ -44,6 +44,7 @@ from tit.blender.network_setup import (
     resolve_network_setup,
 )
 from tit.tract.config import Selection, own_selection_name
+from tit.tract.group import whole_tractogram_problem
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,8 @@ FRONT_START_FRAME = 18
 FRONT_HOLD_FRAMES = 36
 #: Longest propagation animation, so an emulated render stays bounded.
 FRONT_MAX_FRAMES = 240
+#: What makes the outputs that cover every edge.
+MEASURE_WHOLE = "run the tract job's assess stage with no selection"
 #: Triangle budgets for the Blender glass brain and scalp.
 GLASS_TRIANGLES = 200_000
 SCALP_TRIANGLES = 60_000
@@ -378,11 +381,14 @@ def ti_iso_shell(mesh_path: str, percentile: float, step_mm: float = 1.5):
     return (verts * step_mm + lo).astype(np.float32), faces.astype(np.int32), level
 
 
-def select_network(cfg, tract_dir: str, everything: td.Tracts, summary) -> td.Tracts:
+def select_network(
+    cfg, tract_dir: str, everything: td.Tracts, summary, *, problem="", log=logger
+) -> td.Tracts:
     """The foreground: the configured bundle plus the run's top stimulated edges.
 
     Top edges come from ``summary.json``'s ``top_edges`` (the pipeline's own ranking), kept
-    when they have at least ``network_min_streamlines`` streamlines.
+    when they have at least ``network_min_streamlines`` streamlines. Without a ranking, for
+    which *problem* is the reason, the bundle is drawn alone.
     """
     parts = []
     if cfg.network_bundle:
@@ -390,9 +396,11 @@ def select_network(cfg, tract_dir: str, everything: td.Tracts, summary) -> td.Tr
         if not os.path.isfile(path):
             raise FileNotFoundError(f"Network bundle not found: {path}")
         parts.append(td.load_trx(path))
-    ranked = summary.get("top_edges") or []
+    ranked = summary.get("top_edges")
     top = [
-        e for e in ranked if e.get("n_streamlines", 0) >= cfg.network_min_streamlines
+        e
+        for e in ranked or []
+        if e.get("n_streamlines", 0) >= cfg.network_min_streamlines
     ]
     top = top[: cfg.network_top_edges]
     if top:
@@ -400,7 +408,18 @@ def select_network(cfg, tract_dir: str, everything: td.Tracts, summary) -> td.Tr
         pick = np.flatnonzero(np.isin(everything.dps["edge_id"], list(ids)))
         parts.append(td.select(everything, pick))
     if not parts:
-        raise ValueError("network mode needs network_bundle or summary.json top_edges")
+        raise ValueError(
+            "nothing to draw: name a network_bundle, or "
+            + (
+                f"for top edges {MEASURE_WHOLE} ({problem or 'summary.json ranks none'})"
+                if ranked is None
+                else "raise network_top_edges or lower network_min_streamlines"
+            )
+        )
+    if cfg.network_top_edges and ranked is None:
+        log.info(
+            f"no top edges beside the bundle: {problem or 'summary.json ranks none'}"
+        )
     network = parts[0] if len(parts) == 1 else td.concat(parts)
     if network.n > cfg.max_streamlines:
         weight = network.dps.get("ti_along_max", np.ones(network.n))
@@ -1049,6 +1068,12 @@ def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
     if os.path.isfile(os.path.join(tract_dir, "summary.json")):
         with open(os.path.join(tract_dir, "summary.json"), encoding="utf-8") as stream:
             summary = json.load(stream)
+    # Another folder (the user's own file, an absolute path) is measured as one.
+    problem = ""
+    if os.path.realpath(tract_dir) == os.path.realpath(pm.sim_tract(sid, sim)):
+        problem = whole_tractogram_problem(pm, sid, sim)
+    if problem:
+        summary.pop("top_edges", None)
     synthetic = bool(summary.get("synthetic"))
     everything = td.load_trx(path)
     needed = ["ti_along", "ti_max"] + (
@@ -1067,7 +1092,7 @@ def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
         )
     tracts = td.select(everything, td.subsample(weight, cfg.max_streamlines, cfg.seed))
     log.info(f"{path}: {n_total} streamlines, rendering {tracts.n}")
-    edges = td.read_edges(os.path.join(tract_dir, "edges.json"))
+    edges = td.bundle_edges(path, everything)
     electrodes = simulation_electrodes(sim_dir)
     m2m = pm.m2m(sid)
     glass = glass_surface(m2m)
@@ -1084,7 +1109,11 @@ def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
     if cfg.connectome:
         from tit.plotting.tract_connectome import plot_connectome
 
-        for npz in sorted(glob.glob(os.path.join(tract_dir, "connectome_*.npz"))):
+        found = sorted(glob.glob(os.path.join(tract_dir, "connectome_*.npz")))
+        if problem:
+            found = []
+            log.info(f"no connectome figure: {problem}; {MEASURE_WHOLE}")
+        for npz in found:
             metric = Path(npz).stem.removeprefix("connectome_")
             png = os.path.join(out, f"connectome_{metric}.png")
             plot_connectome(npz, png, title=title)
@@ -1121,7 +1150,9 @@ def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
             )
             n_total = network.n
         elif cfg.focus:
-            network = select_network(cfg, tract_dir, everything, summary)
+            network = select_network(
+                cfg, tract_dir, everything, summary, problem=problem, log=log
+            )
             names = sorted(
                 {n for pair in _end_regions(network, edges) for n in pair if n}
             )

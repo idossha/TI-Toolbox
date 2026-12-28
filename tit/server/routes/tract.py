@@ -15,6 +15,7 @@ changing the selection never costs another build.
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 from pathlib import Path
@@ -341,13 +342,21 @@ def presets(subject: Annotated[SubjectId, Query()]) -> TractPresets:
 @router.get(
     "/api/tract/connections",
     response_model=TractConnections,
-    summary="Every edge of an assessed simulation with its medians along the fibres",
-    responses={404: {"description": "No such simulation, or it is not assessed yet"}},
+    summary="A simulation's edges with their medians along the fibres, all of them or one network's",
+    responses={404: {"description": "No such simulation, or it is not measured yet"}},
 )
 def connections(
     subject: Annotated[SubjectId, Query()],
     simulation: Annotated[str, Query(min_length=1)],
+    network: Annotated[str | None, Query()] = None,
 ) -> TractConnections:
+    """Every edge from ``edges.json``, while the whole-tractogram run that wrote it is current;
+    with *network*, that network's own table. One measured before it had a table is in
+    ``edges.json``.
+    """
+    from tit.tract.fields import CONNECTION_METRICS
+    from tit.tract.group import whole_tractogram_problem
+
     pm = _pm()
     _subject(pm, subject)
     if (
@@ -355,15 +364,42 @@ def connections(
         or not Path(pm.simulation(subject, simulation)).is_dir()
     ):
         raise HTTPException(404, f"sub-{subject} has no simulation {simulation!r}.")
-    path = _source(
-        pm, Path(pm.simulation(subject, simulation)) / "tract" / "edges.json"
-    )
-    if not path.is_file():
-        raise HTTPException(
-            404,
-            f"{simulation} is not assessed yet: it has no {path.name}. "
-            "Run the tract job's assess stage on it.",
+    folder = Path(pm.simulation(subject, simulation)) / "tract"
+    path = _source(pm, folder / "edges.json")
+    if network is None:
+        problem = whole_tractogram_problem(pm, subject, simulation)
+        if problem:
+            raise HTTPException(
+                404, f"The connections of {simulation} cannot be ordered: {problem}."
+            )
+    else:
+        unmeasured = HTTPException(
+            404, f"The network {network!r} is not measured in {simulation}."
         )
+        if not catalog.is_safe_name(network):
+            raise unmeasured
+        table = _source(pm, folder / f"{network}.csv")
+        if table.is_file():
+            try:
+                with table.open(newline="", encoding="utf-8") as stream:
+                    _whole, *rows = csv.DictReader(stream)
+                return TractConnections(
+                    connections=[
+                        TractConnection(
+                            region_a=row["region_a"],
+                            region_b=row["region_b"],
+                            n=int(row["n_streamlines"]),
+                            **{
+                                k: float(row[f"{k}_median"]) for k in CONNECTION_METRICS
+                            },
+                        )
+                        for row in rows
+                    ]
+                )
+            except (KeyError, TypeError, ValueError):
+                raise unmeasured from None  # its job was killed while writing
+        if not path.is_file():
+            raise unmeasured
 
     def median(record: dict[str, Any], key: str) -> float:
         value = record[key]
@@ -375,15 +411,7 @@ def connections(
                 region_a=record["region_a"],
                 region_b=record["region_b"],
                 n=int(record["n_streamlines"]),
-                **{
-                    key: median(record, key)
-                    for key in (
-                        "ti_along_mean",
-                        "ti_max_mean",
-                        "ti_avg_mean",
-                        "align_index",
-                    )
-                },
+                **{key: median(record, key) for key in CONNECTION_METRICS},
             )
             for record in _read_json(path).values()
         ]

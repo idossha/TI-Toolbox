@@ -229,8 +229,10 @@ class AssessConfig:
 
     Attributes:
         simulations: Simulation folder names under ``Simulations/``.
-        selections: Bundles to write; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.
-            Edges, connectomes and per-streamline metrics always cover every streamline.
+        selections: Bundles to measure; each gets ``<name>.trx`` in ``Simulations/<sim>/tract/``.
+            Only their streamlines are measured. None, or one of kind ``"all"``, measures the
+            whole tractogram, which also writes ``edges.json``, ``connectome_<metric>.npz``,
+            ``profiles.npz`` and ``streamline_metrics.npz``.
         step_mm: Uniform arc-length step the streamlines are resampled to before sampling.
             The activating function converges once the step is at most a quarter of
             ``af_scale_mm`` (on ernie, 0.5 vs 0.25 mm moves its median maximum by 1 %).
@@ -239,8 +241,8 @@ class AssessConfig:
             pointwise derivative at a finite scale otherwise).
         thresholds: User thresholds (V/m) for the fraction-above summaries; none by default.
         profile_points: Nodes of the along-tract profiles.
-        min_streamlines: Edges with fewer streamlines are left out of the ``top_edges``
-            ranking in ``summary.json`` (they stay in every raw output).
+        min_streamlines: Edges with fewer streamlines are left out of a whole-tractogram run's
+            ``top_edges`` ranking in ``summary.json`` (they stay in every raw output).
         own_network: A file the user loaded for this head model (:mod:`tit.tract.own`), assessed in
             place of the tractogram: every output goes to ``tract/own_<name>/``, so the simulation's
             whole-tractogram outputs are not touched. ``selections`` is then ignored.

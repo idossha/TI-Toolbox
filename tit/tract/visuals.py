@@ -64,7 +64,7 @@ def _tracts_layer(index: int, field: str, values, *, visible: bool) -> dict:
         colorMode="vertex",
         field=field,
         solidColor=[1.0, 1.0, 1.0, 1.0],
-        # Its low end is dark blue, not black: seen on the T1 and on a black page.
+        # Its low end is dark blue, not black: seen on the T1 and on a black panel.
         colormap="plasma",
         scale={"kind": "linear", "lo": 0.0, "hi": round(hi, 6)},
         threshold=_no_threshold(),
@@ -197,26 +197,34 @@ def _broadside(points: np.ndarray, centre: np.ndarray) -> list[float]:
     """The 3D camera's rotation (x, y, z, w) that looks along the network's thinnest direction.
 
     A fixed side view stacks the two hemispheres' bundles. The eye is above the brain, or on the
-    network's side of it when the view is level; the head is upright, or its front is up when
-    seen from above.
+    network's side of it when the view is level. The head is upright, or, within 20 degrees of
+    straight above, its front is up: there "upright" would turn the head with a small tilt.
     """
     offset = points.mean(axis=0) - centre
     spread = points - points.mean(axis=0)
     eye = np.linalg.eigh(spread.T @ spread)[1][:, 0]
     if (eye[2] if abs(eye[2]) > 0.3 else eye @ offset) < 0:
         eye = -eye
-    tilt = math.acos(min(1.0, max(-1.0, float(eye[2])))) / 2.0
-    turn = 0.0 if eye[2] > 0.94 else math.atan2(eye[0], -eye[1]) / 2.0
-    # Tilted back from the view from above, then turned about the vertical.
-    return [
-        round(v, 6)
-        for v in (
+    x, y, z = (min(1.0, max(-1.0, float(v))) for v in eye)
+    if z > 0.94:
+        # From above: tilted about x, then rolled about y, so left-right stays level.
+        tilt, roll = -math.asin(y) / 2.0, math.atan2(x, z) / 2.0
+        rotation = (
+            math.cos(roll) * math.sin(tilt),
+            math.sin(roll) * math.cos(tilt),
+            -math.sin(roll) * math.sin(tilt),
+            math.cos(roll) * math.cos(tilt),
+        )
+    else:
+        # Tilted back from the view from above, then turned about the vertical.
+        tilt, turn = math.acos(z) / 2.0, math.atan2(x, -y) / 2.0
+        rotation = (
             math.cos(turn) * math.sin(tilt),
             math.sin(turn) * math.sin(tilt),
             math.sin(turn) * math.cos(tilt),
             math.cos(turn) * math.cos(tilt),
         )
-    ]
+    return [round(v, 6) for v in rotation]
 
 
 def write_histogram(out_dir: str, name: str, means: dict) -> None:

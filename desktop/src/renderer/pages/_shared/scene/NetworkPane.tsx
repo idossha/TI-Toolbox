@@ -7,18 +7,12 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import { useTractLines, useTractManifest, samePair, type RegionPair } from "../roi/tract";
 import { withNetworkEdit, type NetworkRoiValue, type RoiValue } from "../roi/types";
+import { DIRECTIONS } from "../../../scene/palette";
 import { ScenePane } from "./ScenePane";
 import { useSceneRegions } from "./queries";
 import type { SceneRegionRef } from "./model";
 
 const regionName = (region: { name: string; hemi?: string | null }): string => (region.hemi ? `${region.hemi}.${region.name}` : region.name);
-
-/** What the line shader paints an axis-aligned fibre. */
-const DIRECTIONS = [
-  ["#ff0000", "Red: left–right"],
-  ["#00ff00", "Green: front–back"],
-  ["#0000ff", "Blue: up–down"],
-] as const;
 
 export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }: {
   subject: string | undefined;
@@ -30,7 +24,7 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
   const manifest = useTractManifest(subject);
   const atlas = manifest.data?.atlas ?? null;
   const legend = useSceneRegions(subject ?? null, atlas);
-  const { lines, drawn, listed, building } = useTractLines(subject, value, manifest.data?.fingerprint);
+  const { lines, drawn, listed, building, loading } = useTractLines(subject, value, manifest.data?.fingerprint);
 
   // The pane speaks atlas rows ({id, name, hemi}); the target speaks the network's region names. A
   // subcortical end has no row, and so no tint: a subject's scene has a cortex surface and no other.
@@ -65,7 +59,11 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
     : building
       ? "Preparing this network's streamlines…"
       : !lines
-        ? "Choose a network to see it here."
+        ? value.pairs.length === 0
+          ? "Choose a network to see it here."
+          : loading
+            ? "Loading this network's streamlines…"
+            : "This network's streamlines could not be drawn."
         : byConnection
           ? `Click a line to add or remove that connection. ${listed > drawn.length ? "Only the largest are drawn; the list has them all." : "Grey ones are not chosen."}`
           : drawn.length < value.pairs.length
@@ -87,7 +85,7 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
         note={note}
         toolbarLead={openMask}
       />
-      {lines && value.pairs.length > 0 ? (
+      {lines?.colors.includes(null) ? (
         <p className="scene-pane-hint" data-testid="network-direction-key">
           {DIRECTIONS.map(([color, label]) => (
             <span key={color} className="scene-direction">

@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { connectLauncher, gotoPage, launchElectronApp } from "./_helpers";
+import { SEE_THROUGH_OPACITY } from "../../src/renderer/scene/palette";
 import { addOptRow, clearOptRows, closeOptEditor, openOptEditor, setOptSubject } from "./_jobs";
 
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL ?? "http://127.0.0.1:8790";
@@ -195,7 +196,8 @@ test("Networks tab: Layers switches the cortex off and on, and the view does not
       };
     });
   const on = await state();
-  expect(on.opacity, "see-through").toBe(0.25);
+  expect(on.opacity, "see-through").toBe(SEE_THROUGH_OPACITY);
+  expect(SEE_THROUGH_OPACITY).toBeLessThan(1);
   expect(on.cortex, "the cortex is drawn by default").toBeGreaterThan(0);
   const hint = pane.getByTestId("scene-pane-hint");
   await expect(hint).toContainText("Click a line");

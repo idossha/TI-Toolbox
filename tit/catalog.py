@@ -961,7 +961,8 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
     ``networks`` are the stems of ``Simulations/<sim>/tract/*.trx`` (written by the tract job's
     ``assess`` stage); ``assessed`` what ``summary.json`` recorded of those made from region
     pairs, for telling a network already assessed from one that only shares its name;
-    ``has_edges`` whether the assess stage has run here at all, which is what gives ``edges.json``;
+    ``has_edges`` whether the whole tractogram was measured here, which is what gives ``edges.json``
+    (a network's own run does not), and nothing it was measured from has changed since;
     ``own_assessed`` the files the user loaded that this simulation has assessed;
     ``renders`` the PNG, MP4 and ``.blend`` files in
     ``visual_exports/sub-<id>/<sim>/networks/<datetime>/``, each with its folder as ``network``,
@@ -969,6 +970,8 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
     ``None`` if subject or simulation is unknown. A separate read for the reason :func:`simulation_figures` is: every list item of
     ``GET /api/catalog/simulations`` is a :func:`simulation_detail`.
     """
+    from tit.tract.group import whole_tractogram_problem
+
     if sid not in subject_ids(pm) or sim not in _simulation_names(pm, sid):
         return None
     tract_dir = _jailed(pm, os.path.join(pm.simulation(sid, sim), "tract"))
@@ -1055,8 +1058,7 @@ def simulation_networks(pm: PathManager, sid: str, sim: str) -> dict | None:
         "networks": networks,
         "assessed": assessed,
         "own_assessed": own_assessed,
-        "has_edges": bool(tract_dir)
-        and os.path.isfile(os.path.join(tract_dir, "edges.json")),
+        "has_edges": bool(tract_dir) and not whole_tractogram_problem(pm, sid, sim),
         "renders": renders,
     }
 

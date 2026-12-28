@@ -20,6 +20,7 @@ Reproduce: ``.venv/bin/python -m pytest tests/test_tract_routes.py -q``.
 from __future__ import annotations
 
 import json
+import os
 import re
 import struct
 import zipfile
@@ -857,8 +858,18 @@ def test_presets_of_a_subject_with_no_network_say_what_to_run(
 
 
 def _assessed_edges(project: Path) -> Path:
+    """sim1 after a whole-tractogram run, which is newer than all it was measured from."""
     out = project / "derivatives/SimNIBS/sub-S1/Simulations/sim1/tract"
     out.mkdir(parents=True)
+    mesh = out.parent / "high_Frequency/mesh"
+    mesh.mkdir(parents=True, exist_ok=True)
+    tracts = project / "derivatives/SimNIBS/sub-S1/tractography"
+    tracts.mkdir(exist_ok=True)
+    inputs = [mesh / f"S1_TDCS_{k}_scalar.msh" for k in (1, 2)]
+    for path in (*inputs, tracts / "tractogram.trx", tracts / "network.npz"):
+        if not path.exists():
+            path.write_bytes(b"")
+        os.utime(path, (1_000, 1_000))
     median = lambda value: {"median": value}  # noqa: E731
     (out / "edges.json").write_text(
         json.dumps(
@@ -898,6 +909,98 @@ def test_connections_give_the_medians_of_an_assessed_simulation(
     ]
 
 
+NETWORK_TABLE = """region_a,region_b,n_streamlines,ti_along_mean_median,ti_along_mean_p25,\
+ti_along_mean_p75,ti_max_mean_median,ti_max_mean_p25,ti_max_mean_p75,ti_avg_mean_median,\
+ti_avg_mean_p25,ti_avg_mean_p75,align_index_median,align_index_p25,align_index_p75
+whole network,,7,9,9,9,9,9,9,9,9,9,9,9,9
+lh.precentral,Brain-Stem,7,0.31,0,1,0.32,0,1,0.33,0,1,0.34,0,1
+"""
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        "Simulations/sim1/high_Frequency/mesh/S1_TDCS_2_scalar.msh",
+        "tractography/tractogram.trx",
+        "tractography/network.npz",
+    ],
+)
+def test_connections_measured_before_an_input_changed_are_not_ranked(
+    client: TestClient, project: Path, changed: str
+) -> None:
+    query = {"subject": "S1", "simulation": "sim1"}
+    subject = project / "derivatives/SimNIBS/sub-S1"
+    (subject / "Simulations/sim1").mkdir(parents=True, exist_ok=True)
+    never = client.get("/api/tract/connections", params=query)
+    assert never.status_code == 404
+    assert "has not been measured" in never.json()["detail"]
+
+    edges = _assessed_edges(project) / "edges.json"
+    os.utime(edges, (2_000, 2_000))
+    assert client.get("/api/tract/connections", params=query).status_code == 200
+    (edges.parent / "a.csv").write_text(NETWORK_TABLE)
+    os.utime(subject / changed, (3_000, 3_000))
+    stale = client.get("/api/tract/connections", params=query)
+    assert stale.status_code == 404
+    assert "changed since the whole tractogram was measured" in stale.json()["detail"]
+    # A network's own table is what was measured then, and Results still shows it.
+    own = client.get("/api/tract/connections", params={**query, "network": "a"})
+    assert own.status_code == 200
+
+    # The button's job replaces it, so its plan must say so.
+    assert _plan_replaces(client, "tract", _assess([])) == [True]
+
+
+@pytest.mark.parametrize(
+    "table", ["", "region_a,region_b\n", "@cut"], ids=["empty", "header", "cut-off"]
+)
+def test_a_network_table_cut_off_while_writing_is_not_measured(
+    client: TestClient, project: Path, table: str
+) -> None:
+    out = project / "derivatives/SimNIBS/sub-S1/Simulations/sim1/tract"
+    out.mkdir(parents=True)
+    (out / "a.csv").write_text(
+        NETWORK_TABLE[: NETWORK_TABLE.rindex("0.33")] if table == "@cut" else table
+    )
+    query = {"subject": "S1", "simulation": "sim1", "network": "a"}
+    answer = client.get("/api/tract/connections", params=query)
+    assert answer.status_code == 404
+    assert answer.json()["detail"] == "The network 'a' is not measured in sim1."
+
+
+@pytest.mark.parametrize("whole_run_too", [False, True])
+def test_a_measured_networks_connections_come_from_its_own_table(
+    client: TestClient, project: Path, whole_run_too: bool
+) -> None:
+    out = project / "derivatives/SimNIBS/sub-S1/Simulations/sim1/tract"
+    if whole_run_too:  # its edges.json says 6 streamlines and other medians
+        assert _assessed_edges(project) == out
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "a.csv").write_text(NETWORK_TABLE)
+
+    def ask(**query):
+        query = {"subject": "S1", "simulation": "sim1", **query}
+        return client.get("/api/tract/connections", params=query)
+
+    assert ask(network="a").json()["connections"] == [
+        {
+            "region_a": "lh.precentral",
+            "region_b": "Brain-Stem",
+            "n": 7,
+            "ti_along_mean": 0.31,
+            "ti_max_mean": 0.32,
+            "ti_avg_mean": 0.33,
+            "align_index": 0.34,
+        }
+    ]
+    # A network measured before it had a table is in edges.json, or nowhere.
+    older = ask(network="older")
+    assert older.status_code == (200 if whole_run_too else 404)
+    assert ask(network="../a").status_code == 404
+    # Every connection of the brain is another question, which only a whole run answers.
+    assert ask().status_code == (200 if whole_run_too else 404)
+
+
 @pytest.mark.parametrize("simulation", ["../sim1", "nothing"])
 def test_connections_refuse_a_simulation_this_subject_does_not_have(
     client: TestClient, simulation: str
@@ -934,8 +1037,13 @@ def test_assessing_another_network_replaces_nothing_and_the_same_name_does(
     assert _plan_replaces(client, "tract", _assess([pair])) == [True]
     other = {**pair, "name": "b"}
     assert _plan_replaces(client, "tract", _assess([other])) == [False]
-    # With no selection the edge table is the job's whole output.
+    # With no selection, or one of kind "all", the whole tractogram's files are written too.
+    whole = {"name": "all", "kind": "all"}
     assert _plan_replaces(client, "tract", _assess([])) == [True]
+    assert _plan_replaces(client, "tract", _assess([whole])) == [True]
+    (out / "edges.json").unlink()
+    assert _plan_replaces(client, "tract", _assess([])) == [False]
+    assert _plan_replaces(client, "tract", _assess([whole])) == [False]
 
 
 def _render(name: str, metric: str = "ti_max") -> dict:
@@ -1005,11 +1113,17 @@ def test_the_plan_of_a_render_states_its_automatic_setup_from_the_network(
     assert setup["opposite_removed"] is None
 
 
+@pytest.mark.parametrize("recorded", [False, True])
 def test_the_plan_of_an_existing_bundle_states_the_setup_of_the_edges_it_holds(
-    client: TestClient, project: Path
+    client: TestClient, project: Path, recorded: bool
 ) -> None:
     out = _assessed_edges(project)
-    # One streamline, edge 0 in edges.json above: lh.precentral to Brain-Stem.
+    # A network's own run: its record says what its ids mean, and there is no edges.json.
+    if recorded:
+        (out / "edges.json").unlink()
+        held = {"a": {"edges": {"0": ["lh.precentral", "Brain-Stem"]}}}
+        (out / "summary.json").write_text(json.dumps({"bundles": held}))
+    # One streamline, edge 0: lh.precentral to Brain-Stem.
     with zipfile.ZipFile(out / "a.trx", "w") as archive:
         archive.writestr("dps/edge_id.int64", np.array([0, 99], dtype="<i8").tobytes())
     body = client.post(
@@ -1030,7 +1144,7 @@ def test_the_plan_of_an_existing_bundle_states_the_setup_of_the_edges_it_holds(
     assert body["resolved"]["network_setup"]["n_streamlines"] == 6  # COUNTS above
 
 
-def test_catalog_records_what_a_bundle_holds_and_that_edges_exist(
+def test_catalog_records_what_a_bundle_holds_and_that_the_whole_was_measured(
     client: TestClient, project: Path
 ) -> None:
     out = _assessed_edges(project)

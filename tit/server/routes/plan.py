@@ -1072,12 +1072,13 @@ def _plan_tract(kind: str, pm: PathManager, config: Any) -> tuple[list[PlanJob],
                     )
                 )
                 continue
-            # A bundle is replaced, and adding one to the folder replaces nothing: the rest of
-            # the folder covers every streamline whichever selections asked. With no selection
-            # that rest is the job's whole output.
-            written = [f"{s.name}.trx" for s in config.assess.selections] or [
-                "edges.json"
-            ]
+            # A network's run writes that network's files alone, so adding one to the folder
+            # replaces nothing. With no selection, or one of kind "all", the job measures the
+            # whole tractogram and writes its files too.
+            selections = config.assess.selections
+            written = [f"{s.name}.trx" for s in selections]
+            if not selections or any(s.kind == "all" for s in selections):
+                written.append("edges.json")
             jobs.append(
                 PlanJob(
                     kind=kind,
@@ -1250,12 +1251,14 @@ def _bundle_selection(pm: PathManager, config: Any) -> Any:
     from tit.blender import tract_data as td
     from tit.tract.config import Selection
 
-    tract_dir = os.path.join(
-        pm.simulation(config.subject_id, config.simulation_name.strip()), "tract"
+    trx = os.path.join(
+        pm.simulation(config.subject_id, config.simulation_name.strip()),
+        "tract",
+        f"{name}.trx",
     )
     try:
-        ids = td.read_dps(os.path.join(tract_dir, f"{name}.trx"), "edge_id")
-        edges = td.read_edges(os.path.join(tract_dir, "edges.json"))
+        ids = td.read_dps(trx, "edge_id")
+        edges = td.bundle_edges(trx)
     except (OSError, ValueError):
         return None
     if ids is None:

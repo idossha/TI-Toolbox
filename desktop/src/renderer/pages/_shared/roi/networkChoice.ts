@@ -157,12 +157,20 @@ export function sameNetworkDefinition(a: NetworkRoiValue, b: NetworkRoiValue): b
   return key(a) === key(b);
 }
 
-/** The tract job that measures one network in one simulation: its fields along every streamline. */
-export function buildNetworkAssessConfig(subjectId: string, simulationName: string, selection: NetworkSelection): TractConfig {
+/** The tract job that reads one simulation's fields along one network's streamlines, or with no
+ *  selection along the whole tractogram. */
+export function buildNetworkAssessConfig(subjectId: string, simulationName: string, selection?: NetworkSelection): TractConfig {
   return {
     _type: "TractConfig",
     subject_id: subjectId,
     stages: ["assess"],
-    assess: { simulations: [simulationName], selections: [selection] },
+    assess: { simulations: [simulationName], selections: selection ? [selection] : [] },
   } as unknown as TractConfig;
+}
+
+/** Whether a tract job's config measures one simulation's whole tractogram, as `AssessConfig.selections` says. */
+export function measuresWholeTractogram(config: unknown, simulationName: string): boolean {
+  const { stages, assess } = config as TractConfig;
+  if (!stages?.includes("assess") || !assess?.simulations?.includes(simulationName) || assess.own_network) return false;
+  return !assess.selections?.length || assess.selections.some((selection) => (selection.kind ?? "all") === "all");
 }

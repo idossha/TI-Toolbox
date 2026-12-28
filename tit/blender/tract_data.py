@@ -9,10 +9,14 @@ place:
     ``e1_par``, ``e2_par`` (V/m; ``e<c>_par`` signed region_a -> region_b) and
     ``data_per_streamline`` ``length_mm``, ``ti_along_max``, ``ti_along_mean``, ``edge_id``
     (-1 unassigned).
+``summary.json``
+    ``bundles[<name>].edges``: ``edge_id -> [region_a, region_b]`` of that bundle's ``.trx``.
 ``edges.json``
-    ``edge_id -> {region_a, region_b, n_streamlines, stats}``.
+    ``edge_id -> {region_a, region_b, n_streamlines, stats}``, every edge.
 ``connectome_<metric>.npz``
     a square ``matrix`` and its ``labels``.
+
+The last two exist only where the whole tractogram was measured.
 
 Only numpy and the standard library are imported: the Blender process, the host test suite
 (which mocks SciPy and nibabel) and ``simnibs_python`` all import this file. A TRX is a zip (or
@@ -380,6 +384,33 @@ def read_edges(path: str) -> dict[int, dict]:
     if isinstance(data, list):  # a list of records carrying their own edge_id
         return {int(r["edge_id"]): r for r in data}
     return {int(k): v for k, v in data.items()}
+
+
+def bundle_edges(trx: str, tracts: Tracts | None = None) -> dict[int, dict]:
+    """The edges of *trx*'s streamlines, as :func:`read_edges` has them.
+
+    Their regions come from the bundle's own record in ``summary.json`` and, with *tracts* (the
+    loaded file), their counts and medians from its streamlines; ``edges.json`` answers for the
+    whole tractogram and for a bundle measured before it had a record.
+    """
+    folder, name = os.path.split(trx)
+    path = os.path.join(folder, "summary.json")
+    bundles = {}
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as stream:
+            bundles = json.load(stream).get("bundles") or {}
+    regions = (bundles.get(os.path.splitext(name)[0]) or {}).get("edges")
+    if regions is None:
+        return read_edges(os.path.join(folder, "edges.json"))
+    edges = {int(e): {"region_a": a, "region_b": b} for e, (a, b) in regions.items()}
+    if tracts is not None:
+        for e, record in edges.items():
+            mine = tracts.dps["edge_id"] == e
+            record["n_streamlines"] = int(mine.sum())
+            if "ti_along_mean" in tracts.dps:
+                median = float(np.median(tracts.dps["ti_along_mean"][mine]))
+                record["ti_along_mean"] = {"median": median}
+    return edges
 
 
 def edge_name(record: dict) -> str:

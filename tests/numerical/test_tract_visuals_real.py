@@ -11,6 +11,7 @@ import json
 import numpy as np
 import pytest
 
+from tit.figures.roi_plate import PANEL_PX
 from tit.paths import get_path_manager
 from tit.tract import visuals
 
@@ -73,7 +74,7 @@ def test_scene_shows_the_fibers_inside_the_cortex(written):
     # Framed on the cortex, x -60..60, y and z 0..10, not on the T1's box or the cursor.
     np.testing.assert_allclose(scene["view3d"]["camera"]["target"], [0, 5, 5])
     assert [s["camera"]["mmPerPx"] for s in scene["slices"]] == pytest.approx(
-        [1.2 * 120 / 533] * 3, abs=1e-6
+        [1.2 * 120 / PANEL_PX] * 3, abs=1e-6
     )
     for layer in (along, peak):
         assert (layer["colormap"], layer["slabMm"]) == ("plasma", 5)

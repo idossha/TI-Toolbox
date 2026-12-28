@@ -161,7 +161,7 @@ export interface SceneCanvasProps {
   parts: ScenePart[];
   /** Memoise this too. */
   markers?: SceneMarker[];
-  /** Memoise this too. Lines over the head, one colour per group; a click on one reports its group. */
+  /** Memoise this too. Lines over the head, one colour per group or by direction; a click on one reports its group. */
   lines?: SceneLines | null;
   /** Subject-space displacement annotations, projected with the same orbit camera. */
   connections?: { from: Vec3; to: Vec3; label: string }[];

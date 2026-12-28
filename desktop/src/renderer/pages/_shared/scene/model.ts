@@ -26,7 +26,7 @@ type Vec3 = Rgb;
  */
 export type { Rgb as Vec3, SceneMarker } from "../../../scene/types";
 export type { SceneSelection } from "../../../scene/selection";
-export { SCENE_PALETTE, DEFAULT_OPACITY } from "../../../scene/palette";
+export { SCENE_PALETTE, DEFAULT_OPACITY, SEE_THROUGH_OPACITY } from "../../../scene/palette";
 
 /** A region as the ROI picker holds it (`pages/_shared/roi/types.ts`'s `RoiRegion`). */
 export interface SceneRegionRef {

@@ -66,6 +66,7 @@ import { ChannelLegend } from "../../../ui/ChannelLegend";
 import { SceneError, type GuideId, type GuideManifest, type SceneLegendRow, type SceneManifest } from "./api";
 import {
   DEFAULT_OPACITY,
+  SEE_THROUGH_OPACITY,
   SCENE_PALETTE,
   applyElectrodePick,
   atlasLabelsStatus,
@@ -259,7 +260,7 @@ export interface ScenePaneDebug {
   markers: number;
   regions: number;
   selection: SceneSelection;
-  /** The form-shaped regions currently selected — what a spec compares against `RoiPicker`'s chips. */
+  /** The form-shaped regions currently selected, or a network's tinted ones — what a spec compares against `RoiPicker`'s chips. */
   selectedRegions: SceneRegionRef[];
   /** The region under the cursor, by name, or `null`. */
   hovered: string | null;
@@ -287,9 +288,6 @@ const hexToRgb = (hex: string): [number, number, number] => [
 
 /** `"EEG10-10_UI_Jurak_2007.csv"` and `"EEG10-10_UI_Jurak_2007"` are one net. */
 const bareNet = (name: string): string => name.replace(/\.csv$/i, "");
-
-/** The cortex under a network's fibres (`tinted`). */
-const SEE_THROUGH_OPACITY = 0.25;
 
 const NO_PARTS: ScenePart[] = [];
 const NO_MARKERS: SceneMarker[] = [];

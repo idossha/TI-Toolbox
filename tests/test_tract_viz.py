@@ -33,6 +33,7 @@ from pathlib import Path
 
 import base64
 import json
+import logging
 import re
 import os
 
@@ -798,6 +799,131 @@ def _run_tract_project(tmp_path, monkeypatch, three, render):
     )
     monkeypatch.setattr(tp, "render", render)
     return pm
+
+
+def _measured_alone(pm) -> Path:
+    """The folder as the network's own run leaves it: its record, and no whole-tractogram file."""
+    tract = Path(pm.simulation("x", "s"), "tract")
+    (tract / "edges.json").unlink()
+    record = {"net": {"edges": {"0": ["lh.a", "rh.b"]}}}
+    (tract / "summary.json").write_text(json.dumps({"bundles": record}))
+    return tract
+
+
+def test_a_network_measured_alone_is_rendered_with_its_own_regions(
+    tmp_path, monkeypatch, three
+):
+    from tit.blender import tract_publication as tp
+
+    _measured_alone(_run_tract_project(tmp_path, monkeypatch, three, _still_writer))
+    out = Path(tp.run_tract(_selection_config()))
+    assert sorted(p.name for p in out.iterdir()) == ["network.json", "ti_max.png"]
+    metrics = json.loads((out / "network.json").read_text())["metrics"]
+    assert metrics["streamlines_per_region"] == {"lh.a": 3, "rh.b": 3}
+
+
+def test_a_bundle_measured_alone_is_drawn_without_top_edges(
+    tmp_path, monkeypatch, three
+):
+    from tit.blender import tract_publication as tp
+    from tit.blender.config import TractVisualConfig
+
+    _measured_alone(_run_tract_project(tmp_path, monkeypatch, three, _still_writer))
+    foreground = dict(metric="ti_max", web=False, connectome=True, stills=True)
+    out = Path(
+        tp.run_tract(TractVisualConfig("x", "s", network_bundle="net", **foreground))
+    )
+    assert sorted(p.name for p in out.iterdir()) == ["network.json", "ti_max.png"]
+    with pytest.raises(ValueError, match="whole tractogram has not been measured"):
+        tp.run_tract(TractVisualConfig("x", "s", **foreground))
+
+
+def _measured_whole(pm, *, stale: bool) -> None:
+    """The simulation's inputs and what a whole-tractogram run wrote, before or after them."""
+    sim = Path(pm.simulation("x", "s"))
+    mesh, tracts = sim / "high_Frequency/mesh", Path(pm.tractography("x"))
+    mesh.mkdir(parents=True)
+    tracts.mkdir(parents=True)
+    inputs = [mesh / f"x_TDCS_{k}_scalar.msh" for k in (1, 2)]
+    for path in (*inputs, tracts / "tractogram.trx", tracts / "network.npz"):
+        path.write_bytes(b"")
+        os.utime(path, (3_000, 3_000) if stale else (1_000, 1_000))
+    os.utime(sim / "tract/edges.json", (2_000, 2_000))
+    (sim / "tract/connectome_count.npz").touch()
+    top = [{"edge_id": 0, "n_streamlines": 3}]
+    (sim / "tract/summary.json").write_text(json.dumps({"top_edges": top}))
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_a_whole_tractogram_measurement_older_than_its_inputs_is_not_drawn(
+    tmp_path, monkeypatch, three, stale, caplog
+):
+    from tit.blender import tract_publication as tp
+    from tit.blender.config import TractVisualConfig
+
+    pm = _run_tract_project(tmp_path, monkeypatch, three, _still_writer)
+    _measured_whole(pm, stale=stale)
+    monkeypatch.setattr(
+        "tit.plotting.tract_connectome.plot_connectome",
+        lambda npz, png, title: Path(png).write_bytes(b"png"),
+    )
+    job_log = logging.getLogger("job")
+    cfg = TractVisualConfig(
+        "x",
+        "s",
+        network_bundle="net",
+        network_min_streamlines=1,
+        metric="ti_max",
+        web=False,
+    )
+    seen = []
+    real = tp.select_network
+    monkeypatch.setattr(
+        tp, "select_network", lambda *a, **k: seen.append(real(*a, **k)) or seen[-1]
+    )
+    with caplog.at_level(logging.INFO, logger="job"):
+        out = Path(tp.run_tract(cfg, logger_override=job_log))
+    assert (out / "connectome_count.png").exists() is not stale
+    assert seen[0].n == (3 if stale else 6)  # the bundle's three, and the top edge's
+    said = [r.getMessage() for r in caplog.records if r.name == "job"]
+    why = [m for m in said if "changed since the whole tractogram was measured" in m]
+    assert [m.split(":")[0] for m in why] == (
+        ["no connectome figure", "no top edges beside the bundle"] if stale else []
+    )
+
+
+@pytest.mark.parametrize(
+    "limits", [{"network_top_edges": 0}, {"network_min_streamlines": 50}]
+)
+def test_a_measured_ranking_with_no_edge_to_draw_names_the_settings(three, limits):
+    from tit.blender import tract_publication as tp
+    from tit.blender.config import TractVisualConfig
+
+    ranking = {"top_edges": [{"edge_id": 0, "n_streamlines": 3}]}
+    cfg = TractVisualConfig("x", "s", **limits)
+    with pytest.raises(ValueError, match="network_top_edges.*network_min_streamlines"):
+        tp.select_network(cfg, "", three, ranking)
+
+
+def test_a_bundles_own_edges_have_their_counts_and_medians_from_its_file(
+    tmp_path, three
+):
+    record = {"net": {"edges": {"4": ["a", "b"], "7": ["a", "c"]}}}
+    (tmp_path / "summary.json").write_text(json.dumps({"bundles": record}))
+    (tmp_path / "edges.json").write_text('{"4": {"region_a": "x", "region_b": "y"}}')
+    three.dps["edge_id"] = np.array([4, 7, 4])
+    three.dps["ti_along_mean"] = np.array([0.1, 0.5, 0.3])
+    trx = str(tmp_path / "net.trx")
+    assert td.bundle_edges(trx) == {
+        4: {"region_a": "a", "region_b": "b"},
+        7: {"region_a": "a", "region_b": "c"},
+    }
+    edges = td.bundle_edges(trx, three)
+    assert [edges[e]["n_streamlines"] for e in (4, 7)] == [2, 1]
+    assert edges[4]["ti_along_mean"]["median"] == pytest.approx(0.2)
+    # The whole tractogram, and a bundle from before it had a record: edges.json.
+    for name in ("all.trx", "old.trx"):
+        assert td.bundle_edges(str(tmp_path / name))[4]["region_a"] == "x"
 
 
 def _selection_config(**fields):

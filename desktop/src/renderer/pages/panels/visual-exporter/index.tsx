@@ -30,7 +30,6 @@ import { NumberInput } from "../../../ui/NumberInput";
 import { Checkbox } from "../../../ui/Toggle";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { SelectionPicker, type SelectionItem } from "../../../ui/SelectionList";
-import { useNavigate } from "react-router-dom";
 import { Button } from "../../../ui/Button";
 import { HelpIcon } from "../../../ui/HelpPopover";
 import { notify, notifySubmitError } from "../../../ui/Toast";
@@ -107,12 +106,6 @@ function useDebounced<T>(value: T, delayMs: number): T {
     return () => clearTimeout(t);
   }, [value, delayMs]);
   return debounced;
-}
-
-/** The connection values a "Strongest here" list reads are written by the Analyzer's network analysis. */
-function OpenAnalyzer() {
-  const navigate = useNavigate();
-  return <Button variant="secondary" size="sm" onClick={() => navigate("/analyzer")} data-testid="ve-open-analyzer">Measure a network in the Analyzer</Button>;
 }
 
 function VisualExporterPanel() {
@@ -486,7 +479,7 @@ function VisualExporterPanel() {
             {selection && assessing && assessing !== "ready" && (
               <p className="field-help" data-testid="ve-assess-first">
                 {assessing === "replace" ? `Replaces this simulation's ${selection.name}.trx, which holds other connections. ` : ""}
-                A tract job assesses this network first (about 3 min: fields along every streamline), and the render waits for it.
+                A tract job measures this network first (the fields along its streamlines), and the render waits for it.
               </p>
             )}
             {ownNeedsAssess && (
@@ -778,7 +771,6 @@ function VisualExporterPanel() {
                             onChange={onNetworkChange}
                             subject={subjectId}
                             simulation={simulationName}
-                            strongestEmpty={<OpenAnalyzer />}
                             extra={{
                               label: "Your own file",
                               active: networkOwnFile,
