@@ -5528,3 +5528,19 @@ On every page with Terminal/Scene tabs, the scene's own controls sit on the tabs
 Measured in headless Chromium on the mock server's data, in windows of 1600x1000 and 1180x800 and with the run pane at its narrowest there (inner widths of 678, 434, 518 and 388 px). The atlas controls of a flex row share the tabs' line at 678 and 518 px and take one line of their own at 434 and 388 px; a network's do so at all four, but for **Open mask in TetraVox** at 388 px. The centres on a shared line agree within 1 px, the icons stay at the right edge of the first line, nothing overlaps, and the line is 28 px high on both tabs. A network's canvas ends at the pane's bottom edge (0 px, against 18 px where a pane keeps its hint under the scene).
 
 Verified by `desktop/tests/unit/run-pane-tools.test.tsx`, `desktop/tests/unit/scene-hint-dialog.test.tsx` and `desktop/tests/e2e/network-scene-layout.spec.ts`.
+
+## 2026-12-28 — The Montage explorer listens to a USB device, and never drives one
+
+A phantom with the same cap should one day show its montage's field on the website.
+
+**Decision.** At `/learn/montage/?usb` the page takes a montage and its currents from a WebUSB device, as one JSON object a line, and treats it as a montage set by hand. The page sends the device nothing. It takes up to 20 mA a pair, for a phantom; the sliders reach that only once a device is connected, so the page offers a visitor no more than 2 mA. The interface and message are in `docs/README.md`, "A montage from a USB device".
+
+**Why.** The page already held its state as two pairs and two currents, so a device needs only another way to set them. Listening only keeps a public page from being able to switch a stimulator. The button is behind `?usb` because no such device exists yet for visitors.
+
+**Cost.** WebUSB is in Chromium browsers only. Firmware that waits for a host's "connected" request, as TinyUSB's WebUSB serial example does, must send without it. The message is not versioned.
+
+**Alternatives rejected.** A button for every visitor: it would lead nowhere. A local server between device and page: something to install, for one line of text.
+
+**Revisit if** a phantom exists, or needs more than two pairs.
+
+Verified by `docs/tests/check_montage.py`, with a simulated device.

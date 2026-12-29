@@ -904,6 +904,49 @@ for (let i = 0; i < Number(process.env.LOST ?? 2); i++) {
   assert.ok((await colours(broken, await shot(broken), [...Array(30)].map((_, k) => [0.05 + k * 0.014, 0.25]))).some((c) => { const [r, , b] = c.split(','); return Math.abs(b - r) > 20; }), `the field is back, time ${i + 1}`);
 }
 if (process.env.LOST) console.log('graphics lost and back:', process.env.LOST);
+// A USB device: offered at ?usb only; its lines set the montage, also cut across packets, and a bad one changes nothing.
+assert.equal(await page.isVisible('[data-usb]'), false);
+assert.equal(await page.getAttribute('[data-current]', 'max'), '2');
+const wired = await browser.newPage();
+await wired.addInitScript(() => {
+  const waiting = [], sent = [];
+  const pass = () => { while (waiting.length && sent.length) { const next = sent.shift(), [yes, no] = waiting.shift(); if (next) yes({ status: 'ok', data: next }); else no(new DOMException('gone', 'NetworkError')); } };
+  window.usbSend = (text) => { sent.push(text && new TextEncoder().encode(text)); pass(); };
+  const alternate = { interfaceClass: 0xff, endpoints: [{ direction: 'out', endpointNumber: 1 }, { direction: 'in', endpointNumber: 2, packetSize: 64 }] };
+  const device = {
+    configuration: null, async open() {}, async claimInterface(n) { if (n !== 3) throw new Error('interface'); },
+    async selectConfiguration() { this.configuration = { interfaces: [{ interfaceNumber: 3, alternate }] }; },
+    transferIn: (n) => new Promise((yes, no) => { if (n !== 2) no(new Error('endpoint')); waiting.push([yes, no]); pass(); }),
+  };
+  Object.defineProperty(navigator, 'usb', { value: { requestDevice: async () => device } });
+});
+await wired.goto(`${URL_}?usb`);
+await wired.click('[data-start]:enabled');
+await settled(wired);
+await wired.click('[data-usb]');
+const send = (text) => wired.evaluate((t) => window.usbSend(t), text);
+const set = async () => [await wired.locator('[data-slot] b').allInnerTexts(), await wired.locator('[data-milliamps]').allInnerTexts()];
+const line = (plus, mA) => JSON.stringify({ pairs: [{ plus, minus: 'C4', mA }, { plus: 'F3', minus: 'P4', mA: 0.5 }] }) + '\n';
+await send(line('C3', 1.5).slice(0, 30));
+await send(line('C3', 1.5).slice(30));
+await wired.waitForFunction(() => document.querySelector('[data-slot] b').textContent === 'C3');
+await settled(wired);
+const received = [['C3', 'C4', 'F3', 'P4'], ['1.50 mA', '0.50 mA']];
+assert.deepEqual(await set(), received);
+for (const bad of ['{\n', line('Nowhere', 1), line('C4', 1), line('C3', 20.5), line('C3', '1')]) {
+  await wired.evaluate(() => { document.querySelector('[data-status]').textContent = ''; });
+  await send(bad);
+  await wired.waitForFunction(() => document.querySelector('[data-status]').textContent.startsWith('USB montage not shown'));
+  assert.deepEqual(await set(), received, bad);
+}
+await send(line('C3', 20)); // more than the sliders have before a device is there
+await wired.waitForFunction(() => document.querySelector('[data-milliamps]').textContent === '20.00 mA');
+assert.equal(await wired.inputValue('[data-current]'), '20');
+await settled(wired);
+assert.deepEqual((await wired.evaluate(layout)).out, []);
+await send(null);
+await wired.waitForFunction(() => document.querySelector('[data-status]').textContent === 'USB disconnected');
+assert.ok(await wired.isEnabled('[data-usb]'));
 // No WebGL2: said before Start.
 const plain = await browser.newPage();
 await plain.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return t === 'webgl2' ? null : get.call(this, t, ...a); }; });

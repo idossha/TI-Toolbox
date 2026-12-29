@@ -185,7 +185,7 @@ layout or style is used):
 | The page that teaches temporal interference | `docs/learn.md`, `docs/_sass/_learn.scss`, one file per lesson in `docs/assets/js/learn/` (`play.js` moves each one once when it comes into view), a lesson's still and color scale in `docs/_includes/learn/`; its data and `learn-expected.json`: `dev/build_site_learn.py` |
 | Terminology and Key references (`/learn/terms/`, `/learn/references/`) | `docs/learn/terms.md`, `docs/learn/references.md` on the `learn` docs layout (each group of terms or references a heading in "On this page"); `docs/_data/concepts.yml`, whose `refs` are keys of `docs/_data/references.yml`; `docs/_includes/learn-concepts.html`, `learn-references.html`. Every other page lists its references with `{% include ref-list.html keys="grossman2017,huang2017" %}`, by key |
 | Field vectors (`/learn/vectors/`) and the direction lesson's picture | `docs/learn/vectors.md`, `docs/assets/js/learn/lab.js` (the picture, its drag and time), `vectors.js` (the page's controls and examples), `docs/_sass/_lab.scss`; its examples' numbers in `learn-expected.json` from `dev/build_site_learn.py`, the equations held to `tit.calc` by `tests/test_site_learn.py` |
-| Montage explorer (`/learn/montage/`) | `docs/learn/montage.md`, `docs/_sass/_explorer.scss`, `docs/assets/js/explorer/`: `explorer.js` (the page), `field.js` (the field, the regions), `cloud.js` and `cloud-worker.js` (every montage's score), `plot.js`, `capmap.js`, `viewer.js` (the only contact with TetraVox) and `slots.js` (a pick's rules, generated from `desktop/src/renderer/pages/_shared/scene/model.ts`; `desktop/tests/unit/docs-montage-slots.test.ts` holds the two together); its data: `dev/build_site_explorer.py`, `tests/test_site_explorer.py` |
+| Montage explorer (`/learn/montage/`) | `docs/learn/montage.md`, `docs/_sass/_explorer.scss`, `docs/assets/js/explorer/`: `explorer.js` (the page), `field.js` (the field, the regions), `cloud.js` and `cloud-worker.js` (every montage's score), `plot.js`, `capmap.js`, `viewer.js` (the only contact with TetraVox), `usb.js` (a montage from a USB device, see "A montage from a USB device" below) and `slots.js` (a pick's rules, generated from `desktop/src/renderer/pages/_shared/scene/model.ts`; `desktop/tests/unit/docs-montage-slots.test.ts` holds the two together); its data: `dev/build_site_explorer.py`, `tests/test_site_explorer.py` |
 | TetraVox in the browser, for the Montage explorer only | `docs/assets/vendor/tetravox/`: a pinned bundle, its version, commit and build in `README.txt`; replaced whole, never edited |
 | Tissue conductivity figures, on the Learn and Tissue conductivity pages | `docs/_includes/tissue/`, drawn by `dev/build_tissue_figures.py` from `docs/_data/tissue_conductivity.json`; `docs/_sass/_tissue.scss` |
 | Still pictures of the live scenes, for a page without JavaScript | `docs/assets/imgs/home/{opening,search-cloud,search-slice,search-input}.webp` and `docs/assets/imgs/learn/`, taken from the served pages by `dev/build_site_stills.py`; a lesson's still has one picture for each theme |
@@ -215,6 +215,32 @@ Content pages keep `layout: wiki|installation|releases|learn` in their front mat
 
 The API reference (MkDocs Material) takes the same colours and type from
 `docs/api_mkdocs/docs/stylesheets/site.css`; its logo and its last tab lead back to the site.
+
+### A montage from a USB device
+
+The Montage explorer can follow a device, such as a phantom with the same cap: the device says which electrodes are on and
+at what current, and the page shows the field. `/learn/montage/?usb` shows the **USB** button, in a browser with WebUSB
+(Chrome, Edge; not Safari or Firefox); without `?usb` the page looks as it always did.
+
+```text
+device --USB, IN endpoint--> usb.js: connect() --a line--> explorer.js: receive() --> pairs, mA --> change()
+                                                                |                                     |
+                                                  usb.js: parseMontage()          cap, sliders, field.js, viewer.js
+```
+
+- **One way in.** `receive()` sets `pairs` and `mA`, the state that the cap and the sliders set, and calls the same
+  `change()`. `field.js` and `viewer.js` do not know where a montage came from.
+- **The interface.** Vendor-specific (class `0xFF`), with an IN endpoint, bulk or interrupt. The device sends as soon as the interface is
+  claimed; the page sends it nothing, so it cannot start, stop or set a current.
+- **The message.** UTF-8 JSON, one object a line, ended by a line feed, sent when the montage or a current changes:
+  `{"pairs":[{"plus":"F7","minus":"CP5","mA":1},{"plus":"AF7","minus":"P3","mA":1.5}]}`. It may span packets.
+- **What is refused.** Anything but two pairs, four different electrodes of the cap (names as the cap writes them) and 0 to
+  20 mA a pair. The page says why and keeps the montage it has. The sliders end at 2 mA until a device is connected, then at 20.
+- **Changes by hand** stay possible, and last until the next message. While another head loads, the last message waits for it.
+- **What the picture is.** The field in the chosen head model for the reported currents, not a measurement and not a model
+  of the phantom.
+
+`check_montage.mjs` holds this with a simulated device. No hardware has been connected yet.
 
 ## API reference preview (optional)
 
