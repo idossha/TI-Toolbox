@@ -3,6 +3,7 @@
  * and the next press must retry only what was refused.
  */
 import { describe, expect, it, vi } from "vitest";
+import { planAnalyzer } from "../../src/renderer/pages/analyzer/api";
 import { batchReceipt, submitBatch } from "../../src/renderer/pages/analyzer/submitBatch";
 
 describe("submitBatch", () => {
@@ -54,5 +55,15 @@ describe("batchReceipt", () => {
   it("the all-accepted wording is unchanged", () => {
     expect(batchReceipt({ acceptedIds: ["a"], rejected: [] })).toBe("Queued: analysis");
     expect(batchReceipt({ acceptedIds: ["a", "b"], rejected: [] })).toBe("Queued: 2 analyses");
+  });
+});
+
+describe("planning a network", () => {
+  it("asks for the plan of the job that measures it, and shows the server's answer", async () => {
+    const answer = { jobs: [{ kind: "tract", subject: "a", output_dir: "/s/tract", exists: true, will_overwrite: false }], warnings: [] };
+    const POST = vi.fn(async () => ({ data: answer, response: new Response() }));
+    const config = { _type: "TractConfig", subject_id: "a", stages: ["assess"] } as never;
+    expect(await planAnalyzer(config, ["a"], false, { POST } as never)).toEqual(answer);
+    expect(POST).toHaveBeenCalledWith("/api/plan/{kind}", expect.objectContaining({ params: { path: { kind: "tract" } } }));
   });
 });

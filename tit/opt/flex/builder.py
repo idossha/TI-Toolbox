@@ -19,6 +19,7 @@ tit.opt.config.FlexConfig : Configuration dataclass consumed here.
 
 import os
 import logging
+from functools import partial
 
 import numpy as np
 
@@ -99,7 +100,19 @@ def build_optimization(config: FlexConfig):
             if vals:
                 opt.threshold = vals if len(vals) > 1 else vals[0]
 
-    opt.e_postproc = config.postproc.value
+    if config.postproc is FlexConfig.FieldPostproc.TI_ALONG:
+        from tit.tract.target import fiber_points
+
+        # SimNIBS's envelope along a given direction, at the fibers' points and tangents.
+        opt.e_postproc = "dir_TI"
+        opt.target_points = partial(
+            fiber_points,
+            config.subject_id,
+            config.roi.atlas_path,
+            log=logging.getLogger(f"tit.opt.flex.{config.subject_id}"),
+        )
+    else:
+        opt.e_postproc = config.postproc.value
     opt.anisotropy_type = config.anisotropy_type
     opt.aniso_maxratio = config.aniso_maxratio
     opt.aniso_maxcond = config.aniso_maxcond

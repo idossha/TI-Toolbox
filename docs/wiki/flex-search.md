@@ -41,6 +41,7 @@ Check `result.success`: a run in which no placement could be scored returns `Fal
 |---|---|
 | **Objective** | `goal`: `"mean"`, `"max"`, `"focality"` or `"focality_tf"` |
 | **Target** | `roi`: `SphericalROI`, `AtlasROI` (cortical) or `SubcorticalROI` (volume atlas or mask) |
+| **Post-processing** | `postproc`: `"max_TI"`, `"dir_TI_normal"`, `"dir_TI_tangential"` or `"ti_along"` |
 | **Fixed thresholds** | `thresholds="0.2,0.5"` |
 | **Adaptive thresholds** | `mode="flex_adaptive"`, `adaptive=FlexConfig.AdaptiveFocalityConfig(roi_percentage=70, nonroi_percentage=30)` |
 | **Multi-threshold** | `mode="flex_multi_threshold"`, `multi_threshold=FlexConfig.MultiThresholdConfig(roi_pcts=[70], nonroi_pcts=[20, 30, 40])` |
@@ -68,7 +69,7 @@ A Flex job row has a **Target** and four form sections:
 - **After the search**: which simulations run on the winning placement.
 
 <div class="figures">
-{% include figure.html src="/assets/imgs/v3/flex-search-settings-target.png" alt="The Flex search dialog, top half: Target (Subcortical, aparc.DKTatlas+aseg.deep.nii.gz, both thalami, grey matter) and Objective (Threshold-based focality, max_TI, Non-ROI everything else, Adaptive thresholds with 20 % non-ROI and 80 % ROI share)" caption="The row's settings, top: both thalami as the target, and a focality goal." %}
+{% include figure.html src="/assets/imgs/v3/flex-search-settings-target.png" alt="The Flex search dialog, top half: Target (Subcortical, aparc.DKTatlas+aseg.deep.nii.gz, both thalami, grey matter) and Objective (Threshold-based focality, max_TI, Non-ROI everything else, Adaptive thresholds with 30 % non-ROI and 70 % ROI share)" caption="The row's settings, top: both thalami as the target, and a focality goal." %}
 
 {% include figure.html src="/assets/imgs/v3/flex-search-settings-solver.png" alt="The Flex search dialog, bottom half: Electrodes (current, shape, diameter, gel thickness, min distance, current ratio), Solver (differential-evolution and anisotropy settings, skin region) and After the search" caption="The same dialog, continued: Electrodes, Solver and After the search. The line under Solver counts the solves." %}
 </div>
@@ -90,6 +91,8 @@ The Scene pane follows the active job. Cortical and subcortical regions are draw
 ## Goals
 
 Every goal scores the field chosen under **Post-processing**: `max_TI` (`TI_max`), `dir_TI_normal` (`TI_normal`) or `dir_TI_tangential` (the tangential envelope), each defined under [Direction]({{ site.baseurl }}/wiki/field-definitions/#direction-ti). The two directional fields need cortical regions or spheres evaluated on the surface: a volume has no surface to take a direction from.
+
+A **Network** target adds **TI along the fibers** (`ti_along`, V/m): the envelope along each fiber of the network, scored on the fibers instead of in the mask's volume. It takes the mean or max goal: see [Score along the fibers]({{ site.baseurl }}/wiki/tractography-targets/#along-the-fibers).
 
 **Mean TImax** maximizes the mean field in the ROI. **Max TImax** maximizes its 99.9th percentile, a robust peak.
 

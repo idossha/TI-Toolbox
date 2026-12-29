@@ -23,6 +23,8 @@ Pins (2026-11-04):
   points outside the brain tissues, and their ``ti_along`` agrees in distribution (correlation > 0.8, median
   difference < 10 % of the local ``ti_max``): properties, not pinned numbers (the measured
   values are printed).
+* **A whole ``run_assess`` (2026-12-27).** On the cube mesh, a network measured alone and with the
+  whole tractogram gives the same ``.trx`` arrays and ``.csv``, byte for byte.
 
 SimNIBS runs in a child interpreter, as in ``test_calc_vs_simnibs.py``: ``tests/conftest.py``
 mocks it in-process. Reproduce (image)::
@@ -99,7 +101,8 @@ def _child(code: str, *args: str) -> str:
     return proc.stdout
 
 
-_CUBE = """
+_CUBE = (
+    """
 import sys
 import numpy as np
 from simnibs.mesh_tools import mesh_io
@@ -132,7 +135,8 @@ tmp = sys.argv[1]
 mesh = cube_mesh()
 bary = mesh.elements_baricenters().value
 rng = np.random.default_rng(2)
-""" + """
+"""
+    + """
 def linear(paths, points):
     # SimNIBS's own node-averaged linear interpolation, the V2 comparison (not a tit option)
     from tit.tract.fields import BRAIN_TAGS
@@ -147,6 +151,7 @@ def linear(paths, points):
         bad_any |= bad
     return out, bad_any
 """
+)
 
 
 def test_v2_tet_sampling_returns_element_values(tmp_path):
@@ -248,3 +253,70 @@ assert np.isfinite(r) and r > 0.8
 assert np.median(rel) < 0.1
 """)
     print(out)
+
+
+def test_a_network_measures_the_same_alone_and_with_the_whole_tractogram(tmp_path):
+    """``run_assess`` with the real point search and TRX writer (2026-12-27)."""
+    _child(
+        _CUBE + """
+import json, os, zipfile
+import nibabel as nib
+from tit.paths import get_path_manager
+from tit.tract.config import AssessConfig, Selection
+from tit.tract.fields import run_assess
+from tit.tract.io import save_tractogram
+
+pm = get_path_manager(tmp)
+sims = ["M1", "M2"]
+meshes = [pm.simulation("S1", sim) + "/high_Frequency/mesh" for sim in sims]
+for folder in (pm.m2m("S1"), pm.tractography("S1"), *meshes):
+    os.makedirs(folder)
+nib.save(nib.Nifti1Image(np.zeros((12, 12, 12), np.float32), np.eye(4)), pm.t1("S1"))
+for folder in meshes:
+    for i in (1, 2):
+        write(mesh, rng.normal(size=(mesh.elm.nr, 3)), f"{folder}/x_TDCS_{i}_scalar.msh")
+box = np.zeros((12, 12, 12), np.float32)
+box[:, 7:9] = 1  # y = 7 and 8 mm, half a voxel each way
+nib.save(nib.Nifti1Image(box, np.eye(4)), tmp + "/box.nii.gz")
+s = np.linspace(1.5, 9.5, 12)
+lines = [np.stack([s, np.full(12, 2 + 0.2 * i), 3 + np.sin(s + i)], 1) for i in range(30)]
+save_tractogram(pm.tractography("S1") + "/tractogram.trx", lines, pm.t1("S1"))
+np.savez(pm.tractography("S1") + "/network.npz", labels=[[0, 2], [1, 0], [0, 1]] * 10,
+         edge_id=[1, 0, 0] * 10, pairs=[[0, 1], [0, 2]], names=["lh.a", "lh.b", "rh.c"])
+one = Selection(name="ab", kind="edges", pairs=[["lh.a", "lh.b"]])
+out = pm.sim_tract("S1", "M1")
+
+def run(*selections, sims=["M1"]):
+    run_assess("S1", AssessConfig(simulations=sims, selections=list(selections)))
+    archive = zipfile.ZipFile(out + "/ab.trx")
+    return {n: archive.read(n) for n in archive.namelist()}, open(out + "/ab.csv").read()
+
+whole = {"edges.json", "profiles.npz", "streamline_metrics.npz", "connectome_count.npz"}
+alone = run(one)
+assert not whole & set(os.listdir(out)), os.listdir(out)
+together = run(one, Selection())
+assert whole <= set(os.listdir(out)), os.listdir(out)
+assert len(alone[0]) > 5 and alone == together
+summary = json.load(open(out + "/summary.json"))
+assert summary["bundles"]["ab"]["n_points"] < summary["n_points"]
+assert summary["bundles"]["ab"]["n_selected"] == 20 and summary["n_streamlines"] == 30
+
+# Streamline i runs at y = 2 + 0.2 i, so 23 to 29 lie over 6.5 mm.
+run(Selection(name="t", kind="through", mask_path=tmp + "/box.nii.gz"))
+summary = json.load(open(out + "/summary.json"))
+assert summary["bundles"]["t"]["n_selected"] == 7, summary["bundles"]["t"]["n_selected"]
+
+# Two simulations of one job look the points up once, and each has its own field.
+lookups = []
+find = mesh_io.Msh.find_tetrahedron_with_points
+mesh_io.Msh.find_tetrahedron_with_points = lambda *a, **k: lookups.append(1) or find(*a, **k)
+run(one, sims=sims)
+assert len(lookups) == 1
+second = pm.sim_tract("S1", "M2") + "/ab.csv"
+in_a_pair = open(second).read()
+run(one, sims=["M2"])
+assert open(second).read() == in_a_pair != alone[1]
+assert open(out + "/ab.csv").read() == alone[1]
+""",
+        str(tmp_path),
+    )

@@ -4,10 +4,13 @@
  * here beyond the one the user names, and none is suggested.
  */
 import type { components } from "../../../api/schema";
-import { NETWORK_NAME_RE, type NetworkHow, type NetworkRoiValue } from "./types";
+import { DEFAULT_MIN_N, networkNameProblem, type NetworkHow, type NetworkRoiValue } from "./types";
 
 export type TractPreset = components["schemas"]["TractPreset"];
 export type TractConnection = components["schemas"]["TractConnection"];
+export type TractConfig = components["schemas"]["TractConfig"];
+export type NetworkDefinition = Partial<components["schemas"]["NetworkDefinition"]>;
+export type NetworkSelection = ReturnType<typeof networkSelection>;
 type Pair = [string, string];
 interface EdgeLike {
   region_a: string;
@@ -37,6 +40,8 @@ export function pairsFromTo(edges: readonly EdgeLike[], from: readonly string[],
   return edges.filter((e) => e.n >= minN && (joins(e.region_a, e.region_b) || joins(e.region_b, e.region_a))).map(pair);
 }
 
+export const DEFAULT_TOP_N = 10;
+
 /** The `topN` edges highest in `metric`, of at least `minN` streamlines; ties in a stable order. */
 export function strongestPairs(rows: readonly TractConnection[], metric: keyof TractConnection, topN: number, minN: number): Pair[] {
   const score = (row: TractConnection) => Number(row[metric]);
@@ -48,7 +53,8 @@ export function strongestPairs(rows: readonly TractConnection[], metric: keyof T
     .map(pair);
 }
 
-const samePair = (a: readonly string[], b: readonly string[]): boolean => (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
+/** The same two regions, whichever way round. */
+export const samePair = (a: readonly string[], b: readonly string[]): boolean => (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
 
 /** Streamlines and edges among `pairs`, from whichever rows list them. */
 export function pairTotals(rows: readonly EdgeLike[], pairs: readonly (readonly string[])[]): { streamlines: number; edges: number } {
@@ -73,7 +79,7 @@ function listSlug(regions: readonly string[]): string {
 }
 
 /** A name from the choice, with no more in it than the choice said. Always a valid Selection name. */
-export function autoNetworkName(value: Pick<NetworkRoiValue, "how" | "preset" | "presetSameSide" | "includeOpposite" | "seeds" | "to" | "pairs" | "metric" | "topN">): string {
+export function autoNetworkName(value: Pick<NetworkRoiValue, "how" | "preset" | "presetSameSide" | "includeOpposite" | "seeds" | "to" | "pairs" | "metric" | "topN" | "minN">): string {
   const seeds = value.seeds;
   let name = "";
   switch (value.how) {
@@ -84,14 +90,16 @@ export function autoNetworkName(value: Pick<NetworkRoiValue, "how" | "preset" | 
       if (seeds.length) name = (value.to ?? []).length ? `${listSlug(seeds)}_to_${listSlug(value.to!)}` : listSlug(seeds);
       break;
     case "strongest":
-      if (value.metric) name = `top_${value.topN ?? 10}_by_${value.metric}`;
+      if (value.metric) name = `top_${value.topN ?? DEFAULT_TOP_N}_by_${value.metric}`;
       break;
     default:
       if (value.pairs.length === 1) name = `${slug(value.pairs[0]![0])}_${slug(value.pairs[0]![1])}`;
       else if (value.pairs.length > 1) name = `${listSlug(seeds)}_${value.pairs.length}_edges`;
   }
-  name = slug(name).slice(0, 96);
-  return NETWORK_NAME_RE.test(name) ? name : "";
+  // Another floor is another set of connections. A preset takes every one of its set.
+  const floor = name && value.how !== "preset" && value.minN !== DEFAULT_MIN_N ? `_min_${value.minN}` : "";
+  name = slug(name).slice(0, 96 - floor.length) + floor;
+  return networkNameProblem(name) ? "" : name;
 }
 
 /** The value with its choice applied, its name following until the user types one. */
@@ -134,4 +142,41 @@ export const HOW_LABELS: Record<NetworkHow, string> = {
 export function networkSelection(value: NetworkRoiValue): { name: string; kind: "edges"; regions: string[]; pairs: Pair[] } {
   // A top-N list was chosen by no region; the render picks what to light from its busiest ends.
   return { name: value.name, kind: "edges", regions: value.how === "strongest" ? [] : value.seeds, pairs: value.pairs };
+}
+
+/** The network by its definition, which every subject of a group resolves on its own fibers. "By
+ *  connection" and "Strongest here" are their pairs. */
+export function networkDefinition(value: NetworkRoiValue): NetworkDefinition {
+  if (value.how === "preset") return { name: value.name, preset: value.preset, include_opposite: !!value.presetSameSide && !!value.includeOpposite };
+  if (value.how === "region") return { name: value.name, regions_from: value.seeds, regions_to: value.to ?? [], min_streamlines: value.minN };
+  return { name: value.name, pairs: value.pairs, min_streamlines: value.minN };
+}
+
+/** The same definition, whatever each is called and in whatever order it was picked. */
+export function sameNetworkDefinition(a: NetworkRoiValue, b: NetworkRoiValue): boolean {
+  const key = (value: NetworkRoiValue) => {
+    const d = networkDefinition(value);
+    const pairs = d.pairs?.map((p) => [...p].sort().join("|")).sort();
+    return JSON.stringify({ ...d, name: "", regions_from: d.regions_from && [...d.regions_from].sort(), regions_to: d.regions_to && [...d.regions_to].sort(), pairs });
+  };
+  return key(a) === key(b);
+}
+
+/** The tract job that reads one simulation's fields along one network's streamlines, or with no
+ *  selection along the whole tractogram. */
+export function buildNetworkAssessConfig(subjectId: string, simulationName: string, selection?: NetworkSelection): TractConfig {
+  return {
+    _type: "TractConfig",
+    subject_id: subjectId,
+    stages: ["assess"],
+    assess: { simulations: [simulationName], selections: selection ? [selection] : [] },
+  } as unknown as TractConfig;
+}
+
+/** Whether a tract job's config measures one simulation's whole tractogram, as `AssessConfig.selections` says. */
+export function measuresWholeTractogram(config: unknown, simulationName: string): boolean {
+  const { stages, assess } = config as TractConfig;
+  // Absent, they are `TractConfig`'s default, which assesses.
+  if ((stages && !stages.includes("assess")) || !assess?.simulations?.includes(simulationName) || assess.own_network) return false;
+  return !assess.selections?.length || assess.selections.some((selection) => (selection.kind ?? "all") === "all");
 }

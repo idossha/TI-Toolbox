@@ -37,7 +37,7 @@ import { ExCurrentSection, ExElectrodesSection, LeadfieldStrip, MExCarrierSectio
 import { formatBytes } from "./exConfig";
 import type { ExPlanCount } from "./cost";
 import { electrodesForNet, leadfieldElectrodeLabel, leadfieldPathFor, netKey, netOptions } from "./nets";
-import { isFlexMethod, OPT_METHODS, optimizerMethodSummary, optimizerTargetLabel, roiModesFor, rowGoal, rowJobKind, withMethod, emptyOptimizerRow, newOptimizerRowId, readStoredOptColumns, resolveOptColumnWidths, writeStoredOptColumns, type OptColumnKey, type OptColumnWidths, type OptimizerRow, type OptMethod, type StoredOptColumns } from "./rows";
+import { isFlexMethod, isNetworkTarget, OPT_METHODS, optimizerMethodSummary, optimizerTargetLabel, roiModesFor, rowGoal, rowJobKind, withMethod, withRoi, emptyOptimizerRow, newOptimizerRowId, readStoredOptColumns, resolveOptColumnWidths, writeStoredOptColumns, type OptColumnKey, type OptColumnWidths, type OptimizerRow, type OptMethod, type StoredOptColumns } from "./rows";
 import type { OptGoal } from "./flexConfig";
 import "./optimizer.css";
 
@@ -336,7 +336,7 @@ export function OptimizerJobRows({
                         // carry over (`roiForSubject`). The flex "avoid" region follows the rule too.
                         const roi = roiForSubject(row.roi, row.subjectId, next);
                         const nonRoi = roiForSubject(row.nonRoi, row.subjectId, next);
-                        patch(row.id, { subjectId: next, net: keeps ? row.net : null, roi: roi.roi, nonRoi: nonRoi.roi });
+                        patch(row.id, { ...withRoi(row, roi.roi), subjectId: next, net: keeps ? row.net : null, nonRoi: nonRoi.roi });
                         const note = roi.note ?? (nonRoi.note ? `Non-ROI: ${nonRoi.note}` : null);
                         if (note) notify.info(note);
                       }}
@@ -592,7 +592,7 @@ function RowEditor({
             <div className="optimizer-span">
               <RoiPicker
                 value={row.roi}
-                onChange={(roi: RoiValue) => onChange({ ...row, roi })}
+                onChange={(roi: RoiValue) => onChange(withRoi(row, roi))}
                 modes={roiModesFor(row.method)}
                 subject={row.subjectId || undefined}
                 /* The mTI run path has no combined mode, so the control must follow the DERIVED kind,
@@ -609,6 +609,7 @@ function RowEditor({
             <ObjectiveSection
               form={flexForm}
               onChange={patchFlex}
+              networkTarget={isNetworkTarget(row.roi)}
               nonRoi={row.nonRoi}
               onNonRoiChange={(nonRoi) => onChange({ ...row, nonRoi })}
               subject={row.subjectId || undefined}

@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { answerExistingOutputs, connectReal, expectPage, getServerPanels, gotoPage, launchElectronApp, selectSubject, setServerPanels, waitForJobTerminal } from "../_helpers";
-import { addOptRow, clearOptRows, closeOptEditor, openOptEditor, setOptCell, setOptSubject } from "../_jobs";
+import { addOptRow, clearOptRows, closeOptEditor, createNetworkMask, openOptEditor, setOptCell, setOptSubject } from "../_jobs";
 import { createAndSelectMontage, deleteMontage } from "./_simMontage";
 
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL as string;
@@ -70,17 +70,10 @@ async function succeeded(id: string, timeoutMs = JOB_TIMEOUT): Promise<void> {
 
 /** The mask of the panel's current choice, replacing any of this name; its record from the server. */
 async function createMask(panel: Locator): Promise<{ name: string; path: string; n_streamlines: number; n_voxels: number; n_edges: number }> {
-  const created = page.waitForResponse((r) => r.url().endsWith("/api/tract/mask"));
-  await panel.getByTestId("network-create-mask").click();
-  let response = await created;
-  if (response.status() === 409) {
-    const replaced = page.waitForResponse((r) => r.url().endsWith("/api/tract/mask"));
-    await page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" }).click();
-    response = await replaced;
-  }
-  expect(response.status(), await response.text()).toBe(201);
-  await expect(panel).toHaveAttribute("data-state", "S4");
-  return response.json();
+  await createNetworkMask(page, panel);
+  const name = await panel.getByTestId("network-mask-name").inputValue();
+  const { masks } = await server<{ masks: { name: string; path: string; n_streamlines: number; n_voxels: number; n_edges: number }[] }>(`/api/tract/masks?subject=${SUBJECT}`);
+  return masks.find((mask) => mask.name === name)!;
 }
 
 test.beforeAll(async () => {
@@ -145,6 +138,7 @@ test("2. the posterior preset gives a mask with and without opposite-hemisphere 
   await shot("02_optimizer_preset_same_side");
   const count = panel.getByTestId("network-count");
   const sameSideCount = Number(await count.getAttribute("data-streamlines"));
+  await panel.getByTestId("network-more").locator("summary").click();
   const removedLine = await panel.getByTestId("network-removed").textContent();
 
   const threshold = field("Voxel density threshold", panel).locator("input");
@@ -306,10 +300,13 @@ test("6. another network renders beside the first, and each way of choosing is o
   await page.getByRole("radio", { name: "By connection" }).click();
   await shot("14_by_connection");
   await page.getByRole("radio", { name: "Strongest here" }).click();
-  await page.locator("#network-metric").click();
+  // The networks' own runs measured those networks alone: ranking every connection is one more job.
+  if (!body.has_edges) await page.getByTestId("network-measure-all").click();
+  await page.locator("#network-metric").click({ timeout: JOB_TIMEOUT });
   await page.getByRole("option", { name: "Median TI_max (V/m)" }).click();
   // The pane's own words, not `window.__scene`: a release image's interface has no debug hook.
-  await expect(page.getByText(/^Showing 10 of this network's 10 edges/)).toBeVisible({ timeout: 60_000 });
+  // It says nothing of a network drawn whole, and how many of one drawn in part.
+  await expect(page.locator('[data-page-active="true"]').getByTestId("scene-pane-hint")).toHaveText(/^$|^Your network, drawn with/, { timeout: 60_000 });
   await shot("15_strongest_here");
   await page.getByRole("radio", { name: "Your own file" }).click();
   await expect(page.getByTestId("ve-own-load")).toBeVisible();

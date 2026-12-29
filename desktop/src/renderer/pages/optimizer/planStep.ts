@@ -9,7 +9,7 @@ import { kindLabel } from "../../app/proposals/model";
 import type { PlanStepTarget } from "../../app/proposals/stepForm";
 import { emptyRoi, type RoiValue, type SphereRow } from "../_shared/roi";
 import { defaultExFormState, defaultMExFormState, MEX_BUCKET_KEYS, type ExFormState, type MExFormState } from "./exConfig";
-import { defaultFlexFormState, type FlexFormState } from "./flexConfig";
+import { defaultFlexFormState, FIELD_POSTPROCS, type FlexFormState } from "./flexConfig";
 import { netKey } from "./nets";
 import { jobsForRow, rowFormReason } from "./plan";
 import { emptyOptimizerRow, type OptimizerRow } from "./rows";
@@ -42,7 +42,7 @@ export function flexFormFromConfig(c: Config, kind: string): FlexFormState {
   return {
     ...d,
     goal,
-    postproc: (["max_TI", "dir_TI_normal", "dir_TI_tangential"] as const).find((p) => p === c.postproc) ?? d.postproc,
+    postproc: FIELD_POSTPROCS.find((p) => p === c.postproc) ?? d.postproc,
     anisotropyType: c.anisotropy_type === "vn" ? "vn" : c.anisotropy_type === "scalar" ? "scalar" : d.anisotropyType,
     anisoMaxratio: num(c.aniso_maxratio, d.anisoMaxratio),
     anisoMaxcond: num(c.aniso_maxcond, d.anisoMaxcond),

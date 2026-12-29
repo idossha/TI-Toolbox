@@ -328,7 +328,9 @@ are not comparable across sittings: the 709 and 724 s ran while the host was bus
 Before this form, with two 960x640 stills, the same 1,407 and 8,000 peaked at 3.93 and 4.13 GB, so the 6 GB claim of a network's
 render (`TRACT_RENDER_MEM_GB`) still holds at preview. Final quality (four 2000x2000 panels at 32 samples) was not measured, then or
 now. `blend_size_mb`'s 9 MB plus 1.2 kB per streamline is a line through the two scenes above, for the Plan's "about"; a network's
-fibre length and its shell move it. The assess job the render may wait for peaks near 6 GB by itself (5.9 to 6.15 GB).
+fibre length and its shell move it. The assess job the render may wait for peaks near 6 GB by itself when it
+measures the whole tractogram (5.9 to 6.15 GB; 6.9 GiB on sub-001, 2026-12-27, in 185 to 206 s). One network of sub-001 (1,363
+streamlines) peaked at 2.8 GiB in 28 to 33 s, and one of 115 streamlines at 1.7 GiB in 12 to 13 s, the same day.
 
 ## Whole-cortex scenes, cold and warm — 2026-11-07
 

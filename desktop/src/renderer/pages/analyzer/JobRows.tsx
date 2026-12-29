@@ -26,17 +26,18 @@ import { AnalyzerSettings } from "./AnalyzerSettings";
  * all of them, and rows that disagree about the simulation, the space, the field **or the target**
  * are refused with the reason on the Run button.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Copy, Info, Plus, SlidersHorizontal, Target as TargetIcon, X } from "lucide-react";
 import { Button, IconButton } from "../../ui/Button";
 import { Dialog, Popover } from "../../ui/Overlay";
 import { Switch } from "../../ui/Toggle";
 import { Select } from "../../ui/Select";
 import { SelectionPicker } from "../../ui/SelectionList";
-import { emptyRoi, isRoiComplete, type RoiRegion, type RoiValue, type TissueKind } from "../_shared/roi";
+import { emptyRoi, isRoiComplete, networkNameProblem, type RoiRegion, type RoiValue, type TissueKind } from "../_shared/roi";
 import { AUTO_FIELD, rowTargets, type Space } from "./buildConfig";
 import { fieldSpec } from "./fields";
-import { roiForSubject } from "../_shared/roi/subjectChange";
+import { roiForSubject, type SubjectChangeResult } from "../_shared/roi/subjectChange";
+import { networkForSimulation, networkForSubject } from "../_shared/roi/networkCarry";
 import { notify } from "../../ui/Toast";
 import "./analyzer-page.css";
 
@@ -75,8 +76,35 @@ export const TISSUE_OPTIONS = [
   { value: "both", label: "GM + WM (both)" },
 ] as const;
 
-/** The three target modes the analyzer runner understands (`saved` is an ex/mEx target). */
-export const ANALYZER_ROI_MODES = ["cortical", "subcortical", "spherical", "mask"] as const;
+/** The target modes this page offers (`saved` is an ex/mEx target). The analyzer runner measures
+ *  all but `network`, which the tract job's assess stage reads along the fibres. */
+export const ANALYZER_ROI_MODES = ["cortical", "subcortical", "spherical", "mask", "network"] as const;
+
+/** A network needs its connections and a name here, not the mask an optimizer target does. */
+export function isAnalyzerTargetComplete(roi: RoiValue): boolean {
+  return roi.mode === "network" ? roi.pairs.length > 0 && networkNameProblem(roi.name) === null : isRoiComplete(roi);
+}
+
+/** Why a network that has connections cannot run all the same: its name. */
+function namedWrong(roi: RoiValue): string | null {
+  return roi.mode === "network" && roi.pairs.length > 0 ? networkNameProblem(roi.name) : null;
+}
+
+/** What a row whose target cannot run still needs. */
+export function incompleteTargetReason(row: AnalyzerRow): string {
+  const problem = namedWrong(row.roi);
+  const who = `${row.subjectId} · ${row.simulation}`;
+  return problem
+    ? `${who} has a network whose name cannot be used. ${problem} The name is in its Job settings, under Advanced.`
+    : `${who} has no target yet — open its Target cell to choose one.`;
+}
+
+/** Settings chosen that give no network: Done would leave the row with a choice that cannot run. */
+function choiceGivesNothing(roi: RoiValue): boolean {
+  if (roi.mode !== "network") return false;
+  if (roi.pairs.length > 0) return networkNameProblem(roi.name) !== null;
+  return (roi.how === "region" && roi.seeds.length > 0) || (roi.how === "strongest" && !!roi.metric);
+}
 
 let rowSeq = 0;
 
@@ -106,7 +134,7 @@ export function isRunnableAnalyzerRow(row: AnalyzerRow): boolean {
 
 /** A runnable row can be *planned* once its own target is complete too. */
 export function isPlannableAnalyzerRow(row: AnalyzerRow): boolean {
-  return isRunnableAnalyzerRow(row) && isRoiComplete(row.roi);
+  return isRunnableAnalyzerRow(row) && isAnalyzerTargetComplete(row.roi);
 }
 
 /** `lh.insula` — the hemisphere is part of a cortical region's identity. */
@@ -141,7 +169,9 @@ export function tissueSuffix(row: Pick<AnalyzerRow, "space" | "tissue">): string
 }
 
 export function analyzerTargetLabel(roi: RoiValue, combine = true): string {
-  if (!isRoiComplete(roi)) return "Choose a target…";
+  if (namedWrong(roi)) return `Network · ${roi.mode === "network" && roi.name ? `“${roi.name}”` : "no name"} · the name cannot be used`;
+  if (!isAnalyzerTargetComplete(roi)) return "Choose a target…";
+  if (roi.mode === "network") return `Network · ${roi.name} · ${roi.pairs.length} connection${roi.pairs.length === 1 ? "" : "s"}`;
   if (roi.mode === "spherical") {
     const spheres = roi.spheres.map((s) => `${num(s.x)},${num(s.y)},${num(s.z)} r${num(s.radius)} mm`);
     // No "volumetric" here: the Analyzer never reads it (the row's space and tissue decide). Several
@@ -150,7 +180,7 @@ export function analyzerTargetLabel(roi: RoiValue, combine = true): string {
     return spheres.length > 1 ? `${head} (separate jobs)` : head;
   }
   if (roi.mode === "mask") return `NIfTI mask · ${roi.path.split("/").pop()} · ${roi.space === "mni" ? "MNI" : "Subject"}`;
-  if (roi.mode === "saved" || roi.mode === "network") return "Choose a target…";
+  if (roi.mode === "saved") return "Choose a target…";
   const names = roi.regions.map(regionLabel);
   // Cortical and subcortical both name their atlas: a region name means little without the
   // parcellation it came from, and both panels choose one.
@@ -213,7 +243,7 @@ export function AnalyzerJobRows({
 }: {
   subjects: AnalyzerSubject[];
   rows: AnalyzerRow[];
-  onRowsChange: (next: AnalyzerRow[]) => void;
+  onRowsChange: Dispatch<SetStateAction<AnalyzerRow[]>>;
   /** Cohort mode — the switch lives on the table's own footer line, beside `+ Add row`. */
   group: boolean;
   onGroupChange: (next: boolean) => void;
@@ -248,6 +278,44 @@ export function AnalyzerJobRows({
 
   function simulationsOf(subjectId: string): string[] {
     return subjects.find((s) => s.id === subjectId)?.simulations ?? [];
+  }
+
+  /** The moved network once its connections are in, if the row still is what they were asked `of`. */
+  async function settleNetwork(id: string, of: Partial<AnalyzerRow>, moving: Promise<SubjectChangeResult>) {
+    const moved = await moving;
+    const still = (r: AnalyzerRow) => (Object.keys(of) as (keyof AnalyzerRow)[]).every((key) => r[key] === of[key]);
+    onRowsChange((all) => all.map((r) => (r.id === id && still(r) ? { ...r, roi: moved.roi } : r)));
+    if (moved.note) notify.info(moved.note);
+  }
+
+  function changeSubject(row: AnalyzerRow, next: string) {
+    // A simulation the new subject has not run is not a job — clear it rather than carrying a row
+    // the plan will refuse.
+    const simulation = simulationsOf(next).includes(row.simulation) ? row.simulation : "";
+    if (row.roi.mode === "network" && row.roi.pairs.length > 0 && next !== row.subjectId) {
+      // The definition carries over; until the new subject's own connections are in, the row has
+      // no target, so nothing can run on the old subject's.
+      const pending: RoiValue = { ...row.roi, pairs: [] };
+      patch(row.id, { subjectId: next, simulation, roi: pending });
+      void settleNetwork(row.id, { subjectId: next, roi: pending }, networkForSubject(row.roi, next));
+      return;
+    }
+    // A target in the old subject's own frame (subject-space sphere or mask) would be measured in
+    // the wrong head without any error — cleared, and said so; atlas and MNI targets carry over
+    // (`roiForSubject`).
+    const moved = roiForSubject(row.roi, row.subjectId, next);
+    patch(row.id, { subjectId: next, simulation, roi: moved.roi });
+    if (moved.note) notify.info(moved.note);
+  }
+
+  function changeSimulation(row: AnalyzerRow, next: string) {
+    const roi = row.roi;
+    const change = { simulation: next, field: AUTO_FIELD };
+    if (next === row.simulation || roi.mode !== "network" || roi.how !== "strongest" || !roi.metric) return patch(row.id, change);
+    // As for a subject: no target until the new simulation's own connections are ranked.
+    const pending: RoiValue = { ...roi, pairs: [] };
+    patch(row.id, { ...change, roi: pending });
+    void settleNetwork(row.id, { subjectId: row.subjectId, simulation: next, roi: pending }, networkForSimulation(roi, row.subjectId, next));
   }
 
   function addRow() {
@@ -339,7 +407,8 @@ export function AnalyzerJobRows({
           {rows.map((row, i) => {
             // No suffix on "Choose a target…": a row with no target yet has nothing to qualify.
             const target = analyzerTargetLabel(row.roi, row.combine);
-            const label = isRoiComplete(row.roi) ? `${target}${tissueSuffix(row)}` : target;
+            const network = row.roi.mode === "network";
+            const label = isAnalyzerTargetComplete(row.roi) && !network ? `${target}${tissueSuffix(row)}` : target;
             return (
               /*
                 One job is one `<tbody>` of TWO rows (maintainer: "a thicker two-line row"): line 1
@@ -355,7 +424,7 @@ export function AnalyzerJobRows({
                 data-subject={row.subjectId || undefined}
                 data-simulation={row.simulation || undefined}
                 data-runnable={isRunnableAnalyzerRow(row) ? "true" : "false"}
-                data-target-ready={isRoiComplete(row.roi) ? "true" : "false"}
+                data-target-ready={isAnalyzerTargetComplete(row.roi) ? "true" : "false"}
                 data-active={activeRowId === row.id ? "true" : undefined}
                 aria-selected={activeRowId === row.id}
                 onClick={(e) => {
@@ -379,17 +448,7 @@ export function AnalyzerJobRows({
                       items={subjectItems}
                       value={row.subjectId ? [row.subjectId] : []}
                       onChange={(v) => {
-                        const next = v[0];
-                        if (!next) return;
-                        // A simulation the new subject has not run is not a job — clear it rather
-                        // than carrying a row the plan will refuse.
-                        const keeps = simulationsOf(next).includes(row.simulation);
-                        // A target in the old subject's own frame (subject-space sphere or mask)
-                        // would be measured in the wrong head without any error — cleared, and
-                        // said so; atlas and MNI targets carry over (`roiForSubject`).
-                        const moved = roiForSubject(row.roi, row.subjectId, next);
-                        patch(row.id, { subjectId: next, simulation: keeps ? row.simulation : "", roi: moved.roi });
-                        if (moved.note) notify.info(moved.note);
+                        if (v[0]) changeSubject(row, v[0]);
                       }}
                       placeholder="Subject"
                       headers={{ label: "Subject", reason: "Why not" }}
@@ -401,7 +460,7 @@ export function AnalyzerJobRows({
                   <td data-cell="simulation">
                     <Select
                       value={simulationsOf(row.subjectId).includes(row.simulation) ? row.simulation : undefined}
-                      onValueChange={(v) => patch(row.id, { simulation: v, field: AUTO_FIELD })}
+                      onValueChange={(v) => changeSimulation(row, v)}
                       options={simulationsOf(row.subjectId).map((s) => ({ value: s, label: s }))}
                       placeholder={row.subjectId ? (simulationsOf(row.subjectId).length === 0 ? "No simulations" : "Choose a simulation") : "Pick a subject"}
                       disabled={!row.subjectId || simulationsOf(row.subjectId).length === 0}
@@ -409,7 +468,7 @@ export function AnalyzerJobRows({
                     />
                   </td>
                   <td data-cell="space">
-                    <Select
+                    {network ? <span className="analysis-fixed-cell">Fibers</span> : <Select
                       value={row.space}
                       onValueChange={(v) =>
                         // Voxel space cannot analyze a surface field (TI_normal, TI_mix_normal), so a row
@@ -421,10 +480,10 @@ export function AnalyzerJobRows({
                         { value: "voxel", label: "Voxel" },
                       ]}
                       aria-label="Space"
-                    />
+                    />}
                   </td>
                   <td data-cell="field">
-                    <AnalysisFieldSelect value={row.field} space={row.space} available={fieldsFor(row.subjectId,row.simulation)} carrierOnly={carrierOnlyFor(row.subjectId,row.simulation)} onChange={(field)=>patch(row.id,{field})}/>
+                    {network ? <span className="analysis-fixed-cell" title="ti_along, TI_max, ti_avg and align_index, all in one run">All four</span> : <AnalysisFieldSelect value={row.field} space={row.space} available={fieldsFor(row.subjectId,row.simulation)} carrierOnly={carrierOnlyFor(row.subjectId,row.simulation)} onChange={(field)=>patch(row.id,{field})}/>}
                   </td>
                   <td data-cell="actions" className="montage-actions">
                     <IconButton aria-label={`Duplicate row ${i + 1}`} icon={<Copy size={14} />} onClick={() => duplicate(row)} />
@@ -468,7 +527,7 @@ export function AnalyzerJobRows({
                       type="button"
                       className="analysis-target-button"
                       data-testid={`analysis-target-${row.id}`}
-                      data-empty={isRoiComplete(row.roi) ? undefined : "true"}
+                      data-empty={isAnalyzerTargetComplete(row.roi) ? undefined : "true"}
                       title={label}
                       aria-label={`Target for row ${i + 1}: ${label}`}
                       onClick={() => openTarget(row)}
@@ -544,7 +603,7 @@ export function AnalyzerJobRows({
             <Button variant="secondary" onClick={cancelTarget} data-testid="analysis-target-cancel">
               Cancel
             </Button>
-            <Button variant="primary" onClick={() => setTargetRowId(null)} data-testid="analysis-target-done">
+            <Button variant="primary" disabled={!!targetRow && choiceGivesNothing(targetRow.roi)} onClick={() => setTargetRowId(null)} data-testid="analysis-target-done">
               Done
             </Button>
           </>

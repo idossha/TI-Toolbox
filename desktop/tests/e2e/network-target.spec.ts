@@ -11,6 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { connectLauncher, gotoPage, launchElectronApp } from "./_helpers";
+import { OFFERED_LINE } from "../../src/renderer/pages/_shared/roi/tract";
+import { SCENE_PALETTE } from "../../src/renderer/scene/palette";
 import { clearOptRows, addOptRow, openOptEditor, closeOptEditor, setOptSubject } from "./_jobs";
 
 const SERVER_URL = process.env.TIT_E2E_SERVER_URL ?? "http://127.0.0.1:8790";
@@ -37,6 +39,10 @@ async function networkEditor(subject: string): Promise<{ row: Locator; dialog: L
   await setOptSubject(page, row, subject);
   const dialog = await openOptEditor(page, row);
   await dialog.getByRole("radio", { name: "Network", exact: true }).click();
+  // A subject with no network has nothing to choose from.
+  const byConnection = dialog.getByRole("radio", { name: "By connection" });
+  await expect(byConnection.or(dialog.getByTestId("network-unavailable")).first()).toBeVisible();
+  if (await byConnection.isVisible()) await byConnection.click();
   return { row, dialog };
 }
 
@@ -59,15 +65,16 @@ test("S1-S4: seeds list the edges, a mask completes the row, an edit makes it st
   const { row, dialog } = await networkEditor("ernie");
   const panel = dialog.getByTestId("network-panel");
   await expect(panel).toHaveAttribute("data-state", "S1");
-  await expect(panel.getByTestId("network-summary")).toContainText("DK40 network");
+  await panel.getByTestId("network-more").locator("summary").click();
+  await expect(panel.getByTestId("network-summary")).toContainText("DK40");
 
   await panel.getByTestId("network-seeds").click();
-  const seeds = page.getByRole("dialog", { name: "Choose seed regions" });
+  const seeds = page.getByRole("dialog", { name: "Choose the regions" });
   await seeds.getByRole("option", { name: /Left-Thalamus-Proper/ }).click();
   await seeds.getByRole("button", { name: "Done" }).click();
   await expect(panel).toHaveAttribute("data-state", "S2");
 
-  // Sorted by n, with no word ranking them; the one under min-n states why.
+  // Sorted by streamlines, with no word ranking them.
   const edges = panel.getByTestId("network-edges");
   const rows = edges.getByRole("option");
   await expect(rows).toHaveCount(2);
@@ -94,25 +101,67 @@ test("S1-S4: seeds list the edges, a mask completes the row, an edit makes it st
     overwrite: false,
   });
   await expect(panel).toHaveAttribute("data-state", "S4");
-  await expect(panel.getByTestId("network-mask-result")).toHaveText("1 edge · 300 streamlines · 1,200 mm³");
+  await expect(panel.getByTestId("network-mask-result")).toHaveText("Ready to search · 1,200 mm³");
   await closeOptEditor(page);
-  await expect(row).toContainText("thal_insula · 1 edge · network");
+  await expect(row).toContainText("thal_insula · 1 connection · network");
 
   // The same mask name again is the explicit overwrite policy.
   const reopened = await openOptEditor(page, row);
+  await reopened.getByTestId("network-more").locator("summary").click();
   await reopened.getByTestId("network-mask-name").fill("thal_insula2");
   await expect(reopened.getByTestId("network-mask-stale")).toBeVisible();
-  await expect(reopened.getByTestId("network-create-mask")).toHaveText("Create the mask again");
+  await expect(reopened.getByTestId("network-create-mask")).toHaveText("Use this network");
   await closeOptEditor(page);
   await expect(page.getByTestId("run-button")).toBeDisabled();
-  await expect(page.getByTestId("run-button")).toHaveAttribute("title", /Create the mask again/);
+  await expect(page.getByTestId("run-button")).toHaveAttribute("title", /Use this network/);
   const third = await openOptEditor(page, row);
+  // The same network under the same name is the mask already there; another one asks first.
+  await third.getByTestId("network-more").locator("summary").click();
   await third.getByTestId("network-mask-name").fill("thal_insula");
+  await third.getByTestId("network-create-mask").click();
+  await expect(third.getByTestId("network-panel")).toHaveAttribute("data-state", "S4");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await third.locator(".field", { hasText: "Voxel density threshold" }).locator("input").fill("2");
+  await page.keyboard.press("Tab");
   await third.getByTestId("network-create-mask").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Replace mask" }).click();
   await expect(third.getByTestId("network-panel")).toHaveAttribute("data-state", "S4");
   await closeOptEditor(page);
 });
+
+/** The most a colourless pixel can have: every one is a shaded mix of canvas, skin and grey matter,
+ *  and the skin is the most coloured of the three. One more for rounding. */
+const COLOURLESS = Math.round(255 * (Math.max(...SCENE_PALETTE.skin) - Math.min(...SCENE_PALETTE.skin))) + 1;
+
+const view = async (name: string): Promise<void> => {
+  await page.locator('[data-page-active="true"]').getByRole("radio", { name, exact: true }).click();
+  await page.waitForFunction(() => window.__scene?.camera.settled === true);
+};
+
+/** The colourfulness (max - min of RGB, median and max) of each region's own pixels, lines left out. */
+async function cortex(): Promise<Record<string, { pixels: number; median: number; most: number }>> {
+  return page.evaluate(() => {
+    const scene = window.__scene!;
+    const { dpr } = scene.canvas;
+    const frame = scene.regionFrame()!;
+    const lines = [10, 20].map((z) => scene.project([0, 0, z]).y);
+    const legend = new Map(window.__scenePane!.legend.map((row) => [row.label, `${row.hemi}.${row.name}`]));
+    const points: [number, number][] = [];
+    const names: string[] = [];
+    for (let y = 0; y < frame.height; y += 4) {
+      if (lines.some((at) => Math.abs(at - y / dpr) < 8)) continue;
+      for (let x = 0; x < frame.width; x += 4) {
+        const label = frame.regions[y * frame.width + x];
+        if (label == null) continue;
+        points.push([x / dpr, y / dpr]);
+        names.push(legend.get(label) ?? String(label));
+      }
+    }
+    const chroma: Record<string, number[]> = {};
+    scene.samplePixels(points)!.forEach(([r, g, b], i) => (chroma[names[i]!] ??= []).push(Math.max(r!, g!, b!) - Math.min(r!, g!, b!)));
+    return Object.fromEntries(Object.entries(chroma).map(([name, all]) => [name, { pixels: all.length, median: all.sort((a, b) => a - b)[all.length >> 1]!, most: all.at(-1)! }]));
+  });
+}
 
 test("the pane draws the listed edges and a click on a line toggles that edge", async () => {
   await page.waitForFunction(() => (window.__scene?.lines?.streamlines ?? 0) > 0, null, { timeout: 15_000 });
@@ -127,11 +176,67 @@ test("the pane draws the listed edges and a click on a line toggles that edge", 
   expect(pick).toEqual({ kind: "edge", index: 0 });
   await expect(page.getByTestId("scene-pane-atlas-locked")).toHaveText("Atlas: DK40");
 
+  // The mock's lines run left to right, so the chosen one is red alone and the offered one is grey.
+  await expect(page.getByTestId("scene-pane-hint")).toContainText("Click a line");
+  await page.waitForFunction(() => window.__scene?.camera.settled === true);
+  const [red, grey] = await page.evaluate(() =>
+    [10, 20].map((z) => {
+      const { x, y } = window.__scene!.project([0, 0, z]);
+      return window.__scene!.samplePixels([-1, 0, 1].map((dy): [number, number] => [Math.round(x), Math.round(y) + dy]))!;
+    }),
+  );
+  expect(red!.some(([r, g, b]) => r! >= 0.45 * 255 && g! <= 1 && b! <= 1), JSON.stringify(red)).toBe(true);
+  // OFFERED_LINE under the one shading factor.
+  const [offR, offG, offB] = OFFERED_LINE;
+  expect(grey!.some(([r, g, b]) => b! >= 0.45 * 255 * offB && b! <= 255 * offB + 1 && Math.abs(r! / b! - offR / offB) < 0.05 && Math.abs(g! / b! - offG / offB) < 0.05), JSON.stringify(grey)).toBe(true);
+
+  // The chosen connection's ends (insula, thalamus) are not on the mock's 32-label cortex: no tint.
+  await view("R");
+  const plain = await cortex();
+  await view("F");
+
   // A real click on group 1, the unselected edge, adds it: the row is edited, its mask goes stale.
   const canvas = await page.getByTestId("scene-canvas").boundingBox();
   const at = await page.evaluate(() => window.__scene!.project([0, 0, 20]));
   await page.mouse.click(canvas!.x + at.x, canvas!.y + at.y);
-  await expect(page.getByRole("button", { name: "Run search", exact: true })).toHaveAttribute("title", /Create the mask again/);
+  await expect(page.getByRole("button", { name: "Run search", exact: true })).toHaveAttribute("title", /Use this network/);
+
+  // The added connection ends in the precentral gyrus, which is tinted, and nothing else is.
+  await page.waitForFunction(() => window.__scenePane!.selectedRegions.length > 0);
+  expect(await page.evaluate(() => window.__scenePane!.selectedRegions.map((r) => `${r.hemi}.${r.name}`))).toEqual(["lh.precentral"]);
+  await view("R");
+  const tinted = await cortex();
+  expect(Object.keys(plain).length, "regions in view").toBeGreaterThan(5);
+  for (const [name, { most }] of Object.entries(plain)) expect(most, `${name} without colour`).toBeLessThanOrEqual(COLOURLESS);
+  // Faint, but its typical pixel is more coloured than any pixel of the brain was without it.
+  expect(Object.keys(tinted)).toContain("lh.precentral");
+  const plainMost = Math.max(...Object.values(plain).map(({ most }) => most));
+  for (const [name, { median }] of Object.entries(tinted)) {
+    if (name === "lh.precentral") expect(median, name).toBeGreaterThan(plainMost);
+    else expect(median, name).toBe(plain[name]!.median);
+  }
+  // A click on the brain, on a region, edits nothing: the form's seeds and rows are the same after it.
+  const form = async () => {
+    const dialog = await openOptEditor(page, page.locator("tbody[data-opt-row]").first());
+    const seeds = await dialog.getByTestId("network-seeds").innerText();
+    const rows = await dialog.getByTestId("network-edges").getByRole("option").evaluateAll((all) => all.map((row) => [row.textContent, row.getAttribute("aria-selected")]));
+    await closeOptEditor(page);
+    return { seeds, rows };
+  };
+  const chosen = await form();
+  expect(chosen.rows.map(([, selected]) => selected)).toEqual(["true", "true"]);
+  const onRegion = await page.evaluate(() => {
+    const scene = window.__scene!;
+    const frame = scene.regionFrame()!;
+    const label = window.__scenePane!.legend.find((row) => row.name === "precentral")!.label;
+    const hits = frame.regions.flatMap((r, i) => (r === label ? [i] : []));
+    const i = hits[hits.length >> 1]!;
+    return { x: (i % frame.width) / scene.canvas.dpr, y: Math.floor(i / frame.width) / scene.canvas.dpr };
+  });
+  await page.mouse.click(canvas!.x + onRegion.x, canvas!.y + onRegion.y);
+  await expect(page.getByRole("button", { name: "Clear selection" })).toHaveCount(0);
+  expect(await form()).toEqual(chosen);
+  expect(await page.evaluate(() => [window.__scenePane!.gesture, window.__scenePane!.selectedRegions.length, window.__scene!.lines!.groups])).toEqual(["none", 1, 2]);
 });
 
 test("Results: ranking is an action, and every statistic is a column with none preferred", async () => {

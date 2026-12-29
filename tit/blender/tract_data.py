@@ -9,10 +9,14 @@ place:
     ``e1_par``, ``e2_par`` (V/m; ``e<c>_par`` signed region_a -> region_b) and
     ``data_per_streamline`` ``length_mm``, ``ti_along_max``, ``ti_along_mean``, ``edge_id``
     (-1 unassigned).
+``summary.json``
+    ``bundles[<name>].edges``: ``edge_id -> [region_a, region_b]`` of that ``.trx``.
 ``edges.json``
-    ``edge_id -> {region_a, region_b, n_streamlines, stats}``.
+    ``edge_id -> {region_a, region_b, n_streamlines, stats}``, every edge.
 ``connectome_<metric>.npz``
     a square ``matrix`` and its ``labels``.
+
+The last two exist only where the whole tractogram was measured.
 
 Only numpy and the standard library are imported: the Blender process, the host test suite
 (which mocks SciPy and nibabel) and ``simnibs_python`` all import this file. A TRX is a zip (or
@@ -26,6 +30,7 @@ import json
 import os
 import zipfile
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -380,6 +385,47 @@ def read_edges(path: str) -> dict[int, dict]:
     if isinstance(data, list):  # a list of records carrying their own edge_id
         return {int(r["edge_id"]): r for r in data}
     return {int(k): v for k, v in data.items()}
+
+
+def read_summary(folder: str | os.PathLike) -> dict:
+    """A tract folder's ``summary.json``; ``{}`` when it is absent or was cut off. A record in its
+    ``bundles`` that is not an object is none."""
+    try:
+        with open(os.path.join(folder, "summary.json"), encoding="utf-8") as stream:
+            held = json.load(stream)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(held, dict):
+        return {}
+    if "bundles" in held:
+        bundles = held["bundles"] if isinstance(held["bundles"], dict) else {}
+        held["bundles"] = {k: r for k, r in bundles.items() if isinstance(r, dict)}
+    return held
+
+
+def bundle_edges(trx: str, tracts: Tracts | None = None) -> dict[int, dict]:
+    """The edges of *trx*'s streamlines, as :func:`read_edges` has them.
+
+    Their regions come from the bundle's own record in ``summary.json`` and, with *tracts* (the
+    loaded file), their counts and medians from its streamlines. ``edges.json`` answers for a file
+    measured before a record held its edges. A record of another file, or an ``edges.json`` older than
+    *trx*, may number the edges of another network and is not read (:mod:`tit.tract.group`).
+    """
+    from tit.tract.group import edges_json_explains, record_of
+
+    regions = (record_of(Path(trx)) or {}).get("edges")
+    if regions is None:
+        path = os.path.join(os.path.dirname(trx), "edges.json")
+        return read_edges(path) if edges_json_explains(Path(trx)) else {}
+    edges = {int(e): {"region_a": a, "region_b": b} for e, (a, b) in regions.items()}
+    if tracts is not None:
+        for e, record in edges.items():
+            mine = tracts.dps["edge_id"] == e
+            record["n_streamlines"] = int(mine.sum())
+            if "ti_along_mean" in tracts.dps:
+                median = float(np.median(tracts.dps["ti_along_mean"][mine]))
+                record["ti_along_mean"] = {"median": median}
+    return edges
 
 
 def edge_name(record: dict) -> str:

@@ -114,7 +114,7 @@ test("defect 1: the ROI type is the same control on the Optimizer and the Analyz
   const analyzerPicker = targetDialog.locator(".roi-picker");
   await expect(analyzerPicker).toHaveCount(1);
   const analyzerModes = await analyzerPicker.locator(".segmented").first().getByRole("radio").allTextContents();
-  expect(analyzerModes).toEqual(["Cortical", "Subcortical", "Spherical", "NIfTI mask"]);
+  expect(analyzerModes).toEqual(["Cortical", "Subcortical", "Spherical", "NIfTI mask", "Network"]);
   // The Analyzer's own spherical rows carried the last `RadioGroup` on the page (LAY's request).
   await analyzerPicker.locator(".segmented").first().getByRole("radio", { name: "Spherical", exact: true }).click();
   await expect(field("Space", analyzerPicker).locator(".segmented")).toHaveCount(1);

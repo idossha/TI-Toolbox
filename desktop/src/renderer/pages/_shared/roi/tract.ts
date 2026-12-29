@@ -7,10 +7,9 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { api, unwrap } from "../../../api/client";
 import type { components } from "../../../api/schema";
-import { categoricalColor, rgbToHex } from "../../../scene/palette";
 import { parseTvsl1 } from "../../../scene/tvsl";
 import type { Rgb, SceneLines } from "../../../scene/types";
-import type { TractConnection, TractPreset } from "./networkChoice";
+import { samePair, type TractConnection, type TractPreset } from "./networkChoice";
 import type { NetworkRoiValue } from "./types";
 
 export type TractManifest = components["schemas"]["TractManifest"];
@@ -22,6 +21,12 @@ export type RegionPair = [string, string];
 
 /** `tit/server/routes/tract.py::MAX_EDGES`. */
 const MAX_DRAWN_EDGES = 64;
+/** Connections on offer beside the chosen ones: more than a dozen is a tangle nobody can click in. */
+const MAX_OFFERED_EDGES = 12;
+/** Streamlines drawn at once. Past this a bundle is a solid patch and shows less, not more. */
+const MAX_DRAWN_STREAMLINES = 700;
+/** Lines on offer are grey; the chosen network is coloured by direction (`SceneLines.colors` null). */
+export const OFFERED_LINE: Rgb = [0.3, 0.34, 0.42];
 
 export async function getTractManifest(subject: string): Promise<TractManifest> {
   return unwrap(await api.GET("/api/tract/manifest", { params: { query: { subject } } }), "/api/tract/manifest");
@@ -40,8 +45,9 @@ export async function getTractPresets(subject: string): Promise<TractPreset[]> {
   return unwrap(await api.GET("/api/tract/presets", { params: { query: { subject } } }), "/api/tract/presets").presets;
 }
 
-export async function getTractConnections(subject: string, simulation: string): Promise<TractConnection[]> {
-  return unwrap(await api.GET("/api/tract/connections", { params: { query: { subject, simulation } } }), "/api/tract/connections").connections;
+/** Every connection of a simulation whose whole tractogram was measured, or one measured network's own. */
+export async function getTractConnections(subject: string, simulation: string, network?: string): Promise<TractConnection[]> {
+  return unwrap(await api.GET("/api/tract/connections", { params: { query: { subject, simulation, network } } }), "/api/tract/connections").connections;
 }
 
 export async function getTractMasks(subject: string): Promise<TractMask[]> {
@@ -52,8 +58,10 @@ export async function getTractRankings(subject: string, exRun: string): Promise<
   return unwrap(await api.GET("/api/tract/rankings", { params: { query: { subject, ex_run: exRun } } }), "/api/tract/rankings").rankings;
 }
 
-/** `{building: true}` on a cold cache; the query polls. */
-async function getTractStreamlines(subject: string, pairs: RegionPair[]): Promise<ReturnType<typeof parseTvsl1> | { building: true }> {
+/** `{building: true}` on a cold cache; the query polls. `asked` is on a payload held over from another list. */
+type StreamPayload = (ReturnType<typeof parseTvsl1> | { building: true }) & { asked?: RegionPair[] };
+
+async function getTractStreamlines(subject: string, pairs: RegionPair[]): Promise<StreamPayload> {
   const query = new URLSearchParams({ subject });
   for (const [a, b] of pairs) query.append("pair", `${a}|${b}`);
   const response = await fetch(`/api/tract/streamlines?${query}`, { credentials: "same-origin" });
@@ -81,32 +89,50 @@ export function useTractEdges(subject: string | undefined, seeds: string[], fing
   });
 }
 
-export const samePair = (a: readonly string[], b: readonly string[]): boolean =>
-  (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
-
 export const edgeKey = (edge: { region_a: string; region_b: string }): string => `${edge.region_a}|${edge.region_b}`;
 
 /**
- * The rows the pane draws, in a stable order: a table row and its lines share a position, which is
- * what makes the swatch the line's colour. A selected edge is always drawn; the rest by streamline
- * count until the server's budget runs out.
+ * The rows the pane draws. A selected edge is always drawn, up to the server's budget; the largest
+ * few of the rest are drawn beside it to click on, and the table lists every one.
  */
 export function drawnEdges(edges: readonly TractEdge[], pairs: readonly RegionPair[], onlyPicked = false): TractEdge[] {
   const isPicked = (edge: TractEdge) => pairs.some((pair) => samePair(pair, [edge.region_a, edge.region_b]));
   const picked = edges.filter(isPicked);
   const rest = onlyPicked ? [] : edges.filter((edge) => !isPicked(edge));
-  return [...picked, ...rest].slice(0, MAX_DRAWN_EDGES);
+  return [...picked, ...rest.slice(0, MAX_OFFERED_EDGES)].slice(0, MAX_DRAWN_EDGES);
 }
 
-/** The row's colour by its position in the whole table, so selecting a row does not repaint it. */
-export function edgeSwatch(edges: readonly TractEdge[], edge: TractEdge): Rgb {
-  return categoricalColor(edges.indexOf(edge));
+type Lines = Pick<SceneLines, "positions" | "offsets" | "groups">;
+
+/** The lines at the indices `kept`, in the groups `groupOf` gives them. */
+function keepLines(lines: Lines, kept: readonly number[], groupOf: (i: number) => number): Lines {
+  const offsets = new Uint32Array(kept.length + 1);
+  kept.forEach((i, k) => { offsets[k + 1] = offsets[k]! + lines.offsets[i + 1]! - lines.offsets[i]!; });
+  const positions = new Float32Array(offsets[kept.length]! * 3);
+  kept.forEach((i, k) => positions.set(lines.positions.subarray(lines.offsets[i]! * 3, lines.offsets[i + 1]! * 3), offsets[k]! * 3));
+  return { positions, offsets, groups: Uint32Array.from(kept, groupOf) };
 }
 
-export const edgeSwatchHex = (edges: readonly TractEdge[], edge: TractEdge): string => rgbToHex(edgeSwatch(edges, edge));
+/** A payload asked for as `from`, renumbered for the list `to`; connections not in `to` are dropped. */
+export function regroupLines(lines: Lines, from: readonly RegionPair[], to: readonly RegionPair[]): Lines {
+  const at = from.map((pair) => to.findIndex((other) => samePair(pair, other)));
+  const kept = [...lines.groups.keys()].filter((i) => (at[lines.groups[i]!] ?? -1) >= 0);
+  return keepLines(lines, kept, (i) => at[lines.groups[i]!]!);
+}
 
-/** Unselected lines stay in the scene at this fraction of their swatch, once something is selected. */
-const UNSELECTED_DIM = 0.35;
+/** Every k-th streamline of each group, so a dense network keeps its shape and every connection. */
+export function thinLines(lines: Lines, most = MAX_DRAWN_STREAMLINES): Lines {
+  const step = Math.ceil(lines.groups.length / most);
+  if (step <= 1) return lines;
+  const seen = new Map<number, number>();
+  const kept: number[] = [];
+  lines.groups.forEach((group, i) => {
+    const at = seen.get(group) ?? 0;
+    if (at % step === 0) kept.push(i);
+    seen.set(group, at + 1);
+  });
+  return keepLines(lines, kept, (i) => lines.groups[i]!);
+}
 
 /** The drawn edges' lines, or `null` until there is something to draw. Polls a cold cache. */
 export function useTractLines(subject: string | undefined, value: NetworkRoiValue | null, fingerprint: string | null | undefined): {
@@ -114,32 +140,34 @@ export function useTractLines(subject: string | undefined, value: NetworkRoiValu
   drawn: TractEdge[];
   listed: number;
   building: boolean;
+  /** A request is still out, so `lines: null` is not the last word. */
+  loading: boolean;
 } {
   const edges = useTractEdges(subject, value?.seeds ?? [], fingerprint);
   const pairs = value?.pairs;
   // A preset, a region list or a top-N is already the choice: only by-connection offers the rest.
   const onlyPicked = !!value?.how && value.how !== "connection";
-  const drawn = useMemo(() => drawnEdges(edges.data ?? [], pairs ?? [], onlyPicked), [edges.data, pairs, onlyPicked]);
+  const minN = value?.minN ?? 1;
+  const offered = useMemo(() => (edges.data ?? []).filter((edge) => edge.n >= minN), [edges.data, minN]);
+  const drawn = useMemo(() => drawnEdges(offered, pairs ?? [], onlyPicked), [offered, pairs, onlyPicked]);
   const wanted = useMemo(() => drawn.map((edge): RegionPair => [edge.region_a, edge.region_b]), [drawn]);
   const stream = useQuery({
     queryKey: ["tract-streamlines", subject, fingerprint, wanted],
-    queryFn: () => getTractStreamlines(subject as string, wanted),
+    queryFn: (): Promise<StreamPayload> => getTractStreamlines(subject as string, wanted),
     enabled: !!subject && !!fingerprint && wanted.length > 0,
     refetchInterval: (query) => (query.state.data && "building" in query.state.data ? 1000 : false),
     staleTime: 5 * 60_000,
-    placeholderData: (previous) => previous,
+    // The last list's lines stay up until the new list's land. Its groups number that list, so it comes along.
+    placeholderData: (previous, query) =>
+      previous && query && query.queryKey[1] === subject && query.queryKey[2] === fingerprint ? { ...previous, asked: query.queryKey[3] as RegionPair[] } : undefined,
   });
   const lines = useMemo<SceneLines | null>(() => {
     const data = stream.data;
     if (!data || "building" in data || !data.groups || drawn.length === 0) return null;
-    const colors = drawn.map((edge) => {
-      const color = edgeSwatch(edges.data ?? [], edge);
-      const dim = (pairs ?? []).length > 0 && !(pairs ?? []).some((pair) => samePair(pair, [edge.region_a, edge.region_b]));
-      return dim ? (color.map((c) => c * UNSELECTED_DIM) as Rgb) : color;
-    });
-    // A held previous payload may name more groups than the new list has until the new one lands.
-    if (data.groups.some((g) => g >= colors.length)) return null;
-    return { positions: data.positions, offsets: data.offsets, groups: data.groups, colors };
-  }, [stream.data, drawn, edges.data, pairs]);
-  return { lines, drawn, listed: edges.data?.length ?? 0, building: !!stream.data && "building" in stream.data };
+    const colors = drawn.map((edge) => ((pairs ?? []).some((pair) => samePair(pair, [edge.region_a, edge.region_b])) ? null : OFFERED_LINE));
+    const held = data.asked ? regroupLines(data as Lines, data.asked, wanted) : (data as Lines);
+    if (held.groups.length === 0) return null;
+    return { ...thinLines(held), colors, behindFrom: colors.indexOf(OFFERED_LINE) < 0 ? undefined : colors.indexOf(OFFERED_LINE) };
+  }, [stream.data, drawn, wanted, pairs]);
+  return { lines, drawn, listed: offered.length, building: !!stream.data && "building" in stream.data, loading: edges.isFetching || stream.isFetching };
 }

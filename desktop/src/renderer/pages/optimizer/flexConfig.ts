@@ -10,7 +10,8 @@ import type { components } from "../../api/schema";
 import type { FlexConfigWire } from "./api";
 
 export type OptGoal = "mean" | "max" | "focality" | "focality_tf";
-export type FieldPostproc = "max_TI" | "dir_TI_normal" | "dir_TI_tangential";
+export const FIELD_POSTPROCS = ["max_TI", "dir_TI_normal", "dir_TI_tangential", "ti_along"] as const;
+export type FieldPostproc = (typeof FIELD_POSTPROCS)[number];
 export type NonRoiMethod = "everything_else" | "specific";
 export type FocalityMode = "manual" | "adaptive" | "multi_threshold";
 export type ElectrodeShape = "ellipse" | "rect";

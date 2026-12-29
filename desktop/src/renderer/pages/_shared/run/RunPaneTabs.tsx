@@ -24,12 +24,13 @@
  * the log tail and re-upload 150 k triangles on every switch. `hidden` (not `display:none` in a
  * style prop) is what `[hidden]` in the stylesheet acts on.
  */
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SegmentedControl } from "../../../ui/SegmentedControl";
 import { usePageSession } from "../../../app/pageSession";
 import { useJobsModel } from "../../../app/jobs-rail/model";
 import { RUNNING_STATES } from "../../../app/jobs-rail/model";
 import type { JobState } from "../../../ui/Status";
+import { PaneToolsContext } from "./paneTools";
 import "./run.css";
 
 export type RunPaneTab = "terminal" | "scene" | "extra";
@@ -76,6 +77,7 @@ export interface RunPaneTabsProps {
 export function RunPaneTabs({ kinds, terminal, scene, onTabChange, controls, ranHere, extra, sceneFocusKey }: RunPaneTabsProps) {
   const { all } = useJobsModel();
   const [chosen, setChosen] = usePageSession<RunPaneTab | null>("runPaneTab", null);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
   const live = useMemo(() => hasActiveJob(all, kinds), [all, kinds]);
   const active = live || !!ranHere;
   // A tab this mode does not have is not a choice it can honour.
@@ -101,22 +103,26 @@ export function RunPaneTabs({ kinds, terminal, scene, onTabChange, controls, ran
   return (
     <section className="run-tabs" data-testid="run-pane-tabs" data-tab={tab} data-active-job={live ? "1" : "0"} data-ran-here={ranHere ? "1" : "0"} data-chosen={chosen ?? ""}>
       <header className="run-tabs-head">
-        <SegmentedControl
-          aria-label="Run pane"
-          size="sm"
-          value={tab}
-          onValueChange={(value) => {
-            const next = value as RunPaneTab;
-            focused.current = false;
-            setChosen(next);
-            onTabChange?.(next);
-          }}
-          options={[
-            { value: "terminal", label: "Terminal", title: "The log of the job this page is following" },
-            { value: "scene", label: "Scene", title: "The subject's head model — pick from it, or from the form" },
-            ...(extra ? [{ value: "extra", label: extra.label }] : []),
-          ]}
-        />
+        <div className="run-tabs-line">
+          <SegmentedControl
+            aria-label="Run pane"
+            size="sm"
+            value={tab}
+            onValueChange={(value) => {
+              const next = value as RunPaneTab;
+              focused.current = false;
+              setChosen(next);
+              onTabChange?.(next);
+            }}
+            options={[
+              { value: "terminal", label: "Terminal", title: "The log of the job this page is following" },
+              { value: "scene", label: "Scene", title: "The subject's head model — pick from it, or from the form" },
+              ...(extra ? [{ value: "extra", label: extra.label }] : []),
+            ]}
+          />
+          {/* The scene fills this (`paneTools.ts`). */}
+          <div className="run-tabs-tools" data-testid="run-pane-tools" ref={setTools} hidden={tab !== "scene"} />
+        </div>
         {controls}
       </header>
       <div className="run-tabs-body">
@@ -124,7 +130,7 @@ export function RunPaneTabs({ kinds, terminal, scene, onTabChange, controls, ran
           {terminal}
         </div>
         <div className="run-tabs-panel" data-testid="run-pane-panel-scene" hidden={tab !== "scene"}>
-          {scene}
+          <PaneToolsContext.Provider value={tools}>{scene}</PaneToolsContext.Provider>
         </div>
         {extra && (
           <div className="run-tabs-panel" data-testid="run-pane-panel-extra" hidden={tab !== "extra"}>

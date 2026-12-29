@@ -12,6 +12,7 @@
         "field": "TI_max",
         "mask_path": "/corpus/project/derivatives/ti-toolbox/masks/MNI/imported/target_MNI.nii.gz",
         "mode": "group",
+        "network": null,
         "output_dir": null,
         "radius": null,
         "region": null,

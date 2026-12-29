@@ -1,11 +1,12 @@
 /**
- * The 3D pane of a `network` target: the subject's grey matter in the network's own atlas, where a
- * click on a cortical region adds a seed, and the listed edges' streamlines over it, where a click
- * on a line toggles that edge. The pane holds nothing: `value` is the row's, and every edit goes
- * back through `withNetworkEdit` exactly as the form's do.
+ * The 3D pane of a `network` target: the chosen streamlines coloured by direction, in a see-through
+ * brain where only the regions they join are tinted. Regions are chosen in the form; a click on a
+ * line toggles that connection. The pane holds nothing: `value` is the row's, and an edit goes back
+ * through `withChoice` exactly as the form's do, so the target is named the same either way.
  */
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { useTractLines, useTractManifest, samePair, type RegionPair } from "../roi/tract";
+import { useCallback, useMemo, type ReactNode } from "react";
+import { useTractLines, useTractManifest, type RegionPair } from "../roi/tract";
+import { samePair, withChoice } from "../roi/networkChoice";
 import { withNetworkEdit, type NetworkRoiValue, type RoiValue } from "../roi/types";
 import { ScenePane } from "./ScenePane";
 import { useSceneRegions } from "./queries";
@@ -22,38 +23,24 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
 }) {
   const manifest = useTractManifest(subject);
   const atlas = manifest.data?.atlas ?? null;
-  const known = useMemo(() => new Set((manifest.data?.regions ?? []).map((r) => r.name)), [manifest.data]);
   const legend = useSceneRegions(subject ?? null, atlas);
-  const { lines, drawn, listed, building } = useTractLines(subject, value, manifest.data?.fingerprint);
-  // A hidden cortex catches no click, so the hint must not offer one.
-  const [cortexHidden, setCortexHidden] = useState(false);
+  const { lines, drawn, listed, building, loading } = useTractLines(subject, value, manifest.data?.fingerprint);
 
-  // The pane speaks atlas rows ({id, name, hemi}); the target speaks the network's region names.
-  // Subcortical seeds have no row on this surface, so they stay in the form and survive a pick.
-  const regions = useMemo<SceneRegionRef[]>(
-    () =>
-      (legend.data?.legend ?? []).flatMap((row) =>
-        value.seeds.includes(regionName({ name: row.name, hemi: row.hemi })) ? [{ id: row.id, name: row.name, hemi: (row.hemi ?? undefined) as "lh" | "rh" | undefined }] : [],
-      ),
-    [legend.data, value.seeds],
-  );
-  const onRegionsChange = useCallback(
-    (next: SceneRegionRef[]) => {
-      const onSurface = new Set((legend.data?.legend ?? []).map((row) => regionName({ name: row.name, hemi: row.hemi })));
-      const kept = value.seeds.filter((seed) => !onSurface.has(seed));
-      // A region this network has no streamline ends in cannot be a seed.
-      const seeds = [...kept, ...next.map(regionName).filter((name) => known.has(name))];
-      onChange?.(withNetworkEdit(value, { seeds, pairs: value.pairs.filter((pair) => seeds.some((seed) => pair.includes(seed))) }));
-    },
-    [legend.data, value, known, onChange],
-  );
+  // The pane speaks atlas rows ({id, name, hemi}); the target speaks the network's region names. A
+  // subcortical end has no row, and so no tint: a subject's scene has a cortex surface and no other.
+  const connected = useMemo<SceneRegionRef[]>(() => {
+    const ends = new Set(value.pairs.flat());
+    return (legend.data?.legend ?? []).flatMap((row) =>
+      ends.has(regionName(row)) ? [{ id: row.id, name: row.name, hemi: (row.hemi ?? undefined) as "lh" | "rh" | undefined }] : [],
+    );
+  }, [legend.data, value.pairs]);
   const onLinePick = useCallback(
     (group: number) => {
       const edge = drawn[group];
       if (!edge || edge.n < value.minN) return;
       const pair: RegionPair = [edge.region_a, edge.region_b];
       const on = value.pairs.some((p) => samePair(p, pair));
-      onChange?.(withNetworkEdit(value, { pairs: on ? value.pairs.filter((p) => !samePair(p, pair)) : [...value.pairs, pair] }));
+      onChange?.(withChoice(value, { how: "connection", pairs: on ? value.pairs.filter((p) => !samePair(p, pair)) : [...value.pairs, pair] }, withNetworkEdit));
     },
     [drawn, value, onChange],
   );
@@ -65,22 +52,24 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
     [drawn],
   );
 
-  const onlyPicked = !!value.how && value.how !== "connection";
+  // A ready-made or ranked network is chosen in the form: a click here would quietly unmake it.
+  // Drawn whole, it needs no sentence.
+  const byConnection = !value.how || value.how === "connection";
   const note = !manifest.data?.available
     ? "No network yet: this subject's head is shown for orientation."
     : building
       ? "Preparing this network's streamlines…"
-      : onlyPicked && value.pairs.length > 0
-        ? `Showing ${drawn.length} of this network's ${value.pairs.length} edges, up to 100 streamlines each. The render draws them all.`
-      : listed > drawn.length
-        ? `Showing the ${drawn.length} largest of ${listed} edges. A selected edge is always shown.`
-        : cortexHidden
-          ? lines
-            ? "Click a line to select or clear its edge."
-            : "The cortex is hidden: switch it on under Layers to add a seed."
-          : lines
-            ? "Click a region to add or remove a seed, or a line to select or clear its edge."
-            : "Click a region to add or remove a seed.";
+      : !lines
+        ? value.pairs.length === 0
+          ? "Choose a network to see it here."
+          : loading
+            ? "Loading this network's streamlines…"
+            : "This network's streamlines could not be drawn."
+        : byConnection
+          ? `Click a line to add or remove that connection. ${listed > drawn.length ? "Only the largest are drawn; the list has them all." : "Grey ones are not chosen."}`
+          : drawn.length < value.pairs.length
+            ? `Your network, drawn with ${drawn.length} of its ${value.pairs.length} connections.`
+            : "";
 
   return (
     <div className="scene-pane-wrap" data-testid="scene-pane-wrap" data-target="network">
@@ -88,13 +77,11 @@ export function NetworkPane({ subject, value, onChange, openMask, cortexSwitch }
         mode="target"
         subject={subject}
         atlas={atlas}
-        atlasLocked={!!atlas}
+        atlasLocked
         cortexSwitch={cortexSwitch}
-        onCortexHiddenChange={setCortexHidden}
-        regions={regions}
-        onRegionsChange={onChange ? onRegionsChange : undefined}
+        tinted={connected}
         lines={lines}
-        onLinePick={onChange ? onLinePick : undefined}
+        onLinePick={onChange && byConnection ? onLinePick : undefined}
         lineLabel={lineLabel}
         note={note}
         toolbarLead={openMask}

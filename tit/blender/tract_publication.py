@@ -44,6 +44,11 @@ from tit.blender.network_setup import (
     resolve_network_setup,
 )
 from tit.tract.config import Selection, own_selection_name
+from tit.tract.group import (
+    bundle_problem,
+    missing_inputs,
+    whole_tractogram_problem,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +75,9 @@ FRONT_START_FRAME = 18
 FRONT_HOLD_FRAMES = 36
 #: Longest propagation animation, so an emulated render stays bounded.
 FRONT_MAX_FRAMES = 240
+#: What makes the connectomes, and what makes the file the top edges are drawn from.
+MEASURE_WHOLE = "run the tract job's assess stage with no selection"
+MEASURE_ALL = "run the tract job's assess stage with a selection of kind 'all'"
 #: Triangle budgets for the Blender glass brain and scalp.
 GLASS_TRIANGLES = 200_000
 SCALP_TRIANGLES = 60_000
@@ -378,36 +386,94 @@ def ti_iso_shell(mesh_path: str, percentile: float, step_mm: float = 1.5):
     return (verts * step_mm + lo).astype(np.float32), faces.astype(np.int32), level
 
 
-def select_network(cfg, tract_dir: str, everything: td.Tracts, summary) -> td.Tracts:
-    """The foreground: the configured bundle plus the run's top stimulated edges.
+def _renumbered(
+    tracts: td.Tracts, own: dict[int, dict], edges: dict[int, dict], taken: int
+) -> tuple[td.Tracts, dict[int, dict]]:
+    """*tracts*, whose ids *own* explains, numbered as *edges*; and *edges* with the pairs it lacked.
+
+    New ids start above *taken*: a file *edges* does not explain may hold any up to it.
+    """
+    ids = {(r["region_a"], r["region_b"]): e for e, r in edges.items()}
+    edges = dict(edges)
+    new = {}
+    for e, record in own.items():
+        pair = (record["region_a"], record["region_b"])
+        if pair not in ids:
+            ids[pair] = max([taken, *edges]) + 1
+            edges[ids[pair]] = record
+        new[e] = ids[pair]
+    old = tracts.dps.get("edge_id", np.full(tracts.n, -1))
+    edge_id = np.array([new.get(int(e), -1) for e in old], dtype=np.int64)
+    return replace(tracts, dps={**tracts.dps, "edge_id": edge_id}), edges
+
+
+def select_network(
+    cfg,
+    tract_dir: str,
+    everything: td.Tracts,
+    edges: dict[int, dict],
+    summary,
+    *,
+    problem="",
+    log=logger,
+) -> tuple[td.Tracts, dict[int, dict]]:
+    """The foreground, the configured bundle plus the run's top stimulated edges, and its edges.
 
     Top edges come from ``summary.json``'s ``top_edges`` (the pipeline's own ranking), kept
-    when they have at least ``network_min_streamlines`` streamlines.
+    when they have at least ``network_min_streamlines`` streamlines, and are read from
+    *everything*, whose ids *edges* explains. Without a ranking, for which *problem* is the
+    reason, the bundle is drawn alone.
     """
     parts = []
     if cfg.network_bundle:
         path = os.path.join(tract_dir, f"{cfg.network_bundle}.trx")
         if not os.path.isfile(path):
             raise FileNotFoundError(f"Network bundle not found: {path}")
-        parts.append(td.load_trx(path))
-    ranked = summary.get("top_edges") or []
+        bundle = td.load_trx(path)
+        raw = everything.dps.get("edge_id", np.empty(0, int))
+        taken = int(raw.max(initial=-1))
+        bundle, edges = _renumbered(bundle, td.bundle_edges(path, bundle), edges, taken)
+        parts.append(bundle)
+    ranked = summary.get("top_edges")
     top = [
-        e for e in ranked if e.get("n_streamlines", 0) >= cfg.network_min_streamlines
+        e
+        for e in ranked or []
+        if e.get("n_streamlines", 0) >= cfg.network_min_streamlines
     ]
-    top = top[: cfg.network_top_edges]
-    if top:
-        ids = {int(e["edge_id"]) for e in top}
-        pick = np.flatnonzero(np.isin(everything.dps["edge_id"], list(ids)))
-        parts.append(td.select(everything, pick))
+    # By their regions: the ranking's ids are those of the run that made it.
+    top = [(e["region_a"], e["region_b"]) for e in top[: cfg.network_top_edges]]
+    pick = _picked(everything, _edge_ids(edges, top)) if top else []
+    if len(pick):
+        found = td.select(everything, pick)
+        # Each streamline once: an edge's own streamlines take the place of the bundle's.
+        ids = found.dps["edge_id"]
+        rest = [
+            td.select(p, np.flatnonzero(~np.isin(p.dps["edge_id"], ids))) for p in parts
+        ]
+        parts = [p for p in rest if p.n] + [found]
+    drawn = {int(e) for p in parts for e in np.unique(p.dps["edge_id"])}
+    missing = [f"{a} – {b}" for a, b in top if not _edge_ids(edges, [(a, b)]) & drawn]
+    if missing:
+        log.info(f"top edges not in the file read: {', '.join(missing)}; {MEASURE_ALL}")
     if not parts:
-        raise ValueError("network mode needs network_bundle or summary.json top_edges")
+        if ranked is not None and not top:
+            how = "raise network_top_edges or lower network_min_streamlines"
+        else:
+            why = "they are not in the file read" if top else problem
+            how = f"for top edges {MEASURE_ALL} ({why or 'summary.json ranks none'})"
+        raise ValueError(f"nothing to draw: name a network_bundle, or {how}")
+    if cfg.network_top_edges and ranked is None:
+        log.info(
+            f"no top edges beside the bundle: {problem or 'summary.json ranks none'}; "
+            f"{MEASURE_ALL}"
+        )
     network = parts[0] if len(parts) == 1 else td.concat(parts)
     if network.n > cfg.max_streamlines:
         weight = network.dps.get("ti_along_max", np.ones(network.n))
         network = td.select(
             network, td.subsample(weight, cfg.max_streamlines, cfg.seed)
         )
-    return network
+    return network, edges
 
 
 def network_slug(cfg) -> str:
@@ -844,6 +910,12 @@ def _edge_counts(
     }
 
 
+def bundle_selection(name: str, pairs) -> Selection:
+    """A bundle file as the selection of the *pairs* it holds (``all`` names no selection of pairs)."""
+    name = "whole_tractogram" if name.lower() == "all" else name
+    return Selection(name=name, kind="edges", pairs=pairs)
+
+
 def _bundle_as_selection(cfg, everything: td.Tracts, edges: dict[int, dict]):
     """An existing bundle file, as the one kind of network the automatic setup reads."""
     pairs = [list(pair) for pair in _edge_counts(everything, edges)]
@@ -852,7 +924,7 @@ def _bundle_as_selection(cfg, everything: td.Tracts, edges: dict[int, dict]):
     return replace(
         cfg,
         network_bundle="",
-        selection=Selection(name=cfg.network_bundle.strip(), kind="edges", pairs=pairs),
+        selection=bundle_selection(cfg.network_bundle.strip(), pairs),
     )
 
 
@@ -989,8 +1061,11 @@ def _named_network(cfg, pm, everything, edges, glass, log, setup=None):
     )
 
 
-def _tractogram_name(cfg, sim_dir: str) -> str:
-    """What a named network reads: its own bundle when assessed, else ``all.trx``."""
+def _tractogram_name(cfg, sim_dir: str, no_all: bool) -> str:
+    """What a named network reads: its own bundle when assessed, else ``all.trx``.
+
+    With *no_all*, no usable ``all.trx``, a bundle to be drawn beside top edges is read itself.
+    """
     if cfg.own_network:
         slug = network_slug(cfg)
         path = os.path.join(sim_dir, "tract", slug, f"{slug}.trx")
@@ -1003,18 +1078,20 @@ def _tractogram_name(cfg, sim_dir: str) -> str:
     if named:
         return named
     bundle = cfg.selection.name if cfg.selection else ""
-    if not cfg.selection and not cfg.network_top_edges:
+    alone = no_all and cfg.focus and not cfg.network_from
+    if not cfg.selection and (alone or not cfg.network_top_edges):
         bundle = (cfg.network_bundle or "").strip()
     if not bundle:
         return ""
     tract_dir = os.path.join(sim_dir, "tract")
     if os.path.isfile(os.path.join(tract_dir, f"{bundle}.trx")):
         return f"{bundle}.trx"
-    if cfg.selection and os.path.isfile(os.path.join(tract_dir, "all.trx")):
+    if cfg.selection and not no_all:
         return "all.trx"
+    nor = " and no usable all.trx" if cfg.selection else ""
     raise FileNotFoundError(
-        f"{tract_dir} has neither {bundle}.trx nor all.trx: assess this network first "
-        "(the tract job's assess stage, with this selection)."
+        f"{tract_dir} has no {bundle}.trx{nor}: assess this network first "
+        "(the tract job's assess stage, with a selection of this name)."
     )
 
 
@@ -1029,9 +1106,28 @@ def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
     sid, sim = cfg.subject_id.strip(), cfg.simulation_name.strip()
     sim_dir = pm.simulation(sid, sim)
     path = resolve_tractogram(
-        os.path.join(sim_dir, "tract"), _tractogram_name(cfg, sim_dir)
+        os.path.join(sim_dir, "tract"),
+        _tractogram_name(cfg, sim_dir, bool(bundle_problem(pm, sid, sim, "all"))),
     )
     tract_dir = os.path.dirname(path)
+    # Another folder (the user's own file, an absolute path) has inputs of its own.
+    in_simulation = os.path.realpath(tract_dir) == os.path.realpath(
+        pm.sim_tract(sid, sim)
+    )
+    if in_simulation:
+        read = {Path(path).stem}
+        if cfg.focus and not (cfg.network_from or cfg.selection):
+            read |= {(cfg.network_bundle or "").strip()} - {""}
+        for name in sorted(read):
+            why = bundle_problem(pm, sid, sim, name)
+            if why and os.path.isfile(os.path.join(tract_dir, f"{name}.trx")):
+                again = MEASURE_ALL if name == "all" else "measure this network again"
+                raise ValueError(f"{name}.trx cannot be drawn: {why}. First {again}.")
+        gone = missing_inputs(pm, sid, sim)
+        if gone:
+            log.info(
+                f"drawing what was measured from files no longer there: {'; '.join(gone)}"
+            )
     original = cfg
     exports = os.path.join(
         pm.ti_toolbox(), "visual_exports", f"{const.PREFIX_SUBJECT}{sid}", sim
@@ -1045,10 +1141,10 @@ def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
         except FileExistsError:
             time.sleep(1)
 
-    summary = {}
-    if os.path.isfile(os.path.join(tract_dir, "summary.json")):
-        with open(os.path.join(tract_dir, "summary.json"), encoding="utf-8") as stream:
-            summary = json.load(stream)
+    summary = td.read_summary(tract_dir)
+    problem = whole_tractogram_problem(pm, sid, sim) if in_simulation else ""
+    if problem:
+        summary.pop("top_edges", None)
     synthetic = bool(summary.get("synthetic"))
     everything = td.load_trx(path)
     needed = ["ti_along", "ti_max"] + (
@@ -1067,7 +1163,7 @@ def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
         )
     tracts = td.select(everything, td.subsample(weight, cfg.max_streamlines, cfg.seed))
     log.info(f"{path}: {n_total} streamlines, rendering {tracts.n}")
-    edges = td.read_edges(os.path.join(tract_dir, "edges.json"))
+    edges = td.bundle_edges(path, everything)
     electrodes = simulation_electrodes(sim_dir)
     m2m = pm.m2m(sid)
     glass = glass_surface(m2m)
@@ -1084,7 +1180,11 @@ def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
     if cfg.connectome:
         from tit.plotting.tract_connectome import plot_connectome
 
-        for npz in sorted(glob.glob(os.path.join(tract_dir, "connectome_*.npz"))):
+        found = sorted(glob.glob(os.path.join(tract_dir, "connectome_*.npz")))
+        if problem:
+            found = []
+            log.info(f"no connectome figure: {problem}; {MEASURE_WHOLE}")
+        for npz in found:
             metric = Path(npz).stem.removeprefix("connectome_")
             png = os.path.join(out, f"connectome_{metric}.png")
             plot_connectome(npz, png, title=title)
@@ -1121,7 +1221,9 @@ def run_tract(cfg, *, logger_override: logging.Logger | None = None) -> str:
             )
             n_total = network.n
         elif cfg.focus:
-            network = select_network(cfg, tract_dir, everything, summary)
+            network, edges = select_network(
+                cfg, tract_dir, everything, edges, summary, problem=problem, log=log
+            )
             names = sorted(
                 {n for pair in _end_regions(network, edges) for n in pair if n}
             )

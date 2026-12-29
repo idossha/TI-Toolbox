@@ -5386,6 +5386,149 @@ Verified by `desktop/src/main/updates.test.ts`, `desktop/tests/unit/app-update.t
 
 Verified by `desktop/tests/unit/scene-label-layout.test.ts` and `desktop/tests/e2e/scene.spec.ts`.
 
+## 2026-12-24 — A network is one colour on a grey brain, and its rare settings are under Advanced
+
+**Superseded 2026-12-27** for the colours and for picking regions in the pane (see that entry); the rest stands.
+
+**Decision.** In the 3D pane the chosen network is one colour, connections on offer are dark grey behind it, and the cortex is plain except chosen regions. By connection offers the 12 largest unchosen connections, not 64; at most about 700 streamlines are drawn. The form shows the list, one count line and one button (**Use this network**); hemisphere, streamline floor, voxel threshold, name and whole-tractography totals are under **Advanced**. The app says "connection", not "edge". Replaces the per-edge swatches of the network-target entry.
+
+**Why.** Every edge had its own colour over an atlas with its own 34, with no legend for a preset: colour carried nothing and hid the shape. Sixty-four connections were drawn before one was chosen, and the mask step asked for a name and a threshold nobody had a reason to change.
+
+**Alternatives rejected.** Colour by direction in the pane: it means something only to a reader who knows the convention, and the render offers it. Flat lines of one colour (tried): a bundle became a solid patch, hence the shading, rim and thinning. Writing the mask as soon as a network is picked: browsing the list would leave a file per look.
+
+**Cost.** Two connections of one network cannot be told apart by colour; pointing at a line names it.
+
+Verified by `desktop/tests/unit/network-target.test.ts`, `desktop/tests/e2e/scene-lines.spec.ts` and `desktop/tests/e2e/network-target.spec.ts`.
+
+## 2026-12-24 — The Analyzer measures a network; the exporter only draws it
+
+There is no tractography page. Pre-processing builds the network, an optimizer targets it, the
+Analyzer measures it in a simulation, and the 3D visual exporter renders it. "Assess connections"
+leaves the exporter (amends the 2026-11-05 Networks tab entry): a button that computes numbers sat on
+a page of pictures, and its numbers were shown nowhere.
+
+- The Analyzer's **Network** target submits the `tract` job's `assess` stage with one selection, not an
+  `analyzer` job: the stage already reads the fields along every streamline, and a second
+  implementation could disagree with it. It needs no mask, which only the optimizers do.
+- `GET /api/catalog/analyses` lists each measured network as `tract__<name>` with `network`, so Results
+  shows it where analyses are. Its connections come from `/api/tract/connections`, narrowed to its pairs
+  (since 2026-12-27 from the network's own table, see *A tract assess measures what it was asked for*).
+- The page plans a network by `will_overwrite`, not `exists`: a simulation's networks share `tract/`, and
+  a second network asked whether to replace the first. An assess job's `exists` has said the same as
+  `will_overwrite` since 2026-12-27, for the Jobs list and the assistant, which read it uncorrected.
+- Group analysis: see *A network is compared across subjects by its definition*, the same day.
+- A render still measures a network it needs, so drawing one takes no detour.
+- Each measured network also leaves `<name>.tetravox.json` (its `.trx` over the T1 in a see-through
+  cortex, `ti_along` shown and `ti_max` one click away) and `<name>_histogram.png` (2026-12-27,
+  `tit/tract/visuals.py`), as a region analysis does. Numbers alone did not say where along the network
+  the field is high. The scene points at the measured `.trx`, so it cannot disagree with the table. The
+  exporter stays the place for made-to-order pictures.
+- That scene is drawn to be read (2026-12-27): `plasma` instead of `inferno`, whose low end is black; a
+  10 mm slab instead of 2 mm, which left fragments; the 3D camera along the network's thinnest direction
+  instead of a fixed side view, which stacked the hemispheres; slices framed on the cortex. Its photograph
+  is on black without the crosshair. Other scenes' pages are unchanged. Rejected: tinting the joined
+  regions, because TetraVox fills an annotation only in the atlas's own colors, which read as field values
+  through the fibers. TetraVox shows no unit on a tractogram's color bar and draws the bar in every panel.
+- The chooser opens on the preset list everywhere, and the first choice records which list it came from;
+  without that a preset was named and drawn as a hand-picked set, with 64 edges of its seeds in the pane.
+
+## 2026-12-24 — A network is compared across subjects by its definition
+
+A group network analysis carries a preset, from/to regions or region pairs, and each subject resolves it
+on its own network, as a cortical region is resolved on each subject's atlas.
+
+- "Strongest here" belongs to one simulation, so it is carried as its pairs.
+- The subject is the unit: its value is the median over its streamlines, and the group mean counts each
+  subject once, because streamline counts depend on the tractography.
+- A connection a subject lacks is empty, never zero.
+- The Analyzer combines rows only when every row is complete and at least two subjects are named
+  (2026-12-27). A row left out in silence is a subject missing from the group's answer.
+- It is an `analyzer` group job, not a new kind: group submission, folder naming and locks exist there.
+
+## 2026-12-24 — Flex-search scores `ti_along` at the network's own streamlines
+
+Points lie 0.5 mm apart on every selected streamline and are passed to SimNIBS as an explicit point cloud
+with one tangent each (`target_points`, scored as `dir_TI`, equal to `tit.calc.envelope` to 3e-16).
+
+- Rejected: a mean direction per voxel, which merges crossing fibers.
+- The mean is weighted by length (`pooled_mean_ti_along`); the Analyzer reports the median over
+  streamlines, so the two can rank montages differently.
+- At most 100,000 points. On sub-001 (189,507 points) that keeps the mean within 0.11 % and the 99.9th
+  percentile within 0.9 %; 50,000 gave 2.7 % on the latter.
+- Points outside brain tissue are dropped and counted, never scored as zero.
+- Focality is refused: the background has no fibers.
+- Checked on sub-001: the search reported 0.1528 V/m, the direct simulation gives 0.1520.
+
+## 2026-12-27 — A network is coloured by direction in a see-through brain, and the pane picks no region
+
+**Superseded 2026-12-28** for the key under the pane: see "The network pane explains nothing under it, and the scene's controls share the tabs' line". The rest stands.
+
+**Decision.** In the 3D pane of a network target the chosen streamlines are coloured by local direction (red left-right, green front-back, blue up-down), with a key under the pane. The cortex is see-through and colourless, and only the regions the chosen connections join are tinted, faintly, in their atlas colours. Connections on offer stay grey and behind. A click on the brain does nothing; regions are chosen in the form, and a click on a line still toggles a connection. Supersedes the 2026-12-24 entry "A network is one colour on a grey brain" for colour and region picking.
+
+**Why.** The maintainer asked for it. One yellow said only "chosen", which grey against colour already says; direction shows the shape of a bundle and is the convention of the renders. An opaque cortex could not show what lies inside it or behind it. The objection of 2026-12-24, that direction means nothing to a reader who does not know the convention, is answered by the key.
+
+**Alternatives rejected.** Tinting the form's seeds: a network joins two ends, and a seed with no chosen connection joins nothing. Tinting subcortical ends: a subject's scene has no subcortical surface, and the packaged guide's is another head's; it needs server work. Keeping region clicks: through a see-through cortex a click does not say which side it meant. Painting the key into the canvas: it could not be read by a test or a screen reader.
+
+**Cost.** Two connections of one network still cannot be told apart by colour. Pure blue is dark: an up-down fibre is told from the brain by hue and its dark rim, not by brightness. A tinted region on the far side shows through the near one.
+
+Measured on sub-001's posterior thalamocortical preset (434 streamlines, 18 tinted regions, L and T views): median max-min of RGB is 34 and 36 on tinted cortex and 3 and 2 on the rest; line pixels have a median relative luminance of 0.40 and 0.31 against 0.047 and 0.045 for the brain. The canvas is the same pixels in the light and dark themes.
+
+Verified by `desktop/tests/e2e/scene-lines.spec.ts` (a line along each axis is that axis's colour), `desktop/tests/e2e/network-target.spec.ts` (the unconnected cortex carries no atlas colour, a click on a region edits nothing) and `desktop/tests/unit/scene-cortex.test.tsx` (which regions are tinted).
+
+## 2026-12-27 — A tract assess measures what it was asked for
+
+**Decision.** An `assess` reads the fields along the union of its selections' streamlines. It reads the whole tractogram only with no selection or one of kind `all`. Only a whole-tractogram run writes `edges.json`, the connectomes, `profiles.npz` and `streamline_metrics.npz`; a network's run neither writes, changes nor deletes them. "Strongest here", the one place that needs every connection, asks for that run with a button in its empty list. Those files count only while the tractogram, the network and the carrier meshes are the ones they were measured from, the rule a group comparison already applies to a network's own files (`whole_tractogram_problem`, beside `is_current`): an older one is answered, and rendered, as absent, with the reason, and the button's run replaces it. The same rule holds for every `<name>.trx`: an outdated one is listed as not current, the exporter refuses it, and the page measures it again under its own name, so no second copy is left beside it.
+
+This amends *The Analyzer measures a network; the exporter only draws it* (2026-12-24). Its reason for submitting the `assess` stage, that the stage already reads the fields along every streamline, no longer holds; the other does, that a second implementation could disagree with it.
+
+**Why.** Every run measured everything, whatever was chosen. On sub-001 the chosen network was 1,363 streamlines and 189,507 points, 1.2 % of the 117,779 streamlines and 16.2 million points that were measured. Like for like, on one quiet host (load about 6), the whole tractogram took 174 s and the network 27 to 28 s; finding the tetrahedron that holds each point was 140 s and 19 to 20 s of that. An independent repeat gave 185 and 206 s at loads of 8 to 19 against 27.8 to 33.2 s at 6 to 13, and 12 to 13 s for a network of 115 streamlines. A busy host stretches the whole run: 420 s at a load of 9 to 14 (326 s of point search), and 19 min for the app's own job at 42 to 115. The same job took 239 s on 2026-12-24, at a load nobody noted. The whole run leaves 49 MB in `tract/`, 35 MB of which nothing reads; the network's leaves 6 MB. The network's run peaks at 2.8 GiB of memory (1.7 GiB for the 115 streamlines), the whole tractogram's at 6.9 GiB.
+
+- A streamline's values do not depend on what else is measured: the network's `.trx` arrays and `.csv` are byte for byte those of the whole-tractogram run, whose own files did not change either.
+- `summary.json` states each network's own points and settings in its record; the whole tractogram's stay at the top level, from the last run that measured it.
+- Results reads a network's connections from the network's own table, so a later whole run cannot change what it shows.
+- A `.trx` is explained by its own record: `edges` maps its edge ids to regions, for kind `all` too. The exporter read them from `edges.json`, so after a network was rebuilt it named and lit another edge's regions. Files are joined by region pair, because ids are one run's numbering.
+- Cancelling a job is ordinary, so nothing it leaves may vouch for what it did not finish: the JSON and CSV files are renamed into place, `edges.json` is removed first and written last, and a record is believed only for the `.trx` it was made of. A `.trx` with no such record stays refused after other networks are measured.
+- Nothing is replaced without a question. A `.trx` that cannot be confirmed, whatever the reason, is listed, not current, not in Results, and asked about like an outdated one: replacing costs somebody's measurement, asking costs a click.
+- An earlier version's record has no fingerprint of its `.trx`, and its date vouched for the wrong file: with v3.2.0, a run cancelled after its `.trx` and then a run of another network leave every date in order. The file itself settles it, because it holds per streamline what the record gives the median of. On four real files, two of them v3.2.0's in shape, the counts are equal and the medians agree within 4e-8 of their value; the check allows 1e-5, for single precision.
+- An earlier version's inputs have only dates, and a copy may change those. So the first run that records fingerprints writes down what the dates say while they can still be asked. A folder of an earlier version that is copied without dates before any new run can still be misread, both ways.
+- Out of date means that an input is no longer the file that was measured, told by a fingerprint of its content (size and 16 sampled blocks), not by its date. Dates failed on an ordinary copy: `Simulations/` is copied before `tractography/`, so every network read as out of date, and one whose name sorts after `summary.json` (`thalamus…`) as interrupted, refused and missing from Results. A full hash would read about 0.9 GB per simulation at every listing. The carrier meshes have to be the recorded set, not only the recorded files: SimNIBS writes the same bytes for the same pair, so a simulation of four carriers run again with its first pair looked like one with two files deleted. A deleted tractogram, network file or whole set of meshes has not changed: the values were read from it while it was there, and measuring again, the only advice a refusal could give, would need it. The exporter's log names what is missing.
+- `all`, in any case, names the whole tractogram and nothing else, in the form and in the config. A network of that name would have replaced the file every other network can be cut from.
+- A "Strongest here" target belongs to its row's simulation. Give the row another one and it is ranked again there, or cleared with the reason when that simulation cannot be ranked; kept, it would show one simulation's top connections under another's name.
+- The form offers the button only where the job would help: when the route's 404 says the connections "cannot be ordered", not for an unknown simulation or an unmeasured network.
+- An automatic network name carries a fewest-streamlines value other than 5 (`_min_<N>`) when connections are chosen by region or by connection, because that value changes which connections the network holds.
+- A selection with no streamline in this subject is refused by name before the meshes are read, whatever it is asked with.
+
+**Alternative rejected.** A per-subject lookup cache on disk that keeps every run whole-tractogram. It removes only the point search, so about 34 s a run on that quiet host (174 - 140), close to the network's 27 s. But every run would still write 49 MB per simulation, the first one of each subject would still take minutes, and the cache is a file of about 65 MB per subject with an invalidation of its own.
+
+**Alternative rejected.** A free name: a file known to be a cancelled run's would have been left out of the lists and replaced without asking. A missing or different record shows that only while `summary.json` is the latest, and nothing says that it is. After an older `summary.json` came back (a sync, a restored backup), two complete networks were missing from the lists, and the Plan said nothing of replacing them. It also needed a mark on every older `.trx`, so that one without a record could be told from a cancelled run's.
+
+**Alternative rejected.** Letting an outdated network be drawn with a warning. The picture would show another simulation's field, and a picture is passed on without its log.
+
+**Cost.** "Strongest here" waits for a job of minutes the first time in a simulation, and again after the simulation or the tractography changes. A render with `connectome` on has no connectome figure until then, and the log says why.
+
+Verified by `tests/test_tract_assess.py`, `tests/numerical/test_tract_fields.py`, `tests/test_tract_routes.py`, `tests/test_tract_viz.py`, `desktop/tests/unit/network-measure-all.test.tsx` and `desktop/tests/e2e/visual-exporter.spec.ts`.
+
+## 2026-12-28 — The network pane explains nothing under it, and the scene's controls share the tabs' line
+
+**Decision.** The colour key under the network pane and the sentence "Your network. Point at a line to see which regions it joins." are removed. The colours stay, and pointing at a line still names its connection. What a network pane still has to say (how to pick by connection, or that the lines are loading, thinned out or not drawable) lies over the scene at the bottom right, and an empty note is not drawn. This supersedes the key in "A network is coloured by direction in a see-through brain, and the pane picks no region" (2026-12-27).
+
+On every page with Terminal/Scene tabs, the scene's own controls sit on the tabs' line, between the tabs and the Expand and Collapse icons:
+
+- Controls that do not fit wrap under the tabs as a group, and wrap again rather than cut one off. The icons are outside what wraps, so they stay at the right of the first line.
+- The Simulator's **Showing** chip and channel chips ask for a fixed 560 px, not their content's width, and get the pane's whole width on a line of their own: the chips grow as electrodes are picked, and the scene must not move under the pointer.
+- The Terminal tab shows no scene control and keeps no blank line for them.
+- The name of what the pointer is on lies over the scene at the top left. On the controls' line it would have no room, or would push them onto a second one.
+
+**Why.** The maintainer, using the app: the key and the sentence are not needed, and the controls should be on the same line as the tabs if possible. `docs/wiki/tractography-targets.md` explains the colours, which answers the objection of 2026-12-24 that the key was there to answer.
+
+**Alternatives rejected.** Keeping a row under the pane for the note: blank most of the time, or a scene that changes height as a note comes and goes. Keeping the wrapped line's height on the Terminal tab: a blank band above the log.
+
+**Cost.** A reader who does not know the colour convention has to open the wiki. The atlas picker is narrower on the shared line, so a long atlas name is shortened there sooner; its full name is in the list. Where the controls wrap, the content under them starts higher on Terminal than on Scene.
+
+Measured in headless Chromium on the mock server's data, in windows of 1600x1000 and 1180x800 and with the run pane at its narrowest there (inner widths of 678, 434, 518 and 388 px). The atlas controls of a flex row share the tabs' line at 678 and 518 px and take one line of their own at 434 and 388 px; a network's do so at all four, but for **Open mask in TetraVox** at 388 px. The centres on a shared line agree within 1 px, the icons stay at the right edge of the first line, nothing overlaps, and the line is 28 px high on both tabs. A network's canvas ends at the pane's bottom edge (0 px, against 18 px where a pane keeps its hint under the scene).
+
+Verified by `desktop/tests/unit/run-pane-tools.test.tsx`, `desktop/tests/unit/scene-hint-dialog.test.tsx` and `desktop/tests/e2e/network-scene-layout.spec.ts`.
+
 ## 2026-12-28 — The Montage explorer listens to a USB device, and never drives one
 
 A phantom with the same cap should one day show its montage's field on the website.

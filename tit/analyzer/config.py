@@ -28,6 +28,7 @@ from enum import StrEnum
 
 from tit.constants import SURFACE_FIELDS, get_field_names
 from tit.paths import validate_name
+from tit.tract.config import NetworkDefinition
 
 
 def _finite_number(value) -> bool:
@@ -83,12 +84,17 @@ class AnalysisType(StrEnum):
         (a subject atlas, or a shipped MNI atlas warped to the subject).
     MASK : str
         The positive voxels of the NIfTI *mask_path*.
+    NETWORK : str
+        A white-matter *network*, read along each subject's own fibers
+        (:func:`tit.tract.run_group_network`). Group mode only: one subject's
+        network is the ``assess`` stage of :mod:`tit.tract`.
     """
 
     SPHERICAL = "spherical"
     CORTICAL = "cortical"
     SUBCORTICAL = "subcortical"
     MASK = "mask"
+    NETWORK = "network"
 
 
 class AnalyzerCoordinateSpace(StrEnum):
@@ -175,6 +181,9 @@ class AnalyzerConfig:
         Override output directory. ``None`` derives it from PathManager.
     visualize : bool
         Generate visualization artifacts.
+    network : NetworkDefinition or None
+        The network's definition. Required for ``analysis_type="network"``,
+        which reads none of the space, tissue, field and region settings.
 
     Raises
     ------
@@ -214,6 +223,7 @@ class AnalyzerConfig:
     output_dir: str | None = None
     visualize: bool = True
     mask_path: str | None = None
+    network: NetworkDefinition | None = None
 
     def __post_init__(self) -> None:
         self.mode = AnalysisMode(self.mode)
@@ -267,6 +277,16 @@ class AnalyzerConfig:
                     "A group spherical analysis needs coordinate_space 'MNI': one "
                     "centre is used for every subject"
                 )
+        if self.analysis_type is AnalysisType.NETWORK:
+            if self.mode is not AnalysisMode.GROUP:
+                raise ValueError(
+                    "analysis_type='network' is a group analysis; one subject's network is "
+                    "measured by tit.tract's assess stage"
+                )
+            if self.network is None:
+                raise ValueError("network is required for analysis_type='network'")
+            if not self.simulation:
+                raise ValueError("simulation is required for analysis_type='network'")
         if self.analysis_type is AnalysisType.MASK:
             if not self.mask_path or not self.mask_path.lower().endswith(
                 (".nii", ".nii.gz")

@@ -78,8 +78,12 @@ def _network_claims(kind: str, config: dict[str, Any], folders: set[str]) -> set
         if config.get("export_blend"):
             claims |= {f"{folder}/network.blend" for folder in folders}
         return claims
+    names = None
     if kind == "tract" and isinstance(config.get("assess"), dict):
         names = [s.get("name") for s in config["assess"].get("selections", [{}])]
+    elif kind == "analyzer" and isinstance(config.get("network"), dict):
+        names = [config["network"].get("name")]
+    if names is not None:
         return {
             claim
             for folder in folders

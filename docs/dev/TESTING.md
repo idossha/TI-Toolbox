@@ -310,7 +310,8 @@ per-component implementation, kept in the test, and a 6,001-component mask frame
 `align_index` through `point_metrics` and `streamline_table` against values derived from their definitions
 (parallel, perpendicular, one channel zero, the crossing angle swept, a helix), and the null that gives
 `align_index` its meaning: random or shuffled tangents centre it on 1. `desktop/tests/e2e/scene-lines.spec.ts` is the analytic pane check: two
-synthetic streamlines' midpoint pixels equal their swatches and picks return each group. The mock flow
+synthetic streamlines' midpoint pixels equal their swatches and picks return each group, and three lines
+along the world axes are painted the direction colours. The mock flow
 is `desktop/tests/e2e/network-target.spec.ts`. `desktop/tests/e2e/real/network-target.spec.ts` runs the
 whole path on the subject `TIT_E2E_TARGET_SUBJECT` names, one with m2m, QSIPrep output, tractography and a
 Cutini leadfield (rebuild the network, mask, one flex and one ex job, rank), and skips when it is unset; the smoke row `tract_track` uses sub-101, which has no QSIPrep output, so it only
@@ -327,8 +328,9 @@ judged by eye from its copies. `desktop/tests/e2e/real/network-own-file.spec.ts`
 `dev/export_own_network_fixture.py`) loads the TCK and TRX of a network's own streamlines through the file
 picker, renders them on the same overrides as that network's newest dated folder and compares the figures in pixels, and has a
 shifted and an empty file refused with nothing queued. `desktop/tests/e2e/real/atlas-borders.spec.ts`
-(`TIT_E2E_ATLAS_SUBJECT`, `TIT_E2E_ATLAS_SIMULATION`) counts islands and tooth pixels of the region colours
-in the Networks pane's drawing buffer, and in the MNI template's, at a fixed camera; it needs a build with the scene hooks
+(`TIT_E2E_ATLAS_SUBJECT`, `TIT_E2E_ATLAS_SIMULATION`) counts islands and tooth pixels in
+which region each pixel of the cortex belongs to (`window.__scene.regionFrame`, an id pass, so the colourless
+cortex of the Networks pane serves), there and on the MNI template in the Optimizer, at a fixed camera; it needs a build with the scene hooks
 (`npm run pree2e`), and the old clustered head-mesh surface fails it (123 islands, 3.19 %, against 53 and
 1.74 %). `tests/numerical/test_tract_own_real.py` pins the fit check on sub-CHN's real tractogram, shifted
 and flipped. `tests/test_network_setup.py` pins each automatic-setup rule, preset
@@ -338,6 +340,11 @@ image) renders a small bundle in the real Blender, opens `network.blend` with th
 objects, materials, cameras and that it names no external file, and compares a render from it with the
 figure's top-left panel; `desktop/tests/unit/network-target.test.ts` and
 `visual-exporter-network-run.test.tsx` pin the picker's pure functions and Run's assess-then-render;
+`network-measure-all.test.tsx` pins the "Strongest here" button, its request and when it says a job is under way;
+`network-chooser.test.tsx` what the form says of a choice that gives nothing or has an unusable name;
+`analyzer-network-row.test.tsx` an Analyzer row's network when its simulation changes, and Done on a choice that cannot run;
+`scene-stand-in.test.tsx` that no fibre is drawn on the reference head. The mock's
+`POST /api/__mock/tract {"outdated": "<subject>/<simulation>"}` ages everything measured in that simulation: no whole tractogram, every network not `current`;
 `tests/test_network_presets_realdata.py` (`TIT_DATASET_000`) checks the presets on sub-001's real labels.
 
 The MRtrix3 reference for a cross-tool comparison is reference data in Dataset 000, not in git:
@@ -360,6 +367,11 @@ npx tsx ../dev/capture_docs_screenshots.ts --project ~/ti-study --fill          
 npx tsx ../dev/capture_docs_screenshots.ts --project ~/ti-study                   # every picture
 npx tsx ../dev/capture_docs_screenshots.ts --project ~/ti-study -g "Viewer compose"  # one picture
 ```
+
+Two answers have to be in the project first, or the pictures fail. Unless
+`project_status.json` lists example data, the app opens by asking to add it, over the page: answer **Not
+now**, or `PATCH /api/project/status` with `{"example_subject_prompted": true}`. The extension panels are off
+in a new project and have no entry in the sidebar: switch them on in **Settings ▸ Extensions**.
 
 The script starts or attaches to the project's dev container (or uses your own, given
 `TIT_E2E_SERVER_URL` and `TIT_E2E_TOKEN`), builds with scene hooks, runs the spec under
@@ -464,7 +476,11 @@ without source/UI mounts. A later source fix invalidates claims based only on an
   Report its skip when the executable is unavailable. Validate export and reopen separately from
   scientific-environment imports.
 - Tract visuals: `tests/test_tract_viz.py` (host) pins the streamline array layer, the Blender
-  bundle's coordinate passthrough, the web payload round trip and its 12 MB budget;
+  bundle's coordinate passthrough, the web payload round trip and its 12 MB budget, and, on real TRX files
+  dated before and after their inputs, which file labels a network and when a render is refused;
+  `tests/test_tract_assess.py` kills an assess at each rename and pins what is left, resets and reverses
+  every date of a measured project as a copy does, and reads folders of the shapes v3.2.0 and `71a3573c`
+  wrote, alone, copied, after a new run beside them, and with a file a cancelled run replaced;
   `tests/numerical/test_tract_viz_real.py` reads a TRX written by the standard-library writer in
   `dev/tract_synthetic.py` back through trx-python and checks the endpoint patches against brute
   force. Renders are judged by eye: `python3 dev/tract_synthetic.py <m2m> <out>` makes a tractogram

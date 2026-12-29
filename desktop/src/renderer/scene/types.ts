@@ -73,9 +73,8 @@ export interface SceneMarker {
 }
 
 /**
- * Streamlines drawn as thin lines over the head, coloured per group. A group is one row of the
- * page's edge list, so a line's colour is that row's swatch and a pick reports that row. No colour
- * map, no scalar: decision S1 keeps fields on the Viewer.
+ * Streamlines drawn as thin lines over the head. A group is one row of the page's edge list, so a
+ * pick reports that row. No colour map, no scalar: decision S1 keeps fields on the Viewer.
  */
 export interface SceneLines {
   /** `3 * P` floats, world-RAS mm. */
@@ -84,8 +83,11 @@ export interface SceneLines {
   offsets: Uint32Array;
   /** `S` entries, each an index into `colors`. */
   groups: Uint32Array;
-  /** At most `MAX_LINE_GROUPS`. */
-  colors: Rgb[];
+  /** At most `MAX_LINE_GROUPS`. `null` colours the group by its local direction, |x| |y| |z| of the
+   *  unit tangent as red, green and blue: left-right, front-back, up-down. */
+  colors: (Rgb | null)[];
+  /** Groups from this index on are drawn behind the others, wherever they are in the head. */
+  behindFrom?: number;
 }
 
 /** One row of the legend. The legend is DOM, not painted into the canvas: a painted legend cannot

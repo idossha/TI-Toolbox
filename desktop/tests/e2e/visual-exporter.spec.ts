@@ -183,7 +183,8 @@ test("the label browser falls back to the typed field when the volume cannot be 
   // clicking it says so in a toast rather than doing nothing (DESIGN.md §6.3).
   await expect(page.getByTestId("run-button")).toHaveAttribute("title", /Invalid label format/);
   await page.getByTestId("run-button").click();
-  await expect(page.getByText(/Invalid label format/)).toBeVisible();
+  // The toast by its own element: the Plan card says the same sentence a moment later.
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: /Invalid label format/ })).toBeVisible();
 
   await page.fill("#ve-labels", "10, 49");
   const job = await submittedJob(() => page.getByTestId("run-button").click());
@@ -268,16 +269,17 @@ test("a preset is chosen, says what same-side left out, and Run assesses it befo
 
   await presets.getByRole("option", { name: /Posterior thalamocortical/ }).click();
   const count = page.getByTestId("network-count");
-  await expect(count).toContainText("95 streamlines · 1 edge");
-  await expect(page.getByTestId("network-removed")).toHaveText("· 95 of 107; 12 opposite-hemisphere removed (right thalamus to left cortex 12, left thalamus to right cortex 0)");
-  await expect(page.getByTestId("ve-assess-first")).toContainText("assesses this network first");
+  await expect(count).toContainText("1 connection · 95 streamlines · same hemisphere only");
+  await page.getByTestId("network-more").locator("summary").click();
+  await expect(page.getByTestId("network-removed")).toHaveText("95 of 107; 12 opposite-hemisphere removed (right thalamus to left cortex 12, left thalamus to right cortex 0)");
+  await expect(page.getByTestId("ve-assess-first")).toContainText("measures this network first");
   await page.getByTestId("network-advanced").locator("summary").click();
   await expect(page.getByTestId("network-setup-removed")).toContainText("12 opposite-hemisphere removed");
   await page.screenshot({ path: join(ARTIFACTS, "panel-visual-exporter-network-preset.png") });
 
   const opposite = page.getByRole("checkbox", { name: "Include opposite-hemisphere connections" });
   await opposite.click();
-  await expect(count).toContainText("107 streamlines · 2 edges");
+  await expect(count).toContainText("2 connections · 107 streamlines");
   await expect(page.getByTestId("network-removed")).toHaveCount(0);
   await opposite.click();
 
@@ -343,11 +345,11 @@ test("by region: from a seed alone, then narrowed by a to", async () => {
   await page.getByTestId("network-seeds").click();
   await page.getByRole("dialog").getByRole("option", { name: /^lh\.precentral/ }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("network-count")).toContainText("707 streamlines · 3 edges"); // 600 + 95 + 12; the 3 fall under minN 5
+  await expect(page.getByTestId("network-count")).toContainText("3 connections · 707 streamlines"); // 600 + 95 + 12; the 3 fall under minN 5
   await page.getByTestId("network-to").click();
   await page.getByRole("dialog").getByRole("option", { name: /^Brain-Stem/ }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("network-count")).toContainText("600 streamlines · 1 edge");
+  await expect(page.getByTestId("network-count")).toContainText("1 connection · 600 streamlines");
   const accepted = await submittedJob(() => page.getByTestId("run-button").click());
   expect(accepted).toMatchObject({ kind: "tract" });
   expect(accepted.config).toMatchObject({ assess: { selections: [{ name: "lh_precentral_to_Brain-Stem", regions: ["lh.precentral"], pairs: [["lh.precentral", "Brain-Stem"]] }] } });
@@ -360,7 +362,7 @@ test("by connection: the table is the choice, and a line in the pane is too", as
   await page.getByRole("dialog").getByRole("option", { name: /^lh\.insula/ }).click();
   await page.keyboard.press("Escape");
   await page.getByTestId("network-edges").getByRole("option", { name: /Left-Thalamus-Proper/ }).click();
-  await expect(page.getByTestId("network-count")).toContainText("300 streamlines · 1 edge");
+  await expect(page.getByTestId("network-count")).toContainText("1 connection · 300 streamlines");
   await expect(page.getByTestId("run-pane-panel-scene")).toBeVisible();
 });
 
@@ -373,19 +375,36 @@ test("strongest here: no metric is chosen for you, and the list follows the one 
   await expect(options).toHaveText(["Median align_index", "Median ti_along (V/m)", "Median ti_avg (V/m)", "Median TI_max (V/m)", "Streamline count"]);
   await page.getByRole("option", { name: "Median TI_max (V/m)" }).click();
   await page.getByTestId("network-chooser").locator(".field", { hasText: "Connections" }).locator("input").fill("1");
-  await expect(page.getByTestId("network-count")).toContainText("600 streamlines · 1 edge");
+  await expect(page.getByTestId("network-count")).toContainText("1 connection · 600 streamlines");
   await page.locator("#network-metric").click();
   await page.getByRole("option", { name: "Median align_index" }).click();
-  await expect(page.getByTestId("network-count")).toContainText("300 streamlines · 1 edge");
+  await expect(page.getByTestId("network-count")).toContainText("1 connection · 300 streamlines");
 });
 
-test("strongest here on a simulation not yet assessed offers its edge table, and nothing else", async () => {
+test("strongest here with nothing ranked yet measures every connection, and the metrics are offered when the job is done", async () => {
+  test.setTimeout(120_000);
   await openNetworksOf("ernie", "L_Insula");
   await page.getByRole("radio", { name: "Strongest here" }).click();
-  await expect(page.getByTestId("network-strongest-empty")).toContainText("not assessed yet");
-  const job = await submittedJob(() => page.getByTestId("ve-assess-networks").click());
-  expect(job.config).toMatchObject({ stages: ["assess"], assess: { selections: [] } });
-  await expect(page.locator("#network-metric")).toBeVisible({ timeout: 30_000 });
+  const empty = page.getByTestId("network-strongest-empty");
+  await expect(empty).toContainText("has not been measured in this simulation");
+  await expect(empty).toContainText("several minutes");
+  const request = page.waitForRequest((r) => r.url().endsWith("/api/jobs/groups") && r.method() === "POST");
+  await empty.getByTestId("network-measure-all").click();
+  // No selection is what asks for the whole tractogram, and an out-of-date measurement is replaced.
+  expect((await request).postDataJSON()).toMatchObject({ kind: "tract", subject_ids: ["ernie"], overwrite: true, config: { stages: ["assess"], assess: { simulations: ["L_Insula"], selections: [] } } });
+  await expect(empty).toContainText("queued or running");
+  // The list's tab left and opened again: the job is still what it says, and it is not offered twice.
+  await page.getByRole("radio", { name: "By connection" }).click();
+  await page.getByRole("radio", { name: "Strongest here" }).click();
+  await expect(empty).toContainText("queued or running");
+  await expect(empty.getByTestId("network-measure-all")).toBeDisabled();
+  await expect(page.locator("#network-metric")).toBeVisible({ timeout: 90_000 });
+  // And the network it now gives can be run.
+  await page.locator("#network-metric").click();
+  await page.getByRole("option", { name: "Median TI_max (V/m)" }).click();
+  await expect(page.getByTestId("network-count")).toContainText("connections ·");
+  await expect(page.getByTestId("run-button")).not.toHaveAttribute("title", /./, { timeout: 15_000 });
+  await expect(page.getByTestId("run-button")).toBeEnabled();
 });
 
 test("advanced overrides reach the config and the Plan says who set what", async () => {

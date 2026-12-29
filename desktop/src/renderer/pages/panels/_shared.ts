@@ -61,9 +61,9 @@ export function isPanelEnabled(id: PanelId): boolean {
  * Run button that stayed enabled, and said nothing at all about the cost of what it was about to
  * queue — four panels, four ways, none of them the one every run page uses.
  */
-export function panelDigest(problems: string[], plan: PlanResult | null | undefined, loading: boolean): string {
+export function panelDigest(problems: string[], plan: PlanResult | null | undefined, loading: boolean, queued?: number): string {
   if (problems.length > 0) return problems[0] as string;
   if (loading || !plan) return "Resolving the plan…";
-  const jobs = plan.jobs.length;
+  const jobs = queued ?? plan.jobs.length;
   return `${jobs} ${jobs === 1 ? "job" : "jobs"} · ${plan.cost.cpus} CPU · ${plan.cost.mem_gb} GB`;
 }

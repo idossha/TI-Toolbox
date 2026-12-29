@@ -567,6 +567,26 @@ class TestPostprocPassThrough:
         assert result.e_postproc == postproc
         assert [w for w in caught if issubclass(w.category, DeprecationWarning)] == []
 
+    @patch("tit.opt.flex.builder.os.makedirs")
+    @patch("tit.opt.flex.builder.utils.configure_roi")
+    @patch("tit.paths.get_path_manager")
+    def test_ti_along_is_simnibs_dir_ti_at_the_fibers(
+        self, mock_gpm, mock_roi, mock_mkdirs, builder_env
+    ):
+        """SimNIBS has no ``ti_along``: it gets its directional envelope and our points."""
+        _, pm, _ = builder_env
+        mock_gpm.return_value = pm
+        from tit.opt.flex.builder import build_optimization
+
+        mask = "/m2m/001/masks/tract-net.nii.gz"
+        config = _make_config(postproc="ti_along", roi=SubcorticalROI(mask, None))
+        with patch("tit.tract.target.fiber_points") as fiber_points:
+            result = build_optimization(config)
+            result.target_points("head mesh")
+
+        assert result.e_postproc == "dir_TI"
+        assert fiber_points.call_args.args == ("001", mask, "head mesh")
+
 
 # ---------------------------------------------------------------------------
 # configure_optimizer_options

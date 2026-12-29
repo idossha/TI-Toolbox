@@ -153,7 +153,7 @@ four coordinates, so an mTI free-hand config is not resolvable by it.
 cfg = FlexConfig(
     subject_id="101",
     goal="mean",                       # mean | max | focality | focality_tf
-    postproc="max_TI",                 # max_TI | dir_TI_normal | dir_TI_tangential
+    postproc="max_TI",                 # max_TI | dir_TI_normal | dir_TI_tangential | ti_along (a network's mask only)
     current_mA=1.0,                    # per channel (+/-, 1:1 split)
     electrode=FlexConfig.ElectrodeConfig(shape="ellipse", dimensions=[8, 8],
                                          gel_thickness=1),
